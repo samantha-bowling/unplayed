@@ -40,7 +40,10 @@ const GenreHoarding = React.memo<GenreHoardingProps>(({
     if (!genreData.length) {
       return { name: 'None', value: 0, color: '#A3F7BF' };
     }
-    return genreData.reduce((prev, current) => 
+    // "Other" is a catch-all bucket, not a genre, so it can't be the winner
+    return genreData
+      .filter(genre => genre.name !== 'Other')
+      .reduce((prev, current) => 
       prev.value > current.value ? prev : current, 
       { name: 'None', value: 0, color: '#A3F7BF' }
     );
