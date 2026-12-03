@@ -11,6 +11,12 @@ export const FEATURE_FLAGS = {
   USE_DIRECT_RPC: true,
 
   /**
+   * The 3D store (src/store). Off for everyone until it ships; testers can opt in
+   * per browser with ?store=1 (see isStoreEnabled in src/store/index.ts).
+   */
+  STORE_MODE: false,
+
+  /**
    * Extended cache staleness times (in milliseconds).
    * These values are used when USE_DIRECT_RPC is true to reduce API calls.
    */
