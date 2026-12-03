@@ -4,7 +4,7 @@
 
 **After this phase:**
 
-- `steam-auth` checks your session before sending you to Steam, asks Steam to confirm the login is genuine (`check_authentication`), and saves the link itself. The address bar only carries "linked" or an error reason.
+- `steam-auth` checks your session before sending you to Steam. Steam sends you back to unplayed.wtf (Steam only accepts a return address on the site it names, which is why the first version showed "Error" on Steam's page), and that page hands Steam's reply to `steam-auth`, which asks Steam to confirm it's genuine (`check_authentication`), checks it's the same signed-in account that started, and saves the link itself.
 - `upsert-user` is gone.
 - The database refuses any change to `steam_id`, `steam_name` or `steam_avatar` that comes from a signed-in user's own session. Only the server can set them.
 - Sign-in stays Discord or Twitch. Linking Steam stays a separate step, same buttons as today.

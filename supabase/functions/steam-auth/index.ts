@@ -3,14 +3,17 @@
 // Links a Steam account to an already signed-in Unplayed user (sign-in itself is
 // Discord or Twitch). Steam is never trusted through the browser:
 //
-// 1. POST /steam-auth (signed-in session required): returns the Steam login URL.
-//    The return address carries a short-lived, signed `state` naming the user.
-// 2. GET /steam-auth/callback: Steam sends the browser back here. We verify the
-//    `state` signature and expiry, then ask Steam itself whether the login
-//    assertion is genuine (OpenID 2.0 check_authentication). Only then do we
+// 1. POST {action:"start", origin}: needs a signed-in session. Returns the Steam
+//    login URL. Steam requires the return address to be on the site named as the
+//    realm, so both are the app's own origin (unplayed.wtf or www.unplayed.wtf):
+//    Steam shows "Sign into unplayed.wtf" and sends the browser back to
+//    <origin>/auth/steam-callback with a short-lived, signed `state` naming the user.
+// 2. POST {action:"finish", params}: the app's callback page forwards Steam's reply
+//    here, with the same session. We check the state (signature, expiry, and that
+//    the session is the same user who started), the reply's shape, then ask Steam
+//    itself whether it is genuine (OpenID 2.0 check_authentication). Only then do we
 //    write steam_id / steam_name / steam_avatar to that user's row, server-side.
-// 3. The browser is redirected to /auth/steam-callback?status=linked, or
-//    ?status=error&reason=<code>. The URL never carries a Steam ID to trust.
+//    Returns {status:"linked"} or {status:"error", reason}.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -19,10 +22,28 @@ const FRONTEND_URL = Deno.env.get("FRONTEND_URL") || "https://unplayed.wtf";
 const STEAM_API_KEY = Deno.env.get("STEAM_API_KEY") ?? "";
 
 const STEAM_OPENID = "https://steamcommunity.com/openid/login";
-const RETURN_URL = `${SUPABASE_URL}/functions/v1/steam-auth/callback`;
-const REALM = FRONTEND_URL;
+const CALLBACK_PATH = "/auth/steam-callback";
 const STATE_TTL_MS = 10 * 60 * 1000;
 const CLAIMED_ID_RE = /^https:\/\/steamcommunity\.com\/openid\/id\/(\d{17})$/;
+
+// Sites Steam may send the browser back to: the configured frontend, with and
+// without "www.", plus any extra origins in STEAM_LINK_ORIGINS (comma-separated).
+const ALLOWED_ORIGINS = (() => {
+  const set = new Set<string>();
+  const add = (raw: string) => {
+    try {
+      const u = new URL(raw.trim());
+      if (u.protocol !== "https:") return;
+      set.add(u.origin);
+      const host = u.hostname.startsWith("www.") ? u.hostname.slice(4) : `www.${u.hostname}`;
+      set.add(`https://${host}${u.port ? `:${u.port}` : ""}`);
+    } catch { /* ignore bad entries */ }
+  };
+  add(FRONTEND_URL);
+  for (const o of (Deno.env.get("STEAM_LINK_ORIGINS") ?? "").split(",")) if (o.trim()) add(o);
+  return set;
+})();
+const DEFAULT_ORIGIN = new URL(FRONTEND_URL).origin;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -41,14 +62,7 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
-
-// Back to the app. Only a status and a reason code travel in the URL.
-const toFrontend = (params: Record<string, string>) =>
-  Response.redirect(
-    `${FRONTEND_URL}/auth/steam-callback?${new URLSearchParams(params).toString()}`,
-    302,
-  );
-const fail = (reason: string) => toFrontend({ status: "error", reason });
+const fail = (reason: string) => json({ status: "error", reason });
 
 // ---- signed state -----------------------------------------------------------
 
@@ -78,7 +92,7 @@ async function signState(userId: string): Promise<string> {
 }
 
 /** Returns the user id if the state is genuine and unexpired, else null. */
-async function verifyState(state: string | null): Promise<string | null> {
+async function verifyState(state: string | null | undefined): Promise<string | null> {
   if (!state) return null;
   const [payload, sig] = state.split(".");
   if (!payload || !sig) return null;
@@ -95,42 +109,62 @@ async function verifyState(state: string | null): Promise<string | null> {
 
 // ---- handlers ---------------------------------------------------------------
 
-async function startLink(req: Request): Promise<Response> {
+async function sessionUserId(req: Request): Promise<string | null> {
   const header = req.headers.get("Authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-  if (!token) return json({ error: "Unauthorized" }, 401);
-
+  if (!token) return null;
   const { data, error } = await admin.auth.getUser(token);
-  if (error || !data?.user) return json({ error: "Unauthorized" }, 401);
+  return error || !data?.user ? null : data.user.id;
+}
 
-  const state = await signState(data.user.id);
+async function startLink(userId: string, requestedOrigin: unknown): Promise<Response> {
+  const origin =
+    typeof requestedOrigin === "string" && ALLOWED_ORIGINS.has(requestedOrigin) ? requestedOrigin : DEFAULT_ORIGIN;
+  const state = await signState(userId);
+
   const login = new URL(STEAM_OPENID);
   login.searchParams.set("openid.ns", "http://specs.openid.net/auth/2.0");
   login.searchParams.set("openid.mode", "checkid_setup");
-  login.searchParams.set("openid.return_to", `${RETURN_URL}?state=${encodeURIComponent(state)}`);
-  login.searchParams.set("openid.realm", REALM);
+  login.searchParams.set("openid.return_to", `${origin}${CALLBACK_PATH}?state=${encodeURIComponent(state)}`);
+  login.searchParams.set("openid.realm", origin);
   login.searchParams.set("openid.identity", "http://specs.openid.net/auth/2.0/identifier_select");
   login.searchParams.set("openid.claimed_id", "http://specs.openid.net/auth/2.0/identifier_select");
 
   return json({ url: login.toString() });
 }
 
-async function finishLink(url: URL): Promise<Response> {
-  const p = url.searchParams;
+function returnToIsOurs(returnTo: string): boolean {
+  try {
+    const u = new URL(returnTo);
+    return ALLOWED_ORIGINS.has(u.origin) && u.pathname === CALLBACK_PATH;
+  } catch {
+    return false;
+  }
+}
 
-  // Steam can also send the user back after they cancel.
+async function finishLink(userId: string, raw: unknown): Promise<Response> {
+  if (!raw || typeof raw !== "object") return fail("not_verified");
+  const p = new Map<string, string>();
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === "string" && (k === "state" || k.startsWith("openid."))) p.set(k, v);
+  }
+
   if (p.get("openid.mode") === "cancel") return fail("cancelled");
 
-  const userId = await verifyState(p.get("state"));
-  if (!userId) return fail("expired");
+  const stateUser = await verifyState(p.get("state"));
+  if (!stateUser) return fail("expired");
+  // Only the account that started the link can finish it.
+  if (stateUser !== userId) return fail("session_mismatch");
 
   // Basic shape of a Steam positive assertion.
   const claimedId = p.get("openid.claimed_id") ?? "";
   const match = claimedId.match(CLAIMED_ID_RE);
+  const returnTo = p.get("openid.return_to") ?? "";
   if (
     p.get("openid.mode") !== "id_res" ||
     p.get("openid.op_endpoint") !== STEAM_OPENID ||
-    !(p.get("openid.return_to") ?? "").startsWith(RETURN_URL) ||
+    !returnToIsOurs(returnTo) ||
+    new URL(returnTo).searchParams.get("state") !== p.get("state") ||
     p.get("openid.identity") !== claimedId ||
     !match
   ) {
@@ -138,9 +172,9 @@ async function finishLink(url: URL): Promise<Response> {
   }
   const steamId = match[1];
 
-  // Ask Steam whether this assertion is genuine (and unused: Steam enforces the nonce).
+  // Ask Steam whether this assertion is genuine (Steam also refuses a reused one).
   const check = new URLSearchParams();
-  for (const [key, value] of p.entries()) if (key.startsWith("openid.")) check.set(key, value);
+  for (const [key, value] of p) if (key.startsWith("openid.")) check.set(key, value);
   check.set("openid.mode", "check_authentication");
   try {
     const res = await fetch(STEAM_OPENID, {
@@ -198,25 +232,28 @@ async function finishLink(url: URL): Promise<Response> {
   });
 
   console.log(`[steam-auth] linked steam ${steamId} to user ${userId}`);
-  return toFrontend({ status: "linked" });
+  return json({ status: "linked" });
 }
 
 Deno.serve(async (req) => {
-  const url = new URL(req.url);
-  const isCallback = url.pathname.endsWith("/callback");
-
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  // An old page or link still opening steam-auth directly in the browser.
+  if (req.method === "GET") {
+    return Response.redirect(`${DEFAULT_ORIGIN}${CALLBACK_PATH}?status=error&reason=refresh`, 302);
+  }
+  if (req.method !== "POST") return json({ error: "Not Found" }, 404);
+
   try {
-    if (req.method === "POST" && !isCallback) return await startLink(req);
-    if (req.method === "GET" && isCallback) return await finishLink(url);
+    const userId = await sessionUserId(req);
+    if (!userId) return json({ error: "Unauthorized" }, 401);
 
-    // An old page still opening /steam-auth?uid=... directly: ask for a refresh.
-    if (req.method === "GET") return fail("refresh");
-
-    return json({ error: "Not Found" }, 404);
+    const body = await req.json().catch(() => ({}));
+    if (body?.action === "start") return await startLink(userId, body.origin);
+    if (body?.action === "finish") return await finishLink(userId, body.params);
+    return json({ error: "Unknown action" }, 400);
   } catch (err) {
     console.error("[steam-auth] unexpected error:", (err as Error).message);
-    return isCallback ? fail("server_error") : json({ error: "Something went wrong" }, 500);
+    return json({ error: "Something went wrong" }, 500);
   }
 });
