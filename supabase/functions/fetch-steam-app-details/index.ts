@@ -194,6 +194,29 @@ function adjustDelayTime(success: boolean) {
   return currentDelayMs;
 }
 
+const CAPSULE_TOP_UP = 200; // games per enrichment run (2 Steam calls)
+
+/**
+ * Each enrichment run also checks box art for up to CAPSULE_TOP_UP games that were
+ * never checked: newly imported games (ahead of their turn in the queue) and games
+ * whose enrichment failed. Best-effort; returns what it did.
+ */
+async function topUpLibraryCapsules(): Promise<{ checked: number } | { error: string }> {
+  const { data, error } = await supabase
+    .from("games")
+    .select("id")
+    .is("library_capsule_checked_at", null)
+    .order("id", { ascending: true })
+    .limit(CAPSULE_TOP_UP);
+  if (error) {
+    console.error("[capsules] top-up read failed:", error.message);
+    return { error: error.message };
+  }
+  const ids = (data ?? []).map((r: { id: number }) => Number(r.id));
+  await refreshLibraryCapsules(supabase, ids);
+  return { checked: ids.length };
+}
+
 /**
  * Checks library capsules for games never checked, oldest ids first, in calls of
  * CAPSULE_BATCH, about one call a second. Stops early on a rate limit or after
@@ -422,8 +445,10 @@ serve(async (req) => {
       
       if (!queueItems || queueItems.length === 0) {
         console.log("No pending items found in queue");
+        // Nothing to enrich: still top up box art for games never checked.
+        const capsules = await topUpLibraryCapsules();
         return new Response(
-          JSON.stringify({ message: "No pending items in queue" }),
+          JSON.stringify({ message: "No pending items in queue", capsules }),
           { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
@@ -597,6 +622,9 @@ serve(async (req) => {
         
         // Portrait box art for the games just enriched (one GetItems call per 100).
         await refreshLibraryCapsules(supabase, enrichedIds);
+        // And box art for other games never checked (new imports waiting in the
+        // queue, games whose enrichment failed).
+        await topUpLibraryCapsules();
 
         console.log(`Batch processing complete: ${results.success} successful, ${results.failed} failed, ${results.updatedImages} images updated`);
         return results;

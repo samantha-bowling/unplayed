@@ -393,6 +393,7 @@ export type Database = {
       }
       leaderboard_snapshots: {
         Row: {
+          clean_ranking: number | null
           clean_score: number
           dust_score: number
           id: string
@@ -410,6 +411,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          clean_ranking?: number | null
           clean_score: number
           dust_score: number
           id?: string
@@ -426,6 +428,7 @@ export type Database = {
           username?: string | null
         }
         Update: {
+          clean_ranking?: number | null
           clean_score?: number
           dust_score?: number
           id?: string

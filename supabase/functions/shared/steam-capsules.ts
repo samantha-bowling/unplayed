@@ -90,6 +90,7 @@ export async function saveLibraryCapsules(
 /** Fetch and save in one go, for the enrichment paths. Best-effort: never throws. */
 export async function refreshLibraryCapsules(supabase: SupabaseClient, appIds: number[]): Promise<void> {
   for (let i = 0; i < appIds.length; i += CAPSULE_BATCH) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 1000));
     const lookup = await fetchLibraryCapsules(appIds.slice(i, i + CAPSULE_BATCH));
     if (!lookup.ok) {
       console.error("[steam-capsules] lookup failed:", lookup.error);
