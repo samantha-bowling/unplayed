@@ -4,6 +4,9 @@
  * build: Vite only bundles index.html.
  *
  * Query params: ?demo=1 (invented stock) · ?mode=game|lite · ?inside=1 · ?phase=dawn|day|dusk|night
+ *   ?fixture=<name> loads fixtures.local/<name>-library.json (exported user_games rows, UserGame shape)
+ *   and, if present, fixtures.local/<name>-sales.json (a saved get-sales response). fixtures.local/ is
+ *   gitignored (*.local): real libraries never go in the repo.
  * Signed in on the same origin? You'll see your own library.
  */
 import { Suspense } from 'react';
@@ -20,9 +23,20 @@ const params = new URLSearchParams(window.location.search);
 const mode = params.get('mode');
 const phase = params.get('phase') as Phase | null;
 
+const fixtureName = params.get('fixture');
+async function loadFixture() {
+  if (!fixtureName || !/^[\w-]+$/.test(fixtureName)) return undefined;
+  const get = async (suffix: string) => {
+    const r = await fetch(`/fixtures.local/${fixtureName}-${suffix}.json`);
+    return r.ok ? r.json() : undefined;
+  };
+  const rows = await get('library');
+  return rows ? { rows, sales: await get('sales') } : undefined;
+}
+
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false } } });
 
-createRoot(document.getElementById('root')!).render(
+loadFixture().then((fixture) => createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={queryClient}>
     <Toaster />
     <BrowserRouter>
@@ -34,9 +48,10 @@ createRoot(document.getElementById('root')!).render(
             startInside={params.get('inside') === '1'}
             phase={phase && ['dawn', 'day', 'dusk', 'night'].includes(phase) ? phase : 'auto'}
             onExit={() => (window.location.href = '/')}
+            fixture={fixture}
           />
         </Suspense>
       </AuthProvider>
     </BrowserRouter>
   </QueryClientProvider>,
-);
+));

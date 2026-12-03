@@ -36,7 +36,7 @@ export interface StoreSales {
   available: boolean;
 }
 
-interface GetSalesResponse {
+export interface GetSalesResponse {
   checked_at: string;
   currency: string;
   complete: boolean;
@@ -45,9 +45,10 @@ interface GetSalesResponse {
 
 const EMPTY: StoreSales = { items: [], byAppId: new Map(), currency: 'USD', complete: true, available: false };
 
-export function useStoreSales(inventory: Inventory, isDemo: boolean): StoreSales {
+/** `fixture` (dev preview only) replaces the get-sales call with a saved response. */
+export function useStoreSales(inventory: Inventory, isDemo: boolean, fixture?: GetSalesResponse): StoreSales {
   const { user } = useAuth();
-  const enabled = Boolean(user?.id) && !isDemo;
+  const enabled = Boolean(user?.id) && !isDemo && !fixture;
 
   const query = useQuery({
     queryKey: ['storeSales', user?.id],
@@ -68,11 +69,11 @@ export function useStoreSales(inventory: Inventory, isDemo: boolean): StoreSales
   });
 
   return useMemo(() => {
-    if (isDemo) return demoSales(inventory);
-    const res = query.data;
+    if (isDemo && !fixture) return demoSales(inventory);
+    const res = fixture ?? query.data;
     if (!res || !Array.isArray(res.sales)) return EMPTY;
     return toSales(inventory, res.sales.map((s) => ({ appId: s.app_id, discountPercent: s.discount_percent, initialCents: s.initial_price_cents, finalCents: s.final_price_cents })), res.currency || 'USD', res.complete !== false);
-  }, [inventory, isDemo, query.data]);
+  }, [inventory, isDemo, fixture, query.data]);
 }
 
 function toSales(inventory: Inventory, sales: Sale[], currency: string, complete: boolean): StoreSales {

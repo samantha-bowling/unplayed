@@ -37,6 +37,24 @@ export function labelTexture(text: string, size: number, bg: string, fg: string)
   });
 }
 
+/** Sign text on a fixed-size canvas, shrinking the font to fit, so long words don't get squashed. */
+export function fittedLabelTexture(text: string, w: number, h: number, bg: string, fg: string, maxSize: number): THREE.CanvasTexture {
+  return canvasTexture(w, h, (g) => {
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    let size = maxSize;
+    g.font = `bold ${size}px monospace`;
+    while (size > 8 && g.measureText(text).width > w - 8) {
+      size -= 1;
+      g.font = `bold ${size}px monospace`;
+    }
+    g.fillStyle = fg;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, w / 2, h / 2 + 1);
+  });
+}
+
 export const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
 function wrapTitle(g: CanvasRenderingContext2D, title: string, maxW: number, maxLines: number): string[] {

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { toast } from 'sonner';
 import { useStoreInventory } from './data/useStoreInventory';
-import { useStoreSales, type StoreSales } from './data/useStoreSales';
+import { useStoreSales, type GetSalesResponse, type StoreSales } from './data/useStoreSales';
+import type { UserGame } from '@/hooks/use-user-games';
 import { newArrivals, posterPicks, type Inventory, type StoreItem } from './data/inventory';
 import { PixelRenderer, webglAvailable } from './engine/pixelRenderer';
 import type { Phase } from './engine/timeOfDay';
@@ -26,6 +27,8 @@ export interface StoreExperienceProps {
   phase?: Phase | 'auto';
   /** Renders a "leave" button when provided. */
   onExit?: () => void;
+  /** Dev preview only: exported library rows and a saved get-sales response, instead of the live ones. */
+  fixture?: { rows: UserGame[]; sales?: GetSalesResponse };
 }
 
 type Held = { item: StoreItem; via: 'shelf' | 'search' | 'pick' };
@@ -46,10 +49,10 @@ function defaultMode(): 'game' | 'lite' {
  * ask SAM, let the counter computer pick, check a game out (launches it in Steam).
  * Data comes only from useUserGames() via useStoreInventory().
  */
-export default function StoreExperience({ demo = false, mode: forcedMode, startInside = false, phase = 'auto', onExit }: StoreExperienceProps) {
-  const stock = useStoreInventory({ demo });
+export default function StoreExperience({ demo = false, mode: forcedMode, startInside = false, phase = 'auto', onExit, fixture }: StoreExperienceProps) {
+  const stock = useStoreInventory({ demo, rows: fixture?.rows });
   const { inventory, status, isDemo } = stock;
-  const sales = useStoreSales(inventory, isDemo);
+  const sales = useStoreSales(inventory, isDemo, fixture?.sales);
   const canGame = useMemo(() => webglAvailable(), []);
   const [mode, setMode] = useState<'game' | 'lite'>(() => forcedMode ?? defaultMode());
   const [held, setHeld] = useState<Held | null>(null);

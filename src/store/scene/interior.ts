@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { disposeScene, type Stage } from '../engine/pixelRenderer';
-import { canvasTexture, coverTexture, hex, labelTexture, px } from '../engine/textures';
+import { canvasTexture, coverTexture, fittedLabelTexture, hex, labelTexture, px } from '../engine/textures';
 import { DOOR_SKY, phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { buildClerk } from './clerk';
@@ -247,7 +247,13 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         }
         bi++;
       });
-      sign(aisle.genre.toUpperCase(), 0.9, 0.34, hex(base.getHex()), '#0b0c0b', x + s * 0.46, 2.45, Z0 + 0.08, 0, 26);
+      add(
+        new THREE.PlaneGeometry(0.9, 0.34),
+        new THREE.MeshBasicMaterial({ map: fittedLabelTexture(aisle.genre.toUpperCase(), 96, 36, hex(base.getHex()), '#0b0c0b', 26) }),
+        x + s * 0.46,
+        2.45,
+        Z0 + 0.08,
+      );
     });
   });
   inst.count = bi;
