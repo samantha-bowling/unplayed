@@ -30,7 +30,7 @@
 - **Unplayed counts go up slightly:** games with 1–29 minutes are now unplayed.
 - **Top genres and shelf life update** for the first time in a long while.
 
-**Your time:** about 20 minutes. The SQL goes first: the new app code expects the new `removed_at` column.
+**Your time:** about 15 minutes, plus a check-back after ~30 minutes. Step 2 goes first: the new app code expects the new `removed_at` column.
 
 Run every SQL block in the Supabase **SQL Editor**, one at a time.
 
@@ -62,7 +62,7 @@ where user_id = '6acbbe42-a14d-42f1-9866-b29fc8041b22';
 
 ## 2. The change
 
-Run as one block. The editor runs it as a single transaction: if any line fails, none of it is applied. It changes functions and adds one column; no numbers change until step 3.
+Run as one block. The editor runs it as a single transaction: if any line fails, none of it is applied. It changes functions and adds one column. No numbers change until the catch-up in step 3.
 
 ```sql
 -- ===== Data batch C: one set of rules for every number =====
@@ -813,57 +813,117 @@ $$;
 
 Expected: "Success. No rows returned". A notice that a trigger "does not exist, skipping" is normal.
 
-## 3. Rescore every game's dust
+## 3. Start the catch-up job
+
+With about 300,000 library rows, recalculating everyone takes longer than the SQL editor allows, so a temporary job does it in the background, one step a minute:
+
+1. Rescore every game's dust, 50,000 games per run.
+2. Recalculate every user's saved numbers (metrics, spending, top genres, shelf life), 40 users per run.
+3. Refresh every user's per-game dust (the Dust page), 40 users per run.
 
 ```sql
-select public.rescore_dust_where_changed(20000) as rescored;
-```
+-- One-off catch-up for batch C, run every minute by a temporary job until it
+-- reports 'done': rescore dust (50,000 games per run), then recalculate every
+-- user's saved numbers (40 users per run), then per-game dust (40 users per run).
+create table if not exists public.data_c_breakdowns_done (user_id uuid primary key);
+alter table public.data_c_breakdowns_done enable row level security;
 
-Run it again until it returns **0**. Each run updates up to 20,000 games, so expect one to three runs.
+create or replace function public.data_c_catch_up()
+returns text
+language plpgsql
+security definer
+set search_path = pg_temp, public
+set statement_timeout = '170s'
+as $$
+declare
+  n integer;
+  u uuid;
+  done_metrics integer := 0;
+  done_breakdowns integer := 0;
+begin
+  n := public.rescore_dust_where_changed(50000);
+  if n > 0 then
+    return format('rescored %s games', n);
+  end if;
 
-## 4. Recalculate everyone's numbers
-
-This covers metrics, spending, top genres and shelf life:
-
-```sql
-select count(*) as users_recalculated
-from (
-  select public.calculate_user_metrics_with_clean_score_internal(u.user_id)
-  from (select distinct user_id from public.user_games) u
-) x;
-```
-
-Expected: the same number as `users_with_games` in step 1.
-
-## 5. Refresh per-game dust (Dust page), 20 users at a time
-
-```sql
-select count(*) as users_refreshed
-from (
-  select public.refresh_user_dust_breakdowns_internal(u.user_id)
-  from (
-    select distinct ug.user_id
-    from public.user_games ug
+  for u in
+    select x.user_id from (select distinct user_id from public.user_games) x
     where not exists (
-      select 1 from public.game_dust_breakdowns b
-      where b.user_id = ug.user_id and b.last_calculated > now() - interval '2 hours'
+      select 1 from public.user_metrics m
+      where m.user_id = x.user_id and m.calculation_version = 4
     )
-    limit 20
-  ) u
-) x;
+    limit 40
+  loop
+    perform public.calculate_user_metrics_with_clean_score_internal(u);
+    done_metrics := done_metrics + 1;
+  end loop;
+  if done_metrics > 0 then
+    return format('recalculated numbers for %s users', done_metrics);
+  end if;
+
+  for u in
+    select x.user_id from (select distinct user_id from public.user_games) x
+    where not exists (select 1 from public.data_c_breakdowns_done d where d.user_id = x.user_id)
+    limit 40
+  loop
+    perform public.refresh_user_dust_breakdowns_internal(u);
+    insert into public.data_c_breakdowns_done (user_id) values (u) on conflict do nothing;
+    done_breakdowns := done_breakdowns + 1;
+  end loop;
+  if done_breakdowns > 0 then
+    return format('refreshed per-game dust for %s users', done_breakdowns);
+  end if;
+
+  return 'done';
+end;
+$$;
+revoke execute on function public.data_c_catch_up() from public, anon, authenticated;
+
+select cron.schedule('data-c-catch-up', '* * * * *', $job$ select public.data_c_catch_up(); $job$);
 ```
 
-Run it again until `users_refreshed` is **0**, or stays at the same small number: a user whose games are all hidden has nothing to refresh.
+Expected: one row with the job's id.
 
-## 6. Ship the code
+## 4. Ship the code (while it runs)
 
 1. Merge the pull request.
 2. In Lovable, deploy **`import-library`** and **`calculate-leaderboard-rankings`**.
 3. Publish (Publish → Update).
 
+## 5. Watch progress
+
+```sql
+select
+  (select count(*) from public.user_metrics where calculation_version = 4) as users_recalculated,
+  (select count(distinct user_id) from public.user_games) as users_total,
+  (select count(*) from public.data_c_breakdowns_done) as dust_pages_refreshed;
+```
+
+For the first few minutes both counts stay at 0 while dust is rescored. Then `users_recalculated` climbs to `users_total`, then `dust_pages_refreshed` does. Expect about 30 minutes in all.
+
+If a count stops moving for more than 5 minutes, check the job:
+
+```sql
+select start_time, status, left(return_message, 120) as message
+from cron.job_run_details d join cron.job j using (jobid)
+where j.jobname = 'data-c-catch-up'
+order by start_time desc
+limit 3;
+```
+
+`succeeded` is fine. Anything else: send me the rows.
+
+## 6. When both counts equal `users_total`: clean up
+
+```sql
+select cron.unschedule('data-c-catch-up');
+drop function if exists public.data_c_catch_up();
+drop table if exists public.data_c_breakdowns_done;
+```
+
 ## 7. Check
 
-Your numbers again (the second query in step 1). Expected: `unplayed_games` the same or a little higher, `total_dust_score` lower.
+Your numbers again (the second query in step 1), once the catch-up is done. Expected: `unplayed_games` the same or a little higher, `total_dust_score` lower.
 
 On the site:
 
@@ -894,4 +954,4 @@ The function changes can be reverted from the 2026-12-03 export: `calculate_enha
 drop trigger if exists rescore_dust_on_game_change on public.games;
 ```
 
-Then run step 3 again to put the old scores back. The `removed_at` column can stay; it's harmless when nothing sets it.
+Then put the old scores back with `select public.rescore_dust_where_changed(50000);`, repeated until it returns 0. The `removed_at` column can stay; it's harmless when nothing sets it.
