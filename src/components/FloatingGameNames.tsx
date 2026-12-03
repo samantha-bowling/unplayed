@@ -36,7 +36,7 @@ const generateGameNamePositions = (gameNames: string[], count: number) => {
         name: shuffledNames[i],
         left: `${randX}%`,
         top: `${randY}%`,
-        delay: i * 0.8 + Math.random() * 4, // Longer, more varied delays
+        delay: i * 0.4 + Math.random() * 2, // names drift in one by one over ~10s
         duration: 10 + Math.random() * 10, // Slower duration between 10-20s
         fontSize: 12 + Math.floor(Math.random() * 6), // Random size between 12-18px
         opacity: 0.6 + Math.random() * 0.3, // Random opacity between 0.6-0.9
@@ -78,11 +78,11 @@ const FloatingGameNames: React.FC<FloatingGameNamesProps> = ({ gameNames, count 
               top,
               left,
               transform: 'translate(-50%, -50%)',
-              animationDelay: `${delay}s`,
               zIndex: Math.floor(Math.random() * 3) + 1,
               opacity: 0,
-              animation: `zen-float-stable-slow ${duration}s ease-in-out infinite alternate, 
-                         zen-fade-in 4s ease-out forwards`,
+              // Delay lives inside the shorthand: a separate animationDelay gets reset by it,
+              // which made every name fade in at once instead of one by one.
+              animation: `zen-float-stable-slow ${duration}s ease-in-out ${delay}s infinite alternate, zen-fade-in 4s ease-out ${delay}s forwards`,
             }}
           >
             <span 
