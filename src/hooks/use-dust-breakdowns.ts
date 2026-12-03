@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { queryKeys } from '@/hooks/use-query-keys';
+import type { Tables } from '@/integrations/supabase/types';
 
 export interface GameDustBreakdown {
   gameId: number;
@@ -28,15 +29,26 @@ export const useDustBreakdowns = () => {
     queryFn: async (): Promise<GameDustBreakdown[]> => {
       if (!user) return [];
 
-      const { data, error } = await supabase
-        .from('game_dust_breakdowns')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('current_dust_score', { ascending: false });
+      // Page through all rows: a single request is capped at 1,000 rows.
+      // Paging needs a stable order, so game_id breaks ties on dust score.
+      const PAGE_SIZE = 1000;
+      const data: Tables<'game_dust_breakdowns'>[] = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data: page, error } = await supabase
+          .from('game_dust_breakdowns')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('current_dust_score', { ascending: false })
+          .order('game_id', { ascending: true })
+          .range(from, from + PAGE_SIZE - 1);
 
-      if (error) {
-        console.error('Error fetching dust breakdowns:', error);
-        return [];
+        if (error) {
+          console.error('Error fetching dust breakdowns:', error);
+          return [];
+        }
+
+        if (page && page.length > 0) data.push(...page);
+        if ((page?.length ?? 0) < PAGE_SIZE) break;
       }
 
       return data.map(breakdown => ({
