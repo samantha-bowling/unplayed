@@ -156,9 +156,9 @@ function sortShelf(list: StoreItem[]): StoreItem[] {
   return [...list].sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
 }
 
-/** The dustiest unplayed games: they get the wall posters. */
+/** The player's most-played games get the wall posters (their favourites, like a fan's bedroom wall). */
 export function posterPicks(inv: Inventory, n: number): StoreItem[] {
-  return inv.shelved.filter((i) => !i.played).sort((a, b) => b.dust - a.dust).slice(0, n);
+  return inv.shelved.filter((i) => i.played).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, n);
 }
 
 /** Newest releases in the library: the New Arrivals wall. */

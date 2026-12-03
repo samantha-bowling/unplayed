@@ -143,7 +143,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // ---- clickable things
   const clickables: Array<{ obj: THREE.Object3D; hit: Exclude<InteriorHit, null> }> = [];
 
-  // ---- posters: the player's dustiest unplayed games, from their own Steam art
+  // ---- posters: the player's most-played games, from their own Steam art (invented posters fill any gaps)
   const POSTER_SPOTS: Array<[number, number, number, number]> = [
     [-W / 2 + 0.12, 1.85, -6.2, Math.PI / 2],
     [-W / 2 + 0.12, 1.85, -10.2, Math.PI / 2],
