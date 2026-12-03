@@ -65,9 +65,35 @@ serve(async (req) => {
 
     const username = userData?.steam_name ?? null;
 
-    // Store the deletion record with optional feedback. No email: the account is
-    // being deleted, so its email should not outlive it.
-    await supabaseAdmin.from('account_deletions').insert({
+    console.log(`Processing account deletion for user ${user.id}`);
+
+    // Delete every per-user row in one database transaction (public.delete_user_data,
+    // service-role only). Either all of the user's data is removed or none of it is,
+    // so a failure can't leave a half-emptied account behind.
+    const { error: dataError } = await supabaseAdmin.rpc('delete_user_data', { p_user_id: user.id });
+
+    if (dataError) {
+      console.error(`delete_user_data failed for ${user.id}: ${dataError.message}`);
+      return new Response(
+        JSON.stringify({ error: 'Failed to delete account. Nothing was removed; please try again.' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Then close the sign-in account itself.
+    const { error: deleteUserError } = await supabaseAdmin.auth.admin.deleteUser(user.id);
+
+    if (deleteUserError) {
+      console.error(`Failed to delete auth user ${user.id}: ${deleteUserError.message}`);
+      return new Response(
+        JSON.stringify({ error: 'Your data was deleted, but the account could not be closed. Please try again.' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Record the completed deletion (with optional feedback) only after it succeeded,
+    // so failed attempts and retries don't add duplicate rows. No email is stored.
+    const { error: recordError } = await supabaseAdmin.from('account_deletions').insert({
       user_id: user.id,
       username,
       feedback: requestData.feedback,
@@ -77,58 +103,8 @@ serve(async (req) => {
       }
     });
 
-    console.log(`Processing account deletion for user ${user.id}`);
-
-    // Delete the user's data from every per-user table, then the profile row, then
-    // the auth account last. Stop on the first error, so a failure never deletes the
-    // account while the user's data is left behind; the user can simply retry.
-    const userTables = [
-      'user_games',
-      'game_picks',
-      'leaderboard_snapshots',
-      'game_dust_breakdowns',
-      'user_metrics',
-      'user_genre_stats',
-      'user_clean_score_breakdowns',
-      'user_spending_metrics',
-      'user_shelf_life',
-      'user_price_refresh_logs',
-      'steam_call_logs',
-    ];
-
-    for (const table of userTables) {
-      const { error } = await supabaseAdmin.from(table).delete().eq('user_id', user.id);
-      if (error) {
-        console.error(`Error deleting from ${table}: ${error.message}`);
-        return new Response(
-          JSON.stringify({ error: 'Failed to delete account data. Nothing else was removed; please try again.' }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-    }
-
-    const { error: profileError } = await supabaseAdmin
-      .from('users')
-      .delete()
-      .eq('id', user.id);
-
-    if (profileError) {
-      console.error(`Error deleting from users: ${profileError.message}`);
-      return new Response(
-        JSON.stringify({ error: 'Failed to delete account data. Please try again.' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    // Finally, delete the auth user itself.
-    const { error: deleteUserError } = await supabaseAdmin.auth.admin.deleteUser(user.id);
-
-    if (deleteUserError) {
-      console.error(`Failed to delete auth user ${user.id}: ${deleteUserError.message}`);
-      return new Response(
-        JSON.stringify({ error: 'Failed to delete account. Please try again.' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    if (recordError) {
+      console.error(`Account ${user.id} deleted, but recording it failed: ${recordError.message}`);
     }
 
     console.log(`Successfully deleted user ${user.id}`);

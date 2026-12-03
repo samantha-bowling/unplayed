@@ -76,7 +76,9 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
               .from('user_games')
               .select('playtime_minutes, game_id, games(name)')
               .eq('user_id', userId)
-              .order('playtime_minutes', { ascending: false })
+              // Same rules as the visitor RPC: skip hidden games, never pick a null playtime.
+              .or('hidden.is.null,hidden.eq.false')
+              .order('playtime_minutes', { ascending: false, nullsFirst: false })
               .limit(1)
               .maybeSingle(),
 

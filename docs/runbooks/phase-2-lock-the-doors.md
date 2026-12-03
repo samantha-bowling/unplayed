@@ -4,17 +4,65 @@
 
 **What changes for users:** nothing visible. Your admin tools keep working because they already send your signed-in session. The nightly leaderboard job keeps working because it uses the service-role key.
 
-**Your time:** about 30 minutes.
+**Your time:** about 45 minutes.
 
-The order matters. Part A adds something new and is harmless on its own. Part B takes old access away, so it waits until the new website is live.
+The order matters:
+
+1. **Pre-checks:** read-only queries, to confirm nothing in the live database depends on what's changing.
+2. **Part A:** adds two database functions. Harmless on their own; the new code needs them.
+3. **Merge, deploy, publish**, then prove the locks work.
+4. **Part B:** takes the old access away. Only after the new website is live.
+
+Run every SQL block in the Supabase **SQL Editor**.
 
 ---
 
-## Part A: add the public "most played game" function (before publishing)
+## 1. Pre-checks (read-only)
 
-Run in the SQL Editor:
+**1a. Scheduled jobs.** On Dec 2 there were two: `daily-leaderboard-calculation` (calls an edge function with the service-role key, which still works after this phase) and `cleanup-old-leaderboard-snapshots` (plain SQL). Re-check in case that's changed:
 
 ```sql
+select jobname, schedule, left(command, 200) as command from cron.job;
+```
+
+Stop and send me the list if any job calls `functions/v1/...` for one of these with anything other than the service-role key: `enhance-header-images`, `fetch-steam-app-details`, `fix-inconsistent-metadata`, `prioritize-smart-queue`, `prioritize-user-games`, `calculate-leaderboard-rankings`, `trigger-leaderboard-calculation`, `get-queue-stats-by-status`.
+
+**1b. Who can read `user_games` today:**
+
+```sql
+select policyname, cmd, roles, qual
+from pg_policies
+where schemaname = 'public' and tablename = 'user_games'
+order by cmd, policyname;
+```
+
+Expected: one SELECT policy, `Allow public read for public profiles`, plus whatever INSERT / UPDATE / DELETE policies exist. **Stop and send me the list** if there's any other policy with `cmd` = `SELECT` or `ALL`: Part B only removes that one, and another broad policy would keep libraries readable.
+
+**1c. The function Part B wraps:**
+
+```sql
+select pg_get_function_result('public.refresh_user_dust_breakdowns(uuid)'::regprocedure) as returns;
+```
+
+Expected: `jsonb`. Anything else: stop and send it to me.
+
+**1d. For later, doesn't block anything:** two more functions the website calls with a user id. Their definitions aren't in the repo, so I can't tell whether they check who's calling:
+
+```sql
+select proname, prosecdef as runs_as_owner, prosrc ilike '%auth.uid%' as checks_caller
+from pg_proc
+where proname in ('calculate_user_metrics_with_clean_score', 'upsert_user_spending_metrics');
+```
+
+Send me the result. If either shows `runs_as_owner = true` and `checks_caller = false`, it has the same gap Part B closes for `refresh_user_dust_breakdowns`, and I'll add it to the next phase.
+
+## 2. Part A: add two database functions (before merging)
+
+Run as one block. Expected: "Success. No rows returned."
+
+```sql
+-- Public profile "most played game": public profiles only, never a hidden game.
+-- Same pattern as the existing get_public_dustiest_game.
 create or replace function public.get_public_top_played_game(p_user_id uuid)
 returns table (game_name text, playtime_minutes integer)
 language plpgsql
@@ -40,37 +88,89 @@ $$;
 
 revoke execute on function public.get_public_top_played_game(uuid) from public;
 grant execute on function public.get_public_top_played_game(uuid) to anon, authenticated;
+
+-- Account deletion: every per-user row in one transaction, so it's all or nothing.
+-- Only the service role (the delete-account function) may run it.
+create or replace function public.delete_user_data(p_user_id uuid)
+returns void
+language sql
+security definer
+set search_path = public, pg_temp
+as $$
+  delete from public.user_games where user_id = p_user_id;
+  delete from public.game_picks where user_id = p_user_id;
+  delete from public.leaderboard_snapshots where user_id = p_user_id;
+  delete from public.game_dust_breakdowns where user_id = p_user_id;
+  delete from public.user_metrics where user_id = p_user_id;
+  delete from public.user_genre_stats where user_id = p_user_id;
+  delete from public.user_clean_score_breakdowns where user_id = p_user_id;
+  delete from public.user_spending_metrics where user_id = p_user_id;
+  delete from public.user_shelf_life where user_id = p_user_id;
+  delete from public.user_price_refresh_logs where user_id = p_user_id;
+  delete from public.steam_call_logs where user_id = p_user_id;
+  delete from public.users where id = p_user_id;
+$$;
+
+revoke execute on function public.delete_user_data(uuid) from public, anon, authenticated;
+grant execute on function public.delete_user_data(uuid) to service_role;
 ```
 
-Expected: "Success. No rows returned." It returns one game (never a hidden one) for public profiles and nothing for private ones, the same pattern as the existing `get_public_dustiest_game`.
+If this errors with something like "relation ... does not exist", nothing was created; send me the error.
 
-## Merge, deploy, publish
+## 3. Merge, deploy, publish
 
-1. Merge the pull request.
-2. **Deploy the edge functions.** In Lovable: "deploy all edge functions". Then in the dashboard, under **Edge Functions**, check that `import-library`, `delete-account` and `get-queue-stats-by-status` show a deploy time after the merge.
-3. **Delete three functions in the dashboard** (Edge Functions → each → Delete): `fix-dust-calculation-function`, `refresh-user-prices`, `refresh-game-price`. Removing their code from git doesn't undeploy them.
-4. **Publish the website** in Lovable (Publish → Update). The public-profile change only reaches visitors after this.
+1. **Merge** the pull request.
+2. **Deploy the edge functions.** In Lovable: "deploy all edge functions". Then in the dashboard under **Edge Functions**, check that **all 11** changed functions show a deploy time after the merge: `enhance-header-images`, `fetch-steam-app-details`, `fix-inconsistent-metadata`, `prioritize-smart-queue`, `prioritize-user-games`, `calculate-leaderboard-rankings`, `trigger-leaderboard-calculation`, `get-queue-stats-by-status`, `delete-account`, `import-library`, `fetch-steam-reviews`. Don't continue until all 11 do.
+3. **Delete three functions** in the dashboard (Edge Functions → each → Delete): `fix-dust-calculation-function`, `refresh-user-prices`, `refresh-game-price`. Removing their code from git doesn't undeploy them.
+4. **Publish the website** in Lovable (Publish → Update).
 
-## Check before Part B
+## 4. Prove the locks work
 
-- **Admin tools still work:** open the admin Queue Manager. The queue stats should load. Then click the button that triggers the leaderboard calculation: that one exercises the service-role path the nightly job uses. If either shows "Forbidden" or "Unauthorized", stop and send me the message.
-- **Public profile still works:** in a private window, open your public profile. The "most played game" should show.
+**4a. Outsiders are refused.** Only run this after step 3.2 shows all 11 deployed, because a function that's still on old code would actually run. In **PowerShell** on your computer, this calls each locked function with only the public key (it's already in your website's code, so it's not a secret). Every line should end in `401`:
 
-## Part B: take the old access away (after publishing)
+```powershell
+$anon = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd3bXlndGhhbnl5Y3ZleXFxc3ByIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDY3NTAxMjUsImV4cCI6MjA2MjMyNjEyNX0.zrL5sYy8LE4ErMRL-W-yuZZR10EYyrgIS9Kj-EfUw80"
+$fns = "enhance-header-images","fetch-steam-app-details","fix-inconsistent-metadata","prioritize-smart-queue","prioritize-user-games","calculate-leaderboard-rankings","trigger-leaderboard-calculation","get-queue-stats-by-status"
+foreach ($f in $fns) {
+  $code = curl.exe -s -o NUL -w "%{http_code}" -X POST "https://gwmygthanyycveyqqspr.supabase.co/functions/v1/$f" -H "Authorization: Bearer $anon" -H "apikey: $anon" -H "Content-Type: application/json" -d "{}"
+  "$f -> $code"
+}
+```
 
-**Dry run first:**
+Anything other than `401`: stop and send me the output.
+
+**4b. You still get in.** Signed in as yourself, open the admin Queue Manager:
+
+- Click the button that triggers the leaderboard calculation. It should report success. That proves the admin path, and also the service-role path the trigger uses to reach `calculate-leaderboard-rankings`.
+- Don't rely on the queue stats loading: the page quietly falls back to counting the queue itself if its function is refused. To check properly, open DevTools (F12) → **Network**, reload the page, and find `get-queue-stats-by-status`: its status should be `200`, not `401` or `403`.
+
+**4c. The nightly job still gets in.** Run the job's own command now instead of waiting for midnight:
 
 ```sql
-select policyname, cmd, roles, qual
-from pg_policies
-where schemaname = 'public' and tablename = 'user_games';
-
-select pg_get_function_result('public.refresh_user_dust_breakdowns(uuid)'::regprocedure) as returns;
+do $$
+declare c text;
+begin
+  select command into c from cron.job where jobname = 'daily-leaderboard-calculation';
+  execute c;
+end $$;
 ```
 
-Expected: a policy named `Allow public read for public profiles` in the list, and `returns` = `jsonb`. If `returns` is anything else, stop and send me both results.
+Wait a minute, then:
 
-**Then run this whole block in one go.** The editor runs it as a single transaction: if any line fails, none of it is applied.
+```sql
+select created, status_code, left(content::text, 120) as response
+from net._http_response
+order by created desc
+limit 3;
+```
+
+The newest row should show `status_code` 200. A 401 or 403 means the job's key didn't pass the check; send me the row. (Check soon after running it: these response rows are cleared after a few hours.)
+
+**4d. Visitors still see profiles.** In a private window, open your public profile: the "most played game" should show.
+
+## 5. Part B: take the old access away (after 4a–4d pass)
+
+Run this whole block in one go. The editor runs it as a single transaction: if any line fails, none of it is applied.
 
 ```sql
 -- 1. The two bulk dust-score functions: only the service role may run them
@@ -89,8 +189,9 @@ begin
   end loop;
 end $$;
 
--- 2. refresh_user_dust_breakdowns: same name the app calls, but only for your
---    own data (or an admin's). The original moves to an internal name.
+-- 2. refresh_user_dust_breakdowns: same name the app calls, but a signed-in user
+--    may only refresh their own data (admins: anyone's). The service role and code
+--    running inside the database (cron jobs, other functions) are trusted.
 alter function public.refresh_user_dust_breakdowns(uuid)
   rename to refresh_user_dust_breakdowns_internal;
 revoke execute on function public.refresh_user_dust_breakdowns_internal(uuid)
@@ -104,10 +205,17 @@ security definer
 set search_path = public, pg_temp
 as $$
 begin
+  -- Trusted: the service role, or anything not arriving through the website's API.
+  if coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role', '') = 'service_role'
+     or session_user <> 'authenticator' then
+    return public.refresh_user_dust_breakdowns_internal(p_user_id);
+  end if;
+
   if auth.uid() is null
      or (p_user_id is distinct from auth.uid() and not public.is_admin(auth.uid())) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+
   return public.refresh_user_dust_breakdowns_internal(p_user_id);
 end;
 $$;
@@ -125,36 +233,46 @@ create policy "Users can read their own games"
   using (auth.uid() = user_id);
 ```
 
-**Confirm:**
+## 6. Confirm Part B
+
+**6a. Function access:**
 
 ```sql
 select
-  has_function_privilege('anon', 'public.recalculate_all_dust_scores()', 'execute') as anon_can_recalculate,
-  has_function_privilege('authenticated', 'public.refresh_user_dust_breakdowns_internal(uuid)', 'execute') as users_can_call_internal,
-  has_function_privilege('authenticated', 'public.refresh_user_dust_breakdowns(uuid)', 'execute') as users_can_call_wrapper;
+  has_function_privilege('anon', 'public.recalculate_all_dust_scores()', 'execute') as anon_all,
+  has_function_privilege('authenticated', 'public.recalculate_all_dust_scores()', 'execute') as users_all,
+  has_function_privilege('anon', 'public.recalculate_dust_scores_batch(integer, uuid)', 'execute') as anon_batch,
+  has_function_privilege('authenticated', 'public.recalculate_dust_scores_batch(integer, uuid)', 'execute') as users_batch,
+  has_function_privilege('authenticated', 'public.refresh_user_dust_breakdowns_internal(uuid)', 'execute') as users_internal,
+  has_function_privilege('authenticated', 'public.refresh_user_dust_breakdowns(uuid)', 'execute') as users_wrapper,
+  has_function_privilege('authenticated', 'public.delete_user_data(uuid)', 'execute') as users_delete_data;
 ```
 
-Expected: `false`, `false`, `true`.
+Expected: `false` for everything except `users_wrapper`, which should be `true`.
 
-## Final checks on the live site
-
-1. Signed in: the library page loads, and the Dust page loads. Refreshing your metrics works (this runs the new `refresh_user_dust_breakdowns`).
-2. Private window: your public profile still shows its most played game.
-3. **Tomorrow morning**, check that the nightly leaderboard job got through the new admin check:
+**6b. Signed-out visitors can't read libraries.** This pretends to be a signed-out visitor for one query, then undoes the pretend:
 
 ```sql
-select created, status_code, left(content::text, 120) as response
-from net._http_response
-order by created desc
-limit 3;
+begin;
+set local role anon;
+select count(*) as rows_anon_can_see from public.user_games;
+rollback;
 ```
 
-The newest row after midnight UTC should show `status_code` 200. A 401 or 403 means the job's key didn't pass the check; send me the row.
+Expected: `0`, or a "permission denied" error (also fine: it means visitors can't read the table at all). A number above 0: send it to me.
+
+**6c. On the live site:** signed in, the library page and the Dust page load, and refreshing your metrics works. In a private window, your public profile still shows its most played game.
+
+**Tomorrow:** the leaderboard should have a new snapshot from the nightly run:
+
+```sql
+select max(snapshot_date) from public.leaderboard_snapshots;
+```
 
 ## Undo
 
-- Code: revert the pull request, then redeploy the functions.
-- Part B:
+- **Code:** revert the pull request, then redeploy the functions.
+- **Part B:**
 
 ```sql
 drop policy if exists "Users can read their own games" on public.user_games;
@@ -167,4 +285,4 @@ grant execute on function public.recalculate_all_dust_scores() to anon, authenti
 grant execute on function public.recalculate_dust_scores_batch(integer, uuid) to anon, authenticated;
 ```
 
-- Part A needs no undo; the function is harmless on its own.
+- **Part A** needs no undo: both functions are harmless on their own. If the code is reverted, the old `delete-account` simply doesn't call `delete_user_data`.
