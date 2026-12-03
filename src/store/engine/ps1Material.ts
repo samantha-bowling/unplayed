@@ -5,13 +5,15 @@ import * as THREE from 'three';
  * nearest-neighbour texture, vertex snapping, 15-bit Bayer dither and light CRT scanlines,
  * applied ONLY to this model so the rest of the store keeps its Pixel 3D look.
  *
- * One adaptation: the store renders into a low-res target (1/3 of the screen), so scanlines take
- * a `scanlinePeriod` in target pixels. The handoff's 4 px period would be 12 screen pixels here.
+ * Scanlines: the store renders into a low-res target (1/3 of the screen), where a 4 px period would
+ * be 12 screen pixels. So with `scanlines: 'screen'` (what the store uses) the material only marks
+ * its pixels (alpha 0 in the target) and PixelRenderer draws the handoff's 4 px / 0.14 scanlines on
+ * those pixels at full screen resolution. `true` keeps the handoff's in-material scanlines.
  */
 export interface PS1Options {
   snapRes?: number;
   dither?: boolean;
-  scanlines?: boolean;
+  scanlines?: boolean | 'screen';
   scanlineStrength?: number;
   scanlinePeriod?: number;
 }
@@ -36,7 +38,7 @@ export function applyPS1Material(root: THREE.Object3D, options: PS1Options = {})
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uSnapRes = { value: snapRes };
       shader.uniforms.uDither = { value: dither ? 1 : 0 };
-      shader.uniforms.uScanlines = { value: scanlines ? 1 : 0 };
+      shader.uniforms.uScanlines = { value: scanlines === 'screen' ? 2 : scanlines ? 1 : 0 };
       shader.uniforms.uScanStrength = { value: scanlineStrength };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform float uSnapRes;')
@@ -72,7 +74,9 @@ if (uDither > 0.5) {
   float d = ps1Bayer(gl_FragCoord.xy) / 255.0;
   gl_FragColor.rgb = floor((gl_FragColor.rgb + d) * 31.0 + 0.5) / 31.0;
 }
-if (uScanlines > 0.5) {
+if (uScanlines > 1.5) {
+  gl_FragColor.a = 0.0; // marker: PixelRenderer adds screen-res scanlines here
+} else if (uScanlines > 0.5) {
   float row = step(${half}.0, mod(floor(gl_FragCoord.y), ${half * 2}.0));
   gl_FragColor.rgb *= (1.0 - row * uScanStrength);
 }`,

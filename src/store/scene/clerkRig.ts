@@ -95,8 +95,8 @@ function aimBone(bone: THREE.Object3D, target: THREE.Vector3, w: number) {
 async function modelRig(): Promise<Rig> {
   const gltf = await new GLTFLoader().loadAsync(SAM_MODEL_URL);
   const root = gltf.scene;
-  // the store renders at 1/3 resolution, so the scanlines get a 2 px period (6 screen px)
-  applyPS1Material(root, { snapRes: 180, dither: true, scanlines: true, scanlineStrength: 0.12, scanlinePeriod: 2 });
+  // the handoff's settings; scanlines are drawn at screen resolution by PixelRenderer (4 px, 0.14)
+  applyPS1Material(root, { snapRes: 180, dither: true, scanlines: 'screen' });
   root.traverse((o) => {
     o.frustumCulled = false; // skinned bounds don't follow the animation
   });

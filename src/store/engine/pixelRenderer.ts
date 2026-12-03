@@ -50,10 +50,17 @@ export class PixelRenderer {
       magFilter: THREE.NearestFilter,
     });
     const blit = new THREE.ShaderMaterial({
-      uniforms: { t: { value: this.target.texture } },
+      uniforms: { t: { value: this.target.texture }, uScan: { value: 0.14 }, uPeriod: { value: 4 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader:
-        'uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = vec4(linearToOutputTexel(texture2D(t, vUv)).rgb, 1.0); }',
+      // Pixels a character marked (alpha 0, see ps1Material) get CRT scanlines at full screen resolution:
+      // SAM's handoff spec, 4 px period at 0.14, on her pixels only.
+      fragmentShader: `uniform sampler2D t; uniform float uScan; uniform float uPeriod; varying vec2 vUv;
+void main(){
+  vec4 c = texture2D(t, vUv);
+  vec3 rgb = c.rgb;
+  if (c.a < 0.5) rgb *= 1.0 - step(uPeriod * 0.5, mod(floor(gl_FragCoord.y), uPeriod)) * uScan;
+  gl_FragColor = vec4(linearToOutputTexel(vec4(rgb, 1.0)).rgb, 1.0);
+}`,
       depthTest: false,
       depthWrite: false,
     });
