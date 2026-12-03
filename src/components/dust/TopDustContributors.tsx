@@ -97,7 +97,7 @@ const TopDustContributors: React.FC<TopDustContributorsProps> = ({ contributors 
                       </div>
                     </TooltipTrigger>
                     <TooltipContent>
-                      <p>Enhanced 5-factor dust score: Quality + Price + Age + Genre + Playtime</p>
+                      <p>Dust score: (Quality + Price + Age + Genre) × playtime factor</p>
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
