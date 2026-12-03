@@ -1169,6 +1169,10 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: Json
       }
+      calculate_user_metrics_with_clean_score_internal: {
+        Args: { p_user_id: string }
+        Returns: Json
+      }
       calculate_user_spending_metrics: {
         Args: { p_user_id: string }
         Returns: Json
@@ -1306,6 +1310,10 @@ export type Database = {
         Returns: undefined
       }
       upsert_user_spending_metrics: {
+        Args: { p_user_id: string }
+        Returns: Json
+      }
+      upsert_user_spending_metrics_internal: {
         Args: { p_user_id: string }
         Returns: Json
       }
