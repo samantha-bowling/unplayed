@@ -9,6 +9,8 @@ export interface ImportResult {
   totalProcessed: number;
   errors: string[];
   warnings: string[];
+  /** Steam app ids whose user_games rows were actually inserted (only set by safeImportNewGames). */
+  importedGameIds?: number[];
 }
 
 /**
@@ -27,7 +29,8 @@ export async function safeImportNewGames(
     existingGamesUpdated: 0,
     totalProcessed: 0,
     errors: [],
-    warnings: []
+    warnings: [],
+    importedGameIds: []
   };
 
   if (newGames.length === 0) {
@@ -52,11 +55,14 @@ export async function safeImportNewGames(
         // Don't overwrite existing header_image or other enriched data
       }));
 
+      // Insert-only: if another user already has this game, its row may be enriched
+      // (header image, price, genres). Overwriting it here replaced the enriched image
+      // with Steam's small icon.
       const { error: gamesError } = await supabase
         .from('games')
         .upsert(gameUpserts, {
           onConflict: 'id',
-          ignoreDuplicates: false
+          ignoreDuplicates: true
         });
 
       if (gamesError) {
@@ -89,6 +95,7 @@ export async function safeImportNewGames(
 
       result.newGamesImported += batch.length;
       result.totalProcessed += batch.length;
+      result.importedGameIds!.push(...batch.map(game => game.appid));
       
       console.log(`✅ Batch ${Math.floor(i / BATCH_SIZE) + 1} completed: ${batch.length} games`);
 

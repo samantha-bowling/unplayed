@@ -342,11 +342,16 @@ serve(async (req) => {
           if (importResult.newGamesImported > 0) {
             console.log(`🎯 Queueing ${importResult.newGamesImported} new games for enrichment...`);
             try {
-              const queueInserts = newGames.slice(0, importResult.newGamesImported).map(game => ({
-                app_id: game.appid,
-                name: game.name,
-                priority: 50 // Medium priority for newly imported games
-              }));
+              // Queue exactly the games that were inserted. Slicing newGames by count
+              // queued the wrong ones whenever an earlier batch had failed.
+              const importedIds = new Set(importResult.importedGameIds ?? []);
+              const queueInserts = newGames
+                .filter(game => importedIds.has(game.appid))
+                .map(game => ({
+                  app_id: game.appid,
+                  name: game.name,
+                  priority: 50 // Medium priority for newly imported games
+                }));
 
               const { error: queueError } = await supabase
                 .from('steam_app_queue')
