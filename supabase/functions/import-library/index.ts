@@ -3,7 +3,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { fetchCompleteSteamLibrary, validateLibraryCompleteness } from '../shared/enhanced-steam-api-utils.ts';
-import { safeImportNewGames, updateExistingGamesPlaytime } from '../shared/import-analysis-utils.ts';
+import { markRemovedGames, safeImportNewGames, updateExistingGamesPlaytime } from '../shared/import-analysis-utils.ts';
 import { getErrorMessage } from '../shared/error-utils.ts';
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -305,18 +305,26 @@ serve(async (req) => {
     // Step 2: Analyze what needs to be imported vs updated
     console.log("🔍 Analyzing library for import...");
     
-    // Get existing user games
-    const { data: existingUserGames, error: existingError } = await supabase
-      .from('user_games')
-      .select('game_id')
-      .eq('user_id', userId);
-    
-    if (existingError) {
-      console.error('Error fetching existing user games:', existingError);
-      throw existingError;
+    // Get existing user games. Paged: a single request stops at 1,000 rows, which
+    // made games past the first 1,000 look new on every import.
+    const existingUserGames: { game_id: number }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data: page, error: existingError } = await supabase
+        .from('user_games')
+        .select('game_id')
+        .eq('user_id', userId)
+        .order('id', { ascending: true })
+        .range(from, from + 999);
+
+      if (existingError) {
+        console.error('Error fetching existing user games:', existingError);
+        throw existingError;
+      }
+      existingUserGames.push(...(page ?? []));
+      if ((page?.length ?? 0) < 1000) break;
     }
     
-    const existingGameIds = new Set(existingUserGames?.map(ug => ug.game_id) || []);
+    const existingGameIds = new Set(existingUserGames.map(ug => Number(ug.game_id)));
     console.log(`📚 User already has ${existingGameIds.size} games imported`);
     
     // Separate new games from existing games
@@ -389,6 +397,25 @@ serve(async (req) => {
           results.existingGamesUpdated = updateResult.existingGamesUpdated;
           results.errors.push(...updateResult.errors);
           results.warnings.push(...updateResult.warnings);
+        }
+
+        // Step 5: games no longer in the Steam library are marked removed, not deleted.
+        try {
+          const removal = await markRemovedGames(
+            supabase,
+            userId,
+            existingGameIds,
+            new Set(steamGames.map((g: any) => Number(g.appid)))
+          );
+          if (removal.skippedReason) {
+            console.warn(`⚠️ ${removal.skippedReason}`);
+            results.warnings.push(removal.skippedReason);
+          } else if (removal.removed > 0) {
+            console.log(`🗑️ Marked ${removal.removed} games as removed from the Steam library`);
+          }
+        } catch (removalError) {
+          console.error('Failed to mark removed games:', removalError);
+          results.warnings.push('Failed to mark games no longer in the Steam library');
         }
 
         results.totalProcessed = results.newGamesImported + results.existingGamesUpdated;

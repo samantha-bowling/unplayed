@@ -9,9 +9,10 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTo
 import ShelfLife from '@/components/ShelfLife';
 import { parseDateOnly, isFutureDate } from '@/utils/date-only';
 import { safePercent } from '@/utils/safe-percent';
+import { isUnplayedMinutes } from '@/lib/library-rules';
 
 const LibraryShelfLifeTab = () => {
-  const { games: libraryGames } = useLibraryData();
+  const { countedGames: libraryGames } = useLibraryData();
 
   // Calculate shelf life statistics
   const shelfLifeStats = React.useMemo(() => {
@@ -39,8 +40,7 @@ const LibraryShelfLifeTab = () => {
     }> = [];
 
     libraryGames.forEach(game => {
-      const playtime = game.userGame?.playtime_minutes || 0;
-      const isUnplayed = playtime === 0;
+      const isUnplayed = isUnplayedMinutes(game.userGame?.playtime_minutes);
       const releaseDate = parseDateOnly(game.release_date);
       
       // Upcoming (future) releases have no age yet: leave them out of age stats

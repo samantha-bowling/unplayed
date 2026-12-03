@@ -64,13 +64,9 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
               .order('game_count', { ascending: false })
               .limit(5),
 
-            supabase
-              .from('game_dust_breakdowns')
-              .select('game_name, current_dust_score, header_image')
-              .eq('user_id', userId)
-              .order('current_dust_score', { ascending: false })
-              .limit(1)
-              .maybeSingle(),
+            // Same RPC as visitors: skips hidden and removed games. Owners can
+            // read their own even when the profile is private.
+            supabase.rpc('get_public_dustiest_game', { p_user_id: userId }),
 
             supabase
               .from('user_games')
@@ -107,7 +103,12 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
         return {
           metrics: metricsResult.data,
           genreStats: genreStatsResult.data || [],
-          dustiestGame: dustiestGameResult.data,
+          dustiestGame: (() => {
+            const row = Array.isArray(dustiestGameResult.data) ? dustiestGameResult.data[0] : null;
+            return row
+              ? { game_name: row.game_name, current_dust_score: row.current_dust_score, header_image: row.header_image ?? undefined }
+              : null;
+          })(),
           topPlayedGame,
           leaderboardRank: leaderboardResult.data?.ranking || null,
         };

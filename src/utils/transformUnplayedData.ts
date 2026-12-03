@@ -3,14 +3,17 @@ import { UnplayedDataType, GameListItem } from '@/types/unplayed-data.types';
 import { calculateCleanScore } from './clean-score-utils';
 import { processGenres, countGenres } from './genre-processing';
 import { calculateRecentlyPlayedGames as calculateRecentlyPlayed } from './activity-insights';
+import { isCounted, isPlayedMinutes, isUnplayedMinutes } from '@/lib/library-rules';
 
 /**
  * Transforms user game data into a structured format for the dashboard.
  * Uses enhanced dust score and clean score calculations.
+ * Hidden and removed games are left out of every number and the picker.
  */
 export const transformUserGameData = (
-  userGamesData: any[]
+  allUserGames: any[]
 ): UnplayedDataType => {
+  const userGamesData = allUserGames.filter(isCounted);
 
   // Initialize accumulators
   let totalPlaytime = 0;
@@ -64,14 +67,14 @@ export const transformUserGameData = (
 
 
   // Calculate unplayed games count
-  const unplayedGames = gamesList.filter(game => game.playtimeMinutes === 0).length;
+  const unplayedGames = gamesList.filter(game => isUnplayedMinutes(game.playtimeMinutes)).length;
 
   // Process genres using consolidated logic
   const genreCounts = countGenres(userGamesData);
   const genresArray = processGenres(genreCounts);
 
   // Calculate shelf life - get oldest unplayed games by RELEASE DATE only
-  const unplayedGamesList = gamesList.filter(game => game.playtimeMinutes === 0);
+  const unplayedGamesList = gamesList.filter(game => isUnplayedMinutes(game.playtimeMinutes));
   const shelfLife = unplayedGamesList
     .filter(game => game.releaseDate) // Only games with release dates
     .sort((a, b) => {
@@ -101,7 +104,7 @@ export const transformUserGameData = (
   // Calculate recently played games count using standardized method from activity-insights
   const recentlyPlayedCount = calculateRecentlyPlayed(gamesList);
 
-  const playedGames = gamesList.filter(game => game.playtimeMinutes > 0).length;
+  const playedGames = gamesList.filter(game => isPlayedMinutes(game.playtimeMinutes)).length;
   const totalPlaytimeHours = totalPlaytime / 60;
 
   // Calculate enhanced clean score using the simplified algorithm

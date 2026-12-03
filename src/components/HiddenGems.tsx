@@ -5,18 +5,19 @@ import { Button } from '@/components/ui/button';
 import { Gem, Play, Star } from 'lucide-react';
 import { useLibraryData } from '@/hooks/use-library-data';
 import { getBestGameImage, formatGameTitle } from '@/utils/image-utils';
+import { isUnplayedMinutes } from '@/lib/library-rules';
 
 const HiddenGems = () => {
-  const { games } = useLibraryData();
+  const { countedGames: games } = useLibraryData();
 
   // Find hidden gems: unplayed/low playtime games with high Metacritic scores
   const hiddenGems = React.useMemo(() => {
     return games
       .filter(game => {
-        // Filter for unplayed or very low playtime games (≤ 30 minutes)
+        // Unplayed games (under 30 minutes) with high Metacritic scores
         const playtime = game.userGame?.playtime_minutes || 0;
         const hasHighScore = game.metacritic_score && game.metacritic_score >= 70;
-        return playtime <= 30 && hasHighScore;
+        return isUnplayedMinutes(playtime) && hasHighScore;
       })
       .sort((a, b) => (b.metacritic_score || 0) - (a.metacritic_score || 0))
       .slice(0, 3)

@@ -10,16 +10,14 @@ import LibraryShelfLifeTab from "@/components/LibraryShelfLifeTab";
 import LibraryGameDNA from "@/components/LibraryGameDNA";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLibraryData } from "@/hooks/use-library-data";
+import { isUnplayedMinutes } from '@/lib/library-rules';
 
 const LibraryPage = () => {
-  const { games: libraryGames, markAsPlayed } = useLibraryData();
+  const { countedGames: libraryGames, markAsPlayed } = useLibraryData();
 
   // Calculate stats from library data
   const totalGames = libraryGames.length;
-  const unplayedGames = libraryGames.filter(game => {
-    const playtime = game.userGame?.playtime_minutes || 0;
-    return playtime === 0;
-  }).length;
+  const unplayedGames = libraryGames.filter(game => isUnplayedMinutes(game.userGame?.playtime_minutes)).length;
 
   const handleMarkAsPlayed = async (gameId: number) => {
     // Find the user game record and mark as played

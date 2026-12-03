@@ -4,6 +4,7 @@ import useUnplayedData from '@/hooks/useUnplayedData';
 import { GameListItem } from '@/types/unplayed-data.types';
 import { filterGamesByMood, filterOutRecentPicks } from '@/utils/game-mapping';
 import { useAuth } from '@/context/AuthContext';
+import { isUnplayedMinutes } from '@/lib/library-rules';
 
 type PickerScope = 'unplayed' | 'all';
 
@@ -106,7 +107,7 @@ export const useSessionPicker = () => {
     
     let gamePool = unplayedData.gamesList;
     if (scope === 'unplayed') {
-      gamePool = gamePool.filter(game => game.playtimeMinutes === 0);
+      gamePool = gamePool.filter(game => isUnplayedMinutes(game.playtimeMinutes));
     }
     
     let moodFiltered = gamePool;

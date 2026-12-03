@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { RAINBOW_COLORS } from '@/utils/genre-processing';
 
 const GenreWordCloud = () => {
-  const { games: libraryGames } = useLibraryData();
+  const { countedGames: libraryGames } = useLibraryData();
 
   // Calculate genre statistics
   const genreStats = React.useMemo(() => {

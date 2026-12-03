@@ -80,7 +80,7 @@ const PLAYTIME_TIERS = [
 ];
 
 const LibraryOverview = () => {
-  const { games: libraryGames } = useLibraryData();
+  const { countedGames: libraryGames } = useLibraryData();
   const { data: userMetrics } = useUserMetrics();
 
   // Calculate overview statistics

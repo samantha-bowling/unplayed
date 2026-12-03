@@ -13,6 +13,7 @@ import SteamLoader from './SteamLoader';
 import GameCard from './GameCard';
 import { devLog } from '../lib/dev-log';
 import { getPageWindow } from '@/utils/pagination';
+import { isUnplayedMinutes } from '@/lib/library-rules';
 
 interface LibraryPreviewProps {
   zenModeFullScreen?: boolean;
@@ -81,9 +82,7 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
 
     // Filter to only unplayed games if onlyUnplayed is true
     if (onlyUnplayed) {
-      filtered = filtered.filter(game => 
-        !game.userGame.playtime_minutes || game.userGame.playtime_minutes === 0
-      );
+      filtered = filtered.filter(game => isUnplayedMinutes(game.userGame.playtime_minutes));
     }
 
     return filtered;

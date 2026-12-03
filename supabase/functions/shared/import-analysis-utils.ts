@@ -152,6 +152,8 @@ export async function updateExistingGamesPlaytime(
         .update({
           playtime_minutes: update.playtime_minutes,
           last_played_date: update.last_played_date,
+          // Back in the Steam library (e.g. a license restored): count it again.
+          removed_at: null,
         })
         .eq('user_id', userId)
         .eq('game_id', update.game_id);
@@ -174,4 +176,46 @@ export async function updateExistingGamesPlaytime(
   }
 
   return result;
+}
+
+/**
+ * Marks games that are no longer in the user's Steam library as removed (refunds,
+ * revoked licenses, family sharing ended). They're kept, with notes and hidden
+ * state, but left out of every number; a later import that sees them again
+ * clears the mark (updateExistingGamesPlaytime).
+ *
+ * Safety: if Steam returned far fewer games than we have, the response is more
+ * likely incomplete than a mass refund, so nothing is marked.
+ */
+export async function markRemovedGames(
+  supabase: any,
+  userId: string,
+  knownGameIds: Iterable<number>,
+  steamGameIds: Set<number>
+): Promise<{ removed: number; skippedReason: string | null }> {
+  const known = [...knownGameIds];
+  const gone = known.filter(id => !steamGameIds.has(id));
+  if (gone.length === 0) return { removed: 0, skippedReason: null };
+
+  if (gone.length > 20 && steamGameIds.size < known.length * 0.5) {
+    return {
+      removed: 0,
+      skippedReason: `Steam returned ${steamGameIds.size} games but ${known.length} are on file; not marking ${gone.length} as removed`,
+    };
+  }
+
+  let removed = 0;
+  const now = new Date().toISOString();
+  for (let i = 0; i < gone.length; i += 200) {
+    const { data, error } = await supabase
+      .from('user_games')
+      .update({ removed_at: now })
+      .eq('user_id', userId)
+      .in('game_id', gone.slice(i, i + 200))
+      .is('removed_at', null)
+      .select('id');
+    if (error) throw error;
+    removed += data?.length ?? 0;
+  }
+  return { removed, skippedReason: null };
 }
