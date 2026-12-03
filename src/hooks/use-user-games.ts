@@ -1,0 +1,94 @@
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/context/AuthContext';
+import type { Tables } from '@/integrations/supabase/types';
+import { fetchAllUserGames } from '@/utils/fetch-all-user-games';
+
+/**
+ * The signed-in user's full library: one row per owned game, with the game's
+ * catalog details nested under `games`. This is the single source of truth for
+ * library data. New features should read from this hook rather than adding
+ * their own `user_games` queries. (Existing hooks such as use-library-data and
+ * useUnplayedData will move onto it later.)
+ *
+ * - Every owned game, past the 1,000-row API limit (pages are fetched in a
+ *   stable order).
+ * - Read-only. Hidden games are included; filter on `hidden` if needed.
+ * - `games.id` is the Steam appid.
+ * - Played vs unplayed: use `isPlayed()` (any recorded playtime).
+ * - Refreshes automatically after an import or a library change: its cache key
+ *   sits under ['libraryGames', userId], which those flows already invalidate.
+ */
+
+export type UserGameDetails = Pick<
+  Tables<'games'>,
+  | 'id'
+  | 'name'
+  | 'genres'
+  | 'release_date'
+  | 'header_image'
+  | 'image_url'
+  | 'price_cents'
+  | 'metacritic_score'
+>;
+
+export type UserGame = Pick<
+  Tables<'user_games'>,
+  | 'id'
+  | 'game_id'
+  | 'playtime_minutes'
+  | 'last_played_date'
+  | 'dust_score'
+  | 'hidden'
+  | 'acquisition_date'
+  | 'notes'
+> & {
+  /** Catalog details. Can be null if the game row hasn't been created yet. */
+  games: UserGameDetails | null;
+};
+
+const USER_GAMES_SELECT = `
+  id,
+  game_id,
+  playtime_minutes,
+  last_played_date,
+  dust_score,
+  hidden,
+  acquisition_date,
+  notes,
+  games:game_id (
+    id,
+    name,
+    genres,
+    release_date,
+    header_image,
+    image_url,
+    price_cents,
+    metacritic_score
+  )
+`;
+
+/** Cache key for useUserGames. Nested under ['libraryGames', userId] on purpose (see above). */
+export const userGamesQueryKey = (userId: string | undefined) =>
+  ['libraryGames', userId, 'all'] as const;
+
+/** True if the user has any recorded playtime for this game. */
+export const isPlayed = (game: Pick<UserGame, 'playtime_minutes'>): boolean =>
+  (game.playtime_minutes ?? 0) > 0;
+
+export function useUserGames() {
+  const { user } = useAuth();
+  const userId = user?.id;
+
+  return useQuery({
+    queryKey: userGamesQueryKey(userId),
+    enabled: Boolean(userId),
+    queryFn: async (): Promise<UserGame[]> => {
+      if (!userId) return [];
+      const rows = await fetchAllUserGames(userId, USER_GAMES_SELECT, {
+        column: 'id',
+        ascending: true,
+      });
+      return rows as UserGame[];
+    },
+  });
+}
