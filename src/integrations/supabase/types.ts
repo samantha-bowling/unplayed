@@ -1276,6 +1276,10 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: Json
       }
+      refresh_user_dust_breakdowns_internal: {
+        Args: { p_user_id: string }
+        Returns: Json
+      }
       revoke_role: {
         Args: {
           target_role: Database["public"]["Enums"]["app_role"]
