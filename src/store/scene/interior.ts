@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { disposeScene, type Stage } from '../engine/pixelRenderer';
+import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, coverTexture, fittedLabelTexture, hex, labelTexture, px } from '../engine/textures';
 import { loadCover } from '../engine/shelfArt';
 import { DOOR_SKY, phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
@@ -716,6 +716,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const keys = new Set<string>();
   const raycaster = new THREE.Raycaster();
   raycaster.far = 9;
+  raycaster.layers.enableAll(); // SAM's model lives on the full-resolution layer
 
   const hit = (ndc: THREE.Vector2): InteriorHit => {
     raycaster.setFromCamera(ndc, camera);
@@ -746,6 +747,11 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const up = new THREE.Vector3(0, 1, 0);
   const R = 0.25;
   const blocked = (x: number, z: number) => blocks.some(([a, b, c, d]) => x > a - R && x < b + R && z > c - R && z < d + R);
+
+  // lights reach the full-resolution layer (SAM) too
+  scene.traverse((o) => {
+    if ((o as THREE.Light).isLight) o.layers.enable(HI_RES_LAYER);
+  });
 
   return {
     scene,

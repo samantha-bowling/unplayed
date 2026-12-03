@@ -4,7 +4,22 @@ import * as THREE from 'three';
  * One WebGL context for the whole store. Scenes ("stages") render into a low-res target that is
  * upscaled with nearest filtering: that's the Pixel 3D look. Swap stages (exterior -> interior)
  * without creating a new context.
+ *
+ * Objects on HI_RES_LAYER (SAM's full model) skip the low-res pass and are drawn afterwards at full
+ * screen resolution, hidden where the low-res scene is in front of them (see hiResUniforms).
  */
+export const HI_RES_LAYER = 1;
+
+/** Shared by full-resolution materials: the low-res scene's depth, and the screen size to sample it. */
+export const hiResUniforms = {
+  uSceneDepth: { value: null as THREE.Texture | null },
+  uScreen: { value: new THREE.Vector2(1, 1) },
+};
+
+/** Put an object (and its children) on the full-resolution layer only. */
+export function useHiResLayer(root: THREE.Object3D) {
+  root.traverse((o) => o.layers.set(HI_RES_LAYER));
+}
 export interface Stage {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -48,19 +63,14 @@ export class PixelRenderer {
     this.target = new THREE.WebGLRenderTarget(2, 2, {
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
+      depthTexture: new THREE.DepthTexture(2, 2),
     });
+    hiResUniforms.uSceneDepth.value = this.target.depthTexture;
     const blit = new THREE.ShaderMaterial({
-      uniforms: { t: { value: this.target.texture }, uScan: { value: 0.14 }, uPeriod: { value: 4 } },
+      uniforms: { t: { value: this.target.texture } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      // Pixels a character marked (alpha 0, see ps1Material) get CRT scanlines at full screen resolution:
-      // SAM's handoff spec, 4 px period at 0.14, on her pixels only.
-      fragmentShader: `uniform sampler2D t; uniform float uScan; uniform float uPeriod; varying vec2 vUv;
-void main(){
-  vec4 c = texture2D(t, vUv);
-  vec3 rgb = c.rgb;
-  if (c.a < 0.5) rgb *= 1.0 - step(uPeriod * 0.5, mod(floor(gl_FragCoord.y), uPeriod)) * uScan;
-  gl_FragColor = vec4(linearToOutputTexel(vec4(rgb, 1.0)).rgb, 1.0);
-}`,
+      fragmentShader:
+        'uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = vec4(linearToOutputTexel(texture2D(t, vUv)).rgb, 1.0); }',
       depthTest: false,
       depthWrite: false,
     });
@@ -88,10 +98,23 @@ void main(){
       const dt = Math.min(0.05, (now - this.last) / 1000);
       this.last = now;
       this.stage.update(dt, now / 1000);
+      const { scene, camera } = this.stage;
+      camera.layers.set(0);
       this.renderer.setRenderTarget(this.target);
-      this.renderer.render(this.stage.scene, this.stage.camera);
+      this.renderer.render(scene, camera);
       this.renderer.setRenderTarget(null);
       this.renderer.render(this.blitScene, this.blitCam);
+      // full-resolution pass: only HI_RES_LAYER objects, over the upscaled image
+      // (a colour background would force a clear and wipe the upscaled image, so lift it for this pass)
+      const bg = scene.background;
+      scene.background = null;
+      camera.layers.set(HI_RES_LAYER);
+      this.renderer.autoClear = false;
+      this.renderer.clearDepth();
+      this.renderer.render(scene, camera);
+      this.renderer.autoClear = true;
+      camera.layers.set(0);
+      scene.background = bg;
     };
     this.raf = requestAnimationFrame(frame);
   }
@@ -105,6 +128,7 @@ void main(){
     const w = Math.max(2, this.canvas.clientWidth);
     const h = Math.max(2, this.canvas.clientHeight);
     this.renderer.setSize(w, h, false);
+    hiResUniforms.uScreen.value.set(w, h);
     const th = Math.max(2, Math.round(h / this.divisor));
     this.target.setSize(Math.max(2, Math.round((th * w) / h)), th);
     if (this.stage) {
