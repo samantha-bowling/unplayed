@@ -321,7 +321,6 @@ export type Database = {
           price_cents: number | null
           publisher: string[] | null
           release_date: string | null
-          screenshots: string[] | null
           updated_at: string
         }
         ComputedFields: never
@@ -340,7 +339,6 @@ export type Database = {
           price_cents?: number | null
           publisher?: string[] | null
           release_date?: string | null
-          screenshots?: string[] | null
           updated_at?: string
         }
         Update: {
@@ -358,7 +356,6 @@ export type Database = {
           price_cents?: number | null
           publisher?: string[] | null
           release_date?: string | null
-          screenshots?: string[] | null
           updated_at?: string
         }
         Relationships: []
@@ -1171,6 +1168,7 @@ export type Database = {
         Returns: Json
       }
       can_user_refresh_prices: { Args: { p_user_id: string }; Returns: Json }
+      delete_user_data: { Args: { p_user_id: string }; Returns: undefined }
       get_all_user_roles: {
         Args: Record<PropertyKey, never>
         Returns: {
