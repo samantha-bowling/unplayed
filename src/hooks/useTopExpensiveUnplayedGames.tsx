@@ -25,56 +25,87 @@ export const useTopExpensiveUnplayedGames = () => {
 
       devLog('Fetching top expensive unplayed games...');
 
-      // Get unplayed games with prices, sorted by price descending
-      const { data: gamesData, error: gamesError } = await supabase
-        .from('user_games')
-        .select(`
-          game_id,
-          games!inner(
-            id,
-            name,
-            header_image
-          )
-        `)
-        .eq('user_id', user.id)
-        .eq('playtime_minutes', 0)
-        .limit(50); // Get more than we need to filter properly
+      // Prices live in game_prices (no FK to user_games, so the database
+      // can't order user_games by them). For correctness, load ALL of the
+      // user's unplayed, non-hidden games (paged past the 1,000-row cap),
+      // then look up their prices in chunks and pick the 3 priciest.
+      const PAGE_SIZE = 1000;
+      const unplayedGames: Array<{ game_id: number; games: { id: number; name: string; header_image: string | null } }> = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data: page, error: gamesError } = await supabase
+          .from('user_games')
+          .select(`
+            game_id,
+            games!inner(
+              id,
+              name,
+              header_image
+            )
+          `)
+          .eq('user_id', user.id)
+          .or('playtime_minutes.is.null,playtime_minutes.eq.0')
+          .or('hidden.is.null,hidden.eq.false')
+          .order('id', { ascending: true })
+          .range(from, from + PAGE_SIZE - 1);
 
-      if (gamesError) {
-        console.error('Error fetching unplayed games:', gamesError);
-        throw gamesError;
+        if (gamesError) {
+          console.error('Error fetching unplayed games:', gamesError);
+          throw gamesError;
+        }
+
+        if (page && page.length > 0) unplayedGames.push(...page);
+        if ((page?.length ?? 0) < PAGE_SIZE) break;
       }
 
-      if (!gamesData || gamesData.length === 0) {
+      if (unplayedGames.length === 0) {
         return [];
       }
 
-      // Get game IDs for price lookup
-      const gameIds = gamesData.map(item => item.game_id);
-
-      // Get prices for these games from game_prices table
-      const { data: pricesData, error: pricesError } = await supabase
-        .from('game_prices')
-        .select('app_id, final_price_cents, currency')
-        .in('app_id', gameIds)
-        .not('final_price_cents', 'is', null)
-        .gt('final_price_cents', 0) // Only paid games
-        .order('final_price_cents', { ascending: false })
-        .limit(3);
-
-      if (pricesError) {
-        console.error('Error fetching game prices:', pricesError);
-        throw pricesError;
+      // Look up prices in chunks to keep request URLs short
+      const gameIds = unplayedGames.map(item => item.game_id);
+      const CHUNK_SIZE = 200;
+      const chunks: number[][] = [];
+      for (let i = 0; i < gameIds.length; i += CHUNK_SIZE) {
+        chunks.push(gameIds.slice(i, i + CHUNK_SIZE));
       }
 
-      if (!pricesData || pricesData.length === 0) {
+      const chunkResults = await Promise.all(chunks.map(chunk =>
+        supabase
+          .from('game_prices')
+          .select('app_id, final_price_cents, currency')
+          .in('app_id', chunk)
+          .not('final_price_cents', 'is', null)
+          .gt('final_price_cents', 0) // Only paid games
+      ));
+
+      // Highest price per game (guards against duplicate price rows)
+      const priceByGame = new Map<number, { app_id: number; final_price_cents: number; currency: string | null }>();
+      for (const { data: pricesData, error: pricesError } of chunkResults) {
+        if (pricesError) {
+          console.error('Error fetching game prices:', pricesError);
+          throw pricesError;
+        }
+        for (const row of pricesData || []) {
+          if (row.final_price_cents == null) continue;
+          const existing = priceByGame.get(row.app_id);
+          if (!existing || row.final_price_cents > existing.final_price_cents) {
+            priceByGame.set(row.app_id, { app_id: row.app_id, final_price_cents: row.final_price_cents, currency: row.currency });
+          }
+        }
+      }
+
+      const pricesData = Array.from(priceByGame.values())
+        .sort((a, b) => b.final_price_cents - a.final_price_cents || a.app_id - b.app_id)
+        .slice(0, 3);
+
+      if (pricesData.length === 0) {
         return [];
       }
 
       // Match games with prices and format result
       const result: TopExpensiveGame[] = pricesData
         .map(priceItem => {
-          const gameData = gamesData.find(g => g.game_id === priceItem.app_id);
+          const gameData = unplayedGames.find(g => g.game_id === priceItem.app_id);
           if (!gameData) return null;
 
           return {

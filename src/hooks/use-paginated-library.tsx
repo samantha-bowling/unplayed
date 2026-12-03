@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import { LibraryGame, SortOption } from '@/hooks/use-library-data';
@@ -54,6 +54,7 @@ export type PaginatedLibraryResult = {
  */
 export function usePaginatedLibrary(): PaginatedLibraryResult {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   
   // Pagination state
   const [pagination, setPagination] = useState<PaginationOptions>({
@@ -79,18 +80,24 @@ export function usePaginatedLibrary(): PaginatedLibraryResult {
     queryFn: async () => {
       if (!user) throw new Error('User not authenticated');
       
+      const searchTerm = filters.search?.trim() ?? '';
+      
+      // Search filters through the embedded games relation (inner join) so it
+      // only scans this user's library, not the global catalog.
       let query = supabase
         .from('user_games')
-        .select('game_id', { count: 'exact' })
+        .select(searchTerm ? 'game_id, games!inner(name)' : 'game_id', { count: 'exact' })
         .eq('user_id', user.id);
       
       // Apply filters
+      // NULL counts as "not hidden" / "unplayed". Separate .or() calls are
+      // sent as separate `or` params, which PostgREST ANDs together.
       if (filters.hideIgnored) {
-        query = query.eq('hidden', false);
+        query = query.or('hidden.is.null,hidden.eq.false');
       }
       
       if (filters.onlyUnplayed) {
-        query = query.eq('playtime_minutes', 0);
+        query = query.or('playtime_minutes.is.null,playtime_minutes.eq.0');
       }
       
       // Handle genre filtering
@@ -120,28 +127,8 @@ export function usePaginatedLibrary(): PaginatedLibraryResult {
       }
       
       // Apply search filter if provided
-      if (filters.search && filters.search.trim() !== '') {
-        try {
-          const { data: gameIds, error: searchError } = await supabase
-            .from('games')
-            .select('id')
-            .ilike('name', `%${filters.search.trim()}%`);
-          
-          if (searchError) {
-            console.error('Error searching games:', searchError);
-            return { count: 0 };
-          }
-          
-          if (gameIds && gameIds.length > 0) {
-            query = query.in('game_id', gameIds.map(g => g.id));
-          } else {
-            devLog('No games found matching search:', filters.search);
-            return { count: 0 };
-          }
-        } catch (error) {
-          console.error('Exception when searching games:', error);
-          return { count: 0 };
-        }
+      if (searchTerm) {
+        query = query.ilike('games.name', `%${searchTerm}%`);
       }
       
       try {
@@ -177,6 +164,11 @@ export function usePaginatedLibrary(): PaginatedLibraryResult {
       const from = (pagination.page - 1) * pagination.pageSize;
       const to = from + pagination.pageSize - 1;
       
+      const searchTerm = filters.search?.trim() ?? '';
+      // When searching, embed games with an inner join so the name filter
+      // below restricts the user_games rows. The result key stays `games`.
+      const gamesEmbed = searchTerm ? 'games!inner' : 'games:game_id';
+      
       let query = supabase
         .from('user_games')
         .select(`
@@ -188,7 +180,7 @@ export function usePaginatedLibrary(): PaginatedLibraryResult {
           last_played_date,
           acquisition_date,
           notes,
-          games:game_id(
+          ${gamesEmbed}(
             id, 
             name, 
             image_url,
@@ -203,12 +195,14 @@ export function usePaginatedLibrary(): PaginatedLibraryResult {
         .range(from, to);
       
       // Apply filters
+      // NULL counts as "not hidden" / "unplayed". Separate .or() calls are
+      // sent as separate `or` params, which PostgREST ANDs together.
       if (filters.hideIgnored) {
-        query = query.eq('hidden', false);
+        query = query.or('hidden.is.null,hidden.eq.false');
       }
       
       if (filters.onlyUnplayed) {
-        query = query.eq('playtime_minutes', 0);
+        query = query.or('playtime_minutes.is.null,playtime_minutes.eq.0');
       }
       
       // Handle genre filtering
@@ -238,28 +232,8 @@ export function usePaginatedLibrary(): PaginatedLibraryResult {
       }
       
       // Add search filter if provided
-      if (filters.search && filters.search.trim() !== '') {
-        try {
-          const { data: gameIds, error: searchError } = await supabase
-            .from('games')
-            .select('id')
-            .ilike('name', `%${filters.search.trim()}%`);
-          
-          if (searchError) {
-            console.error('Error searching games:', searchError);
-            return [];
-          }
-          
-          if (gameIds && gameIds.length > 0) {
-            query = query.in('game_id', gameIds.map(g => g.id));
-          } else {
-            devLog('No games found matching search:', filters.search);
-            return [];
-          }
-        } catch (error) {
-          console.error('Exception when searching games:', error);
-          return [];
-        }
+      if (searchTerm) {
+        query = query.ilike('games.name', `%${searchTerm}%`);
       }
       
       // Add sorting
@@ -275,7 +249,8 @@ export function usePaginatedLibrary(): PaginatedLibraryResult {
           query = query.order('acquisition_date', { ascending: sortDirection === 'asc', nullsFirst: false });
           break;
         case 'playtime_minutes':
-          query = query.order('playtime_minutes', { ascending: sortDirection === 'asc', nullsFirst: true });
+          // Descending puts NULLs last; ascending keeps them first.
+          query = query.order('playtime_minutes', { ascending: sortDirection === 'asc', nullsFirst: sortDirection === 'asc' });
           break;
         case 'last_played_date':
           query = query.order('last_played_date', { ascending: sortDirection === 'asc', nullsFirst: true });
@@ -283,6 +258,9 @@ export function usePaginatedLibrary(): PaginatedLibraryResult {
         default:
           query = query.order('games(name)', { ascending: true });
       }
+      // Unique tie-breaker so rows with equal sort values don't repeat or
+      // vanish across pages.
+      query = query.order('id', { ascending: true });
       
       try {
         const { data: userGames, error: fetchError } = await query;
@@ -400,37 +378,53 @@ export function usePaginatedLibrary(): PaginatedLibraryResult {
   }, [sortBy, sortDirection]);
   
   // Action handlers
-  const markAsPlayed = async (userGameId: string) => {
+  // After a successful write, refresh every view of user_games: this hook's
+  // page and count queries, ['libraryGames', userId] (prefix, also covers
+  // useUserGames) and the dashboard's unplayed-data query.
+  const invalidateLibraryQueries = useCallback(async () => {
+    if (!user) return;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['paginated-library-games', user.id] }),
+      queryClient.invalidateQueries({ queryKey: ['library-games-count', user.id] }),
+      queryClient.invalidateQueries({ queryKey: ['libraryGames', user.id] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.unplayedData(user.id) }),
+    ]);
+  }, [queryClient, user]);
+
+  const updateUserGame = async (
+    userGameId: string,
+    values: { playtime_minutes?: number; last_played_date?: string; hidden?: boolean; notes?: string },
+    action: string
+  ) => {
     if (!user) return;
     
-    await supabase
+    const { error: updateError } = await supabase
       .from('user_games')
-      .update({
-        playtime_minutes: 60,
-        last_played_date: new Date().toISOString()
-      })
+      .update(values)
       .eq('id', userGameId)
       .eq('user_id', user.id);
+    
+    if (updateError) {
+      console.error(`Error trying to ${action}:`, updateError);
+      throw updateError;
+    }
+    
+    await invalidateLibraryQueries();
+  };
+  
+  const markAsPlayed = async (userGameId: string) => {
+    await updateUserGame(userGameId, {
+      playtime_minutes: 60,
+      last_played_date: new Date().toISOString()
+    }, 'mark game as played');
   };
   
   const toggleGameHidden = async (userGameId: string, hidden: boolean) => {
-    if (!user) return;
-    
-    await supabase
-      .from('user_games')
-      .update({ hidden })
-      .eq('id', userGameId)
-      .eq('user_id', user.id);
+    await updateUserGame(userGameId, { hidden }, 'update hidden state');
   };
   
   const saveGameNote = async (userGameId: string, note: string) => {
-    if (!user) return;
-    
-    await supabase
-      .from('user_games')
-      .update({ notes: note })
-      .eq('id', userGameId)
-      .eq('user_id', user.id);
+    await updateUserGame(userGameId, { notes: note }, 'save note');
   };
   
   // Calculate pagination metadata

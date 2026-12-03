@@ -269,10 +269,14 @@ export const useLeaderboardData = (type: LeaderboardType) => {
     devLog('Timeframe changes ignored for all-time leaderboard');
   };
 
-  // Find user rank in the current data
+  // Find user rank in the current data. Use the global rank (page offset +
+  // index + 1), matching how LeaderboardPage computes the displayed rank.
   const leaderboardEntries = queryResult.data?.data || [];
-  const userRank = user && leaderboardEntries.length > 0 
-    ? leaderboardEntries.findIndex(entry => entry.user_id === user.id) + 1 
+  const userIndex = user && leaderboardEntries.length > 0 
+    ? leaderboardEntries.findIndex(entry => entry.user_id === user.id) 
+    : -1;
+  const userRank = userIndex >= 0
+    ? (pagination.page - 1) * pagination.pageSize + userIndex + 1
     : null;
 
   // Update total items when query data changes

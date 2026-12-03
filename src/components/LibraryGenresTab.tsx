@@ -46,11 +46,13 @@ const LibraryGenresTab = () => {
   // Top genres by total games
   const topGenres = genreStats.slice(0, 10);
   
-  // Top unplayed genres - get up to 8 for pizza slices
-  const topUnplayedGenres = genreStats
+  // All genres with unplayed games, most unplayed first
+  const allUnplayedGenres = genreStats
     .filter(g => g.unplayed > 0)
-    .sort((a, b) => b.unplayed - a.unplayed)
-    .slice(0, 8);
+    .sort((a, b) => b.unplayed - a.unplayed);
+  
+  // Top unplayed genres - get up to 8
+  const topUnplayedGenres = allUnplayedGenres.slice(0, 8);
   
   // Most niche genres - limited to 3
   const nicheGenres = genreStats
@@ -81,11 +83,11 @@ const LibraryGenresTab = () => {
     '#15803d'  // Deep green (herbs/olives)
   ];
 
-  // Create exactly 8 pizza slices
+  // Up to 7 genre slices plus an "Other" slice
   const pieData = [];
   
   // Add actual unplayed genres up to 7 slices
-  const actualSlices = topUnplayedGenres.slice(0, 7);
+  const actualSlices = allUnplayedGenres.slice(0, 7);
   actualSlices.forEach((genre, index) => {
     pieData.push({
       name: genre.genre,
@@ -94,22 +96,14 @@ const LibraryGenresTab = () => {
     });
   });
 
-  // Calculate "Other" slice from remaining unplayed genres
-  const otherUnplayedCount = topUnplayedGenres.slice(7).reduce((sum, genre) => sum + genre.unplayed, 0);
+  // Calculate "Other" slice from ALL remaining unplayed genres beyond the top 7
+  const otherUnplayedCount = allUnplayedGenres.slice(7).reduce((sum, genre) => sum + genre.unplayed, 0);
   
-  // Add "Other" slice (even if 0 to maintain pizza appearance)
-  pieData.push({
-    name: 'Other',
-    value: otherUnplayedCount,
-    color: pizzaColors[7]
-  });
-
-  // If we have fewer than 8 slices, pad with small empty slices for visual appeal
-  while (pieData.length < 8) {
+  if (otherUnplayedCount > 0) {
     pieData.push({
-      name: 'Crust',
-      value: 1, // Small value to show slice
-      color: '#d4a574' // Crust color
+      name: 'Other',
+      value: otherUnplayedCount,
+      color: pizzaColors[7]
     });
   }
 

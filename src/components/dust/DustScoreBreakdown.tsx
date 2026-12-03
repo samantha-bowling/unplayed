@@ -12,6 +12,8 @@ import {
 import { useDustBreakdowns } from '@/hooks/use-dust-breakdowns';
 import { useMemo } from 'react';
 import GameOpportunityCard from './GameOpportunityCard';
+import { safePercent } from '@/utils/safe-percent';
+import { parseDateOnly, isFutureDate } from '@/utils/date-only';
 
 interface DustScoreBreakdownProps {
   totalScore: number;
@@ -21,7 +23,42 @@ interface DustScoreBreakdownProps {
 const DustScoreBreakdown = ({ totalScore, breakdown }: DustScoreBreakdownProps) => {
   const { data: dustBreakdowns } = useDustBreakdowns();
 
-  // If no breakdown data is available, show placeholder
+  // Find biggest opportunity and oldest neglected games
+  const biggestOpportunity = useMemo(() => {
+    if (!dustBreakdowns || dustBreakdowns.length === 0) return null;
+    return dustBreakdowns.reduce((max, current) => 
+      current.dustScore > max.dustScore ? current : max
+    );
+  }, [dustBreakdowns]);
+
+  const oldestNeglected = useMemo(() => {
+    if (!dustBreakdowns || dustBreakdowns.length === 0) return null;
+    const now = new Date();
+    return dustBreakdowns
+      .map(game => ({ game, date: parseDateOnly(game.releaseDate) }))
+      .filter((item): item is { game: typeof item.game; date: Date } =>
+        item.game.playtimeMinutes === 0 && item.date !== null && !isFutureDate(item.date, now))
+      .sort((a, b) => a.date.getTime() - b.date.getTime())
+      .map(item => ({ ...item.game, releaseYear: item.date.getFullYear() }))[0] ?? null;
+  }, [dustBreakdowns]);
+
+  // Calculate dust reduction progress
+  const dustReductionData = useMemo(() => {
+    if (!dustBreakdowns || dustBreakdowns.length === 0) return null;
+    
+    const topGames = dustBreakdowns.slice(0, 5);
+    const potentialReduction = topGames.reduce((sum, game) => sum + game.dustScore, 0);
+    const reductionPercentage = Math.round(safePercent(potentialReduction, totalScore));
+    
+    return {
+      potentialReduction,
+      reductionPercentage,
+      topGamesCount: topGames.length
+    };
+  }, [dustBreakdowns, totalScore]);
+
+  // If no breakdown data is available, show placeholder. This early return
+  // must stay below every hook, or React throws when the data arrives.
   if (!breakdown) {
     return (
       <Card className="terminal-container">
@@ -45,41 +82,11 @@ const DustScoreBreakdown = ({ totalScore, breakdown }: DustScoreBreakdownProps) 
   
   // Calculate percentages for the visualizations based on real data
   const rawTotal = qualityScore + priceScore + ageScore + genreScore;
-  const qualityPercent = rawTotal > 0 ? Math.round((qualityScore / rawTotal) * 100) : 0;
-  const pricePercent = rawTotal > 0 ? Math.round((priceScore / rawTotal) * 100) : 0;
-  const agePercent = rawTotal > 0 ? Math.round((ageScore / rawTotal) * 100) : 0;
-  const genrePercent = rawTotal > 0 ? Math.round((genreScore / rawTotal) * 100) : 0;
-  const playtimePercent = Math.round(playtimeFactor * 100);
-
-  // Find biggest opportunity and oldest neglected games
-  const biggestOpportunity = useMemo(() => {
-    if (!dustBreakdowns || dustBreakdowns.length === 0) return null;
-    return dustBreakdowns.reduce((max, current) => 
-      current.dustScore > max.dustScore ? current : max
-    );
-  }, [dustBreakdowns]);
-
-  const oldestNeglected = useMemo(() => {
-    if (!dustBreakdowns || dustBreakdowns.length === 0) return null;
-    return dustBreakdowns
-      .filter(game => game.playtimeMinutes === 0 && game.releaseDate)
-      .sort((a, b) => new Date(a.releaseDate!).getTime() - new Date(b.releaseDate!).getTime())[0];
-  }, [dustBreakdowns]);
-
-  // Calculate dust reduction progress
-  const dustReductionData = useMemo(() => {
-    if (!dustBreakdowns || dustBreakdowns.length === 0) return null;
-    
-    const topGames = dustBreakdowns.slice(0, 5);
-    const potentialReduction = topGames.reduce((sum, game) => sum + game.dustScore, 0);
-    const reductionPercentage = totalScore > 0 ? Math.round((potentialReduction / totalScore) * 100) : 0;
-    
-    return {
-      potentialReduction,
-      reductionPercentage,
-      topGamesCount: topGames.length
-    };
-  }, [dustBreakdowns, totalScore]);
+  const qualityPercent = Math.round(safePercent(qualityScore, rawTotal));
+  const pricePercent = Math.round(safePercent(priceScore, rawTotal));
+  const agePercent = Math.round(safePercent(ageScore, rawTotal));
+  const genrePercent = Math.round(safePercent(genreScore, rawTotal));
+  const playtimePercent = Math.round(safePercent(playtimeFactor, 1));
   
   // Enhanced 8-tier dust score system with better granularity
   const getDustTier = () => {
@@ -378,7 +385,7 @@ const DustScoreBreakdown = ({ totalScore, breakdown }: DustScoreBreakdownProps) 
                 game={biggestOpportunity}
                 title="Biggest Opportunity"
                 subtitle={`Dust Score: ${biggestOpportunity.dustScore.toLocaleString()}`}
-                highlight={`Could reduce total dust by ${Math.round((biggestOpportunity.dustScore / totalScore) * 100)}%`}
+                highlight={`Could reduce total dust by ${Math.round(safePercent(biggestOpportunity.dustScore, totalScore))}%`}
               />
             )}
 
@@ -387,8 +394,8 @@ const DustScoreBreakdown = ({ totalScore, breakdown }: DustScoreBreakdownProps) 
               <GameOpportunityCard
                 game={oldestNeglected}
                 title="Oldest Neglected"
-                subtitle={`Released: ${new Date(oldestNeglected.releaseDate!).getFullYear()}`}
-                highlight={`${new Date().getFullYear() - new Date(oldestNeglected.releaseDate!).getFullYear()} years old • Never played`}
+                subtitle={`Released: ${oldestNeglected.releaseYear}`}
+                highlight={`${new Date().getFullYear() - oldestNeglected.releaseYear} years old • Never played`}
               />
             )}
           </div>

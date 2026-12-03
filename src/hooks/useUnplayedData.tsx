@@ -11,6 +11,28 @@ import { useMemo } from 'react';
 import { fetchAllUserGames } from '@/utils/fetch-all-user-games';
 
 /**
+ * Empty, type-compatible value returned for signed-in users while their data
+ * is loading, when the query is disabled, or when it failed. Signed-in users
+ * must never see demo data. cleanTier is intentionally left undefined so
+ * consumers fall back to their own defaults.
+ */
+const EMPTY_UNPLAYED_DATA: UnplayedDataType = {
+  unplayedGames: 0,
+  totalGames: 0,
+  dustScore: 0,
+  totalPlaytime: 0,
+  totalSpent: 0,
+  unplayedSpent: 0,
+  gamesList: [],
+  library: [],
+  shelfLife: [],
+  genres: [],
+  cleanScore: 0,
+  cleanStreak: 0,
+  recentlyPlayedCount: 0,
+};
+
+/**
  * Unified hook that provides unplayed game data with optimized performance
  * Maintains clean separation between demo and live data
  */
@@ -82,12 +104,18 @@ export const useUnplayedData = () => {
       return normalizedDemoData;
     }
     
-    if (!userGamesData) {
+    // Signed-out visitors (demo context not yet active) still see demo data
+    if (!user) {
       return normalizeDemoGames(demoData);
+    }
+
+    // Signed in: never fall back to demo data
+    if (!userGamesData) {
+      return EMPTY_UNPLAYED_DATA;
     }
     
     return transformUserGameData(userGamesData);
-  }, [userGamesData, demoData, isDemo, normalizedDemoData]);
+  }, [userGamesData, demoData, isDemo, normalizedDemoData, user]);
 
   // Memoize last refreshed calculation
   const lastRefreshed = useMemo(() => 
@@ -95,7 +123,11 @@ export const useUnplayedData = () => {
     [profile?.last_sync]
   );
 
-  const isLoading = isDemo ? false : isLoadingUserGames;
+  // Treat an enabled query that has neither data nor an error yet as loading,
+  // so consumers never mistake the empty placeholder for "no games".
+  const isLoading = isDemo
+    ? false
+    : isLoadingUserGames || (isQueryEnabled && !userGamesData && !userGamesError);
   const error = isDemo ? null : userGamesError;
 
   return {

@@ -3,6 +3,7 @@ import React from 'react';
 import { CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Stars, Sparkles } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { safePercent } from '@/utils/safe-percent';
 
 interface GenreGalaxyProps {
   genres: Array<{ genre: string; count: number }>;
@@ -121,7 +122,7 @@ const GenreGalaxy = ({ genres, totalGames }: GenreGalaxyProps) => {
                   <TooltipContent>
                     <div className="text-center">
                       <p className="font-medium">{genre.genre}</p>
-                      <p className="text-sm">{genre.count} games ({Math.round((genre.count / totalGames) * 100)}%)</p>
+                      <p className="text-sm">{genre.count} games ({Math.round(safePercent(genre.count, totalGames))}%)</p>
                     </div>
                   </TooltipContent>
                 </Tooltip>

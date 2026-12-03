@@ -6,6 +6,7 @@ import { ExternalLink, Play, Calendar, Clock, DollarSign } from 'lucide-react';
 import { GamePick } from '@/types/picks.types';
 import { getBestGameImage } from '@/utils/image-utils';
 import { formatDate, formatPlaytime, formatPrice } from '@/utils/format-utils';
+import { formatReleaseDate } from '@/utils/date-only';
 import { AspectRatio } from '@/components/ui/aspect-ratio';
 import GameReviewCard from '@/components/GameReviewCard';
 import useSteamReviews from '@/hooks/use-steam-reviews';
@@ -134,7 +135,7 @@ const RecentPick: React.FC<RecentPickProps> = ({ recentPick, isDemo = false }) =
                 <div className="flex items-center text-gray-300">
                   <Calendar className="w-4 h-4 mr-2 text-gray-500" />
                   <span className="text-gray-500 mr-2 text-sm">Released:</span>
-                  <span className="font-medium text-sm">{formatDate(gameData.release_date)}</span>
+                  <span className="font-medium text-sm">{formatReleaseDate(gameData.release_date)}</span>
                 </div>
               )}
               

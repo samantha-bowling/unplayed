@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Search, Filter, SortAsc, SortDesc, Grid, List, Maximize, Eye } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -76,15 +77,27 @@ const LibraryGamesTab = () => {
   };
 
   const handleMarkAsPlayed = async (userGameId: string) => {
-    await markAsPlayed(userGameId);
+    try {
+      await markAsPlayed(userGameId);
+    } catch {
+      toast.error("Couldn't mark game as played", { description: 'Please try again.' });
+    }
   };
 
   const handleToggleHidden = async (userGameId: string, currentHidden: boolean) => {
-    await toggleGameHidden(userGameId, !currentHidden);
+    try {
+      await toggleGameHidden(userGameId, !currentHidden);
+    } catch {
+      toast.error("Couldn't update game visibility", { description: 'Please try again.' });
+    }
   };
 
   const handleSaveNote = async (userGameId: string, note: string) => {
-    await saveGameNote(userGameId, note);
+    try {
+      await saveGameNote(userGameId, note);
+    } catch {
+      toast.error("Couldn't save note", { description: 'Please try again.' });
+    }
   };
 
   if (viewMode === 'zen') {

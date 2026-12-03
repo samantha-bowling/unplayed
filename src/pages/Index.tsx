@@ -49,7 +49,7 @@ const Index = () => {
   const { user, signOut } = useAuth();
   const { profile, isLoading: profileLoading, refreshProfile } = useProfile();
   const { isDemo } = useDemoMode();
-  const { data: unplayedData, isLoading: dataLoading, refetch } = useUnplayedData();
+  const { data: unplayedData, isLoading: dataLoading, error: dataError, refetch } = useUnplayedData();
   const { isFullScreenMode, focusedComponent } = useFullScreenMode();
   const { refreshUserMetrics, isRefreshing } = useMetricsRefresh();
   const { data: userMetrics } = useUserMetrics();
@@ -70,7 +70,9 @@ const Index = () => {
 
   // Check if we should show onboarding modal
   useEffect(() => {
-    if (user && profile?.steam_id && !dataLoading && safeData.totalGames === 0 && !isImporting) {
+    // Skip while loading or after a failed fetch: the empty placeholder data
+    // returned in those states does not mean the library is empty.
+    if (user && profile?.steam_id && !dataLoading && !dataError && safeData.totalGames === 0 && !isImporting) {
       // Check if user has dismissed the onboarding modal
       try {
         const dismissed = localStorage.getItem('unplayed_onboarding_dismissed');
@@ -83,7 +85,7 @@ const Index = () => {
         setOnboardingModalOpen(true);
       }
     }
-  }, [user, profile?.steam_id, dataLoading, safeData.totalGames, isImporting]);
+  }, [user, profile?.steam_id, dataLoading, dataError, safeData.totalGames, isImporting]);
 
   // Enhanced function to update data with metrics refresh first
   const refreshAllData = async () => {

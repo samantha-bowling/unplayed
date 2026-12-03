@@ -2,6 +2,7 @@
 /**
  * Utility functions for formatting dates, times, and other display values
  */
+import { parseDateOnly } from './date-only';
 
 /**
  * Formats a date string into a readable format
@@ -9,16 +10,19 @@
 export function formatDate(dateString: string | null | undefined): string {
   if (!dateString) return 'Unknown';
   
-  try {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  } catch {
-    return 'Invalid date';
-  }
+  // Plain 'YYYY-MM-DD' values (release dates) are calendar days: parse them
+  // as local dates so they don't show a day early west of UTC. Timestamps
+  // (e.g. picked_at) are parsed as before.
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateString.trim())
+    ? parseDateOnly(dateString)
+    : new Date(dateString);
+  if (!date || isNaN(date.getTime())) return 'Unknown';
+  
+  return date.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric'
+  });
 }
 
 /**
