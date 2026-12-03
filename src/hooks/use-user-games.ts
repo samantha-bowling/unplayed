@@ -15,6 +15,8 @@ import { fetchAllUserGames } from '@/utils/fetch-all-user-games';
  * - Read-only. Hidden games are included; filter on `hidden` if needed.
  * - `games.id` is the Steam appid.
  * - Played vs unplayed: use `isPlayed()` (any recorded playtime).
+ * - `games.library_capsule`: full URL of Steam's portrait box art, or null when
+ *   Steam has none or it hasn't been checked yet (fall back to header_image).
  * - Refreshes automatically after an import or a library change: its cache key
  *   sits under ['libraryGames', userId], which those flows already invalidate.
  */
@@ -27,6 +29,7 @@ export type UserGameDetails = Pick<
   | 'release_date'
   | 'header_image'
   | 'image_url'
+  | 'library_capsule'
   | 'price_cents'
   | 'metacritic_score'
 >;
@@ -62,6 +65,7 @@ const USER_GAMES_SELECT = `
     release_date,
     header_image,
     image_url,
+    library_capsule,
     price_cents,
     metacritic_score
   )
