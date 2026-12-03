@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "12.2.3 (519615d)"
+    PostgrestVersion: "12.2.3"
   }
   public: {
     Tables: {
@@ -24,6 +24,7 @@ export type Database = {
           user_id: string
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           deleted_at?: string
           feedback?: string | null
@@ -53,6 +54,7 @@ export type Database = {
           target_user_id: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string | null
@@ -85,6 +87,7 @@ export type Database = {
           tier: string | null
           tier_updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           amount_cents?: number | null
           approved?: boolean
@@ -132,6 +135,7 @@ export type Database = {
           release_date: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           age_score?: number
           current_dust_score?: number
@@ -188,6 +192,7 @@ export type Database = {
           main_extra_hours: number | null
           main_hours: number | null
         }
+        ComputedFields: never
         Insert: {
           completionist_hours?: number | null
           confidence?: number | null
@@ -224,6 +229,7 @@ export type Database = {
           picked_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           filters?: Json | null
           game_id: number
@@ -274,6 +280,7 @@ export type Database = {
           priority_score: number | null
           user_request_count: number | null
         }
+        ComputedFields: never
         Insert: {
           app_id: number
           currency?: string | null
@@ -317,6 +324,7 @@ export type Database = {
           screenshots: string[] | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           categories?: string[] | null
           created_at?: string
@@ -363,6 +371,7 @@ export type Database = {
           locked_at: string
           locked_by: string
         }
+        ComputedFields: never
         Insert: {
           expires_at?: string
           id?: string
@@ -396,6 +405,7 @@ export type Database = {
           user_id: string
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           clean_score: number
           dust_score: number
@@ -454,6 +464,7 @@ export type Database = {
           metadata: Json | null
           target: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_user_id?: string | null
           event_type: string
@@ -481,6 +492,7 @@ export type Database = {
           name: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           appid: number
           header_url?: string | null
@@ -509,6 +521,7 @@ export type Database = {
           priority: number | null
           status: string | null
         }
+        ComputedFields: never
         Insert: {
           app_id: number
           attempts?: number | null
@@ -537,6 +550,7 @@ export type Database = {
           status: string | null
           total_apps: number | null
         }
+        ComputedFields: never
         Insert: {
           id?: string
           last_sync?: string | null
@@ -564,6 +578,7 @@ export type Database = {
           status: number
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           attempts: number
           created_at?: string | null
@@ -598,6 +613,7 @@ export type Database = {
           session_depth_score: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           backlog_conversion_score?: number
           clean_streak_days?: number
@@ -636,6 +652,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           acquisition_date?: string | null
           created_at?: string
@@ -696,6 +713,7 @@ export type Database = {
           percentage: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           color_hex?: string
           game_count?: number
@@ -735,6 +753,7 @@ export type Database = {
           unplayed_value_cents: number | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           average_dust_score?: number | null
           calculation_version?: number
@@ -785,6 +804,7 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           created_at?: string
@@ -818,6 +838,7 @@ export type Database = {
           synced_from_metadata: boolean | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -862,6 +883,7 @@ export type Database = {
           user_id: string
           years_old: number | null
         }
+        ComputedFields: never
         Insert: {
           game_id: number
           id?: string
@@ -912,6 +934,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           confidence_score?: number
           created_at?: string
@@ -978,6 +1001,7 @@ export type Database = {
           steam_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           background_animation_pack?: string
           created_at?: string
@@ -1039,6 +1063,7 @@ export type Database = {
           hits: number | null
           status: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       steam_latency_last_24h: {
@@ -1049,6 +1074,7 @@ export type Database = {
           p50_ms: number | null
           p95_ms: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_public_profiles: {
@@ -1070,6 +1096,7 @@ export type Database = {
           steam_id: string | null
           steam_name: string | null
         }
+        ComputedFields: never
         Insert: {
           background_animation_pack?: string | null
           created_at?: string | null
@@ -1145,7 +1172,7 @@ export type Database = {
       }
       can_user_refresh_prices: { Args: { p_user_id: string }; Returns: Json }
       get_all_user_roles: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
@@ -1193,7 +1220,10 @@ export type Database = {
           user_request_count: number
         }[]
       }
-      get_total_game_count: { Args: never; Returns: number }
+      get_total_game_count: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       get_user_game_dust_breakdown: {
         Args: { p_user_game_id: string }
         Returns: Json
@@ -1208,12 +1238,21 @@ export type Database = {
       }
       increment: { Args: { value: number }; Returns: number }
       is_admin: { Args: { check_user_id?: string }; Returns: boolean }
-      is_current_user_admin: { Args: never; Returns: boolean }
-      is_current_user_admin_legacy: { Args: never; Returns: boolean }
+      is_current_user_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      is_current_user_admin_legacy: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       is_profile_public: { Args: { check_user_id: string }; Returns: boolean }
-      mark_onboarding_complete: { Args: never; Returns: undefined }
+      mark_onboarding_complete: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       recalculate_all_dust_scores: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           message: string
           total_count: number
@@ -1277,12 +1316,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1306,11 +1345,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1331,11 +1370,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1356,11 +1395,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1373,11 +1412,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
