@@ -25,8 +25,14 @@ export async function fetchAllUserGames(
       .eq('user_id', userId)
       .range(from, to);
 
+    // Paging needs a stable order: without one, Postgres can return rows in a
+    // different order on each request, so pages can repeat or skip rows.
+    // Always finish with the unique id as a tie-breaker.
     if (orderBy) {
       query = query.order(orderBy.column, { ascending: orderBy.ascending });
+    }
+    if (orderBy?.column !== 'id') {
+      query = query.order('id', { ascending: true });
     }
 
     const { data, error } = await query;
