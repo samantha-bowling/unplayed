@@ -106,7 +106,7 @@ const LibraryOverview = () => {
       .map((game, index) => ({
         rank: index + 1,
         name: game.name,
-        playtime: Math.round((game.userGame?.playtime_minutes || 0) / 60),
+        playtimeMinutes: game.userGame?.playtime_minutes || 0,
         image: game.header_image || game.image_url
       }));
 
@@ -282,7 +282,11 @@ const LibraryOverview = () => {
                     )}
                     <div className="flex-1 min-w-0">
                       <p className="text-white font-medium truncate">{game.name}</p>
-                      <p className="text-sm text-gray-400">{game.playtime}h played</p>
+                      <p className="text-sm text-gray-400">
+                        {game.playtimeMinutes < 60
+                          ? `${game.playtimeMinutes}m played`
+                          : `${Math.round(game.playtimeMinutes / 60)}h played`}
+                      </p>
                     </div>
                   </div>
                 ))
