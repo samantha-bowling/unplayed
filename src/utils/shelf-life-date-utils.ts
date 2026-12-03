@@ -2,10 +2,19 @@
 /**
  * Date calculation utilities for ShelfLife component
  */
+import { parseDateOnly, formatReleaseDate, isFutureDate } from './date-only';
 
-export const calculateReleaseAge = (dateString: string) => {
-  const releaseDate = new Date(dateString);
+export const calculateReleaseAge = (dateString: string | null | undefined) => {
+  const releaseDate = parseDateOnly(dateString);
   const today = new Date();
+
+  if (!releaseDate) {
+    return 'Unknown';
+  }
+
+  if (isFutureDate(releaseDate, today)) {
+    return 'Upcoming';
+  }
   
   // Validate the date - Steam launched in 2003, so anything before that is suspicious
   if (releaseDate.getFullYear() < 1980) {
@@ -38,11 +47,9 @@ export const calculateReleaseAge = (dateString: string) => {
   }
 };
 
-export const formatDate = (dateString: string) => {
-  const date = new Date(dateString);
-  return date.toLocaleDateString('en-US', {
+export const formatDate = (dateString: string | null | undefined) =>
+  formatReleaseDate(dateString, {
     year: 'numeric',
     month: 'long',
     day: 'numeric'
   });
-};
