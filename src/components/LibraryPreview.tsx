@@ -12,6 +12,7 @@ import { getBestGameImageFromDbData } from '@/utils/image-utils';
 import SteamLoader from './SteamLoader';
 import GameCard from './GameCard';
 import { devLog } from '../lib/dev-log';
+import { getPageWindow } from '@/utils/pagination';
 
 interface LibraryPreviewProps {
   zenModeFullScreen?: boolean;
@@ -295,8 +296,7 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
             </Button>
             
             <div className="flex gap-1">
-              {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                const page = i + 1;
+              {getPageWindow(currentPage, totalPages).map((page) => {
                 return (
                   <Button
                     key={page}
