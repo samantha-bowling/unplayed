@@ -1,0 +1,532 @@
+
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 240 10% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 240 10% 3.9%;
+    --card-foreground: 0 0% 98%;
+    --popover: 240 10% 3.9%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 142 89% 80%;
+    --primary-foreground: 240 5.9% 10%;
+    --secondary: 291 100% 68%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 240 3.7% 15.9%;
+    --muted-foreground: 240 5% 64.9%;
+    --accent: 43 100% 70%;
+    --accent-foreground: 240 5.9% 10%;
+    --destructive: 0 91% 58%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 3.7% 15.9%;
+    --input: 240 3.7% 15.9%;
+    --ring: 142 89% 80%;
+    --radius: 0.75rem;
+  }
+
+  * {
+    @apply border-border;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-unplayed-ink text-foreground font-mono antialiased overflow-x-hidden;
+  }
+}
+
+@layer components {
+  .glass-panel {
+    @apply bg-black/40 backdrop-blur-md border border-white/10 rounded-lg;
+  }
+  
+  .terminal-text {
+    @apply font-mono text-unplayed-mint;
+  }
+  
+  .terminal-header {
+    @apply font-space font-bold text-2xl;
+  }
+  
+  .pixel-border {
+    @apply border-2 border-unplayed-mint shadow-[0_0_10px_rgba(163,247,191,0.5)];
+  }
+  
+  .terminal-container {
+    @apply bg-black/50 rounded-lg border border-unplayed-mint/30 p-4 shadow-[0_0_20px_rgba(163,247,191,0.15)] relative flex flex-col h-full;
+  }
+  
+  .terminal-content {
+    @apply flex-grow flex flex-col;
+  }
+  
+  .equal-height-container {
+    @apply h-full;
+  }
+  
+  .dashboard-grid {
+    @apply grid grid-cols-1 md:grid-cols-3 gap-4;
+  }
+  
+  @media (min-width: 768px) {
+    .dashboard-grid {
+      grid-auto-rows: 1fr;
+    }
+  }
+  
+  .terminal-header::after {
+    content: "_";
+    @apply animate-cursor-blink;
+  }
+  
+  /* Keeping gradient-text class for backward compatibility, but using solid color */
+  .gradient-text {
+    @apply text-unplayed-mint;
+  }
+  
+  .btn-primary {
+    @apply bg-unplayed-mint text-black px-4 py-2 rounded font-medium hover:bg-unplayed-mint/90 
+    transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-unplayed-mint/50;
+  }
+  
+  .btn-secondary {
+    @apply bg-unplayed-pink text-white px-4 py-2 rounded font-medium hover:bg-unplayed-pink/90 
+    transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-unplayed-pink/50;
+  }
+
+  .btn-amber {
+    @apply bg-unplayed-amber text-black px-4 py-2 rounded font-medium hover:bg-unplayed-amber/90 
+    transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-unplayed-amber/50;
+  }
+
+  .btn-amber-outline {
+    @apply border-2 border-unplayed-amber text-unplayed-amber px-4 py-2 rounded font-medium 
+    hover:bg-unplayed-amber hover:text-black transition-all duration-200 
+    focus:outline-none focus:ring-2 focus:ring-unplayed-amber/50;
+  }
+
+  .pixel-card {
+    @apply bg-black/70 border-2 border-unplayed-mint/50 rounded-md p-4 
+    shadow-[0_0_10px_rgba(163,247,191,0.2)] hover:shadow-[0_0_15px_rgba(163,247,191,0.3)]
+    transition-all duration-300;
+  }
+
+  .text-glow {
+    text-shadow: 0 0 8px rgba(163, 247, 191, 0.6);
+  }
+  
+  /* Add header spacing utility class */
+  .header-spacing {
+    @apply pt-24;
+  }
+}
+
+/* Convert zen mode styles to full screen mode */
+body.fullscreen-mode {
+  /* Allow scrolling but keep the immersive look */
+  overflow-y: auto;
+  background-color: rgba(0, 0, 0, 0.95);
+}
+
+.fullscreen-mode-container {
+  padding: 0;
+  margin: 0;
+  min-height: 100vh;
+  width: 100%;
+  background-color: rgba(0, 0, 0, 0.95);
+}
+
+.fullscreen-mode-container .terminal-container {
+  border-width: 1px;
+  box-shadow: 0 4px 30px rgba(96, 240, 201, 0.1);
+}
+
+/* Ensure full screen mode toggle is always visible but subtle until hovered */
+.fullscreen-mode .header-container {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.fullscreen-mode .header-container:hover {
+  opacity: 1;
+}
+
+/* Full screen library styles */
+.library-fullscreen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background-color: rgba(0, 0, 0, 0.95);
+  z-index: 100;
+  overflow-y: auto; /* Allow scrolling in full screen mode */
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Style for view controls in fullscreen mode */
+.library-fullscreen .toggle-group-item {
+  background-color: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(163, 247, 191, 0.3);
+  color: rgba(255, 255, 255, 0.7);
+  transition: all 0.3s ease;
+}
+
+.library-fullscreen .toggle-group-item[data-state="on"] {
+  background-color: rgba(163, 247, 191, 0.8);
+  color: rgba(0, 0, 0, 0.9);
+}
+
+.library-fullscreen .toggle-group-item:hover {
+  background-color: rgba(163, 247, 191, 0.4);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.library-fullscreen .toggle-group-item[data-state="on"]:hover {
+  background-color: rgba(163, 247, 191, 0.9);
+  color: rgba(0, 0, 0, 1);
+}
+
+.library-game-fullscreen {
+  aspect-ratio: 16/9;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+}
+
+/* Animation for the fade-in effect */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Original Zen view animations */
+@keyframes zen-float {
+  0% {
+    transform: translate(-50%, -50%) translateX(0px) translateY(0px);
+  }
+  25% {
+    transform: translate(-50%, -50%) translateX(20px) translateY(-15px);
+  }
+  50% {
+    transform: translate(-50%, -50%) translateX(-10px) translateY(25px);
+  }
+  75% {
+    transform: translate(-50%, -50%) translateX(15px) translateY(10px);
+  }
+  100% {
+    transform: translate(-50%, -50%) translateX(-5px) translateY(-20px);
+  }
+}
+
+@keyframes zen-float-stable {
+  0% {
+    transform: translate(-50%, -50%) translateX(0px) translateY(0px);
+  }
+  25% {
+    transform: translate(-50%, -50%) translateX(8px) translateY(-6px);
+  }
+  50% {
+    transform: translate(-50%, -50%) translateX(-4px) translateY(10px);
+  }
+  75% {
+    transform: translate(-50%, -50%) translateX(6px) translateY(4px);
+  }
+  100% {
+    transform: translate(-50%, -50%) translateX(-2px) translateY(-8px);
+  }
+}
+
+/* New slower animations for better zen experience */
+@keyframes zen-float-slow {
+  0% {
+    transform: translate(-50%, -50%) translateX(0px) translateY(0px);
+  }
+  25% {
+    transform: translate(-50%, -50%) translateX(12px) translateY(-8px);
+  }
+  50% {
+    transform: translate(-50%, -50%) translateX(-6px) translateY(15px);
+  }
+  75% {
+    transform: translate(-50%, -50%) translateX(9px) translateY(6px);
+  }
+  100% {
+    transform: translate(-50%, -50%) translateX(-3px) translateY(-12px);
+  }
+}
+
+@keyframes zen-float-stable-slow {
+  0% {
+    transform: translate(-50%, -50%) translateX(0px) translateY(0px);
+  }
+  25% {
+    transform: translate(-50%, -50%) translateX(5px) translateY(-4px);
+  }
+  50% {
+    transform: translate(-50%, -50%) translateX(-3px) translateY(7px);
+  }
+  75% {
+    transform: translate(-50%, -50%) translateX(4px) translateY(3px);
+  }
+  100% {
+    transform: translate(-50%, -50%) translateX(-2px) translateY(-5px);
+  }
+}
+
+@keyframes zen-fade-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0.9;
+  }
+}
+
+/* New Heart Animation */
+@keyframes heart-pulse-glow {
+  0% {
+    filter: drop-shadow(0 0 4px rgba(239, 93, 255, 0.6));
+    transform: scale(1);
+  }
+  50% {
+    filter: drop-shadow(0 0 10px rgba(239, 93, 255, 0.9));
+    transform: scale(1.1);
+  }
+  100% {
+    filter: drop-shadow(0 0 4px rgba(239, 93, 255, 0.6));
+    transform: scale(1);
+  }
+}
+
+.pulsating-heart {
+  animation: heart-pulse-glow 2s infinite ease-in-out;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.5s ease-out forwards;
+}
+
+/* Cursor blink animation */
+@keyframes cursor-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+.animate-cursor-blink {
+  animation: cursor-blink 1s infinite;
+}
+
+/* Pac-Man specific animations */
+@keyframes pacman-dot-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+@keyframes cherry-bounce {
+  0%, 100% { 
+    transform: translateY(0px);
+  }
+  50% { 
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes cherry-glow-pulse {
+  0%, 100% {
+    filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.6));
+  }
+  50% {
+    filter: drop-shadow(0 0 12px rgba(239, 68, 68, 0.9));
+  }
+}
+
+/* Profile background animations - Egg pack (spin + float) */
+@keyframes profile-egg-spin-float {
+  0% {
+    transform: translate(-50%, -50%) translateX(0px) translateY(0px) rotate(0deg);
+  }
+  25% {
+    transform: translate(-50%, -50%) translateX(12px) translateY(-8px) rotate(90deg);
+  }
+  50% {
+    transform: translate(-50%, -50%) translateX(-6px) translateY(15px) rotate(180deg);
+  }
+  75% {
+    transform: translate(-50%, -50%) translateX(9px) translateY(6px) rotate(270deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) translateX(-3px) translateY(-12px) rotate(360deg);
+  }
+}
+
+/* Profile background animations - Heart pack (pulse + grow + float) */
+@keyframes profile-heart-pulse-float {
+  0% {
+    transform: translate(-50%, -50%) translateX(0px) translateY(0px) scale(1);
+    filter: drop-shadow(0 0 4px rgba(239, 93, 255, 0.4));
+  }
+  25% {
+    transform: translate(-50%, -50%) translateX(12px) translateY(-8px) scale(1.15);
+    filter: drop-shadow(0 0 8px rgba(239, 93, 255, 0.6));
+  }
+  50% {
+    transform: translate(-50%, -50%) translateX(-6px) translateY(15px) scale(1);
+    filter: drop-shadow(0 0 4px rgba(239, 93, 255, 0.4));
+  }
+  75% {
+    transform: translate(-50%, -50%) translateX(9px) translateY(6px) scale(1.15);
+    filter: drop-shadow(0 0 8px rgba(239, 93, 255, 0.6));
+  }
+  100% {
+    transform: translate(-50%, -50%) translateX(-3px) translateY(-12px) scale(1);
+    filter: drop-shadow(0 0 4px rgba(239, 93, 255, 0.4));
+  }
+}
+
+/* Mint glow animation (for main stat card) */
+@keyframes mint-glow-pulse {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(163, 247, 191, 0.3),
+                0 0 20px rgba(163, 247, 191, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 20px rgba(163, 247, 191, 0.5),
+                0 0 30px rgba(163, 247, 191, 0.3);
+  }
+}
+
+.mint-glow {
+  animation: mint-glow-pulse 3s ease-in-out infinite;
+}
+
+.pacman-dot {
+  animation: pacman-dot-blink 1.5s infinite ease-in-out;
+}
+
+.cherry-bounce {
+  animation: cherry-bounce 2s infinite ease-in-out;
+}
+
+.cherry-glow {
+  animation: cherry-glow-pulse 2s infinite ease-in-out;
+}
+
+/* Zen view game items with improved hover and green glow */
+.zen-game-item {
+  transition: all 0.3s ease-out;
+  will-change: transform, text-shadow;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.zen-game-item:hover {
+  opacity: 1 !important;
+  transform: translate(-50%, -50%) scale(1.05) !important;
+  z-index: 50 !important;
+  text-shadow: 0 0 15px rgba(163, 247, 191, 0.8), 0 0 25px rgba(163, 247, 191, 0.6) !important;
+}
+
+/* Zen view icon items - similar to game items but with some differences */
+.zen-icon-item {
+  transition: all 0.3s ease-out;
+  will-change: transform, filter;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.zen-icon-item:hover {
+  opacity: 1 !important;
+  z-index: 50 !important;
+  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.5));
+}
+
+/* Game highlighting styles */
+.highlight-game {
+  z-index: 10;
+  position: relative;
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(92, 255, 193, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(92, 255, 193, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(92, 255, 193, 0);
+  }
+}
+
+/* Card hover effects */
+.game-card {
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.game-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 10px 25px -5px rgba(92, 255, 193, 0.1);
+}
+
+/* Text glow effect */
+.text-glow {
+  text-shadow: 0 0 15px rgba(92, 255, 193, 0.5);
+}
+
+/* Accessibility focus styles */
+:focus-visible {
+  outline: 2px solid rgba(92, 255, 193, 0.5);
+  outline-offset: 2px;
+}
+
+/* Fade animations for content */
+.fade-in {
+  animation: fadeIn 0.5s ease-in;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Marquee animation for music player */
+@keyframes marquee-slow {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee-slow {
+  animation: marquee-slow 15s linear infinite;
+}
+
+/* Additional responsive helper classes */
+@media (max-width: 640px) {
+  .mobile-full-width {
+    width: 100%;
+  }
+  
+  .mobile-stack {
+    flex-direction: column;
+  }
+  
+  .mobile-hide {
+    display: none;
+  }
+}
+
+@layer utilities {
+  .navbar-offset {
+    @apply pt-24;
+  }
+}

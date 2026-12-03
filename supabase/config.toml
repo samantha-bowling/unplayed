@@ -1,0 +1,53 @@
+project_id = "gwmygthanyycveyqqspr"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage", "graphql_public"]
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[realtime]
+enabled = true
+
+[studio]
+enabled = true
+port = 54323
+api_url = "http://localhost"
+
+[inbucket]
+enabled = true
+port = 54324
+
+[storage]
+enabled = true
+
+[auth]
+enabled = true
+site_url = "https://lucid-lamarr-a4467f.lovable.dev"
+
+[functions]
+
+[functions.cleanup-old-data]
+verify_jwt = true
+
+[functions.steam-auth]
+verify_jwt = false
+
+[functions.upsert-user]
+verify_jwt = false
+
+[functions.import-library]
+verify_jwt = true
+
+[functions.fetch-steam-reviews]
+verify_jwt = false
+
+[functions.calculate-leaderboard-rankings]
+verify_jwt = true
+
+[functions.trigger-leaderboard-calculation]
+verify_jwt = true
