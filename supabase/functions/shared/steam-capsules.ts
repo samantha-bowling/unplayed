@@ -1,20 +1,28 @@
-// Steam library capsules (portrait box art) for games.library_capsule.
+// Steam store data per game: library capsule (portrait box art) and user tags.
 //
 // Steam's IStoreBrowseService/GetItems returns each app's real asset paths, including
 // newer games whose art lives at hashed paths (the old guessable library_600x900.jpg
-// URL 404s for those). Public endpoint, no API key, many app ids per call.
+// URL 404s for those), and its top user tags by weight. Public endpoint, no API key,
+// many app ids per call.
 //
-// We store the full URL. Steam gives the file name plus an asset_url_format such as
-// "steam/apps/620/${FILENAME}?t=1790187113"; the ?t= is Steam's cache-buster, so the
-// URL changes when the art does.
+// games.library_capsule: the full URL. Steam gives the file name plus an
+//   asset_url_format such as "steam/apps/620/${FILENAME}?t=1790187113"; the ?t= is
+//   Steam's cache-buster, so the URL changes when the art does.
+// games.tags: up to 20 tag names, highest weight first ("Horror", "Roguelike"...).
+//   GetItems returns tag ids; names come from IStoreService/GetTagList (cached).
+// games.library_capsule_checked_at: when both were last fetched from Steam.
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 
 const GET_ITEMS_URL = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/";
+const TAG_LIST_URL = "https://api.steampowered.com/IStoreService/GetTagList/v1/?language=english";
 const ASSET_BASE = "https://shared.akamai.steamstatic.com/store_item_assets/";
 export const CAPSULE_BATCH = 100; // app ids per GetItems call
+const TAG_COUNT = 20;
+
+export type StoreItemData = { capsule: string | null; tags: string[] | null };
 
 export type CapsuleLookup =
-  | { ok: true; capsules: Map<number, string | null> } // null = Steam answered, no capsule
+  | { ok: true; capsules: Map<number, StoreItemData> } // nulls = Steam answered, has none
   | { ok: false; rateLimited: boolean; error: string };
 
 function capsuleUrl(appId: number, assets: Record<string, unknown> | undefined): string | null {
@@ -26,9 +34,37 @@ function capsuleUrl(appId: number, assets: Record<string, unknown> | undefined):
   return ASSET_BASE + format.replace("${FILENAME}", file);
 }
 
+// Tag id -> name. Fetched once per function instance; a failed fetch is retried
+// on the next call rather than cached.
+let tagNames: Promise<Map<number, string>> | null = null;
+function getTagNames(): Promise<Map<number, string>> {
+  tagNames ??= (async () => {
+    const res = await fetch(TAG_LIST_URL, { signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`tag list HTTP ${res.status}`);
+    const payload = await res.json();
+    const list: any[] = Array.isArray(payload?.response?.tags) ? payload.response.tags : [];
+    if (list.length === 0) throw new Error("tag list empty");
+    return new Map(list.map((t) => [Number(t.tagid), String(t.name)]));
+  })().catch((err) => {
+    tagNames = null;
+    throw err;
+  });
+  return tagNames;
+}
+
+function tagList(tags: unknown, names: Map<number, string>): string[] | null {
+  if (!Array.isArray(tags)) return null;
+  const out = [...tags]
+    .sort((a: any, b: any) => Number(b?.weight ?? 0) - Number(a?.weight ?? 0))
+    .map((t: any) => names.get(Number(t?.tagid)))
+    .filter((n): n is string => !!n)
+    .slice(0, TAG_COUNT);
+  return out.length > 0 ? out : null;
+}
+
 /**
- * Looks up library capsules for up to CAPSULE_BATCH app ids in one call.
- * On success every id gets an entry (null when Steam has no capsule for it).
+ * Looks up box art and tags for up to CAPSULE_BATCH app ids in one call.
+ * On success every id gets an entry (nulls when Steam has none for it).
  */
 export async function fetchLibraryCapsules(appIds: number[]): Promise<CapsuleLookup> {
   const ids = appIds.slice(0, CAPSULE_BATCH);
@@ -37,9 +73,10 @@ export async function fetchLibraryCapsules(appIds: number[]): Promise<CapsuleLoo
   const input = {
     ids: ids.map((appid) => ({ appid })),
     context: { language: "english", country_code: "US" },
-    data_request: { include_assets: true },
+    data_request: { include_assets: true, include_tag_count: TAG_COUNT },
   };
   try {
+    const names = await getTagNames();
     const res = await fetch(`${GET_ITEMS_URL}?input_json=${encodeURIComponent(JSON.stringify(input))}`, {
       signal: AbortSignal.timeout(15_000),
     });
@@ -48,14 +85,14 @@ export async function fetchLibraryCapsules(appIds: number[]): Promise<CapsuleLoo
     const payload = await res.json();
     const items: any[] = Array.isArray(payload?.response?.store_items) ? payload.response.store_items : [];
 
-    // Steam answered the call, so every id asked about gets a result: null unless
-    // Steam returned a capsule for it. (Unknown apps come back with appid 0 and
-    // their id in `id`, so match on `id`.)
-    const capsules = new Map<number, string | null>(ids.map((id) => [id, null]));
+    // Steam answered the call, so every id asked about gets a result: nulls unless
+    // Steam returned data for it. (Unknown apps come back with appid 0 and their
+    // id in `id`, so match on `id`.)
+    const capsules = new Map<number, StoreItemData>(ids.map((id) => [id, { capsule: null, tags: null }]));
     for (const item of items) {
       const appId = Number(item?.id ?? item?.appid);
       if (!capsules.has(appId) || item?.success !== 1) continue;
-      capsules.set(appId, capsuleUrl(appId, item?.assets));
+      capsules.set(appId, { capsule: capsuleUrl(appId, item?.assets), tags: tagList(item?.tags, names) });
     }
     return { ok: true, capsules };
   } catch (err) {
@@ -63,18 +100,21 @@ export async function fetchLibraryCapsules(appIds: number[]): Promise<CapsuleLoo
   }
 }
 
-/** Saves capsules (and the time they were checked). Returns how many rows failed. */
+/** Saves box art, tags and the time they were checked. Returns how many rows failed. */
 export async function saveLibraryCapsules(
   supabase: SupabaseClient,
-  capsules: Map<number, string | null>,
+  capsules: Map<number, StoreItemData>,
 ): Promise<number> {
   const checkedAt = new Date().toISOString();
   const entries = [...capsules.entries()];
   let failed = 0;
   for (let i = 0; i < entries.length; i += 10) {
     const results = await Promise.all(
-      entries.slice(i, i + 10).map(([id, url]) =>
-        supabase.from("games").update({ library_capsule: url, library_capsule_checked_at: checkedAt }).eq("id", id)
+      entries.slice(i, i + 10).map(([id, data]) =>
+        supabase
+          .from("games")
+          .update({ library_capsule: data.capsule, tags: data.tags, library_capsule_checked_at: checkedAt })
+          .eq("id", id)
       ),
     );
     for (const r of results) {
