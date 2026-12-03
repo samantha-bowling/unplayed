@@ -3,6 +3,8 @@
  * Shared utilities for analyzing and processing Steam library imports
  */
 
+import { getErrorMessage } from './error-utils.ts';
+
 export interface ImportResult {
   newGamesImported: number;
   existingGamesUpdated: number;
@@ -100,7 +102,7 @@ export async function safeImportNewGames(
       console.log(`✅ Batch ${Math.floor(i / BATCH_SIZE) + 1} completed: ${batch.length} games`);
 
     } catch (error) {
-      const errorMsg = `Unexpected error in batch ${Math.floor(i / BATCH_SIZE) + 1}: ${error.message}`;
+      const errorMsg = `Unexpected error in batch ${Math.floor(i / BATCH_SIZE) + 1}: ${getErrorMessage(error)}`;
       console.error(errorMsg);
       result.errors.push(errorMsg);
     }
@@ -166,7 +168,7 @@ export async function updateExistingGamesPlaytime(
     console.log(`✅ Updated ${result.existingGamesUpdated} existing games`);
 
   } catch (error) {
-    const errorMsg = `Error updating existing games: ${error.message}`;
+    const errorMsg = `Error updating existing games: ${getErrorMessage(error)}`;
     console.error(errorMsg);
     result.errors.push(errorMsg);
   }

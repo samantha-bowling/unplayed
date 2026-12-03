@@ -1,5 +1,6 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { getErrorMessage } from '../shared/error-utils.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -118,7 +119,7 @@ Deno.serve(async (req) => {
         }
         lastProcessedId = uid;
       } catch (err) {
-        console.error(`Exception for user ${uid}:`, err.message);
+        console.error(`Exception for user ${uid}:`, getErrorMessage(err));
         errorCount++;
         lastProcessedId = uid;
       }
@@ -142,7 +143,7 @@ Deno.serve(async (req) => {
     console.error('Error in recalculate-all-user-metrics:', error);
     return new Response(JSON.stringify({
       success: false,
-      error: error.message,
+      error: getErrorMessage(error),
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 500,

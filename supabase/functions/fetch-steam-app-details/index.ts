@@ -2,6 +2,10 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { requireAdmin } from "../shared/auth.ts";
+import { getErrorMessage } from "../shared/error-utils.ts";
+
+// Supabase's edge runtime exposes waitUntil as a global; Deno's type library does not declare it.
+declare const EdgeRuntime: { waitUntil: (promise: Promise<unknown>) => void } | undefined;
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -24,7 +28,7 @@ let consecutiveSuccess = 0;
 let consecutiveErrors = 0;
 
 // Image utility functions (updated for consistent Steam Store API usage)
-function constructSteamImageUrl(appId, imageHash, imageType = 'icon') {
+function constructSteamImageUrl(appId: string | number, imageHash: string | null | undefined, imageType: string = 'icon') {
   if (!appId || !imageHash) return null;
   
   // Remove any existing URL prefix if present
@@ -35,7 +39,7 @@ function constructSteamImageUrl(appId, imageHash, imageType = 'icon') {
   return `${baseUrl}/${appId}/${cleanHash}.jpg`;
 }
 
-function extractImageHashFromUrl(steamUrl) {
+function extractImageHashFromUrl(steamUrl: string | null | undefined) {
   if (!steamUrl || steamUrl === '/placeholder.svg') return null;
   
   // Match pattern: https://media.steampowered.com/steamcommunity/public/images/apps/{appid}/{hash}.jpg
@@ -47,7 +51,7 @@ function extractImageHashFromUrl(steamUrl) {
  * Updated image normalization for consistent Steam Store API usage
  * Always prioritizes header_image from Steam Store API and extracts hash for image_url
  */
-function normalizeGameImageData(imageData, gameId) {
+function normalizeGameImageData(imageData: Record<string, any>, gameId: string | number) {
   // Priority 1: Use header_image from Steam Store API (full URL)
   let header_image = null;
   let image_url = null;
@@ -80,7 +84,7 @@ function normalizeGameImageData(imageData, gameId) {
 }
 
 // Process app details from Steam's API response
-function processAppDetails(appId, details) {
+function processAppDetails(appId: string | number, details: any) {
   try {
     if (!details || !details.success) return null;
     
@@ -117,10 +121,10 @@ function processAppDetails(appId, details) {
       developer: Array.isArray(details.data.developers) ? details.data.developers : null,
       publisher: Array.isArray(details.data.publishers) ? details.data.publishers : null,
       genres: details.data.genres 
-        ? details.data.genres.map((genre) => genre.description) 
+        ? details.data.genres.map((genre: { description: string }) => genre.description) 
         : [],
       categories: details.data.categories 
-        ? details.data.categories.map((category) => category.description) 
+        ? details.data.categories.map((category: { description: string }) => category.description) 
         : [],
       platforms: determinePlatforms(details.data.platforms),
     };
@@ -547,7 +551,6 @@ serve(async (req) => {
         
         return new Response(
           JSON.stringify({ 
-            success: true,
             completed: true, 
             ...results
           }), 
@@ -567,7 +570,7 @@ serve(async (req) => {
   } catch (err) {
     console.error("Unexpected error:", err);
     return new Response(
-      JSON.stringify({ error: "Unexpected error", details: err.message }), 
+      JSON.stringify({ error: "Unexpected error", details: getErrorMessage(err) }), 
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
