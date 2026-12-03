@@ -315,6 +315,8 @@ export type Database = {
           header_image: string | null
           id: number
           image_url: string | null
+          library_capsule: string | null
+          library_capsule_checked_at: string | null
           metacritic_score: number | null
           name: string
           platforms: string[] | null
@@ -333,6 +335,8 @@ export type Database = {
           header_image?: string | null
           id: number
           image_url?: string | null
+          library_capsule?: string | null
+          library_capsule_checked_at?: string | null
           metacritic_score?: number | null
           name: string
           platforms?: string[] | null
@@ -350,6 +354,8 @@ export type Database = {
           header_image?: string | null
           id?: number
           image_url?: string | null
+          library_capsule?: string | null
+          library_capsule_checked_at?: string | null
           metacritic_score?: number | null
           name?: string
           platforms?: string[] | null

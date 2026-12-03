@@ -3,6 +3,12 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { requireAdmin } from "../shared/auth.ts";
 import { getErrorMessage } from "../shared/error-utils.ts";
+import {
+  CAPSULE_BATCH,
+  fetchLibraryCapsules,
+  refreshLibraryCapsules,
+  saveLibraryCapsules,
+} from "../shared/steam-capsules.ts";
 
 // Supabase's edge runtime exposes waitUntil as a global; Deno's type library does not declare it.
 declare const EdgeRuntime: { waitUntil: (promise: Promise<unknown>) => void } | undefined;
@@ -188,6 +194,58 @@ function adjustDelayTime(success: boolean) {
   return currentDelayMs;
 }
 
+/**
+ * Checks library capsules for games never checked, oldest ids first, in calls of
+ * CAPSULE_BATCH, about one call a second. Stops early on a rate limit or after
+ * ~40 seconds. Reports how many are left so the runbook can tell when it's done.
+ */
+async function backfillLibraryCapsules(limit: number): Promise<Response> {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  const started = Date.now();
+  const max = Math.min(Math.max(1, Math.floor(limit) || 1000), 2000);
+
+  const { data: rows, error } = await supabase
+    .from("games")
+    .select("id")
+    .is("library_capsule_checked_at", null)
+    .order("id", { ascending: true })
+    .limit(max);
+  if (error) return json({ error: "Could not read games", details: error.message }, 500);
+
+  const ids = (rows ?? []).map((r: { id: number }) => Number(r.id));
+  let checked = 0;
+  let found = 0;
+  let failedSaves = 0;
+  let stoppedBecause: string | null = null;
+
+  for (let i = 0; i < ids.length; i += CAPSULE_BATCH) {
+    if (Date.now() - started > 40_000) {
+      stoppedBecause = "time budget";
+      break;
+    }
+    if (i > 0) await new Promise((r) => setTimeout(r, 1000));
+    const lookup = await fetchLibraryCapsules(ids.slice(i, i + CAPSULE_BATCH));
+    if (!lookup.ok) {
+      stoppedBecause = lookup.rateLimited ? "rate limited" : lookup.error;
+      break;
+    }
+    failedSaves += await saveLibraryCapsules(supabase, lookup.capsules);
+    checked += lookup.capsules.size;
+    for (const url of lookup.capsules.values()) if (url) found++;
+  }
+
+  const { count: remaining } = await supabase
+    .from("games")
+    .select("id", { count: "exact", head: true })
+    .is("library_capsule_checked_at", null);
+
+  console.log(
+    `[capsules] backfill checked=${checked} found=${found} failedSaves=${failedSaves} remaining=${remaining} stopped=${stoppedBecause}`,
+  );
+  return json({ checked, found, failedSaves, remaining, stoppedBecause });
+}
+
 serve(async (req) => {
   // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
@@ -208,6 +266,8 @@ serve(async (req) => {
     let appId: number | null = null;
     let processBatch: boolean = false;
     let batchSize: number = 10;
+    let backfillCapsules = false;
+    let backfillLimit = 1000;
     
     // Try to parse request body
     try {
@@ -215,6 +275,8 @@ serve(async (req) => {
       appId = body.appId ? Number(body.appId) : null;
       processBatch = body.processBatch === true;
       batchSize = body.batchSize ? Number(body.batchSize) : batchSize;
+      backfillCapsules = body.backfillCapsules === true;
+      if (body.limit) backfillLimit = Number(body.limit);
     } catch {
       // If body parsing fails, check URL parameters
       const url = new URL(req.url);
@@ -231,6 +293,12 @@ serve(async (req) => {
     // Validate batchSize to prevent abuse (max 50)
     if (batchSize > 50) batchSize = 50;
     
+    // One-off backfill of library capsules for games never checked (runbook:
+    // docs/runbooks/library-capsules.md). Runs synchronously and reports progress.
+    if (backfillCapsules) {
+      return await backfillLibraryCapsules(backfillLimit);
+    }
+
     // If processing a single appId
     if (appId && !processBatch) {
       console.log(`Fetching details for app ID: ${appId}`);
@@ -319,6 +387,8 @@ serve(async (req) => {
       if (queueUpdateError) {
         console.error(`Error updating queue status for app ${appId}:`, queueUpdateError);
       }
+
+      await refreshLibraryCapsules(supabase, [appId]);
       
       return new Response(
         JSON.stringify({ 
@@ -372,6 +442,7 @@ serve(async (req) => {
           updatedImages: 0
         };
         
+        const enrichedIds: number[] = [];
         for (const item of queueItems) {
           const appId = item.app_id;
           console.log(`Processing app ${appId} (${item.name || 'Unknown'}) with priority ${item.priority || 0}`);
@@ -506,6 +577,7 @@ serve(async (req) => {
               .eq("app_id", appId);
             
             results.success++;
+            enrichedIds.push(appId);
             console.log(`Successfully updated app ${appId} with consistent image metadata`);
           } catch (error) {
             console.error(`Error processing app ${appId}:`, error);
@@ -523,6 +595,9 @@ serve(async (req) => {
           }
         }
         
+        // Portrait box art for the games just enriched (one GetItems call per 100).
+        await refreshLibraryCapsules(supabase, enrichedIds);
+
         console.log(`Batch processing complete: ${results.success} successful, ${results.failed} failed, ${results.updatedImages} images updated`);
         return results;
       };
