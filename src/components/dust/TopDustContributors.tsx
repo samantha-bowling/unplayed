@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skull, HelpCircle } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { formatReleaseDate } from '@/utils/date-only';
 
 interface DustContributor {
   id: number;
@@ -31,10 +32,7 @@ const TopDustContributors: React.FC<TopDustContributorsProps> = ({ contributors 
 
   const displayedContributors = contributors.slice(0, parseInt(showTop));
 
-  const formatDate = (dateStr: string) => {
-    if (!dateStr) return 'Unknown';
-    return new Date(dateStr).toLocaleDateString();
-  };
+  const formatDate = (dateStr: string | null) => formatReleaseDate(dateStr, {}, undefined);
 
   const formatPlaytime = (minutes: number) => {
     if (minutes === 0) return 'Unplayed';
