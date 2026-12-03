@@ -148,6 +148,7 @@ export function GameList({
   colorFor,
   onChoose,
   onClose,
+  badgeFor,
 }: {
   title: string;
   note?: string;
@@ -155,6 +156,8 @@ export function GameList({
   colorFor: (genre: string) => number;
   onChoose: (item: StoreItem) => void;
   onClose: () => void;
+  /** Optional right-hand tag per row, e.g. a discount. */
+  badgeFor?: (item: StoreItem) => string | undefined;
 }) {
   return (
     <div role="dialog" aria-label={title} className="pointer-events-auto w-[min(92vw,420px)] border-2 border-black bg-[#f6f3ea] p-3 text-[#1b1c22] shadow-[6px_6px_0_#000]">
@@ -171,6 +174,7 @@ export function GameList({
             <button onClick={() => onChoose(item)} className="flex w-full items-center gap-2 border-b border-black/20 py-1 text-left font-mono text-sm hover:bg-unplayed-amber/40">
               <span className="h-3 w-3 shrink-0 border border-black" style={{ background: hex(colorFor(item.genre)) }} />
               <span className="min-w-0 flex-1 truncate">{item.title}</span>
+              {badgeFor?.(item) && <span className="shrink-0 border border-black bg-[#d7392f] px-1 text-[10px] font-bold text-unplayed-amber">{badgeFor(item)}</span>}
             </button>
           </li>
         ))}

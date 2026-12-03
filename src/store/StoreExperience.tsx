@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { toast } from 'sonner';
 import { useStoreInventory } from './data/useStoreInventory';
+import { useStoreSales, type StoreSales } from './data/useStoreSales';
 import { newArrivals, posterPicks, type Inventory, type StoreItem } from './data/inventory';
 import { PixelRenderer, webglAvailable } from './engine/pixelRenderer';
 import type { Phase } from './engine/timeOfDay';
@@ -28,7 +29,7 @@ export interface StoreExperienceProps {
 }
 
 type Held = { item: StoreItem; via: 'shelf' | 'search' | 'pick' };
-type Panel = 'none' | 'terminal' | 'ask' | 'stockroom';
+type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -48,6 +49,7 @@ function defaultMode(): 'game' | 'lite' {
 export default function StoreExperience({ demo = false, mode: forcedMode, startInside = false, phase = 'auto', onExit }: StoreExperienceProps) {
   const stock = useStoreInventory({ demo });
   const { inventory, status, isDemo } = stock;
+  const sales = useStoreSales(inventory, isDemo);
   const canGame = useMemo(() => webglAvailable(), []);
   const [mode, setMode] = useState<'game' | 'lite'>(() => forcedMode ?? defaultMode());
   const [held, setHeld] = useState<Held | null>(null);
@@ -104,6 +106,19 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           setPanel('stockroom');
           say([`That's the stockroom. ${n} game${n === 1 ? '' : 's'} you hid.`, "I'm not going back there. Here's the list."]);
         } else say(["Stockroom. Nothing's back there but my lunch."]);
+      } else if (hit.kind === 'bargain') {
+        setHeld(null);
+        const n = sales.items.length;
+        if (!sales.available) say(['Bargain bin. Mostly dust and one cracked case.']);
+        else if (!n) say(["Nothing you own is on sale. Congrats, I guess."]);
+        else {
+          setPanel('bargains');
+          const top = sales.items[0];
+          say([
+            `${n} game${n === 1 ? '' : 's'} you own ${n === 1 ? 'is' : 'are'} on sale right now.`,
+            `${top.item.title} is ${top.sale.discountPercent}% off. You paid full price. Probably.`,
+          ]);
+        }
       } else if (hit.kind === 'clerk') {
         const unplayed = inventory.shelved.filter((i) => !i.played).length;
         say([
@@ -116,7 +131,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         ]);
       }
     },
-    [inventory, say],
+    [inventory, say, sales],
   );
 
   // Escape closes whatever is open
@@ -156,11 +171,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           apiRef={api}
           inputBlocked={panel === 'ask'}
           onPanel={setPanel}
+          sales={sales}
           status={status}
           retry={stock.refetch}
         />
       ) : (
-        <StoreLite inventory={inventory} onHold={hold} />
+        <StoreLite inventory={inventory} sales={sales} onHold={hold} />
       )}
 
       {/* top bar */}
@@ -217,8 +233,24 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             onClose={() => setPanel('none')}
           />
         )}
+        {panel === 'bargains' && (
+          <GameList
+            title="Bargain bin"
+            note={`Games you own, on sale on Steam right now (US prices).${sales.complete ? '' : ' Still checking the rest of your library…'}`}
+            items={sales.items.map((d) => d.item)}
+            colorFor={colorFor}
+            badgeFor={(item) => {
+              const d = sales.byAppId.get(item.appId);
+              return d ? `-${d.discountPercent}%` : undefined;
+            }}
+            onChoose={(item) => hold(item, 'shelf')}
+            onClose={() => setPanel('none')}
+          />
+        )}
         {held && (
           <BoxBack
+            sale={sales.byAppId.get(held.item.appId)}
+            currency={sales.currency}
             item={held.item}
             color={colorFor(held.item.genre)}
             onCheckout={doCheckout}
@@ -253,6 +285,7 @@ function GameCanvas({
   apiRef,
   inputBlocked,
   onPanel,
+  sales,
   status,
   retry,
 }: {
@@ -265,6 +298,7 @@ function GameCanvas({
   apiRef: React.MutableRefObject<InteriorStage | null>;
   inputBlocked: boolean;
   onPanel: (p: Panel) => void;
+  sales: StoreSales;
   status: string;
   retry: () => void;
 }) {
@@ -275,8 +309,9 @@ function GameCanvas({
   const [fade, setFade] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const [view, setView] = useState<string>('entrance');
-  const latest = useRef({ onSay, onHit, inputBlocked });
-  latest.current = { onSay, onHit, inputBlocked };
+  const deals = useMemo(() => sales.items.map((d) => ({ item: d.item, discountPercent: d.sale.discountPercent })), [sales]);
+  const latest = useRef({ onSay, onHit, inputBlocked, deals });
+  latest.current = { onSay, onHit, inputBlocked, deals };
 
   // renderer + storefront
   useEffect(() => {
@@ -320,6 +355,7 @@ function GameCanvas({
       staffPicks: staffPicks(inventory, 3),
       posters: posterPicks(inventory, 6),
       arrivals: newArrivals(inventory, 15),
+      bargains: latest.current.deals,
       onSay: (l) => latest.current.onSay(l),
       onView: (v) => setView(v),
     });
@@ -337,6 +373,11 @@ function GameCanvas({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inventory, place === 'outside', ready]);
+
+  // sales arrive after the store is built: restock the bin in place (no rebuild, no camera reset)
+  useEffect(() => {
+    apiRef.current?.setBargains(deals);
+  }, [deals, apiRef]);
 
   // walking: keys go to the interior when nothing is typing
   useEffect(() => {
@@ -387,7 +428,7 @@ function GameCanvas({
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
       const h = apiRef.current.hit(ndc(e));
-      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter computer' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : null;
+      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter computer' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : null;
     } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
     setHover(label);
   };

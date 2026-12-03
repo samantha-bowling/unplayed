@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { phaseFor } from '../engine/timeOfDay';
 import { pickForMe, searchStock } from '../lib/picker';
+import type { StoreSales } from '../data/useStoreSales';
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
@@ -18,9 +19,11 @@ const GREETING: Record<ReturnType<typeof phaseFor>, string> = {
  */
 export function StoreLite({
   inventory,
+  sales,
   onHold,
 }: {
   inventory: Inventory;
+  sales: StoreSales;
   onHold: (item: StoreItem, via: 'shelf' | 'search' | 'pick') => void;
 }) {
   const [q, setQ] = useState('');
@@ -36,6 +39,9 @@ export function StoreLite({
         <span className="min-w-0 flex-1 truncate" style={{ opacity: 1 - item.dust * 0.45 }}>
           {item.title}
         </span>
+        {sales.byAppId.get(item.appId) && (
+          <span className="shrink-0 bg-[#d7392f] px-1 text-[10px] font-bold text-unplayed-amber">-{sales.byAppId.get(item.appId)!.discountPercent}%</span>
+        )}
         {item.played && <span className="shrink-0 bg-unplayed-amber px-1 text-[10px] uppercase text-black">Played</span>}
       </button>
     </li>
@@ -85,6 +91,19 @@ export function StoreLite({
         </section>
       ) : (
         <nav aria-label="Aisles" className="flex flex-col gap-2">
+          {sales.items.length > 0 && (
+            <section className="border-2 border-black bg-[#1b1c22]">
+              <button
+                onClick={() => setOpen(open === '__bargains' ? null : '__bargains')}
+                aria-expanded={open === '__bargains'}
+                className="flex w-full items-center justify-between bg-[#d7392f] px-3 py-2 font-vt text-2xl uppercase leading-none text-unplayed-amber"
+              >
+                <span>Bargain bin</span>
+                <span className="font-mono text-xs">{sales.items.length} you own, on sale</span>
+              </button>
+              {open === '__bargains' && <ul className="max-h-[50vh] overflow-y-auto px-2">{sales.items.map((d) => row(d.item, 'shelf'))}</ul>}
+            </section>
+          )}
           {inventory.aisles.map((a) => {
             const isOpen = open === a.genre;
             return (

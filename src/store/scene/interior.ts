@@ -19,6 +19,7 @@ export type InteriorHit =
   | { kind: 'counter' }
   | { kind: 'stockroom' }
   | { kind: 'clerk' }
+  | { kind: 'bargain' }
   | null;
 
 export type AskResult = 'near' | 'far' | 'stockroom' | 'missing';
@@ -28,6 +29,8 @@ export interface InteriorOptions {
   staffPicks: StoreItem[];
   posters: StoreItem[];
   arrivals: StoreItem[];
+  /** Owned games on sale, biggest discount first. Can be updated later with setBargains. */
+  bargains?: Array<{ item: StoreItem; discountPercent: number }>;
   onSay?: (lines: string[]) => void;
   onView?: (view: ViewName | 'ask') => void;
 }
@@ -42,6 +45,7 @@ export interface InteriorStage extends Stage {
   look(dx: number, dy: number): void;
   key(code: string, down: boolean): void;
   colorFor(genre: string): number;
+  setBargains(deals: Array<{ item: StoreItem; discountPercent: number }>): void;
 }
 
 interface Slot {
@@ -170,9 +174,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     px(g, '#2b2238', 12, 52, 7, 18); px(g, '#2b2238', 21, 52, 7, 18); px(g, '#ef5dff', 2, 72, 36, 8);
     g.fillStyle = '#0b0c0b'; g.font = 'bold 6px monospace'; g.textAlign = 'center'; g.fillText('OUT NOW', 20, 78);
   });
-  add(new THREE.PlaneGeometry(0.9, 1.8), new THREE.MeshLambertMaterial({ map: standeeTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), -1.3, 0.95, -2.5, 0.3);
-  box(0.5, 0.04, 0.3, lam(0x6b5a40), -1.3, 0.02, -2.5, 0.3);
-  block(-1.3, -2.5, 0.6, 0.4);
+  add(new THREE.PlaneGeometry(0.9, 1.8), new THREE.MeshLambertMaterial({ map: standeeTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), -4.7, 0.95, -0.9, 0.7);
+  box(0.5, 0.04, 0.3, lam(0x6b5a40), -4.7, 0.02, -0.9, 0.7);
+  block(-4.7, -0.9, 0.6, 0.5);
 
   // ---- genre gondolas
   const pairs: Array<[Aisle, Aisle | null]> = [];
@@ -340,15 +344,84 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   });
   add(new THREE.PlaneGeometry(0.4, 0.2), new THREE.MeshBasicMaterial({ map: card }), 2.2, 0.7, -0.77, Math.PI);
 
-  // ---- bargain bin, returns slot
-  box(1.2, 0.65, 0.8, lam(0xd7392f), -3.4, 0.33, -3.4);
+  // ---- bargain bin: owned games on sale right now (get-sales), decorative until that loads
+  const binBody = box(1.2, 0.65, 0.8, lam(0xd7392f), -3.4, 0.33, -3.4);
+  clickables.push({ obj: binBody, hit: { kind: 'bargain' } });
   block(-3.4, -3.4, 1.3, 0.9);
+  const bin = new THREE.Group();
+  scene.add(bin);
+  // sign on a post at the back of the bin, so it doesn't hide the boxes
+  box(0.05, 0.75, 0.05, lam(0x3b3848), -3.4, 0.95, -3.78);
+  const binSign = sign('BARGAIN BIN', 1.1, 0.22, '#ffd866', '#d7392f', -3.4, 1.38, -3.74, 0, 18);
   const binColors = [lam(0x8a8794), lam(0x9a8f7a), lam(0x7d8a8a)];
-  for (let i = 0; i < 15; i++) {
-    const b = box(0.17, 0.24, 0.04, binColors[i % 3], -3.85 + (i % 5) * 0.22, 0.68 + rnd() * 0.05, -3.15 - Math.floor(i / 5) * 0.22);
-    b.rotation.set(rnd() - 0.5, rnd() * 3, rnd() - 0.5);
-  }
-  sign('BARGAIN BIN', 1.1, 0.22, '#ffd866', '#d7392f', -3.4, 1.0, -2.98, 0, 18);
+  const binRnd = seeded(inventory.total + 5);
+  const clearBin = () => {
+    bin.children.slice().forEach((c) => {
+      bin.remove(c);
+      const i = clickables.findIndex((k) => k.obj === c);
+      if (i >= 0) clickables.splice(i, 1);
+      c.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        // shared cover textures live in the cover cache; only free per-box tag textures
+        (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach((mat) => {
+          if (o.name === 'tag') (mat as THREE.MeshBasicMaterial).map?.dispose();
+          if (!binColors.includes(mat as THREE.MeshLambertMaterial)) mat.dispose();
+        });
+      });
+    });
+  };
+  const setBargains = (deals: Array<{ item: StoreItem; discountPercent: number }>) => {
+    clearBin();
+    const shown = deals.slice(0, 15);
+    for (let i = 0; i < 15; i++) {
+      const deal = shown[i];
+      const x = -3.85 + (i % 5) * 0.22 + (binRnd() - 0.5) * 0.05;
+      const z = -3.15 - Math.floor(i / 5) * 0.22 + (binRnd() - 0.5) * 0.05;
+      const y = 0.68 + binRnd() * 0.06;
+      if (!deal) {
+        if (shown.length) continue; // a stocked bin only holds real deals
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.24, 0.04), binColors[i % 3]);
+        b.position.set(x, y, z);
+        b.rotation.set(binRnd() - 0.5, binRnd() * 3, binRnd() - 0.5);
+        bin.add(b);
+        continue;
+      }
+      const side = lam(colorFor(deal.item.genre));
+      const face = lam(0xffffff, { map: coverTexture(deal.item, colorFor(deal.item.genre)) });
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.24, 0.04), [side, side, side, side, face, side]);
+      // tossed in face-up, cover toward the ceiling, at a random spin
+      b.rotation.order = 'YXZ';
+      b.rotation.set(-Math.PI / 2 + (binRnd() - 0.5) * 0.5, binRnd() * Math.PI * 2, (binRnd() - 0.5) * 0.3);
+      b.position.set(x, y + 0.02, z);
+      const tag = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.1, 0.055),
+        new THREE.MeshBasicMaterial({ map: labelTexture(`-${deal.discountPercent}%`, 14, '#d7392f', '#ffd866') }),
+      );
+      tag.name = 'tag';
+      tag.position.set(0.04, 0.08, 0.022);
+      tag.rotation.z = -0.25;
+      b.add(tag);
+      bin.add(b);
+      clickables.push({ obj: b, hit: { kind: 'item', item: deal.item } });
+    }
+    binSign.material.map?.dispose();
+    binSign.material.map = deals.length
+      ? canvasTexture(176, 52, (g, w, h) => {
+          px(g, '#ffd866', 0, 0, w, h);
+          g.fillStyle = '#d7392f';
+          g.textAlign = 'center';
+          g.font = 'bold 18px monospace';
+          g.fillText('BARGAIN BIN', w / 2, 20);
+          g.font = 'bold 13px monospace';
+          g.fillText(`${deals.length} YOU OWN, ON SALE`, w / 2, 42);
+        })
+      : labelTexture('BARGAIN BIN', 18, '#ffd866', '#d7392f');
+    binSign.material.needsUpdate = true;
+    binSign.scale.set(deals.length ? 1.25 : 1, deals.length ? 1.9 : 1, 1);
+    binSign.position.y = deals.length ? 1.48 : 1.38;
+  };
+  setBargains(opts.bargains ?? []);
   box(0.8, 0.95, 0.45, lam(0x5a5f6b), -1.9, 0.48, -0.4);
   block(-1.9, -0.4, 0.9, 0.55);
   box(0.45, 0.05, 0.06, lam(0x0b0b0b), -1.9, 0.8, -0.63);
@@ -581,6 +654,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     scene,
     camera,
     colorFor,
+    setBargains,
     setView,
     askFor,
     spotlight,
@@ -656,7 +730,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       // free walking
       dir.subVectors(tLook, tPos);
       dir.y = 0;
-      dir.normalize().applyAxisAngle(up, yawOff);
+      dir.normalize().applyAxisAngle(up, -yawOff); // match the view's yaw direction
       fwd.copy(dir);
       right.set(-fwd.z, 0, fwd.x);
       const sp = 2.8 * dt;
