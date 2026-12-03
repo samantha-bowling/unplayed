@@ -63,7 +63,10 @@ serve(async (req) => {
       .eq('id', user.id)
       .maybeSingle();
 
-    const username = userData?.steam_name ?? null;
+    // Fallback to the sign-in profile's name, so a retried deletion (profile row
+    // already gone) still records who it was.
+    const username =
+      userData?.steam_name ?? user.user_metadata?.full_name ?? user.user_metadata?.name ?? null;
 
     console.log(`Processing account deletion for user ${user.id}`);
 
@@ -93,15 +96,27 @@ serve(async (req) => {
 
     // Record the completed deletion (with optional feedback) only after it succeeded,
     // so failed attempts and retries don't add duplicate rows. No email is stored.
-    const { error: recordError } = await supabaseAdmin.from('account_deletions').insert({
-      user_id: user.id,
+    const record = {
       username,
       feedback: requestData.feedback,
       reason: requestData.reason,
       metadata: {
         deleted_at: new Date().toISOString(),
+        deleted_user_id: user.id,
       }
-    });
+    };
+    let { error: recordError } = await supabaseAdmin
+      .from('account_deletions')
+      .insert({ ...record, user_id: user.id });
+
+    // If account_deletions.user_id is a foreign key to the (now deleted) user, the
+    // insert above fails. Keep the feedback anyway, with the id in metadata only.
+    if (recordError) {
+      console.error(`Recording deletion with user_id failed (${recordError.message}); retrying without it`);
+      ({ error: recordError } = await supabaseAdmin
+        .from('account_deletions')
+        .insert({ ...record, user_id: null }));
+    }
 
     if (recordError) {
       console.error(`Account ${user.id} deleted, but recording it failed: ${recordError.message}`);

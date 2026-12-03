@@ -36,7 +36,7 @@ where schemaname = 'public' and tablename = 'user_games'
 order by cmd, policyname;
 ```
 
-Expected: one SELECT policy, `Allow public read for public profiles`, plus whatever INSERT / UPDATE / DELETE policies exist. **Stop and send me the list** if there's any other policy with `cmd` = `SELECT` or `ALL`: Part B only removes that one, and another broad policy would keep libraries readable.
+Expected: a SELECT policy named `Allow public read for public profiles`, plus whatever INSERT / UPDATE / DELETE policies exist. Another SELECT or ALL policy whose `qual` is exactly `(auth.uid() = user_id)` is fine too: it's an owner-only rule. **Stop and send me the list** if there's any other policy with `cmd` = `SELECT` or `ALL`: Part B only removes the public one, and another broad policy would keep libraries readable.
 
 **1c. The function Part B wraps:**
 
@@ -55,6 +55,16 @@ where proname in ('calculate_user_metrics_with_clean_score', 'upsert_user_spendi
 ```
 
 Send me the result. If either shows `runs_as_owner = true` and `checks_caller = false`, it has the same gap Part B closes for `refresh_user_dust_breakdowns`, and I'll add it to the next phase.
+
+**1e. How deletion records are linked:**
+
+```sql
+select conname, confrelid::regclass as points_at, confdeltype as on_delete
+from pg_constraint
+where conrelid = 'public.account_deletions'::regclass and contype = 'f';
+```
+
+No rows is the expected result. If it shows a link to `users`, nothing breaks: the new code records the deletion without the link and keeps the user id in its metadata. Send me the result either way so the next phase can tidy it.
 
 ## 2. Part A: add two database functions (before merging)
 
@@ -126,18 +136,18 @@ If this errors with something like "relation ... does not exist", nothing was cr
 
 ## 4. Prove the locks work
 
-**4a. Outsiders are refused.** Only run this after step 3.2 shows all 11 deployed, because a function that's still on old code would actually run. In **PowerShell** on your computer, this calls each locked function with only the public key (it's already in your website's code, so it's not a secret). Every line should end in `401`:
+**4a. Outsiders are refused.** Only run this after step 3.2 shows all 11 deployed, because a function that's still on old code would actually run. In **PowerShell** on your computer, this calls each locked function with only the public key (it's already in your website's code, so it's not a secret). Every line should end in `[401]`:
 
 ```powershell
 $anon = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd3bXlndGhhbnl5Y3ZleXFxc3ByIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDY3NTAxMjUsImV4cCI6MjA2MjMyNjEyNX0.zrL5sYy8LE4ErMRL-W-yuZZR10EYyrgIS9Kj-EfUw80"
 $fns = "enhance-header-images","fetch-steam-app-details","fix-inconsistent-metadata","prioritize-smart-queue","prioritize-user-games","calculate-leaderboard-rankings","trigger-leaderboard-calculation","get-queue-stats-by-status"
 foreach ($f in $fns) {
-  $code = curl.exe -s -o NUL -w "%{http_code}" -X POST "https://gwmygthanyycveyqqspr.supabase.co/functions/v1/$f" -H "Authorization: Bearer $anon" -H "apikey: $anon" -H "Content-Type: application/json" -d "{}"
-  "$f -> $code"
+  $out = curl.exe -s -w " [%{http_code}]" -X POST "https://gwmygthanyycveyqqspr.supabase.co/functions/v1/$f" -H "Authorization: Bearer $anon" -H "apikey: $anon" -H "Content-Type: application/json" -d "{}"
+  "$f -> $out"
 }
 ```
 
-Anything other than `401`: stop and send me the output.
+Every line should read `{"error":"Unauthorized"} [401]`. That exact message comes from the new admin check. Anything else: stop and send me the output.
 
 **4b. You still get in.** Signed in as yourself, open the admin Queue Manager:
 
@@ -164,7 +174,7 @@ order by created desc
 limit 3;
 ```
 
-The newest row should show `status_code` 200. A 401 or 403 means the job's key didn't pass the check; send me the row. (Check soon after running it: these response rows are cleared after a few hours.)
+The newest row should show `status_code` 200. A 409 means a calculation was still running from step 4b; wait 10 minutes and run the block again. A 401 or 403 means the job's key didn't pass the check; send me the row. (Check soon after running it: these response rows are cleared after a few hours.)
 
 **4d. Visitors still see profiles.** In a private window, open your public profile: the "most played game" should show.
 
@@ -250,16 +260,19 @@ select
 
 Expected: `false` for everything except `users_wrapper`, which should be `true`.
 
-**6b. Signed-out visitors can't read libraries.** This pretends to be a signed-out visitor for one query, then undoes the pretend:
+**6b. Signed-out visitors can't read libraries.** This pretends to be a signed-out visitor for one query. The editor only shows a block's last result, so the count comes back as an error message on purpose, which also undoes the pretend:
 
 ```sql
-begin;
-set local role anon;
-select count(*) as rows_anon_can_see from public.user_games;
-rollback;
+do $$
+declare n bigint;
+begin
+  set local role anon;
+  select count(*) into n from public.user_games;
+  raise exception 'anon can see % rows (expected 0)', n;
+end $$;
 ```
 
-Expected: `0`, or a "permission denied" error (also fine: it means visitors can't read the table at all). A number above 0: send it to me.
+Expected: an error reading **"anon can see 0 rows (expected 0)"**, or a "permission denied" error (also fine: visitors can't read the table at all). Any number above 0: send it to me.
 
 **6c. On the live site:** signed in, the library page and the Dust page load, and refreshing your metrics works. In a private window, your public profile still shows its most played game.
 
