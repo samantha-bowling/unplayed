@@ -73,6 +73,19 @@ export type Database = {
         }
         Relationships: []
       }
+      data_c_breakdowns_done: {
+        Row: {
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          user_id: string
+        }
+        Update: {
+          user_id?: string
+        }
+        Relationships: []
+      }
       donors: {
         Row: {
           amount_cents: number | null
@@ -1187,6 +1200,7 @@ export type Database = {
         Returns: Json
       }
       can_user_refresh_prices: { Args: { p_user_id: string }; Returns: Json }
+      data_c_catch_up: { Args: Record<PropertyKey, never>; Returns: string }
       delete_user_data: { Args: { p_user_id: string }; Returns: undefined }
       get_all_user_roles: {
         Args: Record<PropertyKey, never>
@@ -1271,6 +1285,10 @@ export type Database = {
         Returns: boolean
       }
       is_profile_public: { Args: { check_user_id: string }; Returns: boolean }
+      list_price_cents: {
+        Args: { p_catalog_price_cents: number; p_game_id: number }
+        Returns: number
+      }
       mark_onboarding_complete: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -1298,6 +1316,18 @@ export type Database = {
       refresh_user_dust_breakdowns_internal: {
         Args: { p_user_id: string }
         Returns: Json
+      }
+      refresh_user_genre_stats: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      refresh_user_shelf_life: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      rescore_dust_where_changed: {
+        Args: { p_limit?: number }
+        Returns: number
       }
       revoke_role: {
         Args: {
