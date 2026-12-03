@@ -8,7 +8,7 @@ const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
 /** Steam portrait art, then the header image, then a procedural cover. */
 export function CoverArt({ item, color, className = '' }: { item: StoreItem; color: number; className?: string }) {
-  const sources = isDemoItem(item.appId) ? [] : ([item.coverUrl, item.headerUrl].filter(Boolean) as string[]);
+  const sources = isDemoItem(item.appId) ? [] : ([item.capsuleUrl, item.coverUrl, item.headerUrl].filter(Boolean) as string[]);
   const [idx, setIdx] = useState(0);
   useEffect(() => setIdx(0), [item.appId]);
   if (idx < sources.length) {

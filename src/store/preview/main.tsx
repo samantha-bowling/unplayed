@@ -28,7 +28,9 @@ async function loadFixture() {
   if (!fixtureName || !/^[\w-]+$/.test(fixtureName)) return undefined;
   const get = async (suffix: string) => {
     const r = await fetch(`/fixtures.local/${fixtureName}-${suffix}.json`);
-    return r.ok ? r.json() : undefined;
+    // the dev server answers missing files with index.html, so check it's really JSON
+    if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) return undefined;
+    return r.json().catch(() => undefined);
   };
   const rows = await get('library');
   return rows ? { rows, sales: await get('sales') } : undefined;

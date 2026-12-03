@@ -4,6 +4,7 @@ import { canvasTexture, coverTexture, fittedLabelTexture, hex, labelTexture, px 
 import { DOOR_SKY, phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { buildClerk } from './clerk';
+import { ShelfArt } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
 
 /**
@@ -192,7 +193,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
 
   const shelfCount = pairs.reduce((s, [a, b]) => s + a.items.length + (b?.items.length ?? 0), 0);
   const boxGeo = new THREE.BoxGeometry(0.17, 0.24, 0.04);
-  const inst = new THREE.InstancedMesh(boxGeo, lam(0xffffff), Math.max(1, shelfCount));
+  // own geometry: it carries per-instance art attributes the featured box mustn't share
+  const inst = new THREE.InstancedMesh(boxGeo.clone(), lam(0xffffff), Math.max(1, shelfCount));
   const stick = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, 0.045, 0.045), glow(0xffd866), Math.max(1, shelfCount));
   scene.add(inst, stick);
   const slots = new Map<number, Slot>();
@@ -243,6 +245,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         if (item.played) {
           // sticker on the face (face-out) or the spine top (spine-out)
           tmp.makeTranslation(lay.faceOut ? 0.05 : 0.08, 0.08, lay.faceOut ? 0.02 : 0);
+          // spines are thin: a small dot there, or a dense aisle turns into a yellow stripe
+          if (!lay.faceOut) tmp.multiply(new THREE.Matrix4().makeScale(0.55, 0.55, 0.55));
           stick.setMatrixAt(si++, mtx.clone().multiply(tmp));
         }
         bi++;
@@ -262,6 +266,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   stick.instanceMatrix.needsUpdate = true;
   if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   inst.computeBoundingSphere();
+  const shelfArt = new ShelfArt(inst, byInstance.filter(Boolean));
 
   // ---- new arrivals wall (left front): newest releases, real box art
   box(0.3, 2.0, 3.2, bodyM, -5.7, 1.0, -2.7);
@@ -766,9 +771,11 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       const yaw = Math.atan2(dir.x, -dir.z) + yawOff;
       const pitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z)) + pitchOff;
       camera.lookAt(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch));
+      shelfArt.update(camera.position, t * 1000);
     },
     dispose() {
       window.clearInterval(skyClock);
+      shelfArt.dispose();
       disposeScene(scene);
     },
   };

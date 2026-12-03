@@ -23,8 +23,13 @@ export interface StoreItem {
   hidden: boolean;
   /** A demo, test server etc.: stays on the shelf but is never picked or featured. */
   extra: boolean;
-  /** Steam portrait library art (600x900). Not every game has one; fall back to headerUrl. */
+  /** Steam portrait library art (600x900) at its classic address. Newer games 404 here; fall back to headerUrl. */
   coverUrl: string;
+  /**
+   * Steam's library_capsule (300x450, ~40 KB) from games.library_capsule, when the backend provides it.
+   * Smaller than coverUrl and correct for newer games too.
+   */
+  capsuleUrl: string | null;
   headerUrl: string | null;
   releaseDate: string | null;
   lastPlayed: string | null;
@@ -66,6 +71,13 @@ export const steamCoverUrl = (appId: number) =>
 
 export const steamHeaderUrl = (appId: number) =>
   `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/header.jpg`;
+
+/** games.library_capsule may hold a full URL or Steam's asset path ("<hash>/library_capsule.jpg"). */
+function capsuleUrlFor(appId: number, value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (value.startsWith('http')) return value;
+  return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/${value.replace(/^\/+/, '')}`;
+}
 
 function cleanGenres(raw: string[] | null | undefined): string[] {
   if (!raw) return [];
@@ -128,6 +140,7 @@ export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
       hidden: Boolean(r.hidden),
       extra: NOT_A_GAME.test(g.name || ''),
       coverUrl: steamCoverUrl(g.id),
+      capsuleUrl: capsuleUrlFor(g.id, (g as { library_capsule?: string | null }).library_capsule),
       headerUrl: g.header_image && g.header_image.startsWith('http') ? g.header_image : steamHeaderUrl(g.id),
       releaseDate: g.release_date ?? null,
       lastPlayed: r.last_played_date ?? null,

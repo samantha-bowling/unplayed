@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { StoreItem } from '../data/inventory';
 import { isDemoItem } from '../data/demo';
+import { loadCover } from './shelfArt';
 
 export type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 
@@ -100,33 +101,15 @@ export function coverTexture(item: StoreItem, color: number, w = 40, h = 60): TH
   if (cached) return cached;
   const tex = canvasTexture(w, h, (g) => drawPlaceholder(g, w, h, item, color));
   coverCache.set(key, tex);
-  if (isDemoItem(item.appId) || typeof Image === 'undefined') return tex;
+  if (isDemoItem(item.appId)) return tex;
 
-  const canvas = tex.image as HTMLCanvasElement;
-  const sources = [item.coverUrl, item.headerUrl].filter(Boolean) as string[];
-  const tryLoad = (i: number) => {
-    if (i >= sources.length) return;
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.decoding = 'async';
-    img.onload = () => {
-      try {
-        const g = canvas.getContext('2d')!;
-        // cover-fit crop
-        const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-        const sw = w / s;
-        const sh = h / s;
-        g.imageSmoothingEnabled = true;
-        g.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 0, 0, w, h);
-        tex.needsUpdate = true;
-      } catch {
-        tryLoad(i + 1);
-      }
-    };
-    img.onerror = () => tryLoad(i + 1);
-    img.src = sources[i];
-  };
-  tryLoad(0);
+  loadCover(item, w, h).then((img) => {
+    if (!img) return;
+    const g = (tex.image as HTMLCanvasElement).getContext('2d')!;
+    g.drawImage(img, 0, 0, w, h);
+    if ('close' in img) (img as ImageBitmap).close();
+    tex.needsUpdate = true;
+  });
   return tex;
 }
 
