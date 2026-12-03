@@ -13,6 +13,28 @@ import FloatingIcons from '@/components/FloatingIcons';
 import FloatingGameNames from '@/components/FloatingGameNames';
 import { useFullScreenMode } from '@/context/FullScreenModeContext';
 
+const ZEN_MAX = 24;
+
+/**
+ * Page buttons to show: first, last, and a window of 5 around the current page,
+ * with null where pages are skipped. e.g. (9, 20) -> [1, null, 7, 8, 9, 10, 11, null, 20]
+ */
+function pageWindow(current: number, total: number, size = 5): Array<number | null> {
+  if (total <= size + 2) return Array.from({ length: total }, (_, i) => i + 1);
+  const half = Math.floor(size / 2);
+  const start = Math.max(2, Math.min(current - half, total - size));
+  const end = Math.min(total - 1, start + size - 1);
+  const pages: Array<number | null> = [1];
+  // a gap of exactly one page shows that page instead of "…"
+  if (start === 3) pages.push(2);
+  else if (start > 3) pages.push(null);
+  for (let p = start; p <= end; p++) pages.push(p);
+  if (end === total - 2) pages.push(total - 1);
+  else if (end < total - 2) pages.push(null);
+  pages.push(total);
+  return pages;
+}
+
 const LibraryGamesTab = () => {
   const { isFullScreenMode, toggleFullScreenMode } = useFullScreenMode();
   const [viewMode, setViewMode] = useState<'grid' | 'zen'>('grid');
@@ -39,27 +61,18 @@ const LibraryGamesTab = () => {
     saveGameNote,
   } = usePaginatedLibrary();
 
-  // Extract game names for zen mode - use CURRENT PAGE games (what user sees)
+  // Zen mode floats the CURRENT PAGE's games (what the user sees in the grid)
   const gameNames = useMemo(() => {
     return paginatedGames.map(game => game.name);
   }, [paginatedGames]);
 
-  // Dynamic count for zen mode - show exactly the same number as grid view
-  const zenModeCount = useMemo(() => {
-    return gameNames.length;
-  }, [gameNames.length]);
-
-  // Show zen mode button only when page size is less than 24
-  const showZenMode = pageSize < 24;
+  // Keep zen calm on big pages: at most ZEN_MAX names float at once (picked from the page)
+  const zenModeCount = Math.min(gameNames.length, ZEN_MAX);
 
   const handlePageSizeChange = (newSize: string) => {
     const size = parseInt(newSize);
     setPageSize(size);
     updatePageSize(size);
-    // Reset to grid view if switching to 24+ games
-    if (size >= 24 && viewMode === 'zen') {
-      setViewMode('grid');
-    }
   };
 
   const handleMarkAsPlayed = async (userGameId: string) => {
@@ -180,11 +193,9 @@ const LibraryGamesTab = () => {
             <ToggleGroupItem value="grid" aria-label="Grid View">
               <Grid className="h-4 w-4" />
             </ToggleGroupItem>
-            {showZenMode && (
-              <ToggleGroupItem value="zen" aria-label="Zen View">
-                <Eye className="h-4 w-4" />
-              </ToggleGroupItem>
-            )}
+            <ToggleGroupItem value="zen" aria-label="Zen View">
+              <Eye className="h-4 w-4" />
+            </ToggleGroupItem>
           </ToggleGroup>
         </div>
       </div>
@@ -272,20 +283,24 @@ const LibraryGamesTab = () => {
           </Button>
           
           <div className="flex gap-1">
-            {Array.from({ length: Math.min(5, pagination.totalPages) }, (_, i) => {
-              const page = i + 1;
-              return (
+            {pageWindow(pagination.currentPage, pagination.totalPages).map((page, i) =>
+              page === null ? (
+                <span key={`gap-${i}`} className="w-8 h-8 grid place-items-center text-gray-500" aria-hidden="true">
+                  …
+                </span>
+              ) : (
                 <Button
                   key={page}
                   variant={pagination.currentPage === page ? "default" : "outline"}
                   size="sm"
                   onClick={() => goToPage(page)}
+                  aria-current={pagination.currentPage === page ? 'page' : undefined}
                   className="w-8 h-8 p-0"
                 >
                   {page}
                 </Button>
-              );
-            })}
+              )
+            )}
           </div>
           
           <Button
