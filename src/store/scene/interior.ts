@@ -1,0 +1,722 @@
+import * as THREE from 'three';
+import { disposeScene, type Stage } from '../engine/pixelRenderer';
+import { canvasTexture, coverTexture, hex, labelTexture, px } from '../engine/textures';
+import { DOOR_SKY, phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
+import type { Aisle, Inventory, StoreItem } from '../data/inventory';
+import { buildClerk } from './clerk';
+import { seeded } from '../lib/picker';
+
+/**
+ * The store interior: a tight 12 x 14 m rental store, first person, Pixel 3D.
+ * Every shelved game is a box on a genre gondola (InstancedMesh). Played games get a
+ * yellow sticker, dusty games go grey, hidden games are in the stockroom.
+ */
+
+export type ViewName = 'entrance' | 'counter' | 'aisles' | 'back';
+
+export type InteriorHit =
+  | { kind: 'item'; item: StoreItem }
+  | { kind: 'counter' }
+  | { kind: 'stockroom' }
+  | { kind: 'clerk' }
+  | null;
+
+export type AskResult = 'near' | 'far' | 'stockroom' | 'missing';
+
+export interface InteriorOptions {
+  inventory: Inventory;
+  staffPicks: StoreItem[];
+  posters: StoreItem[];
+  arrivals: StoreItem[];
+  onSay?: (lines: string[]) => void;
+  onView?: (view: ViewName | 'ask') => void;
+}
+
+export interface InteriorStage extends Stage {
+  setView(view: ViewName): void;
+  /** SAM points at a nearby game (it lights up) or walks you to a far one. */
+  askFor(item: StoreItem): AskResult;
+  /** Light up a game where it sits, without SAM (picked from the shelf). */
+  spotlight(item: StoreItem | null): void;
+  hit(ndc: THREE.Vector2): InteriorHit;
+  look(dx: number, dy: number): void;
+  key(code: string, down: boolean): void;
+  colorFor(genre: string): number;
+}
+
+interface Slot {
+  item: StoreItem;
+  pos: THREE.Vector3;
+  side: 1 | -1;
+  aisleX: number;
+  faceOut: boolean;
+  instance: number;
+  matrix: THREE.Matrix4;
+}
+
+const W = 12;
+const D = 14;
+const H = 3.2;
+const EYE = 1.6;
+const GONDOLA_X = [-4.1, -1.5, 1.1, 3.7];
+const Z0 = -5.2;
+const MAX_LEN = 7.2;
+const SHELVES = 6;
+const FACE_STEP = 0.2;
+const SPINE_STEP = 0.045;
+const SAM_HOME = new THREE.Vector3(4.9, 0.22, -2.7);
+const SAM_FACING = -Math.PI / 2 - 0.3;
+
+const VIEWS: Record<ViewName, { p: [number, number, number]; t: [number, number, number] }> = {
+  entrance: { p: [0, EYE, -0.6], t: [0.3, 1.3, -8] },
+  counter: { p: [2.2, EYE, -2.4], t: [4.9, 1.35, -2.7] },
+  aisles: { p: [-2.8, EYE, -4.4], t: [-2.8, 1.1, -11] },
+  back: { p: [-0.4, EYE, -9.6], t: [-0.4, 1.25, -14] },
+};
+
+const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
+
+export function buildInterior(opts: InteriorOptions): InteriorStage {
+  const { inventory } = opts;
+  const say = (lines: string[]) => opts.onSay?.(lines);
+  const rnd = seeded(inventory.total * 31 + inventory.playedCount + 11);
+  const reduce = prefersReducedMotion();
+
+  const scene = new THREE.Scene();
+  const BG = 0x1a1626;
+  scene.background = new THREE.Color(BG);
+  scene.fog = new THREE.Fog(BG, 14, 26);
+
+  const lam = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
+  const glow = (color: number) => new THREE.MeshBasicMaterial({ color });
+  const add = <T extends THREE.Material | THREE.Material[]>(geo: THREE.BufferGeometry, mat: T, x: number, y: number, z: number, ry = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.y = ry;
+    scene.add(m);
+    return m;
+  };
+  const box = (w: number, h: number, d: number, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0) => add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, ry);
+  const sign = (text: string, w: number, h: number, bg: string, fg: string, x: number, y: number, z: number, ry: number, size: number) =>
+    add(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: labelTexture(text, size, bg, fg) }), x, y, z, ry);
+
+  const aisleColor = new Map<string, number>(inventory.aisles.map((a) => [a.genre, a.color]));
+  function colorFor(genre: string) {
+    return aisleColor.get(genre) ?? 0xc9b79c;
+  }
+
+  // obstacles the player can't walk through: [minX, maxX, minZ, maxZ]
+  const blocks: Array<[number, number, number, number]> = [];
+  const block = (cx: number, cz: number, w: number, d: number) => blocks.push([cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2]);
+
+  // ---- room
+  const floorTex = canvasTexture(16, 16, (g) => {
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) px(g, (i + j) % 2 ? '#3d3566' : '#5a5190', i * 8, j * 8, 8, 8);
+  });
+  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+  floorTex.repeat.set(W, D);
+  add(new THREE.PlaneGeometry(W, D), lam(0xffffff, { map: floorTex }), 0, 0, -D / 2).rotation.x = -Math.PI / 2;
+  add(new THREE.PlaneGeometry(W, D), lam(0x34304a), 0, H, -D / 2).rotation.x = Math.PI / 2;
+  const wallM = lam(0x2f6b66);
+  box(W, H, 0.2, wallM, 0, H / 2, -D);
+  box(0.2, H, D, wallM, -W / 2, H / 2, -D / 2);
+  box(0.2, H, D, wallM, W / 2, H / 2, -D / 2);
+  const stripe = lam(0xef5dff);
+  [-W / 2 + 0.11, W / 2 - 0.11].forEach((x) => box(0.02, 0.14, D, stripe, x, 1.05, -D / 2));
+  box(W, 0.14, 0.02, stripe, 0, 1.05, -D + 0.11);
+  box(4.75, H, 0.2, wallM, -3.65, H / 2, 0.1);
+  box(4.75, H, 0.2, wallM, 3.65, H / 2, 0.1);
+  box(2.5, 0.9, 0.2, wallM, 0, H - 0.45, 0.1);
+
+  // daylight through the front door follows the player's clock
+  const doorSky = add(new THREE.PlaneGeometry(3, 2.6), new THREE.MeshBasicMaterial({ color: DOOR_SKY[phaseFor()], fog: false }), 0, 1.3, 0.6, Math.PI);
+  const skyClock = window.setInterval(() => doorSky.material.color.setHex(DOOR_SKY[phaseFor()]), 60_000);
+
+  const panel = glow(0xe8f4ff);
+  for (let z = -2; z > -D + 1; z -= 3.5) for (let x = -3.5; x <= 3.5; x += 3.5) box(1.2, 0.05, 0.45, panel, x, H - 0.03, z);
+  scene.add(new THREE.AmbientLight(0xa8a2d0, 1.35));
+  scene.add(new THREE.HemisphereLight(0xf2f6ff, 0x3d3566, 0.7));
+  const top = new THREE.DirectionalLight(0xf2f6ff, 1.3);
+  top.position.set(2, 10, 3);
+  scene.add(top);
+
+  // ---- clickable things
+  const clickables: Array<{ obj: THREE.Object3D; hit: Exclude<InteriorHit, null> }> = [];
+
+  // ---- posters: the player's most-played games, from their own Steam art (invented posters fill any gaps)
+  const POSTER_SPOTS: Array<[number, number, number, number]> = [
+    [-W / 2 + 0.12, 1.85, -6.2, Math.PI / 2],
+    [-W / 2 + 0.12, 1.85, -10.2, Math.PI / 2],
+    [W / 2 - 0.12, 1.85, -6.6, -Math.PI / 2],
+    [W / 2 - 0.12, 1.85, -10.0, -Math.PI / 2],
+    [-2.2, 1.95, -D + 0.12, 0],
+    [-W / 2 + 0.12, 1.85, -8.2, Math.PI / 2],
+  ];
+  const fallbackPosters = inventedPosters();
+  POSTER_SPOTS.forEach(([x, y, z, ry], i) => {
+    const item = opts.posters[i];
+    const frame = box(0.8, 1.1, 0.03, lam(0x1b1c22), x - Math.sin(ry) * 0.01, y, z - Math.cos(ry) * 0.01, ry);
+    frame.renderOrder = 0;
+    const map = item ? coverTexture(item, colorFor(item.genre), 48, 72) : fallbackPosters[i % fallbackPosters.length];
+    const m = add(new THREE.PlaneGeometry(0.7, 1.04), lam(0xffffff, { map }), x + Math.sin(ry) * 0.01, y, z + Math.cos(ry) * 0.01, ry);
+    if (item) clickables.push({ obj: m, hit: { kind: 'item', item } });
+  });
+
+  // standee by the entrance (an invented hero, cardboard)
+  const standeeTex = canvasTexture(40, 80, (g) => {
+    g.clearRect(0, 0, 40, 80);
+    px(g, '#8a8794', 12, 14, 16, 16); px(g, '#ffd866', 10, 12, 20, 4); px(g, '#0b0c0b', 15, 20, 3, 3); px(g, '#0b0c0b', 22, 20, 3, 3);
+    px(g, '#4a3a8a', 10, 30, 20, 22); px(g, '#c9d1c9', 30, 18, 3, 30); px(g, '#ffd866', 27, 44, 9, 2);
+    px(g, '#2b2238', 12, 52, 7, 18); px(g, '#2b2238', 21, 52, 7, 18); px(g, '#ef5dff', 2, 72, 36, 8);
+    g.fillStyle = '#0b0c0b'; g.font = 'bold 6px monospace'; g.textAlign = 'center'; g.fillText('OUT NOW', 20, 78);
+  });
+  add(new THREE.PlaneGeometry(0.9, 1.8), new THREE.MeshLambertMaterial({ map: standeeTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), -1.3, 0.95, -2.5, 0.3);
+  box(0.5, 0.04, 0.3, lam(0x6b5a40), -1.3, 0.02, -2.5, 0.3);
+  block(-1.3, -2.5, 0.6, 0.4);
+
+  // ---- genre gondolas
+  const pairs: Array<[Aisle, Aisle | null]> = [];
+  for (let i = 0; i < inventory.aisles.length && pairs.length < GONDOLA_X.length; i += 2) pairs.push([inventory.aisles[i], inventory.aisles[i + 1] ?? null]);
+
+  const sideLayout = (n: number) => {
+    const cols = Math.ceil(n / SHELVES);
+    const faceLen = cols * FACE_STEP + 0.1;
+    if (faceLen <= MAX_LEN) return { faceOut: true, step: FACE_STEP, len: Math.max(1.6, Math.ceil(faceLen * 2) / 2), cap: n };
+    const step = Math.max(SPINE_STEP, (MAX_LEN - 0.1) / cols);
+    return { faceOut: false, step, len: MAX_LEN, cap: SHELVES * Math.floor((MAX_LEN - 0.1) / step) };
+  };
+
+  const shelfCount = pairs.reduce((s, [a, b]) => s + a.items.length + (b?.items.length ?? 0), 0);
+  const boxGeo = new THREE.BoxGeometry(0.17, 0.24, 0.04);
+  const inst = new THREE.InstancedMesh(boxGeo, lam(0xffffff), Math.max(1, shelfCount));
+  const stick = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, 0.045, 0.045), glow(0xffd866), Math.max(1, shelfCount));
+  scene.add(inst, stick);
+  const slots = new Map<number, Slot>();
+  const byInstance: Slot[] = [];
+  const mtx = new THREE.Matrix4();
+  const tmp = new THREE.Matrix4();
+  const col = new THREE.Color();
+  const grey = new THREE.Color(0x8a8794);
+  let bi = 0;
+  let si = 0;
+  const shelfM = lam(0x6b6f7a);
+  const bodyM = lam(0x2d313a);
+  const capM = lam(0x3a3f4a);
+
+  pairs.forEach(([a, b], k) => {
+    const x = GONDOLA_X[k];
+    const sides: Array<[Aisle, 1 | -1]> = b ? [[a, 1], [b, -1]] : [[a, -1]];
+    const layouts = sides.map(([aisle]) => sideLayout(aisle.items.length));
+    const L = Math.max(...layouts.map((l) => l.len));
+    const zc = Z0 - L / 2;
+    box(0.5, 2.1, L, bodyM, x, 1.05, zc);
+    for (let s = 0; s < SHELVES; s++) box(0.9, 0.03, L, shelfM, x, 0.2 + s * 0.33, zc);
+    box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 + 0.03);
+    box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - L - 0.03);
+    block(x, zc, 0.95, L + 0.1);
+
+    sides.forEach(([aisle, s], j) => {
+      const lay = layouts[j];
+      const base = new THREE.Color(aisle.color);
+      aisle.items.slice(0, lay.cap).forEach((item, n) => {
+        const shelf = SHELVES - 1 - (n % SHELVES);
+        const colIdx = Math.floor(n / SHELVES);
+        const bz = Z0 - 0.1 - colIdx * lay.step - (lay.faceOut ? 0 : 0.02);
+        const by = 0.2 + shelf * 0.33 + 0.135;
+        const bx = x + s * (lay.faceOut ? 0.3 : 0.36);
+        const jitter = (rnd() - 0.5) * (lay.faceOut ? 0.06 : 0.02);
+        if (lay.faceOut) mtx.makeRotationY(s > 0 ? Math.PI / 2 : -Math.PI / 2);
+        else mtx.makeRotationY(s > 0 ? 0 : Math.PI);
+        tmp.makeRotationZ(jitter);
+        mtx.multiply(tmp);
+        mtx.setPosition(bx, by, bz);
+        inst.setMatrixAt(bi, mtx);
+        col.copy(base).offsetHSL((rnd() - 0.5) * 0.06, 0, (rnd() - 0.5) * 0.16).lerp(grey, item.dust * 0.55);
+        inst.setColorAt(bi, col);
+        const slot: Slot = { item, pos: new THREE.Vector3(bx, by, bz), side: s, aisleX: x + s * 1.3, faceOut: lay.faceOut, instance: bi, matrix: mtx.clone() };
+        slots.set(item.appId, slot);
+        byInstance[bi] = slot;
+        if (item.played) {
+          // sticker on the face (face-out) or the spine top (spine-out)
+          tmp.makeTranslation(lay.faceOut ? 0.05 : 0.08, 0.08, lay.faceOut ? 0.02 : 0);
+          stick.setMatrixAt(si++, mtx.clone().multiply(tmp));
+        }
+        bi++;
+      });
+      sign(aisle.genre.toUpperCase(), 0.9, 0.34, hex(base.getHex()), '#0b0c0b', x + s * 0.46, 2.45, Z0 + 0.08, 0, 26);
+    });
+  });
+  inst.count = bi;
+  stick.count = si;
+  inst.instanceMatrix.needsUpdate = true;
+  stick.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  inst.computeBoundingSphere();
+
+  // ---- new arrivals wall (left front): newest releases, real box art
+  box(0.3, 2.0, 3.2, bodyM, -5.7, 1.0, -2.7);
+  block(-5.75, -2.7, 0.5, 3.4);
+  sign('NEW ARRIVALS', 2.4, 0.4, '#a3f7bf', '#0b0c0b', -5.53, 2.35, -2.7, Math.PI / 2, 26);
+  const ARRIVAL_COLORS = [0xef5dff, 0xffd866, 0xa3f7bf, 0x5ac8fa, 0xff9f43, 0x9b8cff, 0xff3c38];
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 5; c++) {
+      const item = opts.arrivals[r * 5 + c];
+      const side = lam(ARRIVAL_COLORS[(r * 3 + c) % 7]);
+      const face = item ? lam(0xffffff, { map: coverTexture(item, colorFor(item.genre)) }) : side;
+      // +x face (index 0) shows the cover toward the room
+      const m = box(0.05, 0.34, 0.25, [face, side, side, side, side, side], -5.53, 0.65 + r * 0.52, -1.5 - c * 0.6);
+      if (item) clickables.push({ obj: m, hit: { kind: 'item', item } });
+    }
+
+  // ---- counter, CRT (the Picker), neon, leaderboard, security cam
+  const ctrM = lam(0x3b2d4f);
+  const topM = lam(0xa3f7bf);
+  const counterParts = [
+    box(0.8, 1.05, 3.0, ctrM, 3.9, 0.525, -2.6),
+    box(0.9, 0.06, 3.1, topM, 3.9, 1.08, -2.6),
+    box(1.9, 1.05, 0.8, ctrM, 4.85, 0.525, -4.0),
+    box(2.0, 0.06, 0.9, topM, 4.85, 1.08, -4.0),
+  ];
+  block(3.9, -2.6, 0.9, 3.1);
+  block(4.95, -2.4, 2.2, 3.6); // behind the counter is staff only
+  box(2.1, 0.22, 3.4, lam(0x2a2238), 5.0, 0.11, -2.4);
+  const monitor = box(0.5, 0.42, 0.45, lam(0xd8d2c0), 3.9, 1.32, -1.9, -Math.PI / 2 + 0.25);
+  const crtTex = canvasTexture(64, 48, (g, w, h) => {
+    px(g, '#0b1a12', 0, 0, w, h);
+    g.fillStyle = '#a3f7bf';
+    g.font = 'bold 9px monospace';
+    g.fillText('UNPLAYED OS', 4, 11);
+    g.fillText('> PICK FOR', 4, 25);
+    g.fillText('  ME', 4, 35);
+    g.fillRect(4, 40, 6, 3);
+  });
+  const crt = add(new THREE.PlaneGeometry(0.36, 0.28), new THREE.MeshBasicMaterial({ map: crtTex }), 3.67, 1.34, -1.84, -Math.PI / 2 + 0.25);
+  const keyboard = box(0.42, 0.03, 0.16, lam(0xd8d2c0), 3.65, 1.12, -2.25, -Math.PI / 2 + 0.25);
+  [monitor, crt, keyboard, ...counterParts].forEach((obj) => clickables.push({ obj, hit: { kind: 'counter' } }));
+  box(0.22, 0.12, 0.2, lam(0x2a2a2a), 3.75, 1.17, -3.4);
+  const neon = canvasTexture(256, 48, (g, w) => {
+    px(g, '#120f18', 0, 0, w, 48);
+    g.fillStyle = '#ef5dff';
+    g.font = 'bold 34px monospace';
+    g.textAlign = 'center';
+    g.fillText('UNPLAYED', w / 2, 36);
+  });
+  add(new THREE.PlaneGeometry(2.8, 0.52), new THREE.MeshBasicMaterial({ map: neon }), W / 2 - 0.12, 2.45, -2.6, -Math.PI / 2);
+  const neonL = new THREE.PointLight(0xef5dff, 4, 5);
+  neonL.position.set(5.2, 2.4, -2.6);
+  scene.add(neonL);
+  const lb = canvasTexture(96, 120, (g, w) => {
+    px(g, '#f6f3ea', 0, 0, w, 120);
+    px(g, '#d7392f', 0, 0, w, 18);
+    g.fillStyle = '#fff';
+    g.font = 'bold 9px monospace';
+    g.fillText('BIGGEST LATE FEES', 4, 12);
+    g.fillStyle = '#1b1c22';
+    g.font = '8px monospace';
+    ['ANON', 'HGH', 'DNT', '402', 'ANON', 'LNB', 'CAI', 'YOU?', '...'].forEach((n, i) => g.fillText(`${i + 1}. ${n}`, 6, 32 + i * 10));
+  });
+  add(new THREE.PlaneGeometry(0.8, 1.0), lam(0xffffff, { map: lb }), W / 2 - 0.12, 1.6, -0.9, -Math.PI / 2);
+  box(0.35, 0.28, 0.3, lam(0x2a2a2a), 5.75, 2.4, -4.4);
+  add(new THREE.PlaneGeometry(0.26, 0.19), glow(0x5f7a73), 5.59, 2.4, -4.4, -Math.PI / 2);
+
+  // ---- staff picks endcap (the Picker, in the world)
+  box(1.0, 1.5, 0.4, capM, 2.2, 0.75, -0.55);
+  block(2.2, -0.55, 1.1, 0.5);
+  sign('STAFF PICKS', 1.0, 0.24, '#ef5dff', '#0b0c0b', 2.2, 1.68, -0.76, Math.PI, 18);
+  [0xffd866, 0x2ed3b7, 0xff3c38].forEach((c, i) => {
+    const item = opts.staffPicks[i];
+    const side = lam(c);
+    const face = item ? lam(0xffffff, { map: coverTexture(item, colorFor(item.genre)) }) : side;
+    // -z face (index 5) faces the room
+    const m = box(0.24, 0.34, 0.05, [side, side, side, side, side, face], 2.5 - i * 0.3, 1.1, -0.78);
+    if (item) clickables.push({ obj: m, hit: { kind: 'item', item } });
+  });
+  const card = canvasTexture(40, 20, (g) => {
+    px(g, '#f6f3ea', 0, 0, 40, 20);
+    g.fillStyle = '#1b1c22';
+    g.font = '6px monospace';
+    g.fillText('"its fine i', 2, 8);
+    g.fillText(' guess" -SAM', 2, 16);
+  });
+  add(new THREE.PlaneGeometry(0.4, 0.2), new THREE.MeshBasicMaterial({ map: card }), 2.2, 0.7, -0.77, Math.PI);
+
+  // ---- bargain bin, returns slot
+  box(1.2, 0.65, 0.8, lam(0xd7392f), -3.4, 0.33, -3.4);
+  block(-3.4, -3.4, 1.3, 0.9);
+  const binColors = [lam(0x8a8794), lam(0x9a8f7a), lam(0x7d8a8a)];
+  for (let i = 0; i < 15; i++) {
+    const b = box(0.17, 0.24, 0.04, binColors[i % 3], -3.85 + (i % 5) * 0.22, 0.68 + rnd() * 0.05, -3.15 - Math.floor(i / 5) * 0.22);
+    b.rotation.set(rnd() - 0.5, rnd() * 3, rnd() - 0.5);
+  }
+  sign('BARGAIN BIN', 1.1, 0.22, '#ffd866', '#d7392f', -3.4, 1.0, -2.98, 0, 18);
+  box(0.8, 0.95, 0.45, lam(0x5a5f6b), -1.9, 0.48, -0.4);
+  block(-1.9, -0.4, 0.9, 0.55);
+  box(0.45, 0.05, 0.06, lam(0x0b0b0b), -1.9, 0.8, -0.63);
+  sign('RETURNS', 0.7, 0.16, '#ffd866', '#0b0c0b', -1.9, 1.08, -0.64, 0, 18);
+
+  // ---- back wall: horror curtain, stockroom, arcade corner, the store pet
+  for (let i = 0; i < 8; i++) box(0.2, 2.2, 0.04, lam(i % 2 ? 0x6b0f1a : 0x8a1522), 0.3 + i * 0.21, 1.1, -D + 0.25);
+  sign('HORROR', 1.4, 0.32, '#0b0c0b', '#ff3c38', 1.04, 2.45, -D + 0.24, 0, 24);
+  const redL = new THREE.PointLight(0xff3c38, 3, 4);
+  redL.position.set(1.0, 1.5, -D + 1.0);
+  scene.add(redL);
+  const stockDoor = box(1.0, 2.1, 0.08, lam(0x5a5f6b), 4.3, 1.05, -D + 0.15);
+  clickables.push({ obj: stockDoor, hit: { kind: 'stockroom' } });
+  sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.2, 0, 16);
+  if (inventory.stockroom.length) sign(`STOCKROOM: ${inventory.stockroom.length}`, 0.7, 0.14, '#ffd866', '#0b0c0b', 4.3, 1.42, -D + 0.2, 0, 14);
+  ([[-5.2, 0xa3f7bf], [-4.2, 0xef5dff]] as const).forEach(([x, c]) => {
+    box(0.8, 1.8, 0.7, lam(0x1b1c22), x, 0.9, -D + 0.8);
+    box(0.62, 0.48, 0.02, glow(c), x, 1.35, -D + 1.16);
+    box(0.8, 0.22, 0.72, glow(c), x, 1.92, -D + 0.8);
+    block(x, -D + 0.8, 0.9, 0.8);
+    const l = new THREE.PointLight(c, 2, 3);
+    l.position.set(x, 1.4, -D + 1.6);
+    scene.add(l);
+  });
+  sign('ARCADE', 1.3, 0.28, '#120f18', '#a3f7bf', -4.7, 2.6, -D + 0.12, 0, 20);
+  const worm = new THREE.Group();
+  [0xffd866, 0x2ed3b7, 0xff9f43, 0xff3c38, 0xef5dff].forEach((c, i) => {
+    const seg = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07 + i * 0.004, 0), lam(c));
+    seg.position.set(0, i === 2 ? 0.06 : 0, -i * 0.1);
+    worm.add(seg);
+  });
+  worm.position.set(GONDOLA_X[0] - 0.05, 2.17, -5.6);
+  if (pairs.length) scene.add(worm);
+
+  // ---- SAM
+  const sam = buildClerk({ gum: true });
+  sam.scale.setScalar(1.18);
+  scene.add(sam);
+  clickables.push({ obj: sam, hit: { kind: 'clerk' } });
+  const { arms, head: samHead, device } = sam.userData;
+  const gum = samHead.getObjectByName('gum');
+
+  // ---- highlight for asked-for / picked games
+  const hl = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffd866, transparent: true, opacity: 0.55, depthWrite: false }));
+  hl.visible = false;
+  scene.add(hl);
+  const arrow = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), glow(0xffd866));
+  arrow.visible = false;
+  scene.add(arrow);
+  const hlLight = new THREE.PointLight(0xffd866, 0, 2.5);
+  scene.add(hlLight);
+  // the asked-for box swaps to a real-art copy
+  const featuredSide = lam(0xffffff);
+  const featuredFace = lam(0xffffff);
+  const featured = new THREE.Mesh(boxGeo, [featuredSide, featuredSide, featuredSide, featuredSide, featuredFace, featuredSide]);
+  featured.matrixAutoUpdate = false;
+  featured.visible = false;
+  scene.add(featured);
+  let hiddenInstance: Slot | null = null;
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+
+  const restoreInstance = () => {
+    if (!hiddenInstance) return;
+    inst.setMatrixAt(hiddenInstance.instance, hiddenInstance.matrix);
+    inst.instanceMatrix.needsUpdate = true;
+    hiddenInstance = null;
+    featured.visible = false;
+  };
+  const featuredPos = new THREE.Vector3();
+  const light = (slot: Slot) => {
+    restoreInstance();
+    hiddenInstance = slot;
+    inst.setMatrixAt(slot.instance, zero);
+    inst.instanceMatrix.needsUpdate = true;
+    featuredSide.color.setHex(colorFor(slot.item.genre));
+    featuredFace.map = coverTexture(slot.item, colorFor(slot.item.genre));
+    featuredFace.needsUpdate = true;
+    // pulled forward and turned face-out, so spine-out games show their cover too
+    const gondolaX = slot.aisleX - slot.side * 1.3;
+    featuredPos.set(gondolaX + slot.side * 0.42, slot.pos.y, slot.pos.z);
+    const rot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), slot.side > 0 ? Math.PI / 2 : -Math.PI / 2);
+    featured.matrix.compose(featuredPos, rot, new THREE.Vector3(1, 1, 1));
+    featured.visible = true;
+    hl.matrix.compose(featuredPos, rot, new THREE.Vector3(0.25, 0.31, 0.1));
+    hl.matrixAutoUpdate = false;
+    hl.visible = true;
+    arrow.visible = true;
+    hlLight.position.set(featuredPos.x + slot.side * 0.5, slot.pos.y + 0.3, slot.pos.z);
+    hlLight.intensity = 3;
+  };
+  const unlight = () => {
+    restoreInstance();
+    hl.visible = arrow.visible = false;
+    hlLight.intensity = 0;
+  };
+
+  // ---- camera
+  const camera = new THREE.PerspectiveCamera(68, 1, 0.05, 40);
+  const pos = new THREE.Vector3(...VIEWS.entrance.p);
+  const lookAt = new THREE.Vector3(...VIEWS.entrance.t);
+  const tPos = pos.clone();
+  const tLook = lookAt.clone();
+  let yawOff = 0;
+  let pitchOff = 0;
+
+  type Ask = { slot: Slot; kind: 'near' | 'far'; path?: THREE.Vector3[]; seg: number; u: number; done: boolean; follow: boolean; wait?: number };
+  let ask: Ask | null = null;
+
+  const resetSam = () => {
+    sam.position.copy(SAM_HOME);
+    sam.rotation.y = SAM_FACING;
+    ([-1, 1] as const).forEach((s) => {
+      arms[s].sh.rotation.copy(arms[s].sh0);
+      arms[s].el.rotation.copy(arms[s].el0);
+    });
+    device.visible = true;
+    samHead.rotation.set(0.12, 0, 0.13);
+  };
+  resetSam();
+
+  const point = (target: THREE.Vector3) => {
+    sam.rotation.y = Math.atan2(target.x - sam.position.x, target.z - sam.position.z);
+    arms[1].sh.rotation.set(-1.45, 0, 0.15);
+    arms[1].el.rotation.set(-0.1, 0, 0);
+    arms[-1].sh.rotation.set(0.05, 0, -0.05);
+    arms[-1].el.rotation.set(-0.2, 0, 0);
+    device.visible = false;
+    samHead.rotation.set(0, 0, 0.05);
+  };
+
+  const setView = (k: ViewName) => {
+    const v = VIEWS[k];
+    ask = null;
+    resetSam();
+    unlight();
+    tPos.set(...v.p);
+    tLook.set(...v.t);
+    yawOff = pitchOff = 0;
+    opts.onView?.(k);
+  };
+
+  const NEAR_LINES = (t: string) => [[`…${t}? It's right there.`, "The glowing one. You're welcome."], [`${t}. Literally next to you.`, 'I pointed. That counts as customer service.']];
+  const FAR_LINES = (t: string) => [[`*sigh* ${t}. Follow me.`], [`${t}? Ugh. Fine. This way.`], [`Oh, ${t}. Nobody asks for that one. Come on.`]];
+  const ARRIVE_LINES = ["Here. Don't make it weird.", 'There. Due date: whenever.', 'Enjoy. Or don\'t. Whatever.'];
+
+  const askFor = (item: StoreItem): AskResult => {
+    if (item.hidden) {
+      say([`${item.title}? That's in the stockroom.`, "You hid it. Employees only. I'm not going back there."]);
+      return 'stockroom';
+    }
+    const slot = slots.get(item.appId);
+    if (!slot) {
+      say([`${item.title}… it's in the back somewhere.`, 'We ran out of shelf. That one\'s on you.']);
+      return 'missing';
+    }
+    resetSam();
+    yawOff = pitchOff = 0;
+    light(slot);
+    opts.onView?.('ask');
+    // Near = the aisle facing the counter, close to the front: SAM can just point.
+    if (Math.abs(slot.aisleX - 2.4) < 0.01 && slot.pos.z > Z0 - 2.2) {
+      // beat 1: look at SAM pointing; beat 2 (in update): turn to the lit box
+      tPos.set(2.2, EYE, -1.9);
+      tLook.set(SAM_HOME.x, 1.55, SAM_HOME.z);
+      ask = { slot, kind: 'near', seg: 0, u: 0, done: true, follow: true, wait: 1.4 };
+      point(featuredPos);
+      say(pick(NEAR_LINES(item.title)));
+      return 'near';
+    }
+    const path = [
+      SAM_HOME.clone().setY(0),
+      new THREE.Vector3(4.9, 0, -0.7),
+      new THREE.Vector3(3.0, 0, -0.7),
+      new THREE.Vector3(3.0, 0, -4.8),
+      new THREE.Vector3(slot.aisleX, 0, -4.8),
+      // ends just past the box, on the shelf side of the aisle, so you can see both
+      new THREE.Vector3(slot.aisleX - slot.side * 0.55, 0, slot.pos.z - 0.6),
+    ];
+    ask = { slot, kind: 'far', path, seg: 0, u: 0, done: false, follow: true };
+    say(pick(FAR_LINES(item.title)));
+    return 'far';
+  };
+
+  const spotlight = (item: StoreItem | null) => {
+    if (!item) {
+      if (!ask) unlight();
+      return;
+    }
+    const slot = slots.get(item.appId);
+    if (slot) light(slot);
+  };
+
+  // ---- input
+  const keys = new Set<string>();
+  const raycaster = new THREE.Raycaster();
+  raycaster.far = 9;
+
+  const hit = (ndc: THREE.Vector2): InteriorHit => {
+    raycaster.setFromCamera(ndc, camera);
+    const targets: THREE.Object3D[] = [inst, ...clickables.map((c) => c.obj)];
+    if (featured.visible) targets.push(featured);
+    const hits = raycaster.intersectObjects(targets, true);
+    for (const h of hits) {
+      if (h.object === featured && hiddenInstance) return { kind: 'item', item: hiddenInstance.item };
+      if (h.object === inst && h.instanceId !== undefined) {
+        const slot = byInstance[h.instanceId];
+        if (slot && slot !== hiddenInstance) return { kind: 'item', item: slot.item };
+        continue;
+      }
+      let o: THREE.Object3D | null = h.object;
+      while (o) {
+        const c = clickables.find((k) => k.obj === o);
+        if (c) return c.hit;
+        o = o.parent;
+      }
+    }
+    return null;
+  };
+
+  // ---- loop helpers
+  const fwd = new THREE.Vector3();
+  const right = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const R = 0.25;
+  const blocked = (x: number, z: number) => blocks.some(([a, b, c, d]) => x > a - R && x < b + R && z > c - R && z < d + R);
+  let idleT = 0;
+
+  return {
+    scene,
+    camera,
+    colorFor,
+    setView,
+    askFor,
+    spotlight,
+    hit,
+    look(dx, dy) {
+      yawOff -= dx * 0.004;
+      pitchOff = Math.max(-0.6, Math.min(0.6, pitchOff - dy * 0.003));
+    },
+    key(code, down) {
+      if (down) keys.add(code);
+      else keys.delete(code);
+    },
+    update(dt, t) {
+      // SAM walking the player to a far game
+      if (ask && ask.kind === 'far' && !ask.done && ask.path) {
+        const a = ask.path[ask.seg];
+        const b = ask.path[ask.seg + 1];
+        ask.u += (dt * 1.4) / Math.max(0.01, a.distanceTo(b));
+        if (ask.u >= 1) {
+          ask.u = 0;
+          ask.seg++;
+        }
+        if (ask.seg >= ask.path.length - 1) {
+          ask.done = true;
+          sam.position.copy(ask.path[ask.path.length - 1]);
+          point(ask.slot.pos);
+          say([pick(ARRIVE_LINES)]);
+          if (ask.follow) {
+            // a couple of steps back down the aisle, SAM and the box both in view
+            const cx = Math.max(-5.45, Math.min(5.45, ask.slot.aisleX + ask.slot.side * 0.35));
+            tPos.set(cx, EYE, ask.slot.pos.z + 1.8);
+            tLook.copy(featuredPos).lerp(sam.position, 0.25).setY(1.3);
+            yawOff = pitchOff = 0;
+          }
+        } else {
+          const p = ask.path[ask.seg].clone().lerp(ask.path[ask.seg + 1], ask.u);
+          sam.position.set(p.x, reduce ? 0 : Math.abs(Math.sin(t * 9)) * 0.04, p.z);
+          const nb = ask.path[ask.seg + 1];
+          sam.rotation.y = Math.atan2(nb.x - p.x, nb.z - p.z);
+          device.visible = true;
+          if (ask.follow) {
+            if (ask.seg >= 3) {
+              dir.set(Math.sin(sam.rotation.y), 0, Math.cos(sam.rotation.y));
+              tPos.set(p.x - dir.x * 3.2, 2.15, p.z - dir.z * 3.2);
+              tLook.set(p.x + dir.x * 3, 0.9, p.z + dir.z * 3);
+            } else {
+              tLook.set(p.x, 1.4, p.z);
+            }
+          }
+        }
+      }
+      if (ask && ask.kind === 'near' && ask.wait !== undefined && ask.wait > 0) {
+        ask.wait -= dt;
+        if (ask.wait <= 0 && ask.follow) {
+          tPos.set(2.6, EYE, -4.2);
+          tLook.copy(featuredPos).setY(featuredPos.y * 0.6 + 0.5);
+          yawOff = pitchOff = 0;
+        }
+      }
+      if (hl.visible) {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+        (hl.material as THREE.MeshBasicMaterial).opacity = 0.25 + pulse * 0.35;
+        arrow.position.set(featuredPos.x, featuredPos.y + 0.38 + pulse * 0.06, featuredPos.z);
+        arrow.rotation.y = t * 3;
+      }
+      // SAM idles: chews gum, glances at the handheld
+      if (!ask) {
+        idleT += dt;
+        if (!reduce) samHead.rotation.x = 0.12 + Math.sin(idleT * 0.7) * 0.04;
+        if (gum && !reduce) gum.scale.setScalar(1 + Math.max(0, Math.sin(idleT * 0.5)) * 0.8);
+      }
+
+      // free walking
+      dir.subVectors(tLook, tPos);
+      dir.y = 0;
+      dir.normalize().applyAxisAngle(up, yawOff);
+      fwd.copy(dir);
+      right.set(-fwd.z, 0, fwd.x);
+      const sp = 2.8 * dt;
+      const move = new THREE.Vector3();
+      if (keys.has('KeyW') || keys.has('ArrowUp')) move.addScaledVector(fwd, sp);
+      if (keys.has('KeyS') || keys.has('ArrowDown')) move.addScaledVector(fwd, -sp);
+      if (keys.has('KeyD') || keys.has('ArrowRight')) move.addScaledVector(right, sp);
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) move.addScaledVector(right, -sp);
+      const moved = move.lengthSq() > 0;
+      if (moved) {
+        if (ask) ask.follow = false;
+        tPos.y = EYE;
+        const nx = Math.max(-5.5, Math.min(5.5, tPos.x + move.x));
+        const nz = Math.max(-13.4, Math.min(-0.4, tPos.z + move.z));
+        const ox = tPos.x;
+        const oz = tPos.z;
+        if (!blocked(nx, oz)) tPos.x = nx;
+        if (!blocked(tPos.x, nz)) tPos.z = nz;
+        tLook.x += tPos.x - ox;
+        tLook.z += tPos.z - oz;
+      }
+      const k = moved ? 1 : 1 - Math.pow(0.01, dt);
+      pos.lerp(tPos, k);
+      lookAt.lerp(tLook, k);
+      camera.position.copy(pos);
+      dir.subVectors(lookAt, pos);
+      const yaw = Math.atan2(dir.x, -dir.z) + yawOff;
+      const pitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z)) + pitchOff;
+      camera.lookAt(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch));
+    },
+    dispose() {
+      window.clearInterval(skyClock);
+      disposeScene(scene);
+    },
+  };
+}
+
+/** Invented posters for empty walls (no real game art). */
+function inventedPosters(): THREE.CanvasTexture[] {
+  const P: Array<[string, string, string, string, (g: CanvasRenderingContext2D) => void]> = [
+    ['DUST|KNIGHT', 'NOW RENTING', '#2b1e4a', '#ffd866', (g) => { px(g, '#c9d1c9', 22, 22, 4, 26); px(g, '#ffd866', 18, 44, 12, 3); px(g, '#8a5a2b', 22, 47, 4, 8); px(g, '#ef5dff', 8, 58, 32, 2); }],
+    ['BACKLOG|BLASTER', '2 PLAYER', '#0e2a3a', '#a3f7bf', (g) => { px(g, '#a3f7bf', 20, 30, 8, 14); px(g, '#ef5dff', 14, 40, 20, 4); px(g, '#ffd866', 22, 46, 4, 6); }],
+    ['TUTORIAL|ISLAND', 'NEVER FINISHED', '#1d4e5a', '#ffd866', (g) => { px(g, '#e9c46a', 10, 46, 28, 6); px(g, '#8a5a2b', 22, 30, 3, 16); px(g, '#2ed3b7', 14, 26, 20, 5); px(g, '#5ac8fa', 0, 52, 48, 8); }],
+    ["SALE|SEASON '97", '90% OFF. 0% PLAYED', '#5a1420', '#f6f3ea', (g) => { px(g, '#ffd866', 14, 26, 20, 16); px(g, '#5a1420', 18, 30, 12, 2); px(g, '#f6f3ea', 22, 44, 4, 8); }],
+    ['THE LONG|LOAD', 'PLEASE WAIT', '#22223a', '#9b8cff', (g) => { px(g, '#9b8cff', 16, 24, 16, 3); px(g, '#9b8cff', 16, 50, 16, 3); px(g, '#ffd866', 20, 30, 8, 6); px(g, '#ffd866', 20, 42, 8, 6); }],
+    ['INCHWORM|ODYSSEY', 'MEASURE YOUR SHAME', '#173a22', '#a3f7bf', (g) => { ['#5ac8fa', '#ef5dff', '#ff3c38', '#ff9f43', '#2ed3b7', '#ffd866'].forEach((c, i) => px(g, c, 6 + i * 6, 40 - (i === 2 || i === 3 ? 6 : 0), 6, 6)); }],
+  ];
+  return P.map(([title, sub, bg, fg, draw]) =>
+    canvasTexture(48, 68, (g, w, h) => {
+      g.fillStyle = bg;
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(0,0,0,.25)';
+      for (let i = 0; i < h; i += 4) g.fillRect(0, i, w, 1);
+      draw(g);
+      g.fillStyle = fg;
+      g.font = 'bold 7px monospace';
+      g.textAlign = 'center';
+      title.split('|').forEach((l, i) => g.fillText(l, w / 2, 9 + i * 8));
+      g.font = '5px monospace';
+      g.fillText(sub, w / 2, h - 4);
+    }),
+  );
+}

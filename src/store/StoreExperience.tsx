@@ -1,0 +1,482 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { toast } from 'sonner';
+import { useStoreInventory } from './data/useStoreInventory';
+import { newArrivals, posterPicks, type Inventory, type StoreItem } from './data/inventory';
+import { PixelRenderer, webglAvailable } from './engine/pixelRenderer';
+import type { Phase } from './engine/timeOfDay';
+import { buildExterior, type ExteriorStage } from './scene/exterior';
+import { buildInterior, type InteriorHit, type InteriorStage, type ViewName } from './scene/interior';
+import { checkout } from './lib/checkout';
+import { staffPicks } from './lib/picker';
+import { BoxBack } from './ui/BoxBack';
+import { AskSam, GameList, Terminal } from './ui/panels';
+import { SpeechBubble } from './ui/SpeechBubble';
+import { StoreLite } from './ui/StoreLite';
+
+export interface StoreExperienceProps {
+  /** Show invented demo stock even when signed in. Signed-out visitors always get demo stock. */
+  demo?: boolean;
+  /** Force a mode. Default: LITE on touch or small screens (or without WebGL), GAME otherwise. */
+  mode?: 'game' | 'lite';
+  /** Skip the storefront and start inside. */
+  startInside?: boolean;
+  /** Force a time of day (preview/testing). Default follows the player's clock. */
+  phase?: Phase | 'auto';
+  /** Renders a "leave" button when provided. */
+  onExit?: () => void;
+}
+
+type Held = { item: StoreItem; via: 'shelf' | 'search' | 'pick' };
+type Panel = 'none' | 'terminal' | 'ask' | 'stockroom';
+type Place = 'outside' | 'entering' | 'inside';
+
+const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
+
+function defaultMode(): 'game' | 'lite' {
+  if (!webglAvailable()) return 'lite';
+  if (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) return 'lite';
+  if (typeof window !== 'undefined' && window.innerWidth < 768) return 'lite';
+  return 'game';
+}
+
+/**
+ * Unplayed, the store. The player's Steam library as a retro rental store: walk the aisles,
+ * ask SAM, let the counter computer pick, check a game out (launches it in Steam).
+ * Data comes only from useUserGames() via useStoreInventory().
+ */
+export default function StoreExperience({ demo = false, mode: forcedMode, startInside = false, phase = 'auto', onExit }: StoreExperienceProps) {
+  const stock = useStoreInventory({ demo });
+  const { inventory, status, isDemo } = stock;
+  const canGame = useMemo(() => webglAvailable(), []);
+  const [mode, setMode] = useState<'game' | 'lite'>(() => forcedMode ?? defaultMode());
+  const [held, setHeld] = useState<Held | null>(null);
+  const [panel, setPanel] = useState<Panel>('none');
+  const [speech, setSpeech] = useState<{ lines: string[]; nonce: number }>({ lines: [], nonce: 0 });
+  const api = useRef<InteriorStage | null>(null);
+
+  const say = useCallback((lines: string[]) => setSpeech((s) => ({ lines, nonce: s.nonce + 1 })), []);
+  const colorFor = useMemo(() => {
+    const m = new Map(inventory.aisles.map((a) => [a.genre, a.color]));
+    return (genre: string) => m.get(genre) ?? 0xc9b79c;
+  }, [inventory]);
+
+  const doCheckout = useCallback(
+    (item: StoreItem) => {
+      if (isDemo) {
+        toast('Demo stock', { description: 'Sign in with Steam to check out games from your own library.' });
+        say(["That's a display copy. Sign in and I'll ring up your own stuff."]);
+        return;
+      }
+      checkout(item);
+      say([pick(['Due back whenever.', 'Enjoy. Or let it collect dust. Your call.', "Rung up. Don't tell anyone I helped."])]);
+      setHeld(null);
+      setPanel('none');
+    },
+    [isDemo, say],
+  );
+
+  const showMe = useCallback(
+    (item: StoreItem) => {
+      setHeld(null);
+      setPanel(item.hidden ? 'stockroom' : 'none');
+      if (mode === 'game' && api.current) api.current.askFor(item);
+      else setHeld({ item, via: 'shelf' });
+    },
+    [mode],
+  );
+
+  const onHit = useCallback(
+    (hit: InteriorHit) => {
+      if (!hit) return;
+      if (hit.kind === 'item') {
+        setPanel('none');
+        setHeld({ item: hit.item, via: 'shelf' });
+        api.current?.spotlight(hit.item);
+      } else if (hit.kind === 'counter') {
+        setHeld(null);
+        setPanel('terminal');
+        say(["Computer picks. I don't."]);
+      } else if (hit.kind === 'stockroom') {
+        setHeld(null);
+        const n = inventory.stockroom.length;
+        if (n) {
+          setPanel('stockroom');
+          say([`That's the stockroom. ${n} game${n === 1 ? '' : 's'} you hid.`, "I'm not going back there. Here's the list."]);
+        } else say(["Stockroom. Nothing's back there but my lunch."]);
+      } else if (hit.kind === 'clerk') {
+        const unplayed = inventory.shelved.filter((i) => !i.played).length;
+        say([
+          pick([
+            `You own ${inventory.total.toLocaleString()} games. ${unplayed.toLocaleString()} still sealed. I'm not judging. Out loud.`,
+            'Due date is whenever. Late fees are emotional.',
+            'If you need help, the computer is right there.',
+            "Can I help you? That wasn't a question.",
+          ]),
+        ]);
+      }
+    },
+    [inventory, say],
+  );
+
+  // Escape closes whatever is open
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setPanel('none');
+      setHeld((h) => {
+        if (h) api.current?.spotlight(null);
+        return null;
+      });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const hold = useCallback((item: StoreItem, via: Held['via']) => {
+    setPanel('none');
+    setHeld({ item, via });
+  }, []);
+
+  const closeHeld = () => {
+    setHeld(null);
+    api.current?.spotlight(null);
+  };
+
+  return (
+    <div className={`relative h-[100dvh] w-full bg-[#0d0b1e] ${mode === 'lite' ? 'overflow-y-auto' : 'overflow-hidden'}`}>
+      {mode === 'game' ? (
+        <GameCanvas
+          inventory={inventory}
+          ready={status === 'ready' || status === 'empty'}
+          startInside={startInside}
+          phase={phase}
+          onSay={say}
+          onHit={onHit}
+          apiRef={api}
+          inputBlocked={panel === 'ask'}
+          onPanel={setPanel}
+          status={status}
+          retry={stock.refetch}
+        />
+      ) : (
+        <StoreLite inventory={inventory} onHold={hold} />
+      )}
+
+      {/* top bar */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
+        <div className="pointer-events-auto flex items-center gap-2">
+          {onExit && (
+            <button onClick={onExit} className="border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
+              ◀ Leave
+            </button>
+          )}
+          {isDemo && <span className="border-2 border-black bg-unplayed-amber px-2 py-0.5 font-mono text-[10px] uppercase text-black">Demo stock</span>}
+        </div>
+        {canGame && !forcedMode && (
+          <div role="group" aria-label="Store mode" className="pointer-events-auto flex border-2 border-black font-vt text-lg uppercase leading-none shadow-[3px_3px_0_#000]">
+            {(['game', 'lite'] as const).map((m) => (
+              <button
+                key={m}
+                onClick={() => {
+                  setMode(m);
+                  setPanel('none');
+                }}
+                aria-pressed={mode === m}
+                className={`px-2 py-0.5 ${mode === m ? 'bg-unplayed-mint text-black' : 'bg-[#1b1c22] text-[#f6f3ea] hover:bg-black'}`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* panels */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-16 flex flex-col items-center gap-3 px-3 sm:items-end sm:pr-6">
+        {panel === 'terminal' && <Terminal inventory={inventory} onCheckout={doCheckout} onShowMe={showMe} onClose={() => setPanel('none')} />}
+        {panel === 'ask' && (
+          <AskSam
+            inventory={inventory}
+            colorFor={colorFor}
+            onChoose={(item) => {
+              setPanel('none');
+              if (mode === 'game') setHeld({ item, via: 'search' });
+              else hold(item, 'search');
+            }}
+            onClose={() => setPanel('none')}
+          />
+        )}
+        {panel === 'stockroom' && (
+          <GameList
+            title="Stockroom"
+            note="Games you hid. Still yours."
+            items={inventory.stockroom}
+            colorFor={colorFor}
+            onChoose={(item) => hold(item, 'shelf')}
+            onClose={() => setPanel('none')}
+          />
+        )}
+        {held && (
+          <BoxBack
+            item={held.item}
+            color={colorFor(held.item.genre)}
+            onCheckout={doCheckout}
+            onClose={closeHeld}
+            onShowMe={mode === 'game' && held.via !== 'shelf' && !held.item.hidden ? showMe : undefined}
+          />
+        )}
+      </div>
+
+      {/* SAM */}
+      <div className="pointer-events-none fixed bottom-16 left-3 sm:left-6">
+        <SpeechBubble lines={speech.lines} nonce={speech.nonce} />
+      </div>
+    </div>
+  );
+}
+
+const VIEWS: Array<[ViewName, string]> = [
+  ['entrance', 'Entrance'],
+  ['counter', 'Counter'],
+  ['aisles', 'Aisles'],
+  ['back', 'Back'],
+];
+
+function GameCanvas({
+  inventory,
+  ready,
+  startInside,
+  phase,
+  onSay,
+  onHit,
+  apiRef,
+  inputBlocked,
+  onPanel,
+  status,
+  retry,
+}: {
+  inventory: Inventory;
+  ready: boolean;
+  startInside: boolean;
+  phase: Phase | 'auto';
+  onSay: (lines: string[]) => void;
+  onHit: (hit: InteriorHit) => void;
+  apiRef: React.MutableRefObject<InteriorStage | null>;
+  inputBlocked: boolean;
+  onPanel: (p: Panel) => void;
+  status: string;
+  retry: () => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<PixelRenderer | null>(null);
+  const exteriorRef = useRef<ExteriorStage | null>(null);
+  const [place, setPlace] = useState<Place>(startInside ? 'entering' : 'outside');
+  const [fade, setFade] = useState(false);
+  const [hover, setHover] = useState<string | null>(null);
+  const [view, setView] = useState<string>('entrance');
+  const latest = useRef({ onSay, onHit, inputBlocked });
+  latest.current = { onSay, onHit, inputBlocked };
+
+  // renderer + storefront
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const r = new PixelRenderer(canvas);
+    rendererRef.current = r;
+    if (!startInside) {
+      const ext = buildExterior({ phase, onEntered: () => setFade(true) });
+      exteriorRef.current = ext;
+      r.setStage(ext);
+    }
+    r.start();
+    return () => {
+      apiRef.current = null;
+      exteriorRef.current = null;
+      r.dispose();
+      rendererRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    exteriorRef.current?.setPhase(phase);
+  }, [phase]);
+
+  // after the fade to black, swap in the interior
+  useEffect(() => {
+    if (!fade) return;
+    const id = window.setTimeout(() => setPlace('entering'), 250);
+    return () => window.clearTimeout(id);
+  }, [fade]);
+
+  // build (or rebuild, when the library changes) the interior
+  useEffect(() => {
+    const r = rendererRef.current;
+    if (!r || place === 'outside' || !ready) return;
+    const firstTime = place === 'entering';
+    const interior = buildInterior({
+      inventory,
+      staffPicks: staffPicks(inventory, 3),
+      posters: posterPicks(inventory, 6),
+      arrivals: newArrivals(inventory, 15),
+      onSay: (l) => latest.current.onSay(l),
+      onView: (v) => setView(v),
+    });
+    exteriorRef.current = null;
+    apiRef.current = interior;
+    r.setStage(interior);
+    if (firstTime) {
+      setPlace('inside');
+      setFade(false);
+      onSay(
+        inventory.total
+          ? ['Welcome to Unplayed.', `${inventory.total.toLocaleString()} titles. All yours. Most of them still sealed.`]
+          : ["Shelves are empty. Import your Steam library and I'll stock them.", 'Eventually.'],
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inventory, place === 'outside', ready]);
+
+  // walking: keys go to the interior when nothing is typing
+  useEffect(() => {
+    if (place !== 'inside') return;
+    const typing = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      return latest.current.inputBlocked || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
+    };
+    const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    const down = (e: KeyboardEvent) => {
+      if (typing(e) || !MOVE.includes(e.code)) return;
+      e.preventDefault();
+      apiRef.current?.key(e.code, true);
+    };
+    const up = (e: KeyboardEvent) => apiRef.current?.key(e.code, false);
+    const blur = () => MOVE.forEach((k) => apiRef.current?.key(k, false));
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+    };
+  }, [place, apiRef]);
+
+  // pointer: drag to look, click to pick up
+  const drag = useRef<{ x: number; y: number; lx: number; ly: number; moved: number } | null>(null);
+  const ndc = (e: React.PointerEvent) => {
+    const rect = canvasRef.current!.getBoundingClientRect();
+    return new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+  };
+  const hoverTick = useRef(0);
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (d) {
+      const dx = e.clientX - d.lx;
+      const dy = e.clientY - d.ly;
+      d.lx = e.clientX;
+      d.ly = e.clientY;
+      d.moved += Math.abs(dx) + Math.abs(dy);
+      if (place === 'inside') apiRef.current?.look(dx, dy);
+      return;
+    }
+    const now = performance.now();
+    if (now - hoverTick.current < 60) return;
+    hoverTick.current = now;
+    let label: string | null = null;
+    if (place === 'inside' && apiRef.current) {
+      const h = apiRef.current.hit(ndc(e));
+      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter computer' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : null;
+    } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
+    setHover(label);
+  };
+  const onPointerDown = (e: React.PointerEvent) => {
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    drag.current = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0 };
+  };
+  const onPointerUp = (e: React.PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || d.moved > 6) return;
+    if (place === 'outside') {
+      if (exteriorRef.current?.hit(ndc(e))) enter();
+    } else if (place === 'inside' && apiRef.current) {
+      latest.current.onHit(apiRef.current.hit(ndc(e)));
+    }
+  };
+
+  const enter = () => {
+    if (!ready) return;
+    exteriorRef.current?.enter();
+  };
+
+  return (
+    <>
+      <canvas
+        ref={canvasRef}
+        tabIndex={0}
+        aria-label="Unplayed store, first person. Drag to look, W A S D to walk, click a game box to pick it up."
+        className={`block h-full w-full touch-none outline-none [image-rendering:pixelated] ${hover ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerLeave={() => setHover(null)}
+      />
+      <div className={`pointer-events-none absolute inset-0 bg-black transition-opacity duration-200 ${fade ? 'opacity-100' : 'opacity-0'}`} />
+
+      {hover && (
+        <div className="pointer-events-none absolute left-1/2 top-14 -translate-x-1/2 border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-mono text-xs uppercase text-black shadow-[3px_3px_0_#000]">
+          {hover}
+        </div>
+      )}
+
+      {place === 'outside' && (
+        <div className="absolute inset-x-0 bottom-8 flex flex-col items-center gap-2">
+          {status === 'error' ? (
+            <>
+              <p className="border-2 border-black bg-[#f6f3ea] px-2 py-1 font-mono text-xs text-black">Couldn't load your library.</p>
+              <button onClick={retry} className="border-2 border-black bg-unplayed-amber px-3 py-1 font-vt text-2xl uppercase leading-none text-black shadow-[3px_3px_0_#000]">
+                Try again
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={enter}
+              disabled={!ready}
+              className="border-2 border-black bg-unplayed-mint px-4 py-1 font-vt text-3xl uppercase leading-none text-black shadow-[4px_4px_0_#000] hover:bg-unplayed-amber disabled:cursor-wait disabled:bg-[#f6f3ea]"
+            >
+              {ready ? '▶ Go inside' : 'Stocking shelves…'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {place === 'inside' && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
+          <div role="group" aria-label="Jump to" className="pointer-events-auto flex border-2 border-black font-vt text-lg uppercase leading-none shadow-[3px_3px_0_#000]">
+            {VIEWS.map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => apiRef.current?.setView(k)}
+                aria-pressed={view === k}
+                className={`px-2 py-0.5 ${view === k ? 'bg-unplayed-amber text-black' : 'bg-[#1b1c22] text-[#f6f3ea] hover:bg-black'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="hidden font-mono text-[10px] uppercase text-white/60 md:block">Drag to look · WASD to walk · click a box</p>
+          <div className="pointer-events-auto flex gap-2">
+            <button onClick={() => onPanel('ask')} className="border-2 border-black bg-unplayed-pink px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
+              Ask SAM
+            </button>
+            <button onClick={() => onPanel('terminal')} className="border-2 border-black bg-unplayed-mint px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
+              Pick for me
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

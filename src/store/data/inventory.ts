@@ -1,0 +1,168 @@
+import { isPlayed, type UserGame } from '@/hooks/use-user-games';
+
+/**
+ * Turns the player's library (useUserGames rows) into store stock: genre aisles,
+ * the stockroom (hidden games) and per-game shelf facts. Pure, so it can be tested
+ * and reused by the lite (mobile) store.
+ */
+
+export interface StoreItem {
+  /** user_games.id */
+  key: string;
+  /** Steam appid (games.id) */
+  appId: number;
+  title: string;
+  /** The aisle this game is shelved in. */
+  genre: string;
+  genres: string[];
+  played: boolean;
+  playtimeMinutes: number;
+  /** 0..1, this game's dust relative to the rest of the player's library (percentile). */
+  dust: number;
+  dustScore: number | null;
+  hidden: boolean;
+  /** Steam portrait library art (600x900). Not every game has one; fall back to headerUrl. */
+  coverUrl: string;
+  headerUrl: string | null;
+  releaseDate: string | null;
+  lastPlayed: string | null;
+}
+
+export interface Aisle {
+  genre: string;
+  /** Sign and box colour, 0xRRGGBB */
+  color: number;
+  items: StoreItem[];
+}
+
+export interface Inventory {
+  /** Up to 8 aisles (4 gondolas, two sides each), biggest first. The last may be "Other". */
+  aisles: Aisle[];
+  /** Hidden games. They live behind the Employees Only door. */
+  stockroom: StoreItem[];
+  /** Every shelved game (not hidden). */
+  shelved: StoreItem[];
+  total: number;
+  playedCount: number;
+}
+
+/** Status tags rather than genres: they never get an aisle of their own. */
+const NOT_AISLES = new Set(['Free to Play', 'Early Access']);
+export const OTHER_AISLE = 'Other';
+const MAX_NAMED_AISLES = 7;
+
+/** Store palette, in aisle order. Matches the mockups. */
+export const AISLE_COLORS = [0x5ac8fa, 0xef5dff, 0xff3c38, 0xff9f43, 0x2ed3b7, 0xffd866, 0x9b8cff];
+export const OTHER_COLOR = 0xc9b79c;
+
+export const steamCoverUrl = (appId: number) =>
+  `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/library_600x900.jpg`;
+
+export const steamHeaderUrl = (appId: number) =>
+  `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/header.jpg`;
+
+function cleanGenres(raw: string[] | null | undefined): string[] {
+  if (!raw) return [];
+  return raw.map((g) => g?.trim()).filter((g): g is string => Boolean(g));
+}
+
+/** Percentile rank of each dust score, so one huge outlier doesn't grey out the whole store. */
+function dustPercentiles(rows: UserGame[]): Map<string, number> {
+  const scored = rows.filter((r) => typeof r.dust_score === 'number').sort((a, b) => (a.dust_score as number) - (b.dust_score as number));
+  const out = new Map<string, number>();
+  const n = scored.length;
+  scored.forEach((r, i) => out.set(r.id, n > 1 ? i / (n - 1) : 0));
+  return out;
+}
+
+export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
+  const usable = (rows ?? []).filter((r) => r.games && r.games.id);
+  const dust = dustPercentiles(usable);
+
+  // Which genres earn an aisle: the most common tags across the library.
+  const tagCounts = new Map<string, number>();
+  usable.forEach((r) => {
+    if (r.hidden) return;
+    cleanGenres(r.games!.genres).forEach((g) => {
+      if (!NOT_AISLES.has(g)) tagCounts.set(g, (tagCounts.get(g) ?? 0) + 1);
+    });
+  });
+  const named = [...tagCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, MAX_NAMED_AISLES)
+    .map(([g]) => g);
+  const namedSet = new Set(named);
+
+  // Shelve each game in the most specific aisle it qualifies for (its rarest named tag),
+  // like a real store would put an "Action, Indie, RPG" game in RPG.
+  const shelfFor = (genres: string[]) => {
+    let best: string | null = null;
+    let bestCount = Infinity;
+    genres.forEach((g) => {
+      if (!namedSet.has(g)) return;
+      const c = tagCounts.get(g) ?? 0;
+      if (c < bestCount) { best = g; bestCount = c; }
+    });
+    return best ?? OTHER_AISLE;
+  };
+
+  const items: StoreItem[] = usable.map((r) => {
+    const g = r.games!;
+    const genres = cleanGenres(g.genres);
+    return {
+      key: r.id,
+      appId: g.id,
+      title: g.name || `App ${g.id}`,
+      genre: r.hidden ? OTHER_AISLE : shelfFor(genres),
+      genres,
+      played: isPlayed(r),
+      playtimeMinutes: r.playtime_minutes ?? 0,
+      dust: dust.get(r.id) ?? 0,
+      dustScore: r.dust_score ?? null,
+      hidden: Boolean(r.hidden),
+      coverUrl: steamCoverUrl(g.id),
+      headerUrl: g.header_image && g.header_image.startsWith('http') ? g.header_image : steamHeaderUrl(g.id),
+      releaseDate: g.release_date ?? null,
+      lastPlayed: r.last_played_date ?? null,
+    };
+  });
+
+  const shelved = items.filter((i) => !i.hidden);
+  const byGenre = new Map<string, StoreItem[]>();
+  shelved.forEach((i) => {
+    const list = byGenre.get(i.genre) ?? [];
+    list.push(i);
+    byGenre.set(i.genre, list);
+  });
+
+  const aisles: Aisle[] = [...byGenre.entries()]
+    .filter(([genre]) => genre !== OTHER_AISLE)
+    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+    .map(([genre, list], i) => ({ genre, color: AISLE_COLORS[i % AISLE_COLORS.length], items: sortShelf(list) }));
+  const other = byGenre.get(OTHER_AISLE);
+  if (other?.length) aisles.push({ genre: OTHER_AISLE, color: OTHER_COLOR, items: sortShelf(other) });
+
+  return {
+    aisles,
+    stockroom: sortShelf(items.filter((i) => i.hidden)),
+    shelved,
+    total: items.length,
+    playedCount: items.filter((i) => i.played).length,
+  };
+}
+
+/** Alphabetical, the way a rental store shelves. */
+function sortShelf(list: StoreItem[]): StoreItem[] {
+  return [...list].sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
+}
+
+/** The player's most-played games get the wall posters (their favourites, like a fan's bedroom wall). */
+export function posterPicks(inv: Inventory, n: number): StoreItem[] {
+  return inv.shelved.filter((i) => i.played).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, n);
+}
+
+/** Newest releases in the library: the New Arrivals wall. */
+export function newArrivals(inv: Inventory, n: number): StoreItem[] {
+  const ts = (i: StoreItem) => (i.releaseDate ? Date.parse(i.releaseDate) || 0 : 0);
+  return [...inv.shelved].sort((a, b) => ts(b) - ts(a)).slice(0, n);
+}

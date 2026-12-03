@@ -1,0 +1,61 @@
+import type { Inventory, StoreItem } from '../data/inventory';
+
+/**
+ * The counter computer's "PICK FOR ME". Weighted toward dusty, unplayed games;
+ * falls back to anything on the shelves if everything has been played.
+ * `exclude` keeps a reroll from landing on the same game.
+ */
+export function pickForMe(inv: Inventory, exclude: Set<number> = new Set(), rand: () => number = Math.random): StoreItem | null {
+  const unplayed = inv.shelved.filter((i) => !i.played && !exclude.has(i.appId));
+  const pool = unplayed.length ? unplayed : inv.shelved.filter((i) => !exclude.has(i.appId));
+  if (!pool.length) return null;
+  const weights = pool.map((i) => 0.25 + i.dust);
+  let r = rand() * weights.reduce((s, w) => s + w, 0);
+  for (let k = 0; k < pool.length; k++) {
+    r -= weights[k];
+    if (r <= 0) return pool[k];
+  }
+  return pool[pool.length - 1];
+}
+
+/** Several distinct picks, for the Staff Picks endcap. */
+export function staffPicks(inv: Inventory, n: number, rand: () => number = Math.random): StoreItem[] {
+  const out: StoreItem[] = [];
+  const seen = new Set<number>();
+  for (let k = 0; k < n; k++) {
+    const p = pickForMe(inv, seen, rand);
+    if (!p) break;
+    out.push(p);
+    seen.add(p.appId);
+  }
+  return out;
+}
+
+const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N} ]+/gu, '').replace(/\s+/g, ' ').trim();
+
+/** Asking SAM where something is. Title prefix matches first, then word starts, then anywhere. */
+export function searchStock(inv: Inventory, query: string, limit = 8): StoreItem[] {
+  const q = norm(query);
+  if (!q) return [];
+  const all = [...inv.shelved, ...inv.stockroom];
+  const scored: Array<[number, StoreItem]> = [];
+  all.forEach((i) => {
+    const t = norm(i.title);
+    let s = -1;
+    if (t === q) s = 0;
+    else if (t.startsWith(q)) s = 1;
+    else if (t.split(' ').some((w) => w.startsWith(q))) s = 2;
+    else if (t.includes(q)) s = 3;
+    if (s >= 0) scored.push([s, i]);
+  });
+  return scored.sort((a, b) => a[0] - b[0] || a[1].title.length - b[1].title.length).slice(0, limit).map(([, i]) => i);
+}
+
+/** A seeded RNG so the same library always gets the same shelf jitter. */
+export function seeded(seed: number): () => number {
+  let s = Math.abs(Math.floor(seed)) % 2147483647 || 11;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return s / 2147483647;
+  };
+}
