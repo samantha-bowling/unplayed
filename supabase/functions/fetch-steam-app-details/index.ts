@@ -107,7 +107,11 @@ function processAppDetails(appId, details) {
       description: details.data.short_description || null,
       image_url: normalizedImages.image_url,
       header_image: normalizedImages.header_image,
-      price_cents: details.data.price_overview ? details.data.price_overview.initial : null,
+      // US list price in cents (requests pin cc=us). Free games are stored as 0, not
+      // null, so "free" and "no price data" stay distinguishable.
+      price_cents: details.data.is_free
+        ? 0
+        : (details.data.price_overview ? details.data.price_overview.initial : null),
       release_date: releaseDate,
       metacritic_score: details.data.metacritic ? details.data.metacritic.score : null,
       developer: Array.isArray(details.data.developers) ? details.data.developers : null,
@@ -228,7 +232,7 @@ serve(async (req) => {
       console.log(`Fetching details for app ID: ${appId}`);
       
       // Fetch from Steam Store API
-      const storeUrl = `https://store.steampowered.com/api/appdetails?appids=${appId}`;
+      const storeUrl = `https://store.steampowered.com/api/appdetails?appids=${appId}&cc=us&l=english`;
       const response = await fetch(storeUrl);
       
       if (!response.ok) {
@@ -382,7 +386,7 @@ serve(async (req) => {
             await new Promise(resolve => setTimeout(resolve, currentDelayMs));
             
             // Fetch from Steam Store API
-            const storeUrl = `https://store.steampowered.com/api/appdetails?appids=${appId}`;
+            const storeUrl = `https://store.steampowered.com/api/appdetails?appids=${appId}&cc=us&l=english`;
             const response = await fetch(storeUrl);
             
             if (!response.ok) {
