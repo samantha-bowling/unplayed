@@ -2,6 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { requireAdmin } from "../shared/auth.ts";
+import { getErrorMessage } from "../shared/error-utils.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -193,7 +194,7 @@ serve(async (req) => {
   } catch (err) {
     console.error("Unexpected error in fix-inconsistent-metadata:", err);
     return new Response(
-      JSON.stringify({ error: "Unexpected error", details: err.message }), 
+      JSON.stringify({ error: "Unexpected error", details: getErrorMessage(err) }), 
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

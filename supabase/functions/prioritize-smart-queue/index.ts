@@ -3,6 +3,7 @@ import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { requireAdmin } from "../shared/auth.ts";
+import { getErrorMessage } from "../shared/error-utils.ts";
 
 // CORS headers for browser requests
 const corsHeaders = {
@@ -141,22 +142,15 @@ serve(async (req) => {
     console.log(`[smart-prioritization] Found ${allGameDetails.length} game details`);
     
     // Step 3: Get user-owned games for maximum priority
-    const { data: userOwnedGames, error: userGamesError } = await supabase
+    const { data: userOwnedRows, error: userGamesError } = await supabase
       .from('user_games')
-      .select('game_id')
-      .then(result => {
-        if (result.error) return result;
-        return {
-          ...result,
-          data: new Set(result.data?.map(ug => ug.game_id) || [])
-        };
-      });
+      .select('game_id');
 
     if (userGamesError) {
       console.error(`[smart-prioritization] Error fetching user games: ${userGamesError.message}`);
     }
 
-    const userOwnedSet = userOwnedGames?.data || new Set();
+    const userOwnedSet = new Set(userOwnedRows?.map(ug => ug.game_id) || []);
     console.log(`[smart-prioritization] Found ${userOwnedSet.size} user-owned games`);
 
     // Step 4: Create a mapping of app_id to game details
@@ -222,7 +216,7 @@ serve(async (req) => {
       // Popular genres bonus
       if (game.genres && Array.isArray(game.genres)) {
         const popularGenres = ['Action', 'Adventure', 'RPG', 'Strategy', 'Indie', 'Simulation'];
-        const hasPopularGenre = game.genres.some(genre => 
+        const hasPopularGenre = game.genres.some((genre: string) => 
           popularGenres.some(popular => genre.toLowerCase().includes(popular.toLowerCase()))
         );
         if (hasPopularGenre) {
@@ -336,10 +330,10 @@ serve(async (req) => {
     });
 
   } catch (error) {
-    console.error(`[smart-prioritization] Fatal error: ${error.message}`);
+    console.error(`[smart-prioritization] Fatal error: ${getErrorMessage(error)}`);
     return new Response(JSON.stringify({ 
-      error: error.message,
-      stack: error.stack,
+      error: getErrorMessage(error),
+      stack: error instanceof Error ? error.stack : undefined,
       type: 'fatal_error'
     }), {
       status: 500,

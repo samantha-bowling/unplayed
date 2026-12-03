@@ -50,8 +50,12 @@ export const useMetricsRefresh = () => {
         queryClient.invalidateQueries({ queryKey: key });
       });
       
+      // The direct RPC returns camelCase (totalGames); the edge-function
+      // fallback passes its payload through as snake_case (total_games).
+      const refreshedMetrics = result.metrics as { totalGames?: number; total_games?: number } | undefined;
+      const refreshedGameCount = refreshedMetrics?.totalGames ?? refreshedMetrics?.total_games ?? 0;
       toast("Metrics refreshed successfully", {
-        description: `Updated metrics for ${result.metrics?.totalGames || 0} games.`
+        description: `Updated metrics for ${refreshedGameCount} games.`
       });
       
       devLog('User metrics refresh completed:', result);

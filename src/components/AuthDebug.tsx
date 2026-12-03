@@ -14,7 +14,7 @@ import { useProfile } from '@/hooks/use-profile';
  * This component provides diagnostics and debugging tools for Steam authentication
  */
 const AuthDebug = () => {
-  const { session, user, status, error } = useAuth();
+  const { session, user, status, error, signInWithProvider } = useAuth();
   const { refreshProfile } = useProfile();
   const [debugResults, setDebugResults] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -66,28 +66,13 @@ const AuthDebug = () => {
     }
   };
   
-  // Test the direct Supabase function URL
-  const testSteamAuthEndpoint = async () => {
-    try {
-      setIsLoading(true);
-      const response = await fetch(
-        'https://gwmygthanyycveyqqspr.supabase.co/functions/v1/steam-auth/debug',
-        {
-          headers: {
-            'Content-Type': 'application/json',
-          },
-        }
-      );
-      
-      const data = await response.json();
-      setDebugResults(data);
-    } catch (error) {
-      setDebugResults({ error: String(error) });
-    } finally {
-      setIsLoading(false);
-    }
+  // Run the real Steam link flow for the signed-in admin. On success the browser
+  // returns to /auth/steam-callback?status=linked and then the library.
+  const testSteamLink = async () => {
+    setIsLoading(true);
+    await signInWithProvider('steam');
+    setIsLoading(false);
   };
-  
   
   // Get current session data
   const getCurrentSession = async () => {
@@ -342,30 +327,17 @@ const AuthDebug = () => {
             <CardContent className="space-y-4">
               <div className="grid gap-4">
                 <div className="space-y-2">
-                  <h3 className="text-lg font-medium text-white">Test Steam Auth Function</h3>
+                  <h3 className="text-lg font-medium text-white">Test Steam Link</h3>
                   <p className="text-sm text-gray-400">
-                    Test the direct connection to the Supabase Steam Auth function
+                    Re-links your own Steam account through the full flow: Steam sign-in,
+                    verification with Steam, and the save. You end up back on your library.
                   </p>
                   <Button 
-                    onClick={testSteamAuthEndpoint} 
+                    onClick={testSteamLink}
                     disabled={isLoading}
                     variant="outline"
                   >
-                    {isLoading ? 'Testing...' : 'Test Direct Function URL'}
-                  </Button>
-                </div>
-                
-                <div className="space-y-2">
-                  <h3 className="text-lg font-medium text-white">Test Steam Auth Health</h3>
-                  <p className="text-sm text-gray-400">
-                    Test the Steam Auth edge function health endpoint
-                  </p>
-                  <Button 
-                    onClick={testSteamAuthEndpoint}
-                    disabled={isLoading}
-                    variant="outline"
-                  >
-                    {isLoading ? 'Testing...' : 'Test Steam Auth Health'}
+                    {isLoading ? 'Opening Steam...' : 'Re-link Steam Account'}
                   </Button>
                 </div>
                 

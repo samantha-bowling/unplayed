@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { requireAdmin } from "../shared/auth.ts";
+import { getErrorMessage } from "../shared/error-utils.ts";
 
 // Set up the Supabase client
 const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
@@ -293,7 +294,7 @@ Deno.serve(async (req) => {
     // Always release the lock in case of error
     await releaseLock();
     
-    return new Response(JSON.stringify({ success: false, error: error.message }), {
+    return new Response(JSON.stringify({ success: false, error: getErrorMessage(error) }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 500
     });

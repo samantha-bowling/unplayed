@@ -34,10 +34,9 @@ site_url = "https://lucid-lamarr-a4467f.lovable.dev"
 [functions.cleanup-old-data]
 verify_jwt = true
 
+# Steam redirects the browser to steam-auth/callback with no session, so the gateway
+# check must be off. The function checks the session itself when starting a link.
 [functions.steam-auth]
-verify_jwt = false
-
-[functions.upsert-user]
 verify_jwt = false
 
 [functions.import-library]

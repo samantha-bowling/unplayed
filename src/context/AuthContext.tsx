@@ -51,33 +51,44 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     provider: Provider | 'steam',
     options?: { redirectTo?: string }
   ) => {
+    if (provider === 'steam') {
+      // Steam is linked to an account that is already signed in (Discord or Twitch),
+      // so a failure here must not touch the sign-in state.
+      // steam-auth checks the session and returns the Steam login URL. Steam sends the
+      // browser back to this site's /auth/steam-callback, which hands Steam's reply to
+      // steam-auth to verify with Steam and save (see SteamAuthHandler).
+      try {
+        setIsLoading(true);
+        clearError();
+        if (!user?.id) {
+          throw new Error('You must be logged in to link a Steam account');
+        }
+        const { data, error: fnError } = await supabase.functions.invoke('steam-auth', {
+          body: { action: 'start', origin: window.location.origin },
+        });
+        if (fnError || typeof data?.url !== 'string') {
+          throw new Error('Could not start the Steam link. Please try again.');
+        }
+        window.location.href = data.url;
+      } catch (err: any) {
+        console.error('[Auth] Steam link error:', err);
+        toast.error(`Steam link failed: ${err.message}`);
+        setIsLoading(false);
+      }
+      return;
+    }
+
     try {
       setIsLoading(true);
       clearError();
       setStatus(AuthStatus.LOADING);
-      
+
       // Update auth state
       AuthStorage.setAuthState(AuthState.LOADING);
-      
+
       // Set safety flag with expiration
       AuthStorage.setAuthFlag('AUTH_IN_PROGRESS', 'true', 5 * 60 * 1000); // 5 minutes max
-      
-      if (provider === 'steam') {
-        // Handle Steam auth - redirect directly to auth/callback
-        const uid = user?.id;
-        if (!uid) {
-          throw new Error('You must be logged in to link a Steam account');
-        }
-        
-        const redirectTo = options?.redirectTo || `${window.location.origin}/auth/steam-callback`;
-        
-        const steamAuthUrl = `https://gwmygthanyycveyqqspr.supabase.co/functions/v1/steam-auth?uid=${uid}&redirectTo=${encodeURIComponent(redirectTo)}`;
-        
-        // Redirect to Steam auth
-        window.location.href = steamAuthUrl;
-        return;
-      }
-      
+
       // For non-Steam providers, use Supabase OAuth
       const normalizedRedirectTo = options?.redirectTo || `${window.location.origin}/auth/callback`;
       

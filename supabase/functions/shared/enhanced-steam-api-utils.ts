@@ -4,6 +4,8 @@
  * This is the implementation for the shared utilities
  */
 
+import { getErrorMessage } from './error-utils.ts';
+
 export interface SteamLibraryOptions {
   includeAppInfo?: boolean;
   includePlayedFreeGames?: boolean;
@@ -69,7 +71,7 @@ export async function fetchCompleteSteamLibrary(
       console.error(`❌ Attempt ${attempt + 1} failed:`, error);
       
       if (attempt === retryAttempts - 1) {
-        throw new Error(`Failed to fetch Steam library after ${retryAttempts} attempts: ${error.message}`);
+        throw new Error(`Failed to fetch Steam library after ${retryAttempts} attempts: ${getErrorMessage(error)}`);
       }
       
       // Wait before retrying (exponential backoff)

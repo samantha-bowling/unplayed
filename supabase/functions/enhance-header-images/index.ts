@@ -2,6 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { requireAdmin } from "../shared/auth.ts";
+import { getErrorMessage } from "../shared/error-utils.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -80,7 +81,7 @@ async function enhanceGameHeaderImage(appId: number): Promise<{ success: boolean
     
   } catch (error) {
     console.error(`Error enhancing app ${appId}:`, error);
-    return { success: false, enhanced: false, error: error.message };
+    return { success: false, enhanced: false, error: getErrorMessage(error) };
   }
 }
 
@@ -154,21 +155,32 @@ serve(async (req) => {
         description = "games with missing header images";
         break;
         
-      case "failed_queue":
+      case "failed_queue": {
         // Games that failed in the steam_app_queue (likely missing data)
+        const { data: failedRows, error: failedQueueError } = await supabase
+          .from("steam_app_queue")
+          .select("app_id")
+          .eq("status", "failed");
+
+        if (failedQueueError) {
+          console.error("Error fetching failed queue entries:", failedQueueError);
+          return new Response(
+            JSON.stringify({ error: "Database fetch error", details: failedQueueError.message }),
+            { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const failedAppIds = (failedRows ?? []).map((row) => row.app_id);
+
         query = supabase
           .from("games")
           .select("id, name, header_image")
-          .in("id", 
-            supabase
-              .from("steam_app_queue")
-              .select("app_id")
-              .eq("status", "failed")
-          )
+          .in("id", failedAppIds)
           .order("id", { ascending: true })
           .limit(batchSize);
         description = "games that failed in processing queue";
         break;
+      }
         
       case "low_quality":
         // Games where header_image looks like it might be low quality (short hash-like strings)
@@ -264,7 +276,7 @@ serve(async (req) => {
   } catch (err) {
     console.error("Unexpected error:", err);
     return new Response(
-      JSON.stringify({ error: "Unexpected error", details: err.message }),
+      JSON.stringify({ error: "Unexpected error", details: getErrorMessage(err) }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

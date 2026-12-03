@@ -315,6 +315,8 @@ export type Database = {
           header_image: string | null
           id: number
           image_url: string | null
+          library_capsule: string | null
+          library_capsule_checked_at: string | null
           metacritic_score: number | null
           name: string
           platforms: string[] | null
@@ -333,6 +335,8 @@ export type Database = {
           header_image?: string | null
           id: number
           image_url?: string | null
+          library_capsule?: string | null
+          library_capsule_checked_at?: string | null
           metacritic_score?: number | null
           name: string
           platforms?: string[] | null
@@ -350,6 +354,8 @@ export type Database = {
           header_image?: string | null
           id?: number
           image_url?: string | null
+          library_capsule?: string | null
+          library_capsule_checked_at?: string | null
           metacritic_score?: number | null
           name?: string
           platforms?: string[] | null
@@ -387,6 +393,7 @@ export type Database = {
       }
       leaderboard_snapshots: {
         Row: {
+          clean_ranking: number | null
           clean_score: number
           dust_score: number
           id: string
@@ -404,6 +411,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          clean_ranking?: number | null
           clean_score: number
           dust_score: number
           id?: string
@@ -420,6 +428,7 @@ export type Database = {
           username?: string | null
         }
         Update: {
+          clean_ranking?: number | null
           clean_score?: number
           dust_score?: number
           id?: string
@@ -1163,6 +1172,10 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: Json
       }
+      calculate_user_metrics_with_clean_score_internal: {
+        Args: { p_user_id: string }
+        Returns: Json
+      }
       calculate_user_spending_metrics: {
         Args: { p_user_id: string }
         Returns: Json
@@ -1276,6 +1289,10 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: Json
       }
+      refresh_user_dust_breakdowns_internal: {
+        Args: { p_user_id: string }
+        Returns: Json
+      }
       revoke_role: {
         Args: {
           target_role: Database["public"]["Enums"]["app_role"]
@@ -1296,6 +1313,10 @@ export type Database = {
         Returns: undefined
       }
       upsert_user_spending_metrics: {
+        Args: { p_user_id: string }
+        Returns: Json
+      }
+      upsert_user_spending_metrics_internal: {
         Args: { p_user_id: string }
         Returns: Json
       }

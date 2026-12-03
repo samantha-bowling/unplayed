@@ -4,10 +4,14 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { fetchCompleteSteamLibrary, validateLibraryCompleteness } from '../shared/enhanced-steam-api-utils.ts';
 import { safeImportNewGames, updateExistingGamesPlaytime } from '../shared/import-analysis-utils.ts';
+import { getErrorMessage } from '../shared/error-utils.ts';
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+// Supabase's edge runtime exposes waitUntil as a global; Deno's type library does not declare it.
+declare const EdgeRuntime: { waitUntil: (promise: Promise<unknown>) => void } | undefined;
 
 // CORS headers for browser preflight requests
 const corsHeaders = {
@@ -29,14 +33,14 @@ async function triggerUserMetricsCalculation(userId: string, authToken: string) 
 
     if (error) {
       console.error('Error triggering user metrics calculation:', error);
-      return { success: false, error: error.message };
+      return { success: false, error: getErrorMessage(error) };
     }
 
     console.log('✅ User metrics calculation completed successfully');
     return { success: true, data };
   } catch (error) {
     console.error('Exception during user metrics calculation:', error);
-    return { success: false, error: error.message };
+    return { success: false, error: getErrorMessage(error) };
   }
 }
 
@@ -57,14 +61,14 @@ async function triggerSpendingCalculation(userId: string, authToken: string) {
 
     if (error) {
       console.error('Error triggering spending calculation:', error);
-      return { success: false, error: error.message };
+      return { success: false, error: getErrorMessage(error) };
     }
 
     console.log('✅ Spending calculation completed successfully');
     return { success: true, data };
   } catch (error) {
     console.error('Exception during spending calculation:', error);
-    return { success: false, error: error.message };
+    return { success: false, error: getErrorMessage(error) };
   }
 }
 
@@ -72,7 +76,10 @@ async function triggerSpendingCalculation(userId: string, authToken: string) {
 async function runCalculationChain(userId: string, authToken: string) {
   console.log(`🔄 Starting automated calculation chain for user ${userId}`);
   
-  const results = {
+  const results: {
+    userMetrics: { success: boolean; error?: string | null; data?: unknown };
+    spending: { success: boolean; error?: string | null; data?: unknown };
+  } = {
     userMetrics: { success: false, error: null },
     spending: { success: false, error: null }
   };
@@ -249,16 +256,17 @@ serve(async (req) => {
       let errorMessage = "Failed to fetch Steam library";
       let helpText = "";
       
-      if (error.message.includes('rate limit')) {
+      const errorText = getErrorMessage(error);
+      if (errorText.includes('rate limit')) {
         errorMessage = "Steam API rate limit reached";
         helpText = "Please wait a few minutes before trying to import again.";
-      } else if (error.message.includes('429')) {
+      } else if (errorText.includes('429')) {
         errorMessage = "Steam API is currently busy";
         helpText = "Please try importing your library again in a few minutes.";
-      } else if (error.message.includes('403') || error.message.includes('access denied')) {
+      } else if (errorText.includes('403') || errorText.includes('access denied')) {
         errorMessage = "Steam library access denied";
         helpText = "Please ensure your Steam profile's 'Game details' are set to Public in your Steam Privacy Settings.";
-      } else if (error.message.includes('502') || error.message.includes('503') || error.message.includes('unavailable')) {
+      } else if (errorText.includes('502') || errorText.includes('503') || errorText.includes('unavailable')) {
         errorMessage = "Steam servers temporarily unavailable";
         helpText = "Please try importing your library again in a few minutes.";
       }
@@ -266,7 +274,7 @@ serve(async (req) => {
       return new Response(JSON.stringify({
         error: errorMessage,
         helpText: helpText,
-        details: error.message
+        details: errorText
       }), {
         status: 502,
         headers: {
@@ -342,11 +350,16 @@ serve(async (req) => {
           if (importResult.newGamesImported > 0) {
             console.log(`🎯 Queueing ${importResult.newGamesImported} new games for enrichment...`);
             try {
-              const queueInserts = newGames.slice(0, importResult.newGamesImported).map(game => ({
-                app_id: game.appid,
-                name: game.name,
-                priority: 50 // Medium priority for newly imported games
-              }));
+              // Queue exactly the games that were inserted. Slicing newGames by count
+              // queued the wrong ones whenever an earlier batch had failed.
+              const importedIds = new Set(importResult.importedGameIds ?? []);
+              const queueInserts = newGames
+                .filter(game => importedIds.has(game.appid))
+                .map(game => ({
+                  app_id: game.appid,
+                  name: game.name,
+                  priority: 50 // Medium priority for newly imported games
+                }));
 
               const { error: queueError } = await supabase
                 .from('steam_app_queue')
@@ -419,7 +432,7 @@ serve(async (req) => {
 
       } catch (error) {
         console.error('Import processing error:', error);
-        results.errors.push(`Import processing failed: ${error.message}`);
+        results.errors.push(`Import processing failed: ${getErrorMessage(error)}`);
         return results;
       }
     };
@@ -485,7 +498,7 @@ serve(async (req) => {
     console.error("Unexpected error:", err);
     return new Response(JSON.stringify({
       error: "Unexpected error occurred",
-      details: err.message,
+      details: getErrorMessage(err),
       status: "error"
     }), {
       status: 500,

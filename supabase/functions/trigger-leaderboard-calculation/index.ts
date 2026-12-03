@@ -1,6 +1,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { requireAdmin } from "../shared/auth.ts";
+import { getErrorMessage } from "../shared/error-utils.ts";
 
 // Set up the Supabase client
 const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
@@ -56,7 +57,7 @@ Deno.serve(async (req) => {
     console.error('Error in manual trigger:', error);
     return new Response(JSON.stringify({ 
       success: false, 
-      error: error.message 
+      error: getErrorMessage(error) 
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 500

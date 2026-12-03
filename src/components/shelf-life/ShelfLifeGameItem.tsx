@@ -1,6 +1,7 @@
 
 import React, { useCallback } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { formatReleaseDate } from '@/utils/date-only';
 
 interface ShelfLifeGameItemProps {
   game: any;
@@ -12,8 +13,8 @@ interface ShelfLifeGameItemProps {
   onJumpToGame: (gameId: number) => void;
   onMarkAsPlayed?: (gameId: number, e: React.MouseEvent) => void;
   onImageError: (gameId: number) => void;
-  calculateReleaseAge: (dateString: string) => string;
-  formatDate: (dateString: string) => string;
+  calculateReleaseAge: (dateString: string | null | undefined) => string;
+  formatDate: (dateString: string | null | undefined) => string;
 }
 
 const ShelfLifeGameItem: React.FC<ShelfLifeGameItemProps> = ({
@@ -64,11 +65,11 @@ const ShelfLifeGameItem: React.FC<ShelfLifeGameItemProps> = ({
             <Tooltip>
               <TooltipTrigger asChild>
                 <button className="text-left">
-                  Released {new Date(game.releaseDate || '2000-01-01').toLocaleDateString()}
+                  Released {formatReleaseDate(game.releaseDate, {}, undefined)}
                 </button>
               </TooltipTrigger>
               <TooltipContent side="bottom">
-                <p>Released: {formatDate(game.releaseDate || '2000-01-01')}</p>
+                <p>Released: {formatDate(game.releaseDate)}</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -81,7 +82,7 @@ const ShelfLifeGameItem: React.FC<ShelfLifeGameItemProps> = ({
           index === 1 ? 'text-unplayed-amber' : 
           index === 2 ? 'text-unplayed-mint' : 'text-gray-300'
         }`}>
-          {calculateReleaseAge(game.releaseDate || '2000-01-01')}
+          {calculateReleaseAge(game.releaseDate)}
         </span>
       </div>
     </div>

@@ -1,6 +1,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+import { getErrorMessage } from "../shared/error-utils.ts";
 
 // Define CORS headers
 const corsHeaders = {
@@ -131,7 +132,7 @@ serve(async (req) => {
     );
 
   } catch (error) {
-    console.error(`Error in delete-account function: ${error.message}`);
+    console.error(`Error in delete-account function: ${getErrorMessage(error)}`);
     return new Response(
       JSON.stringify({ error: 'Failed to delete account' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

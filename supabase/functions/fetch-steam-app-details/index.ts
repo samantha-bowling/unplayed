@@ -2,6 +2,16 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { requireAdmin } from "../shared/auth.ts";
+import { getErrorMessage } from "../shared/error-utils.ts";
+import {
+  CAPSULE_BATCH,
+  fetchLibraryCapsules,
+  refreshLibraryCapsules,
+  saveLibraryCapsules,
+} from "../shared/steam-capsules.ts";
+
+// Supabase's edge runtime exposes waitUntil as a global; Deno's type library does not declare it.
+declare const EdgeRuntime: { waitUntil: (promise: Promise<unknown>) => void } | undefined;
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -24,7 +34,7 @@ let consecutiveSuccess = 0;
 let consecutiveErrors = 0;
 
 // Image utility functions (updated for consistent Steam Store API usage)
-function constructSteamImageUrl(appId, imageHash, imageType = 'icon') {
+function constructSteamImageUrl(appId: string | number, imageHash: string | null | undefined, imageType: string = 'icon') {
   if (!appId || !imageHash) return null;
   
   // Remove any existing URL prefix if present
@@ -35,7 +45,7 @@ function constructSteamImageUrl(appId, imageHash, imageType = 'icon') {
   return `${baseUrl}/${appId}/${cleanHash}.jpg`;
 }
 
-function extractImageHashFromUrl(steamUrl) {
+function extractImageHashFromUrl(steamUrl: string | null | undefined) {
   if (!steamUrl || steamUrl === '/placeholder.svg') return null;
   
   // Match pattern: https://media.steampowered.com/steamcommunity/public/images/apps/{appid}/{hash}.jpg
@@ -47,7 +57,7 @@ function extractImageHashFromUrl(steamUrl) {
  * Updated image normalization for consistent Steam Store API usage
  * Always prioritizes header_image from Steam Store API and extracts hash for image_url
  */
-function normalizeGameImageData(imageData, gameId) {
+function normalizeGameImageData(imageData: Record<string, any>, gameId: string | number) {
   // Priority 1: Use header_image from Steam Store API (full URL)
   let header_image = null;
   let image_url = null;
@@ -80,7 +90,7 @@ function normalizeGameImageData(imageData, gameId) {
 }
 
 // Process app details from Steam's API response
-function processAppDetails(appId, details) {
+function processAppDetails(appId: string | number, details: any) {
   try {
     if (!details || !details.success) return null;
     
@@ -107,16 +117,20 @@ function processAppDetails(appId, details) {
       description: details.data.short_description || null,
       image_url: normalizedImages.image_url,
       header_image: normalizedImages.header_image,
-      price_cents: details.data.price_overview ? details.data.price_overview.initial : null,
+      // US list price in cents (requests pin cc=us). Free games are stored as 0, not
+      // null, so "free" and "no price data" stay distinguishable.
+      price_cents: details.data.is_free
+        ? 0
+        : (details.data.price_overview ? details.data.price_overview.initial : null),
       release_date: releaseDate,
       metacritic_score: details.data.metacritic ? details.data.metacritic.score : null,
       developer: Array.isArray(details.data.developers) ? details.data.developers : null,
       publisher: Array.isArray(details.data.publishers) ? details.data.publishers : null,
       genres: details.data.genres 
-        ? details.data.genres.map((genre) => genre.description) 
+        ? details.data.genres.map((genre: { description: string }) => genre.description) 
         : [],
       categories: details.data.categories 
-        ? details.data.categories.map((category) => category.description) 
+        ? details.data.categories.map((category: { description: string }) => category.description) 
         : [],
       platforms: determinePlatforms(details.data.platforms),
     };
@@ -180,6 +194,81 @@ function adjustDelayTime(success: boolean) {
   return currentDelayMs;
 }
 
+const CAPSULE_TOP_UP = 200; // games per enrichment run (2 Steam calls)
+
+/**
+ * Each enrichment run also checks box art for up to CAPSULE_TOP_UP games that were
+ * never checked: newly imported games (ahead of their turn in the queue) and games
+ * whose enrichment failed. Best-effort; returns what it did.
+ */
+async function topUpLibraryCapsules(): Promise<{ checked: number } | { error: string }> {
+  const { data, error } = await supabase
+    .from("games")
+    .select("id")
+    .is("library_capsule_checked_at", null)
+    .order("id", { ascending: true })
+    .limit(CAPSULE_TOP_UP);
+  if (error) {
+    console.error("[capsules] top-up read failed:", error.message);
+    return { error: error.message };
+  }
+  const ids = (data ?? []).map((r: { id: number }) => Number(r.id));
+  await refreshLibraryCapsules(supabase, ids);
+  return { checked: ids.length };
+}
+
+/**
+ * Checks library capsules for games never checked, oldest ids first, in calls of
+ * CAPSULE_BATCH, about one call a second. Stops early on a rate limit or after
+ * ~40 seconds. Reports how many are left so the runbook can tell when it's done.
+ */
+async function backfillLibraryCapsules(limit: number): Promise<Response> {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  const started = Date.now();
+  const max = Math.min(Math.max(1, Math.floor(limit) || 1000), 2000);
+
+  const { data: rows, error } = await supabase
+    .from("games")
+    .select("id")
+    .is("library_capsule_checked_at", null)
+    .order("id", { ascending: true })
+    .limit(max);
+  if (error) return json({ error: "Could not read games", details: error.message }, 500);
+
+  const ids = (rows ?? []).map((r: { id: number }) => Number(r.id));
+  let checked = 0;
+  let found = 0;
+  let failedSaves = 0;
+  let stoppedBecause: string | null = null;
+
+  for (let i = 0; i < ids.length; i += CAPSULE_BATCH) {
+    if (Date.now() - started > 40_000) {
+      stoppedBecause = "time budget";
+      break;
+    }
+    if (i > 0) await new Promise((r) => setTimeout(r, 1000));
+    const lookup = await fetchLibraryCapsules(ids.slice(i, i + CAPSULE_BATCH));
+    if (!lookup.ok) {
+      stoppedBecause = lookup.rateLimited ? "rate limited" : lookup.error;
+      break;
+    }
+    failedSaves += await saveLibraryCapsules(supabase, lookup.capsules);
+    checked += lookup.capsules.size;
+    for (const url of lookup.capsules.values()) if (url) found++;
+  }
+
+  const { count: remaining } = await supabase
+    .from("games")
+    .select("id", { count: "exact", head: true })
+    .is("library_capsule_checked_at", null);
+
+  console.log(
+    `[capsules] backfill checked=${checked} found=${found} failedSaves=${failedSaves} remaining=${remaining} stopped=${stoppedBecause}`,
+  );
+  return json({ checked, found, failedSaves, remaining, stoppedBecause });
+}
+
 serve(async (req) => {
   // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
@@ -200,6 +289,8 @@ serve(async (req) => {
     let appId: number | null = null;
     let processBatch: boolean = false;
     let batchSize: number = 10;
+    let backfillCapsules = false;
+    let backfillLimit = 1000;
     
     // Try to parse request body
     try {
@@ -207,6 +298,8 @@ serve(async (req) => {
       appId = body.appId ? Number(body.appId) : null;
       processBatch = body.processBatch === true;
       batchSize = body.batchSize ? Number(body.batchSize) : batchSize;
+      backfillCapsules = body.backfillCapsules === true;
+      if (body.limit) backfillLimit = Number(body.limit);
     } catch {
       // If body parsing fails, check URL parameters
       const url = new URL(req.url);
@@ -223,12 +316,18 @@ serve(async (req) => {
     // Validate batchSize to prevent abuse (max 50)
     if (batchSize > 50) batchSize = 50;
     
+    // One-off backfill of library capsules for games never checked (runbook:
+    // docs/runbooks/library-capsules.md). Runs synchronously and reports progress.
+    if (backfillCapsules) {
+      return await backfillLibraryCapsules(backfillLimit);
+    }
+
     // If processing a single appId
     if (appId && !processBatch) {
       console.log(`Fetching details for app ID: ${appId}`);
       
       // Fetch from Steam Store API
-      const storeUrl = `https://store.steampowered.com/api/appdetails?appids=${appId}`;
+      const storeUrl = `https://store.steampowered.com/api/appdetails?appids=${appId}&cc=us&l=english`;
       const response = await fetch(storeUrl);
       
       if (!response.ok) {
@@ -311,6 +410,8 @@ serve(async (req) => {
       if (queueUpdateError) {
         console.error(`Error updating queue status for app ${appId}:`, queueUpdateError);
       }
+
+      await refreshLibraryCapsules(supabase, [appId]);
       
       return new Response(
         JSON.stringify({ 
@@ -344,8 +445,10 @@ serve(async (req) => {
       
       if (!queueItems || queueItems.length === 0) {
         console.log("No pending items found in queue");
+        // Nothing to enrich: still top up box art for games never checked.
+        const capsules = await topUpLibraryCapsules();
         return new Response(
-          JSON.stringify({ message: "No pending items in queue" }),
+          JSON.stringify({ message: "No pending items in queue", capsules }),
           { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
@@ -364,6 +467,7 @@ serve(async (req) => {
           updatedImages: 0
         };
         
+        const enrichedIds: number[] = [];
         for (const item of queueItems) {
           const appId = item.app_id;
           console.log(`Processing app ${appId} (${item.name || 'Unknown'}) with priority ${item.priority || 0}`);
@@ -382,7 +486,7 @@ serve(async (req) => {
             await new Promise(resolve => setTimeout(resolve, currentDelayMs));
             
             // Fetch from Steam Store API
-            const storeUrl = `https://store.steampowered.com/api/appdetails?appids=${appId}`;
+            const storeUrl = `https://store.steampowered.com/api/appdetails?appids=${appId}&cc=us&l=english`;
             const response = await fetch(storeUrl);
             
             if (!response.ok) {
@@ -498,6 +602,7 @@ serve(async (req) => {
               .eq("app_id", appId);
             
             results.success++;
+            enrichedIds.push(appId);
             console.log(`Successfully updated app ${appId} with consistent image metadata`);
           } catch (error) {
             console.error(`Error processing app ${appId}:`, error);
@@ -515,6 +620,12 @@ serve(async (req) => {
           }
         }
         
+        // Portrait box art for the games just enriched (one GetItems call per 100).
+        await refreshLibraryCapsules(supabase, enrichedIds);
+        // And box art for other games never checked (new imports waiting in the
+        // queue, games whose enrichment failed).
+        await topUpLibraryCapsules();
+
         console.log(`Batch processing complete: ${results.success} successful, ${results.failed} failed, ${results.updatedImages} images updated`);
         return results;
       };
@@ -543,7 +654,6 @@ serve(async (req) => {
         
         return new Response(
           JSON.stringify({ 
-            success: true,
             completed: true, 
             ...results
           }), 
@@ -563,7 +673,7 @@ serve(async (req) => {
   } catch (err) {
     console.error("Unexpected error:", err);
     return new Response(
-      JSON.stringify({ error: "Unexpected error", details: err.message }), 
+      JSON.stringify({ error: "Unexpected error", details: getErrorMessage(err) }), 
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

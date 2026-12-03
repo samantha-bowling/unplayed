@@ -107,7 +107,13 @@ export const PROFILE_BADGES: Record<ProfileBadgeType, ProfileBadge> = {
     format: (metrics) => ({
       label: 'Dust Score',
       value: metrics?.total_dust_score?.toLocaleString() || '0',
-      subtitle: metrics?.unplayed_games ? `${metrics.unplayed_games} Unplayed` : 'No Dust',
+      // unplayed_games is 0 for visitors (stripped) and can lag behind the score, so only say
+      // "No Dust" when the score itself is zero.
+      subtitle: metrics?.unplayed_games
+        ? `${metrics.unplayed_games} Unplayed`
+        : metrics?.total_dust_score
+          ? undefined
+          : 'No Dust',
     }),
   },
   clean_score: {

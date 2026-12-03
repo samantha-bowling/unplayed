@@ -5,6 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { queryKeys } from '@/hooks/use-query-keys';
 import { calculateSpendingMetricsDirect } from '@/hooks/useDirectRpcSpending';
+import { safePercent } from '@/utils/safe-percent';
 
 export interface UnifiedSpendingData {
   // Total library spending
@@ -64,9 +65,11 @@ export const useUnifiedSpendingDataV2 = (options: UseUnifiedSpendingDataV2Option
       }
 
       // Calculate derived values
-      const dataQualityPercentage = metrics.total_games > 0 
-        ? (metrics.games_with_price_data / metrics.total_games) * 100 
-        : 0;
+      // Same denominator as the "with/(with + missing)" count shown next to it
+      const dataQualityPercentage = safePercent(
+        metrics.games_with_price_data,
+        metrics.games_with_price_data + metrics.games_missing_price_data
+      );
 
       const confidence: 'low' | 'medium' | 'high' = 
         metrics.confidence_score >= 0.8 ? 'high' :

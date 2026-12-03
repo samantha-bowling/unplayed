@@ -7,6 +7,7 @@ import TopExpensiveUnplayedGames from '@/components/TopExpensiveUnplayedGames';
 import CurrencyAmount from '@/components/ui/currency-amount';
 import { TrendingUp, Gamepad2, Gift } from 'lucide-react';
 import { RAINBOW_COLORS } from '@/utils/genre-processing';
+import { safePercent } from '@/utils/safe-percent';
 
 // Helper function to get consistent genre colors
 const getGenreColor = (genre: string, index: number): string => {
@@ -52,13 +53,13 @@ const SpendingInsights = () => {
       name: 'Paid Games', 
       value: spendingData.paidGames, 
       color: '#FACC15', // Yellow for Pac-Man
-      percentage: ((spendingData.paidGames / spendingData.totalGames) * 100).toFixed(1)
+      percentage: safePercent(spendingData.paidGames, spendingData.totalGames).toFixed(1)
     },
     { 
       name: 'Free Games', 
       value: spendingData.freeGames, 
       color: '#1F2937', // Dark gray to blend with background (Pac-Man mouth)
-      percentage: ((spendingData.freeGames / spendingData.totalGames) * 100).toFixed(1)
+      percentage: safePercent(spendingData.freeGames, spendingData.totalGames).toFixed(1)
     }
   ];
 

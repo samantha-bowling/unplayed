@@ -7,6 +7,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { useLibraryData } from '@/hooks/use-library-data';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip } from 'recharts';
 import ShelfLife from '@/components/ShelfLife';
+import { parseDateOnly, isFutureDate } from '@/utils/date-only';
+import { safePercent } from '@/utils/safe-percent';
 
 const LibraryShelfLifeTab = () => {
   const { games: libraryGames } = useLibraryData();
@@ -39,9 +41,15 @@ const LibraryShelfLifeTab = () => {
     libraryGames.forEach(game => {
       const playtime = game.userGame?.playtime_minutes || 0;
       const isUnplayed = playtime === 0;
+      const releaseDate = parseDateOnly(game.release_date);
       
-      if (game.release_date) {
-        const releaseYear = new Date(game.release_date).getFullYear();
+      // Upcoming (future) releases have no age yet: leave them out of age stats
+      if (releaseDate && isFutureDate(releaseDate, now)) {
+        return;
+      }
+      
+      if (releaseDate) {
+        const releaseYear = releaseDate.getFullYear();
         const age = currentYear - releaseYear;
         const decade = `${Math.floor(releaseYear / 10) * 10}s`;
         
@@ -84,6 +92,7 @@ const LibraryShelfLifeTab = () => {
     return {
       gamesByDecade,
       ageDistribution,
+      agingUnplayedCount: agingUnplayedGames.length, // Full count, not the top-10 list
       agingUnplayedGames: agingUnplayedGames.slice(0, 10) // Top 10 aging unplayed
     };
   }, [libraryGames]);
@@ -105,18 +114,22 @@ const LibraryShelfLifeTab = () => {
     { age: 'Unknown', count: shelfLifeStats.ageDistribution.unknown, color: '#6b7280' }
   ];
 
-  const totalGames = libraryGames.length;
+  // Denominator for the age distribution: every game placed in a bucket
+  // (upcoming releases are excluded from age stats)
+  const totalGames = ageData.reduce((sum, item) => sum + item.count, 0);
   const averageAge = React.useMemo(() => {
-    const gamesWithDates = libraryGames.filter(game => game.release_date);
-    if (gamesWithDates.length === 0) return 0;
+    const now = new Date();
+    const releaseDates = libraryGames
+      .map(game => parseDateOnly(game.release_date))
+      .filter((date): date is Date => date !== null && !isFutureDate(date, now));
+    if (releaseDates.length === 0) return 0;
     
-    const currentYear = new Date().getFullYear();
-    const totalAge = gamesWithDates.reduce((sum, game) => {
-      const releaseYear = new Date(game.release_date!).getFullYear();
-      return sum + (currentYear - releaseYear);
+    const currentYear = now.getFullYear();
+    const totalAge = releaseDates.reduce((sum, date) => {
+      return sum + (currentYear - date.getFullYear());
     }, 0);
     
-    return Math.round(totalAge / gamesWithDates.length);
+    return Math.round(totalAge / releaseDates.length);
   }, [libraryGames]);
 
   return (
@@ -169,7 +182,7 @@ const LibraryShelfLifeTab = () => {
                   <div className="flex items-center space-x-2 cursor-help">
                     <TrendingDown className="h-5 w-5 text-unplayed-red" />
                     <div>
-                      <p className="text-2xl font-bold text-white">{shelfLifeStats.agingUnplayedGames.length}</p>
+                      <p className="text-2xl font-bold text-white">{shelfLifeStats.agingUnplayedCount}</p>
                       <p className="text-sm text-gray-400">Aging unplayed</p>
                     </div>
                   </div>
@@ -267,11 +280,11 @@ const LibraryShelfLifeTab = () => {
                   <div className="flex justify-between items-center">
                     <span className="text-white font-medium">{item.age}</span>
                     <span className="text-sm text-gray-400">
-                      {item.count} games ({Math.round((item.count / totalGames) * 100)}%)
+                      {item.count} games ({Math.round(safePercent(item.count, totalGames))}%)
                     </span>
                   </div>
                   <Progress 
-                    value={(item.count / totalGames) * 100} 
+                    value={safePercent(item.count, totalGames)} 
                     className="h-2"
                   />
                 </div>
