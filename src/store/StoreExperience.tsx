@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { useStoreInventory } from './data/useStoreInventory';
 import { useStoreSales, type GetSalesResponse, type StoreSales } from './data/useStoreSales';
 import type { UserGame } from '@/hooks/use-user-games';
-import { newArrivals, posterPicks, type Inventory, type StoreItem } from './data/inventory';
+import { newArrivals, openBox, overdue, overdueFor, posterPicks, type Inventory, type StoreItem } from './data/inventory';
 import { PixelRenderer, webglAvailable } from './engine/pixelRenderer';
 import type { Phase } from './engine/timeOfDay';
 import { buildExterior, type ExteriorStage } from './scene/exterior';
@@ -32,7 +32,7 @@ export interface StoreExperienceProps {
 }
 
 type Held = { item: StoreItem; via: 'shelf' | 'search' | 'pick' };
-type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains';
+type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -74,6 +74,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         return;
       }
       checkout(item);
+      api.current?.react(Math.random() < 0.15 ? 'happy' : 'nod-sarcastic');
       say([pick(['Due back whenever.', 'Enjoy. Or let it collect dust. Your call.', "Rung up. Don't tell anyone I helped."])]);
       setHeld(null);
       setPanel('none');
@@ -101,10 +102,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       } else if (hit.kind === 'counter') {
         setHeld(null);
         setPanel('terminal');
+        api.current?.react('dismiss');
         say(["Computer picks. I don't."]);
       } else if (hit.kind === 'stockroom') {
         setHeld(null);
         const n = inventory.stockroom.length;
+        api.current?.react('shake-no');
         if (n) {
           setPanel('stockroom');
           say([`That's the stockroom. ${n} game${n === 1 ? '' : 's'} you hid.`, "I'm not going back there. Here's the list."]);
@@ -114,6 +117,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         const n = sales.items.length;
         if (!sales.available) say(['Bargain bin. Mostly dust and one cracked case.']);
         else if (!n) say(["Nothing you own is on sale. Congrats, I guess."]);
+        if (sales.available) api.current?.react('cocky');
         else {
           setPanel('bargains');
           const top = sales.items[0];
@@ -122,7 +126,26 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             `${top.item.title} is ${top.sale.discountPercent}% off. You paid full price. Probably.`,
           ]);
         }
+      } else if (hit.kind === 'overdue') {
+        setHeld(null);
+        const late = overdue(inventory);
+        api.current?.react('shake-annoyed');
+        if (!late.length) say(['No late fees. Suspicious.']);
+        else {
+          setPanel('overdue');
+          const first = late[0];
+          say([
+            `${first.title}. Checked out ${new Date(first.lastPlayed!).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}. Still not back.`,
+            "No fees. We just think about you. Play one and its slip comes down.",
+          ]);
+        }
+      } else if (hit.kind === 'openbox') {
+        setHeld(null);
+        setPanel('openbox');
+        api.current?.react('whatever');
+        say(['Open box. You tried these for like four minutes.', 'Like new. Give one a real shot.']);
       } else if (hit.kind === 'clerk') {
+        api.current?.react(pick(['whatever', 'look-away', 'cocky', 'sigh', 'nod-sarcastic'] as const));
         const unplayed = inventory.shelved.filter((i) => !i.played).length;
         say([
           pick([
@@ -250,6 +273,28 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             onClose={() => setPanel('none')}
           />
         )}
+        {panel === 'overdue' && (
+          <GameList
+            title="Overdue"
+            note="Started, then not touched in 6+ months. Play one to clear its slip."
+            items={overdue(inventory)}
+            colorFor={colorFor}
+            badgeFor={(item) => (item.lastPlayed ? overdueFor(item.lastPlayed) : undefined)}
+            onChoose={(item) => hold(item, 'shelf')}
+            onClose={() => setPanel('none')}
+          />
+        )}
+        {panel === 'openbox' && (
+          <GameList
+            title="Open box"
+            note="Opened, then put down within the hour. Like new."
+            items={openBox(inventory)}
+            colorFor={colorFor}
+            badgeFor={(item) => `${item.playtimeMinutes} MIN`}
+            onChoose={(item) => hold(item, 'shelf')}
+            onClose={() => setPanel('none')}
+          />
+        )}
         {held && (
           <BoxBack
             sale={sales.byAppId.get(held.item.appId)}
@@ -359,6 +404,8 @@ function GameCanvas({
       posters: posterPicks(inventory, 6),
       arrivals: newArrivals(inventory, 15),
       bargains: latest.current.deals,
+      overdue: overdue(inventory),
+      openBox: openBox(inventory),
       onSay: (l) => latest.current.onSay(l),
       onView: (v) => setView(v),
     });
@@ -431,7 +478,7 @@ function GameCanvas({
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
       const h = apiRef.current.hit(ndc(e));
-      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter computer' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : null;
+      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter computer' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : null;
     } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
     setHover(label);
   };

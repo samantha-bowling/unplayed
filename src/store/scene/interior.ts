@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { disposeScene, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, coverTexture, fittedLabelTexture, hex, labelTexture, px } from '../engine/textures';
+import { loadCover } from '../engine/shelfArt';
 import { DOOR_SKY, phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
-import { buildClerk } from './clerk';
+import { createClerk, type ClerkClip } from './clerkRig';
 import { ShelfArt } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
 
@@ -21,6 +22,8 @@ export type InteriorHit =
   | { kind: 'stockroom' }
   | { kind: 'clerk' }
   | { kind: 'bargain' }
+  | { kind: 'overdue' }
+  | { kind: 'openbox' }
   | null;
 
 export type AskResult = 'near' | 'far' | 'stockroom' | 'missing';
@@ -32,6 +35,10 @@ export interface InteriorOptions {
   arrivals: StoreItem[];
   /** Owned games on sale, biggest discount first. Can be updated later with setBargains. */
   bargains?: Array<{ item: StoreItem; discountPercent: number }>;
+  /** Started, then not touched in 6+ months, oldest first: pinned behind the counter. */
+  overdue?: StoreItem[];
+  /** Played under an hour: the Open Box table. */
+  openBox?: StoreItem[];
   onSay?: (lines: string[]) => void;
   onView?: (view: ViewName | 'ask') => void;
 }
@@ -46,6 +53,8 @@ export interface InteriorStage extends Stage {
   look(dx: number, dy: number): void;
   key(code: string, down: boolean): void;
   colorFor(genre: string): number;
+  /** Play one of SAM's reaction clips (no-op on the stand-in). */
+  react(clip: ClerkClip): void;
   setBargains(deals: Array<{ item: StoreItem; discountPercent: number }>): void;
 }
 
@@ -69,7 +78,7 @@ const MAX_LEN = 7.2;
 const SHELVES = 6;
 const FACE_STEP = 0.2;
 const SPINE_STEP = 0.045;
-const SAM_HOME = new THREE.Vector3(4.9, 0.22, -2.7);
+const SAM_HOME = new THREE.Vector3(4.9, 0, -2.7);
 const SAM_FACING = -Math.PI / 2 - 0.3;
 
 const VIEWS: Record<ViewName, { p: [number, number, number]; t: [number, number, number] }> = {
@@ -294,7 +303,6 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   ];
   block(3.9, -2.6, 0.9, 3.1);
   block(4.95, -2.4, 2.2, 3.6); // behind the counter is staff only
-  box(2.1, 0.22, 3.4, lam(0x2a2238), 5.0, 0.11, -2.4);
   const monitor = box(0.5, 0.42, 0.45, lam(0xd8d2c0), 3.9, 1.32, -1.9, -Math.PI / 2 + 0.25);
   const crtTex = canvasTexture(64, 48, (g, w, h) => {
     px(g, '#0b1a12', 0, 0, w, h);
@@ -320,17 +328,61 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const neonL = new THREE.PointLight(0xef5dff, 4, 5);
   neonL.position.set(5.2, 2.4, -2.6);
   scene.add(neonL);
-  const lb = canvasTexture(96, 120, (g, w) => {
-    px(g, '#f6f3ea', 0, 0, w, 120);
-    px(g, '#d7392f', 0, 0, w, 18);
-    g.fillStyle = '#fff';
-    g.font = 'bold 9px monospace';
-    g.fillText('BIGGEST LATE FEES', 4, 12);
-    g.fillStyle = '#1b1c22';
-    g.font = '8px monospace';
-    ['ANON', 'HGH', 'DNT', '402', 'ANON', 'LNB', 'CAI', 'YOU?', '...'].forEach((n, i) => g.fillText(`${i + 1}. ${n}`, 6, 32 + i * 10));
+  // ---- overdue board behind the counter: games you started and haven't come back to
+  const late = opts.overdue ?? [];
+  const boardTex = canvasTexture(160, 132, (g, w, h) => {
+    px(g, '#3b2a1f', 0, 0, w, h);
+    px(g, '#b8865a', 4, 4, w - 8, h - 8);
+    g.fillStyle = 'rgba(70,40,20,.35)';
+    for (let i = 0; i < 260; i++) g.fillRect(4 + ((i * 37) % (w - 8)), 4 + ((i * 53) % (h - 8)), 1, 1);
+    px(g, '#d7392f', 30, 8, 100, 16);
+    g.fillStyle = '#ffd866';
+    g.font = 'bold 12px monospace';
+    g.textAlign = 'center';
+    g.fillText(late.length ? 'OVERDUE' : 'NO LATE FEES', 80, 20);
+    if (!late.length) {
+      g.fillStyle = '#1b1c22';
+      g.font = '9px monospace';
+      g.fillText('...suspicious.', 80, 70);
+    }
   });
-  add(new THREE.PlaneGeometry(0.8, 1.0), lam(0xffffff, { map: lb }), W / 2 - 0.12, 1.6, -0.9, -Math.PI / 2);
+  const board = add(new THREE.PlaneGeometry(1.2, 1.0), lam(0xffffff, { map: boardTex }), W / 2 - 0.12, 1.6, -0.9, -Math.PI / 2);
+  clickables.push({ obj: board, hit: { kind: 'overdue' } });
+  // up to 4 pink slips, each with the game's cover, title and how long it's been
+  late.slice(0, 4).forEach((item, i) => {
+    const sx = 8 + (i % 2) * 76;
+    const sy = 30 + Math.floor(i / 2) * 50;
+    const g = (boardTex.image as HTMLCanvasElement).getContext('2d')!;
+    const slip = () => {
+      g.save();
+      g.translate(sx + 36, sy + 22);
+      g.rotate(((i * 7) % 5 - 2) * 0.03);
+      px(g, '#ffd1f0', -36, -22, 72, 44);
+      px(g, '#ef5dff', -36, -22, 72, 3);
+      g.fillStyle = '#d7392f';
+      g.beginPath();
+      g.arc(0, -20, 2.5, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+      g.fillStyle = '#1b1c22';
+      g.textAlign = 'left';
+      g.font = 'bold 7px monospace';
+      const t = item.title.toUpperCase();
+      g.fillText(t.length > 11 ? t.slice(0, 10) + '…' : t, sx + 26, sy + 14);
+      g.font = '6px monospace';
+      g.fillText('LAST SEEN', sx + 26, sy + 26);
+      const d = new Date(item.lastPlayed!);
+      g.fillText(d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }).toUpperCase(), sx + 26, sy + 34);
+    };
+    slip();
+    boardTex.needsUpdate = true;
+    loadCover(item, 18, 27).then((img) => {
+      if (!img) return;
+      g.drawImage(img, sx + 4, sy + 10, 18, 27);
+      if ('close' in img) (img as ImageBitmap).close();
+      boardTex.needsUpdate = true;
+    });
+  });
   box(0.35, 0.28, 0.3, lam(0x2a2a2a), 5.75, 2.4, -4.4);
   add(new THREE.PlaneGeometry(0.26, 0.19), glow(0x5f7a73), 5.59, 2.4, -4.4, -Math.PI / 2);
 
@@ -438,12 +490,43 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   box(0.45, 0.05, 0.06, lam(0x0b0b0b), -1.9, 0.8, -0.63);
   sign('RETURNS', 0.7, 0.16, '#ffd866', '#0b0c0b', -1.9, 1.08, -0.64, 0, 18);
 
-  // ---- back wall: horror curtain, stockroom, arcade corner, the store pet
-  for (let i = 0; i < 8; i++) box(0.2, 2.2, 0.04, lam(i % 2 ? 0x6b0f1a : 0x8a1522), 0.3 + i * 0.21, 1.1, -D + 0.25);
-  sign('HORROR', 1.4, 0.32, '#0b0c0b', '#ff3c38', 1.04, 2.45, -D + 0.24, 0, 24);
-  const redL = new THREE.PointLight(0xff3c38, 3, 4);
-  redL.position.set(1.0, 1.5, -D + 1.0);
-  scene.add(redL);
+  // ---- Open Box: opened, then put down within the hour. Like new.
+  const ob = opts.openBox ?? [];
+  if (ob.length) {
+    const table = box(1.3, 0.7, 0.7, lam(0x2d313a), 0.6, 0.35, -3.4);
+    box(1.34, 0.04, 0.74, lam(0xa3f7bf), 0.6, 0.72, -3.4);
+    box(1.2, 0.22, 0.3, lam(0x3a3f4a), 0.6, 0.85, -3.55); // riser for the back row
+    clickables.push({ obj: table, hit: { kind: 'openbox' } });
+    block(0.6, -3.4, 1.4, 0.8);
+    box(0.05, 0.9, 0.05, lam(0x3b3848), 0.6, 1.2, -3.72);
+    add(
+      new THREE.PlaneGeometry(1.1, 0.3),
+      new THREE.MeshBasicMaterial({ map: fittedLabelTexture('OPEN BOX · LIKE NEW', 128, 34, '#a3f7bf', '#0b0c0b', 16) }),
+      0.6,
+      1.62,
+      -3.69,
+    );
+    ob.slice(0, 8).forEach((item, i) => {
+      const back = i >= 4;
+      const x = 0.6 - 0.45 + (i % 4) * 0.3;
+      const y = back ? 0.96 + 0.12 : 0.74 + 0.12;
+      const z = back ? -3.55 : -3.25;
+      const side = lam(colorFor(item.genre));
+      const face = lam(0xffffff, { map: coverTexture(item, colorFor(item.genre)) });
+      const b = box(0.17, 0.24, 0.04, [side, side, side, side, face, side], x, y, z);
+      b.rotation.x = -0.12;
+      const tag = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.1, 0.05),
+        new THREE.MeshBasicMaterial({ map: labelTexture(`${item.playtimeMinutes} MIN`, 12, '#a3f7bf', '#0b0c0b') }),
+      );
+      tag.position.set(-0.03, -0.08, 0.022);
+      tag.rotation.z = 0.2;
+      b.add(tag);
+      clickables.push({ obj: b, hit: { kind: 'item', item } });
+    });
+  }
+
+  // ---- back wall: stockroom, arcade corner, the store pet
   const stockDoor = box(1.0, 2.1, 0.08, lam(0x5a5f6b), 4.3, 1.05, -D + 0.15);
   clickables.push({ obj: stockDoor, hit: { kind: 'stockroom' } });
   sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.2, 0, 16);
@@ -468,12 +551,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   if (pairs.length) scene.add(worm);
 
   // ---- SAM
-  const sam = buildClerk({ gum: true });
-  sam.scale.setScalar(1.18);
+  const clerk = createClerk();
+  const sam = clerk.holder;
   scene.add(sam);
   clickables.push({ obj: sam, hit: { kind: 'clerk' } });
-  const { arms, head: samHead, device } = sam.userData;
-  const gum = samHead.getObjectByName('gum');
 
   // ---- highlight for asked-for / picked games
   const hl = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffd866, transparent: true, opacity: 0.55, depthWrite: false }));
@@ -541,26 +622,21 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   type Ask = { slot: Slot; kind: 'near' | 'far'; path?: THREE.Vector3[]; seg: number; u: number; done: boolean; follow: boolean; wait?: number };
   let ask: Ask | null = null;
 
+  let samYaw = SAM_FACING;
   const resetSam = () => {
     sam.position.copy(SAM_HOME);
-    sam.rotation.y = SAM_FACING;
-    ([-1, 1] as const).forEach((s) => {
-      arms[s].sh.rotation.copy(arms[s].sh0);
-      arms[s].el.rotation.copy(arms[s].el0);
-    });
-    device.visible = true;
-    samHead.rotation.set(0.12, 0, 0.13);
+    samYaw = SAM_FACING;
+    clerk.pointAt(null);
   };
   resetSam();
 
+  /** She turns partway toward it (she's not getting up) and aims her arm. */
   const point = (target: THREE.Vector3) => {
-    sam.rotation.y = Math.atan2(target.x - sam.position.x, target.z - sam.position.z);
-    arms[1].sh.rotation.set(-1.45, 0, 0.15);
-    arms[1].el.rotation.set(-0.1, 0, 0);
-    arms[-1].sh.rotation.set(0.05, 0, -0.05);
-    arms[-1].el.rotation.set(-0.2, 0, 0);
-    device.visible = false;
-    samHead.rotation.set(0, 0, 0.05);
+    const toward = Math.atan2(target.x - sam.position.x, target.z - sam.position.z);
+    let d = toward - SAM_FACING;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    samYaw = SAM_FACING + d * 0.6;
+    clerk.pointAt(target);
   };
 
   const setView = (k: ViewName) => {
@@ -575,8 +651,13 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   };
 
   const NEAR_LINES = (t: string) => [[`…${t}? It's right there.`, "The glowing one. You're welcome."], [`${t}. Literally next to you.`, 'I pointed. That counts as customer service.']];
-  const FAR_LINES = (t: string) => [[`*sigh* ${t}. Follow me.`], [`${t}? Ugh. Fine. This way.`], [`Oh, ${t}. Nobody asks for that one. Come on.`]];
-  const ARRIVE_LINES = ["Here. Don't make it weird.", 'There. Due date: whenever.', 'Enjoy. Or don\'t. Whatever.'];
+  const FAR_LINES = (t: string, n: number) => [
+    [`*sigh* ${t}. Aisle ${n}.`, "I'm not walking you there. Follow the glowing thing."],
+    [`${t}? Aisle ${n}. Way back.`, "I'd take you, but I'm on the clock. Barely."],
+    [`Oh, ${t}. Nobody asks for that one. Aisle ${n}.`, 'Go on. I believe in you. Kind of.'],
+  ];
+  const ARRIVE_LINES = ["(from the counter) Yeah, that one. Don't make it weird.", '(from the counter) Found it? Due date: whenever.', "(from the counter) Enjoy. Or don't. Whatever."];
+  const aisleNumber = (slot: Slot) => inventory.aisles.findIndex((a) => a.genre === slot.item.genre) + 1;
 
   const askFor = (item: StoreItem): AskResult => {
     if (item.hidden) {
@@ -599,20 +680,26 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       tLook.set(SAM_HOME.x, 1.55, SAM_HOME.z);
       ask = { slot, kind: 'near', seg: 0, u: 0, done: true, follow: true, wait: 1.4 };
       point(featuredPos);
+      clerk.react('acknowledge');
       say(pick(NEAR_LINES(item.title)));
       return 'near';
     }
+    // She stays behind the counter and points; the player gets walked there.
+    // Route along the open walkway in front of the gondolas (z -4.5): straight out of whatever aisle
+    // or spot you're in, across, then down the right aisle to a couple of steps from the box.
+    const from = pos.clone().setY(EYE);
+    const WALK_Z = -4.5;
+    const ax = Math.max(-5.45, Math.min(5.45, slot.aisleX + slot.side * 0.35));
     const path = [
-      SAM_HOME.clone().setY(0),
-      new THREE.Vector3(4.9, 0, -0.7),
-      new THREE.Vector3(3.0, 0, -0.7),
-      new THREE.Vector3(3.0, 0, -4.8),
-      new THREE.Vector3(slot.aisleX, 0, -4.8),
-      // ends just past the box, on the shelf side of the aisle, so you can see both
-      new THREE.Vector3(slot.aisleX - slot.side * 0.55, 0, slot.pos.z - 0.6),
+      from,
+      new THREE.Vector3(from.x, EYE, WALK_Z),
+      new THREE.Vector3(ax, EYE, WALK_Z),
+      new THREE.Vector3(ax, EYE, Math.min(WALK_Z, slot.pos.z + 1.6)),
     ];
-    ask = { slot, kind: 'far', path, seg: 0, u: 0, done: false, follow: true };
-    say(pick(FAR_LINES(item.title)));
+    ask = { slot, kind: 'far', path, seg: 0, u: 0, done: false, follow: true, wait: 1.2 };
+    point(new THREE.Vector3(slot.aisleX, 1.7, -5.2));
+    clerk.react('dismiss');
+    say(pick(FAR_LINES(item.title, aisleNumber(slot))));
     return 'far';
   };
 
@@ -659,12 +746,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const up = new THREE.Vector3(0, 1, 0);
   const R = 0.25;
   const blocked = (x: number, z: number) => blocks.some(([a, b, c, d]) => x > a - R && x < b + R && z > c - R && z < d + R);
-  let idleT = 0;
 
   return {
     scene,
     camera,
     colorFor,
+    react: (clip: ClerkClip) => clerk.react(clip),
     setBargains,
     setView,
     askFor,
@@ -679,41 +766,32 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       else keys.delete(code);
     },
     update(dt, t) {
-      // SAM walking the player to a far game
+      // walking the player to a far game (after a beat to watch SAM point)
       if (ask && ask.kind === 'far' && !ask.done && ask.path) {
-        const a = ask.path[ask.seg];
-        const b = ask.path[ask.seg + 1];
-        ask.u += (dt * 1.4) / Math.max(0.01, a.distanceTo(b));
-        if (ask.u >= 1) {
-          ask.u = 0;
-          ask.seg++;
-        }
-        if (ask.seg >= ask.path.length - 1) {
-          ask.done = true;
-          sam.position.copy(ask.path[ask.path.length - 1]);
-          point(ask.slot.pos);
-          say([pick(ARRIVE_LINES)]);
-          if (ask.follow) {
-            // a couple of steps back down the aisle, SAM and the box both in view
-            const cx = Math.max(-5.45, Math.min(5.45, ask.slot.aisleX + ask.slot.side * 0.35));
-            tPos.set(cx, EYE, ask.slot.pos.z + 1.8);
-            tLook.copy(featuredPos).lerp(sam.position, 0.25).setY(1.3);
-            yawOff = pitchOff = 0;
+        if (ask.wait !== undefined && ask.wait > 0) {
+          ask.wait -= dt;
+          tLook.set(SAM_HOME.x, 1.5, SAM_HOME.z);
+        } else if (ask.follow) {
+          const a = ask.path[ask.seg];
+          const b = ask.path[ask.seg + 1];
+          ask.u += (dt * 2.2) / Math.max(0.01, a.distanceTo(b));
+          if (ask.u >= 1) {
+            ask.u = 0;
+            ask.seg++;
           }
-        } else {
-          const p = ask.path[ask.seg].clone().lerp(ask.path[ask.seg + 1], ask.u);
-          sam.position.set(p.x, reduce ? 0 : Math.abs(Math.sin(t * 9)) * 0.04, p.z);
-          const nb = ask.path[ask.seg + 1];
-          sam.rotation.y = Math.atan2(nb.x - p.x, nb.z - p.z);
-          device.visible = true;
-          if (ask.follow) {
-            if (ask.seg >= 3) {
-              dir.set(Math.sin(sam.rotation.y), 0, Math.cos(sam.rotation.y));
-              tPos.set(p.x - dir.x * 3.2, 2.15, p.z - dir.z * 3.2);
-              tLook.set(p.x + dir.x * 3, 0.9, p.z + dir.z * 3);
-            } else {
-              tLook.set(p.x, 1.4, p.z);
-            }
+          if (ask.seg >= ask.path.length - 1) {
+            ask.done = true;
+            tPos.copy(ask.path[ask.path.length - 1]);
+            tLook.copy(featuredPos).setY(featuredPos.y * 0.6 + 0.5);
+            yawOff = pitchOff = 0;
+            clerk.pointAt(null);
+            say([pick(ARRIVE_LINES)]);
+          } else {
+            const p = a.clone().lerp(b, ask.u);
+            tPos.copy(p);
+            // look where we're heading until the last leg, then at the box
+            if (ask.seg === ask.path.length - 2) tLook.copy(featuredPos).setY(1.2);
+            else tLook.set(b.x, 1.3, b.z - 2);
           }
         }
       }
@@ -731,12 +809,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         arrow.position.set(featuredPos.x, featuredPos.y + 0.38 + pulse * 0.06, featuredPos.z);
         arrow.rotation.y = t * 3;
       }
-      // SAM idles: chews gum, glances at the handheld
-      if (!ask) {
-        idleT += dt;
-        if (!reduce) samHead.rotation.x = 0.12 + Math.sin(idleT * 0.7) * 0.04;
-        if (gum && !reduce) gum.scale.setScalar(1 + Math.max(0, Math.sin(idleT * 0.5)) * 0.8);
-      }
+      sam.rotation.y += (samYaw - sam.rotation.y) * Math.min(1, dt * 5);
+      clerk.update(dt, t);
 
       // free walking
       dir.subVectors(tLook, tPos);
@@ -776,6 +850,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     dispose() {
       window.clearInterval(skyClock);
       shelfArt.dispose();
+      clerk.dispose();
       disposeScene(scene);
     },
   };
