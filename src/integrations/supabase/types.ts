@@ -1199,6 +1199,13 @@ export type Database = {
           header_image: string
         }[]
       }
+      get_public_top_played_game: {
+        Args: { p_user_id: string }
+        Returns: {
+          game_name: string
+          playtime_minutes: number
+        }[]
+      }
       get_public_user_metrics: {
         Args: { p_user_id: string }
         Returns: {

@@ -30,25 +30,21 @@ serve(async (req) => {
       );
     }
 
-    // Create supabase client with admin privileges (required for deleting auth user)
+    // Service-role client. Do NOT pass the user's Authorization header here: it
+    // overrides the service-role key, so auth.admin.deleteUser ran as the user and
+    // was rejected after the user's data had already been deleted.
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
-      { global: { headers: { Authorization: authHeader } } }
-    );
-    
-    // Create regular client for user operations
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-      { global: { headers: { Authorization: authHeader } } }
+      { auth: { persistSession: false, autoRefreshToken: false } }
     );
 
-    // Get the current user from the token
+    // Identify the caller from their own token.
+    const token = authHeader.replace(/^Bearer\s+/i, '');
     const {
       data: { user },
       error: userError,
-    } = await supabase.auth.getUser();
+    } = await supabaseAdmin.auth.getUser(token);
 
     if (userError || !user) {
       return new Response(
@@ -59,81 +55,82 @@ serve(async (req) => {
 
     // Get request data for feedback
     const requestData: DeleteAccountRequest = await req.json().catch(() => ({}));
-    
+
     // Fetch username before deletion
-    const { data: userData } = await supabase
+    const { data: userData } = await supabaseAdmin
       .from('users')
       .select('steam_name')
       .eq('id', user.id)
-      .single();
-    
-    const username = userData?.steam_name;
-    
-    // Store deletion record with feedback if provided
-    await supabase.from('account_deletions').insert({
+      .maybeSingle();
+
+    const username = userData?.steam_name ?? null;
+
+    // Store the deletion record with optional feedback. No email: the account is
+    // being deleted, so its email should not outlive it.
+    await supabaseAdmin.from('account_deletions').insert({
       user_id: user.id,
       username,
       feedback: requestData.feedback,
       reason: requestData.reason,
       metadata: {
         deleted_at: new Date().toISOString(),
-        had_games: true, // We'll assume they had games, this could be improved by checking
-        original_email: user.email,
       }
     });
-    
+
     console.log(`Processing account deletion for user ${user.id}`);
 
-    // Step 1: Delete user's data from user_games
-    const { error: gamesError } = await supabase
-      .from('user_games')
-      .delete()
-      .eq('user_id', user.id);
-      
-    if (gamesError) {
-      console.error(`Error deleting from user_games: ${gamesError.message}`);
+    // Delete the user's data from every per-user table, then the profile row, then
+    // the auth account last. Stop on the first error, so a failure never deletes the
+    // account while the user's data is left behind; the user can simply retry.
+    const userTables = [
+      'user_games',
+      'game_picks',
+      'leaderboard_snapshots',
+      'game_dust_breakdowns',
+      'user_metrics',
+      'user_genre_stats',
+      'user_clean_score_breakdowns',
+      'user_spending_metrics',
+      'user_shelf_life',
+      'user_price_refresh_logs',
+      'steam_call_logs',
+    ];
+
+    for (const table of userTables) {
+      const { error } = await supabaseAdmin.from(table).delete().eq('user_id', user.id);
+      if (error) {
+        console.error(`Error deleting from ${table}: ${error.message}`);
+        return new Response(
+          JSON.stringify({ error: 'Failed to delete account data. Nothing else was removed; please try again.' }),
+          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
     }
-    
-    // Step 2: Delete user's data from game_picks
-    const { error: picksError } = await supabase
-      .from('game_picks')
-      .delete()
-      .eq('user_id', user.id);
-      
-    if (picksError) {
-      console.error(`Error deleting from game_picks: ${picksError.message}`);
-    }
-    
-    // Step 3: Delete user's data from leaderboard_snapshots
-    const { error: leaderboardError } = await supabase
-      .from('leaderboard_snapshots')
-      .delete()
-      .eq('user_id', user.id);
-      
-    if (leaderboardError) {
-      console.error(`Error deleting from leaderboard_snapshots: ${leaderboardError.message}`);
-    }
-    
-    // Step 4: Delete user profile from users table
-    const { error: profileError } = await supabase
+
+    const { error: profileError } = await supabaseAdmin
       .from('users')
       .delete()
       .eq('id', user.id);
-      
+
     if (profileError) {
       console.error(`Error deleting from users: ${profileError.message}`);
-    }
-
-    // Step 5: Delete the actual auth user
-    const { error: deleteUserError } = await supabaseAdmin.auth.admin.deleteUser(user.id);
-
-    if (deleteUserError) {
       return new Response(
-        JSON.stringify({ error: `Failed to delete auth user: ${deleteUserError.message}` }),
+        JSON.stringify({ error: 'Failed to delete account data. Please try again.' }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
-    
+
+    // Finally, delete the auth user itself.
+    const { error: deleteUserError } = await supabaseAdmin.auth.admin.deleteUser(user.id);
+
+    if (deleteUserError) {
+      console.error(`Failed to delete auth user ${user.id}: ${deleteUserError.message}`);
+      return new Response(
+        JSON.stringify({ error: 'Failed to delete account. Please try again.' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     console.log(`Successfully deleted user ${user.id}`);
 
     // Return success response

@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { requireAdmin } from "../shared/auth.ts";
 
 // Set up the Supabase client
 const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
@@ -73,6 +74,10 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
+
+  // Admin-only: signed-in admins and the service role (scheduled jobs).
+  const caller = await requireAdmin(req, corsHeaders);
+  if (!caller.ok) return caller.response;
 
   // Try to acquire lock before proceeding
   const lockAcquired = await acquireLock();

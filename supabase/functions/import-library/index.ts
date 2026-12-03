@@ -401,7 +401,9 @@ serve(async (req) => {
         // **NEW: Auto-trigger calculation chain after successful import**
         if (results.totalProcessed > 0) {
           console.log(`🤖 Auto-triggering calculation chain for user ${userId}...`);
-          const calculationResults = await runCalculationChain(userId, authHeader);
+          // Pass the raw token: runCalculationChain adds the "Bearer " prefix itself.
+          // Passing authHeader sent "Bearer Bearer <jwt>", so these calculations always failed auth.
+          const calculationResults = await runCalculationChain(userId, token);
           
           // Log calculation results but don't fail the import if calculations fail
           if (calculationResults.userMetrics.success && calculationResults.spending.success) {
