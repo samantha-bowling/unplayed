@@ -29,9 +29,8 @@ const AuthErrorHandler: React.FC<AuthErrorHandlerProps> = ({
   // Get URL params if not provided as props
   const params = new URLSearchParams(location.search);
   const code = errorCode || params.get('error_code') || 'unknown_error';
-  const message = errorMessage || params.get('error_message') ? 
-    decodeURIComponent(params.get('error_message') || '') : 
-    'An unknown authentication error occurred';
+  // The prop wins; otherwise the URL (already decoded by URLSearchParams); otherwise a default.
+  const message = errorMessage || params.get('error_message') || 'An unknown authentication error occurred';
   const id = errorId || params.get('error_id');
   
   // Determine if this is an OAuth specific error
