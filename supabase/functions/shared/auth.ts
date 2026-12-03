@@ -52,6 +52,36 @@ async function isServiceRole(token: string): Promise<boolean> {
   }
 }
 
+export type UserCaller =
+  | { ok: true; userId: string }
+  | { ok: false; response: Response };
+
+/**
+ * Allows the call only from a signed-in user session. The public anon key and
+ * the service role are refused (401): this is for functions that act on behalf
+ * of "the current user".
+ */
+export async function requireUser(
+  req: Request,
+  corsHeaders: Record<string, string>,
+): Promise<UserCaller> {
+  const unauthorized = (): UserCaller => ({
+    ok: false,
+    response: new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    }),
+  });
+
+  const token = bearerToken(req);
+  if (!token) return unauthorized();
+
+  const { data, error } = await admin.auth.getUser(token);
+  if (error || !data?.user) return unauthorized();
+
+  return { ok: true, userId: data.user.id };
+}
+
 /**
  * Allows the call if it comes from a signed-in admin (user_roles, via is_admin)
  * or from the service role (the nightly leaderboard job, other functions).
