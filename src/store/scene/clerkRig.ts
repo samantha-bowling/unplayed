@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { applyPS1Material } from '../engine/ps1Material';
+import { useHiResLayer } from '../engine/pixelRenderer';
 import { prefersReducedMotion } from '../engine/timeOfDay';
 import { buildClerk } from './clerk';
 
@@ -95,8 +96,9 @@ function aimBone(bone: THREE.Object3D, target: THREE.Vector3, w: number) {
 async function modelRig(): Promise<Rig> {
   const gltf = await new GLTFLoader().loadAsync(SAM_MODEL_URL);
   const root = gltf.scene;
-  // the store renders at 1/3 resolution, so the scanlines get a 2 px period (6 screen px)
-  applyPS1Material(root, { snapRes: 180, dither: true, scanlines: true, scanlineStrength: 0.12, scanlinePeriod: 2 });
+  // the handoff's settings, drawn at full screen resolution like her preview (not the store's 1/3)
+  applyPS1Material(root, { snapRes: 180, dither: true, scanlines: true, scanlineStrength: 0.14, occludeBy: 'scene' });
+  useHiResLayer(root);
   root.traverse((o) => {
     o.frustumCulled = false; // skinned bounds don't follow the animation
   });

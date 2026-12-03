@@ -1,12 +1,14 @@
 import * as THREE from 'three';
+import { hiResUniforms } from './pixelRenderer';
 
 /**
  * Per-character PS1 look, from SamClerk_Ready/samClerkPS1Material.js (Sam's handoff):
  * nearest-neighbour texture, vertex snapping, 15-bit Bayer dither and light CRT scanlines,
  * applied ONLY to this model so the rest of the store keeps its Pixel 3D look.
  *
- * One adaptation: the store renders into a low-res target (1/3 of the screen), so scanlines take
- * a `scanlinePeriod` in target pixels. The handoff's 4 px period would be 12 screen pixels here.
+ * In the store SAM is drawn in PixelRenderer's full-resolution pass, so these run at screen
+ * resolution exactly as in the handoff. `occludeBy: 'scene'` hides her where the low-res scene (the
+ * counter) is in front of her, using the scene's depth.
  */
 export interface PS1Options {
   snapRes?: number;
@@ -14,10 +16,12 @@ export interface PS1Options {
   scanlines?: boolean;
   scanlineStrength?: number;
   scanlinePeriod?: number;
+  /** Discard fragments behind the low-res scene's depth (for PixelRenderer's full-res pass). */
+  occludeBy?: 'scene';
 }
 
 export function applyPS1Material(root: THREE.Object3D, options: PS1Options = {}) {
-  const { snapRes = 180, dither = true, scanlines = true, scanlineStrength = 0.14, scanlinePeriod = 4 } = options;
+  const { snapRes = 180, dither = true, scanlines = true, scanlineStrength = 0.14, scanlinePeriod = 4, occludeBy } = options;
   const half = Math.max(1, Math.floor(scanlinePeriod / 2));
 
   root.traverse((obj) => {
@@ -37,6 +41,7 @@ export function applyPS1Material(root: THREE.Object3D, options: PS1Options = {})
       shader.uniforms.uSnapRes = { value: snapRes };
       shader.uniforms.uDither = { value: dither ? 1 : 0 };
       shader.uniforms.uScanlines = { value: scanlines ? 1 : 0 };
+      if (occludeBy) Object.assign(shader.uniforms, hiResUniforms);
       shader.uniforms.uScanStrength = { value: scanlineStrength };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform float uSnapRes;')
@@ -57,6 +62,7 @@ if (uSnapRes > 0.5) {
 uniform float uDither;
 uniform float uScanlines;
 uniform float uScanStrength;
+${occludeBy ? 'uniform sampler2D uSceneDepth;\nuniform vec2 uScreen;' : ''}
 float ps1Bayer(vec2 p) {
   int i = int(mod(p.x, 4.0)) + int(mod(p.y, 4.0)) * 4;
   if (i == 0) return -4.0; if (i == 1) return 0.0; if (i == 2) return -3.0; if (i == 3) return 1.0;
@@ -64,6 +70,13 @@ float ps1Bayer(vec2 p) {
   if (i == 8) return -3.0; if (i == 9) return 1.0; if (i == 10) return -4.0; if (i == 11) return 0.0;
   if (i == 12) return 3.0; if (i == 13) return -1.0; if (i == 14) return 2.0; return -2.0;
 }`,
+        )
+        .replace(
+          '#include <clipping_planes_fragment>',
+          occludeBy
+            ? `#include <clipping_planes_fragment>
+if (gl_FragCoord.z > texture2D(uSceneDepth, gl_FragCoord.xy / uScreen).r + 0.00002) discard;`
+            : '#include <clipping_planes_fragment>',
         )
         .replace(
           '#include <dithering_fragment>',
@@ -78,7 +91,7 @@ if (uScanlines > 0.5) {
 }`,
         );
     };
-    mat.customProgramCacheKey = () => `ps1-${snapRes}-${dither}-${scanlines}-${scanlineStrength}-${half}`;
+    mat.customProgramCacheKey = () => `ps1-${snapRes}-${dither}-${scanlines}-${scanlineStrength}-${half}-${occludeBy ?? ''}`;
     old.dispose();
     mesh.material = mat;
   });
