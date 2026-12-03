@@ -21,7 +21,6 @@ export interface GameListItem {
   publisher?: string[]; // Added for publisher information
   description?: string; // Added for game description
   platforms?: string[]; // Added for platform information
-  screenshots?: string[]; // Added for screenshots
   metacritic?: number; // Added for quality factor
   releaseDate?: string | null;
   release_date?: string | null; // Added for compatibility with database format

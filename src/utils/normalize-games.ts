@@ -31,8 +31,7 @@ export const buildGamesList = (data: any[]): GameListItem[] => {
     developer: item.games?.developer || item.developer || [],
     publisher: item.games?.publisher || item.publisher || [],
     description: item.games?.description || item.description || undefined,
-    platforms: item.games?.platforms || item.platforms || [],
-    screenshots: item.games?.screenshots || item.screenshots || []
+    platforms: item.games?.platforms || item.platforms || []
   }));
 };
 
