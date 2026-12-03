@@ -10,6 +10,7 @@ import { useLibraryData } from '@/hooks/use-library-data';
 import { useUserMetrics } from '@/hooks/use-user-metrics';
 import GenreGalaxy from '@/components/GenreGalaxy';
 import HiddenGems from '@/components/HiddenGems';
+import { safePercent } from '@/utils/safe-percent';
 
 // Enhanced playtime tier definitions with heat map text colors
 const PLAYTIME_TIERS = [
@@ -320,7 +321,7 @@ const LibraryOverview = () => {
                         </TooltipContent>
                       </Tooltip>
                       <Progress 
-                        value={(tier.count / stats.totalGames) * 100} 
+                        value={safePercent(tier.count, stats.totalGames)} 
                         className="h-2"
                       />
                     </div>
