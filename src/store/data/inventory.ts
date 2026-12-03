@@ -15,6 +15,8 @@ export interface StoreItem {
   /** The aisle this game is shelved in. */
   genre: string;
   genres: string[];
+  /** Steam user tags, highest weight first (games.tags, when the backend provides it). */
+  tags: string[];
   played: boolean;
   playtimeMinutes: number;
   /** 0..1, this game's dust relative to the rest of the player's library (percentile). */
@@ -93,6 +95,34 @@ function dustPercentiles(rows: UserGame[]): Map<string, number> {
   return out;
 }
 
+/**
+ * Rental-store sections built from Steam user tags, in priority order. A game goes in the section of
+ * its highest-weighted matching tag (Steam orders tags by votes), so Mouthwashing lands in Horror and
+ * Balatro in Roguelikes rather than both in "Indie".
+ */
+export const TAG_SECTIONS: Array<[string, string[]]> = [
+  ['Horror', ['Horror', 'Psychological Horror', 'Survival Horror', 'Lovecraftian']],
+  ['Roguelikes', ['Roguelike', 'Roguelite', 'Roguelike Deckbuilder', 'Action Roguelike', 'Deckbuilding', 'Card Game', 'Dungeon Crawler']],
+  ['Puzzle', ['Puzzle', 'Puzzle Platformer', 'Logic']],
+  ['Cozy', ['Cozy', 'Relaxing', 'Cute', 'Wholesome', 'Building', 'Farming Sim', 'Life Sim', 'City Builder', 'Sandbox']],
+  ['RPG', ['RPG', 'CRPG', 'JRPG', 'Action RPG', 'Party-Based RPG', 'Open World']],
+  ['Shooters', ['FPS', 'Shooter', 'Hero Shooter', 'Arena Shooter']],
+  ['Co-op & Party', ['Online Co-Op', 'Co-op', 'Local Co-Op', 'Party Game', 'Local Multiplayer', 'PvP']],
+  ['Strategy', ['Strategy', 'Turn-Based Strategy', 'RTS', 'Tower Defense', 'Tactical']],
+  ['Story', ['Story Rich', 'Narrative', 'Walking Simulator', 'Visual Novel', 'Mystery', 'Detective']],
+  ['Sim & Sports', ['Simulation', 'Driving', 'Racing', 'Sports', 'Automobile Sim']],
+  ['Action & Adventure', ['Action', 'Adventure', 'Platformer', 'Exploration', 'Survival']],
+];
+const TAG_TO_SECTION = new Map<string, string>();
+TAG_SECTIONS.forEach(([name, tags]) => tags.forEach((t) => !TAG_TO_SECTION.has(t) && TAG_TO_SECTION.set(t, name)));
+const sectionFor = (tags: string[]) => {
+  for (const t of tags.slice(0, 12)) {
+    const s = TAG_TO_SECTION.get(t);
+    if (s) return s;
+  }
+  return null;
+};
+
 export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
   const usable = (rows ?? []).filter((r) => r.games && r.games.id);
   const dust = dustPercentiles(usable);
@@ -133,6 +163,7 @@ export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
       title: g.name || `App ${g.id}`,
       genre: r.hidden ? OTHER_AISLE : shelfFor(genres),
       genres,
+      tags: cleanGenres((g as { tags?: string[] | null }).tags),
       played: isPlayed(r),
       playtimeMinutes: r.playtime_minutes ?? 0,
       dust: dust.get(r.id) ?? 0,
@@ -146,6 +177,24 @@ export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
       lastPlayed: r.last_played_date ?? null,
     };
   });
+
+  // Prefer tag sections once the library has tags (games.tags); genres are the fallback.
+  const tagged = items.filter((i) => i.tags.length).length;
+  if (items.length && tagged / items.length > 0.6) {
+    const counts = new Map<string, number>();
+    items.forEach((i) => {
+      if (i.hidden) return;
+      i.genre = sectionFor(i.tags) ?? OTHER_AISLE;
+      counts.set(i.genre, (counts.get(i.genre) ?? 0) + 1);
+    });
+    // the store has room for 7 named sections; the smallest fold into Other
+    const keep = new Set(
+      [...counts.entries()].filter(([g]) => g !== OTHER_AISLE).sort((a, b) => b[1] - a[1]).slice(0, MAX_NAMED_AISLES).map(([g]) => g),
+    );
+    items.forEach((i) => {
+      if (!i.hidden && !keep.has(i.genre)) i.genre = OTHER_AISLE;
+    });
+  }
 
   const shelved = items.filter((i) => !i.hidden);
   const byGenre = new Map<string, StoreItem[]>();
@@ -185,4 +234,31 @@ export function posterPicks(inv: Inventory, n: number): StoreItem[] {
 export function newArrivals(inv: Inventory, n: number): StoreItem[] {
   const ts = (i: StoreItem) => (i.releaseDate ? Date.parse(i.releaseDate) || 0 : 0);
   return inv.shelved.filter((i) => !i.extra).sort((a, b) => ts(b) - ts(a)).slice(0, n);
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Overdue: games you started and haven't come back to in 6+ months, oldest first.
+ * Playing one again clears it (last_played_date moves on the next sync).
+ */
+export function overdue(inv: Inventory, now = Date.now(), minDays = 182): StoreItem[] {
+  return inv.shelved
+    .filter((i) => i.played && !i.extra && i.lastPlayed && now - Date.parse(i.lastPlayed) > minDays * DAY)
+    .sort((a, b) => Date.parse(a.lastPlayed!) - Date.parse(b.lastPlayed!));
+}
+
+/** Open Box: opened, then put down within the hour. "Played 4 min. Like new." */
+export function openBox(inv: Inventory, maxMinutes = 60): StoreItem[] {
+  return inv.shelved
+    .filter((i) => !i.extra && i.playtimeMinutes > 0 && i.playtimeMinutes <= maxMinutes)
+    .sort((a, b) => a.playtimeMinutes - b.playtimeMinutes);
+}
+
+/** "11 yrs, 9 mos" style, for overdue slips. */
+export function overdueFor(lastPlayed: string, now = Date.now()): string {
+  const months = Math.floor((now - Date.parse(lastPlayed)) / (30.44 * DAY));
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  return [y ? `${y} yr${y === 1 ? '' : 's'}` : '', m ? `${m} mo${m === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') || 'a few weeks';
 }
