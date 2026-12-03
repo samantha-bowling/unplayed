@@ -54,9 +54,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (provider === 'steam') {
       // Steam is linked to an account that is already signed in (Discord or Twitch),
       // so a failure here must not touch the sign-in state.
-      // The steam-auth function checks the session, sends the user to Steam, verifies
-      // the result with Steam and saves the link itself. The browser then lands on
-      // /auth/steam-callback with only a status.
+      // steam-auth checks the session and returns the Steam login URL. Steam sends the
+      // browser back to this site's /auth/steam-callback, which hands Steam's reply to
+      // steam-auth to verify with Steam and save (see SteamAuthHandler).
       try {
         setIsLoading(true);
         clearError();
@@ -64,7 +64,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           throw new Error('You must be logged in to link a Steam account');
         }
         const { data, error: fnError } = await supabase.functions.invoke('steam-auth', {
-          body: { action: 'start' },
+          body: { action: 'start', origin: window.location.origin },
         });
         if (fnError || typeof data?.url !== 'string') {
           throw new Error('Could not start the Steam link. Please try again.');
