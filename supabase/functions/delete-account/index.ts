@@ -30,25 +30,21 @@ serve(async (req) => {
       );
     }
 
-    // Create supabase client with admin privileges (required for deleting auth user)
+    // Service-role client. Do NOT pass the user's Authorization header here: it
+    // overrides the service-role key, so auth.admin.deleteUser ran as the user and
+    // was rejected after the user's data had already been deleted.
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
-      { global: { headers: { Authorization: authHeader } } }
-    );
-    
-    // Create regular client for user operations
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-      { global: { headers: { Authorization: authHeader } } }
+      { auth: { persistSession: false, autoRefreshToken: false } }
     );
 
-    // Get the current user from the token
+    // Identify the caller from their own token.
+    const token = authHeader.replace(/^Bearer\s+/i, '');
     const {
       data: { user },
       error: userError,
-    } = await supabase.auth.getUser();
+    } = await supabaseAdmin.auth.getUser(token);
 
     if (userError || !user) {
       return new Response(
@@ -59,81 +55,73 @@ serve(async (req) => {
 
     // Get request data for feedback
     const requestData: DeleteAccountRequest = await req.json().catch(() => ({}));
-    
+
     // Fetch username before deletion
-    const { data: userData } = await supabase
+    const { data: userData } = await supabaseAdmin
       .from('users')
       .select('steam_name')
       .eq('id', user.id)
-      .single();
-    
-    const username = userData?.steam_name;
-    
-    // Store deletion record with feedback if provided
-    await supabase.from('account_deletions').insert({
-      user_id: user.id,
+      .maybeSingle();
+
+    // Fallback to the sign-in profile's name, so a retried deletion (profile row
+    // already gone) still records who it was.
+    const username =
+      userData?.steam_name ?? user.user_metadata?.full_name ?? user.user_metadata?.name ?? null;
+
+    console.log(`Processing account deletion for user ${user.id}`);
+
+    // Delete every per-user row in one database transaction (public.delete_user_data,
+    // service-role only). Either all of the user's data is removed or none of it is,
+    // so a failure can't leave a half-emptied account behind.
+    const { error: dataError } = await supabaseAdmin.rpc('delete_user_data', { p_user_id: user.id });
+
+    if (dataError) {
+      console.error(`delete_user_data failed for ${user.id}: ${dataError.message}`);
+      return new Response(
+        JSON.stringify({ error: 'Failed to delete account. Nothing was removed; please try again.' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Then close the sign-in account itself.
+    const { error: deleteUserError } = await supabaseAdmin.auth.admin.deleteUser(user.id);
+
+    if (deleteUserError) {
+      console.error(`Failed to delete auth user ${user.id}: ${deleteUserError.message}`);
+      return new Response(
+        JSON.stringify({ error: 'Your data was deleted, but the account could not be closed. Please try again.' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Record the completed deletion (with optional feedback) only after it succeeded,
+    // so failed attempts and retries don't add duplicate rows. No email is stored.
+    const record = {
       username,
       feedback: requestData.feedback,
       reason: requestData.reason,
       metadata: {
         deleted_at: new Date().toISOString(),
-        had_games: true, // We'll assume they had games, this could be improved by checking
-        original_email: user.email,
+        deleted_user_id: user.id,
       }
-    });
-    
-    console.log(`Processing account deletion for user ${user.id}`);
+    };
+    let { error: recordError } = await supabaseAdmin
+      .from('account_deletions')
+      .insert({ ...record, user_id: user.id });
 
-    // Step 1: Delete user's data from user_games
-    const { error: gamesError } = await supabase
-      .from('user_games')
-      .delete()
-      .eq('user_id', user.id);
-      
-    if (gamesError) {
-      console.error(`Error deleting from user_games: ${gamesError.message}`);
-    }
-    
-    // Step 2: Delete user's data from game_picks
-    const { error: picksError } = await supabase
-      .from('game_picks')
-      .delete()
-      .eq('user_id', user.id);
-      
-    if (picksError) {
-      console.error(`Error deleting from game_picks: ${picksError.message}`);
-    }
-    
-    // Step 3: Delete user's data from leaderboard_snapshots
-    const { error: leaderboardError } = await supabase
-      .from('leaderboard_snapshots')
-      .delete()
-      .eq('user_id', user.id);
-      
-    if (leaderboardError) {
-      console.error(`Error deleting from leaderboard_snapshots: ${leaderboardError.message}`);
-    }
-    
-    // Step 4: Delete user profile from users table
-    const { error: profileError } = await supabase
-      .from('users')
-      .delete()
-      .eq('id', user.id);
-      
-    if (profileError) {
-      console.error(`Error deleting from users: ${profileError.message}`);
+    // If account_deletions.user_id is a foreign key to the (now deleted) user, the
+    // insert above fails. Keep the feedback anyway, with the id in metadata only.
+    if (recordError) {
+      console.error(`Recording deletion with user_id failed (${recordError.message}); retrying without it`);
+      ({ error: recordError } = await supabaseAdmin
+        .from('account_deletions')
+        .insert({ ...record, user_id: null }));
     }
 
-    // Step 5: Delete the actual auth user
-    const { error: deleteUserError } = await supabaseAdmin.auth.admin.deleteUser(user.id);
-
-    if (deleteUserError) {
-      return new Response(
-        JSON.stringify({ error: `Failed to delete auth user: ${deleteUserError.message}` }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    if (recordError) {
+      console.error(`Account ${user.id} deleted, but recording it failed: ${recordError.message}`);
     }
-    
+
     console.log(`Successfully deleted user ${user.id}`);
 
     // Return success response

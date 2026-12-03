@@ -1,5 +1,11 @@
 # Phase 1 runbook: get the database back under the free-plan limit
 
+> **Completed 2026-12-02.** 768 MB → 125 MB. 184 queue entries and 190,868 unowned games deleted; 24,122 owned games kept; 22,605 descriptions shortened. What differed from the steps below:
+> - The SQL Editor shows "No rows returned" for deletes and updates, not a row count. Wrap them as `with d as (delete ... returning 1) select count(*) from d;` to see the count.
+> - Step 5b timed out in the editor (cancelled, nothing deleted). Foreign-key checks were scanning tables without an index on `game_id`. Fix: indexes were added on every column that references `games(id)` (`user_games`, `game_dust_breakdowns`, `game_estimates`, `game_picks`, `user_shelf_life`), then the delete ran as a temporary `pg_cron` job (`purge-orphan-games`) removing 20,000 rows a minute, unscheduled when it finished.
+> - `VACUUM FULL` can't run inside a transaction, so each line had to be run on its own, without the `set session characteristics` line.
+> - `users.steam_id` is unique (`users_steam_id_key`).
+
 **Why:** the database is 0.82 GB against the free plan's 0.5 GB, so Supabase restricts the project and saves, imports and metric refreshes fail. About 0.5 GB of that is a cache of the Steam store catalog: full store-page HTML descriptions, screenshot lists nobody displays, and tens of thousands of games no Unplayed user owns.
 
 **What this touches:** only the Steam catalog cache (`games`, `steam_app_queue`). It never deletes rows from `users`, `user_games` or any other user table. Everything it removes can be fetched again from Steam: a game a user imports later gets its row recreated by `import-library`.

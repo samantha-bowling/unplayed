@@ -44,10 +44,18 @@ serve(async (req) => {
   }
 
   try {
-    const { gameId, fallbackLevel = 0 } = await req.json();
+    const body = await req.json().catch(() => ({}));
+    const gameId = String(body?.gameId ?? '').trim();
+    const fallbackLevel = Number(body?.fallbackLevel ?? 0);
 
-    if (!gameId) {
-      throw new Error('Game ID is required');
+    // This endpoint is public (demo mode uses it while signed out), so only accept
+    // a numeric Steam app id and a known fallback level. Anything else could turn it
+    // into a relay to arbitrary store.steampowered.com paths.
+    if (!/^\d{1,10}$/.test(gameId) || ![0, 1, 2].includes(fallbackLevel)) {
+      return new Response(JSON.stringify({ success: false, error: 'Invalid request' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
     }
 
     console.log(`Fetching Steam reviews for game ${gameId}, fallback level: ${fallbackLevel}`);
@@ -110,11 +118,11 @@ serve(async (req) => {
 
   } catch (error) {
     console.error('Error in fetch-steam-reviews function:', error);
-    return new Response(JSON.stringify({ 
-      success: false, 
-      error: error.message 
+    return new Response(JSON.stringify({
+      success: false,
+      error: 'Could not load reviews from Steam'
     }), {
-      status: 500,
+      status: 502,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }

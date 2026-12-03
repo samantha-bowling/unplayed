@@ -76,7 +76,9 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
               .from('user_games')
               .select('playtime_minutes, game_id, games(name)')
               .eq('user_id', userId)
-              .order('playtime_minutes', { ascending: false })
+              // Same rules as the visitor RPC: skip hidden games, never pick a null playtime.
+              .or('hidden.is.null,hidden.eq.false')
+              .order('playtime_minutes', { ascending: false, nullsFirst: false })
               .limit(1)
               .maybeSingle(),
 
@@ -127,13 +129,9 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
 
           supabase.rpc('get_public_dustiest_game', { p_user_id: userId }),
 
-          supabase
-            .from('user_games')
-            .select('playtime_minutes, game_id, games(name)')
-            .eq('user_id', userId)
-            .order('playtime_minutes', { ascending: false })
-            .limit(1)
-            .maybeSingle(),
+          // Visitors can't read another user's library directly; this RPC returns
+          // only the most-played non-hidden game, and only for public profiles.
+          supabase.rpc('get_public_top_played_game', { p_user_id: userId }),
 
           supabase
             .from('leaderboard_snapshots')
@@ -177,10 +175,11 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
           }
         : null;
 
-      const topPlayedGame = topPlayedGameResult.data
+      const topPlayedRow = Array.isArray(topPlayedGameResult.data) ? topPlayedGameResult.data[0] : null;
+      const topPlayedGame = topPlayedRow
         ? {
-            game_name: (topPlayedGameResult.data.games as any)?.name || 'Unknown',
-            playtime_hours: (topPlayedGameResult.data.playtime_minutes || 0) / 60,
+            game_name: topPlayedRow.game_name || 'Unknown',
+            playtime_hours: (topPlayedRow.playtime_minutes || 0) / 60,
           }
         : null;
 
