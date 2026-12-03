@@ -21,8 +21,15 @@ export interface StoreItem {
   dust: number;
   dustScore: number | null;
   hidden: boolean;
-  /** Steam portrait library art (600x900). Not every game has one; fall back to headerUrl. */
+  /** A demo, test server etc.: stays on the shelf but is never picked or featured. */
+  extra: boolean;
+  /** Steam portrait library art (600x900) at its classic address. Newer games 404 here; fall back to headerUrl. */
   coverUrl: string;
+  /**
+   * Steam's library_capsule (300x450, ~40 KB) from games.library_capsule, when the backend provides it.
+   * Smaller than coverUrl and correct for newer games too.
+   */
+  capsuleUrl: string | null;
   headerUrl: string | null;
   releaseDate: string | null;
   lastPlayed: string | null;
@@ -46,8 +53,12 @@ export interface Inventory {
   playedCount: number;
 }
 
-/** Status tags rather than genres: they never get an aisle of their own. */
-const NOT_AISLES = new Set(['Free to Play', 'Early Access']);
+/** Status tags rather than genres: they never get an aisle of their own. (Steam's casing varies: "Free To Play".) */
+const NOT_AISLES = new Set(['free to play', 'early access']);
+const isAisleTag = (g: string) => !NOT_AISLES.has(g.toLowerCase());
+
+/** Demos, test servers and the like: shelved, but never picked, postered or featured. */
+const NOT_A_GAME = /\b(demo|public test server|test server|playtest|dedicated server|soundtrack|sdk)\b/i;
 export const OTHER_AISLE = 'Other';
 const MAX_NAMED_AISLES = 7;
 
@@ -60,6 +71,13 @@ export const steamCoverUrl = (appId: number) =>
 
 export const steamHeaderUrl = (appId: number) =>
   `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/header.jpg`;
+
+/** games.library_capsule may hold a full URL or Steam's asset path ("<hash>/library_capsule.jpg"). */
+function capsuleUrlFor(appId: number, value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (value.startsWith('http')) return value;
+  return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/${value.replace(/^\/+/, '')}`;
+}
 
 function cleanGenres(raw: string[] | null | undefined): string[] {
   if (!raw) return [];
@@ -84,7 +102,7 @@ export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
   usable.forEach((r) => {
     if (r.hidden) return;
     cleanGenres(r.games!.genres).forEach((g) => {
-      if (!NOT_AISLES.has(g)) tagCounts.set(g, (tagCounts.get(g) ?? 0) + 1);
+      if (isAisleTag(g)) tagCounts.set(g, (tagCounts.get(g) ?? 0) + 1);
     });
   });
   const named = [...tagCounts.entries()]
@@ -120,7 +138,9 @@ export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
       dust: dust.get(r.id) ?? 0,
       dustScore: r.dust_score ?? null,
       hidden: Boolean(r.hidden),
+      extra: NOT_A_GAME.test(g.name || ''),
       coverUrl: steamCoverUrl(g.id),
+      capsuleUrl: capsuleUrlFor(g.id, (g as { library_capsule?: string | null }).library_capsule),
       headerUrl: g.header_image && g.header_image.startsWith('http') ? g.header_image : steamHeaderUrl(g.id),
       releaseDate: g.release_date ?? null,
       lastPlayed: r.last_played_date ?? null,
@@ -158,11 +178,11 @@ function sortShelf(list: StoreItem[]): StoreItem[] {
 
 /** The player's most-played games get the wall posters (their favourites, like a fan's bedroom wall). */
 export function posterPicks(inv: Inventory, n: number): StoreItem[] {
-  return inv.shelved.filter((i) => i.played).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, n);
+  return inv.shelved.filter((i) => i.played && !i.extra).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, n);
 }
 
 /** Newest releases in the library: the New Arrivals wall. */
 export function newArrivals(inv: Inventory, n: number): StoreItem[] {
   const ts = (i: StoreItem) => (i.releaseDate ? Date.parse(i.releaseDate) || 0 : 0);
-  return [...inv.shelved].sort((a, b) => ts(b) - ts(a)).slice(0, n);
+  return inv.shelved.filter((i) => !i.extra).sort((a, b) => ts(b) - ts(a)).slice(0, n);
 }

@@ -6,8 +6,9 @@ import type { Inventory, StoreItem } from '../data/inventory';
  * `exclude` keeps a reroll from landing on the same game.
  */
 export function pickForMe(inv: Inventory, exclude: Set<number> = new Set(), rand: () => number = Math.random): StoreItem | null {
-  const unplayed = inv.shelved.filter((i) => !i.played && !exclude.has(i.appId));
-  const pool = unplayed.length ? unplayed : inv.shelved.filter((i) => !exclude.has(i.appId));
+  const candidates = inv.shelved.filter((i) => !i.extra && !exclude.has(i.appId));
+  const unplayed = candidates.filter((i) => !i.played);
+  const pool = unplayed.length ? unplayed : candidates;
   if (!pool.length) return null;
   const weights = pool.map((i) => 0.25 + i.dust);
   let r = rand() * weights.reduce((s, w) => s + w, 0);

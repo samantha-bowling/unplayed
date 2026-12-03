@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import type { StoreItem } from '../data/inventory';
 import { isDemoItem } from '../data/demo';
 import { formatPlaytime } from '../lib/checkout';
+import { formatPrice, type Sale } from '../data/useStoreSales';
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
 /** Steam portrait art, then the header image, then a procedural cover. */
 export function CoverArt({ item, color, className = '' }: { item: StoreItem; color: number; className?: string }) {
-  const sources = isDemoItem(item.appId) ? [] : ([item.coverUrl, item.headerUrl].filter(Boolean) as string[]);
+  const sources = isDemoItem(item.appId) ? [] : ([item.capsuleUrl, item.coverUrl, item.headerUrl].filter(Boolean) as string[]);
   const [idx, setIdx] = useState(0);
   useEffect(() => setIdx(0), [item.appId]);
   if (idx < sources.length) {
@@ -34,10 +35,13 @@ interface BoxBackProps {
   onClose: () => void;
   /** Shown when the game was found by search or the Picker rather than on the shelf. */
   onShowMe?: (item: StoreItem) => void;
+  /** Set when this owned game is on sale on Steam right now. */
+  sale?: Sale;
+  currency?: string;
 }
 
 /** The back of the box: what you see when you pick a game up. */
-export function BoxBack({ item, color, onCheckout, onClose, onShowMe }: BoxBackProps) {
+export function BoxBack({ item, color, onCheckout, onClose, onShowMe, sale, currency = 'USD' }: BoxBackProps) {
   const dustPct = Math.round(item.dust * 100);
   return (
     <div
@@ -63,6 +67,7 @@ export function BoxBack({ item, color, onCheckout, onClose, onShowMe }: BoxBackP
             <span className="border border-black bg-white px-1">Still sealed</span>
           )}
           {item.hidden && <span className="border border-black bg-black px-1 text-white">Stockroom</span>}
+          {sale && <span className="border border-black bg-[#d7392f] px-1 font-bold text-unplayed-amber">-{sale.discountPercent}% on Steam</span>}
         </div>
         <dl className="mt-2 space-y-0.5 font-mono text-xs">
           <div className="flex justify-between gap-2">
@@ -73,6 +78,14 @@ export function BoxBack({ item, color, onCheckout, onClose, onShowMe }: BoxBackP
             <div className="flex justify-between gap-2">
               <dt className="opacity-60">Released</dt>
               <dd>{item.releaseDate}</dd>
+            </div>
+          )}
+          {sale && (
+            <div className="flex justify-between gap-2">
+              <dt className="opacity-60">On sale now</dt>
+              <dd>
+                <s className="opacity-50">{formatPrice(sale.initialCents, currency)}</s> {formatPrice(sale.finalCents, currency)}
+              </dd>
             </div>
           )}
           <div className="flex justify-between gap-2">
