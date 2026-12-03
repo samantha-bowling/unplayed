@@ -170,7 +170,7 @@ Run the step 1 query again. Expected, 14 rows now:
 
 ## 4. Prove the guard works
 
-This pretends to be a signed-in user calling the metrics functions, first for another account, then for their own. Every attempt is undone afterwards, so no numbers change.
+This pretends to be a signed-in user (one who isn't an admin) calling the metrics functions, first for another account, then for their own. Every attempt is undone afterwards, so no numbers change.
 
 ```sql
 create or replace function pg_temp.data_a_test() returns text
@@ -183,7 +183,9 @@ declare
   r_own_metrics text;
   r_locked text;
 begin
-  select id into me from public.users order by created_at limit 1;
+  -- The test user must not be an admin: admins may run these for anyone.
+  select u.id into me from public.users u
+  where not public.is_admin(u.id) order by u.created_at limit 1;
   select id into other from public.users where id <> me order by created_at limit 1;
 
   perform set_config('request.jwt.claims',
