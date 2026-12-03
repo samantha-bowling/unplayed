@@ -239,6 +239,7 @@ async function backfillLibraryCapsules(limit: number): Promise<Response> {
   const ids = (rows ?? []).map((r: { id: number }) => Number(r.id));
   let checked = 0;
   let found = 0;
+  let withTags = 0;
   let failedSaves = 0;
   let stoppedBecause: string | null = null;
 
@@ -255,7 +256,10 @@ async function backfillLibraryCapsules(limit: number): Promise<Response> {
     }
     failedSaves += await saveLibraryCapsules(supabase, lookup.capsules);
     checked += lookup.capsules.size;
-    for (const url of lookup.capsules.values()) if (url) found++;
+    for (const item of lookup.capsules.values()) {
+      if (item.capsule) found++;
+      if (item.tags) withTags++;
+    }
   }
 
   const { count: remaining } = await supabase
@@ -264,9 +268,9 @@ async function backfillLibraryCapsules(limit: number): Promise<Response> {
     .is("library_capsule_checked_at", null);
 
   console.log(
-    `[capsules] backfill checked=${checked} found=${found} failedSaves=${failedSaves} remaining=${remaining} stopped=${stoppedBecause}`,
+    `[capsules] backfill checked=${checked} found=${found} withTags=${withTags} failedSaves=${failedSaves} remaining=${remaining} stopped=${stoppedBecause}`,
   );
-  return json({ checked, found, failedSaves, remaining, stoppedBecause });
+  return json({ checked, found, withTags, failedSaves, remaining, stoppedBecause });
 }
 
 serve(async (req) => {

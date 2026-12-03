@@ -323,6 +323,7 @@ export type Database = {
           price_cents: number | null
           publisher: string[] | null
           release_date: string | null
+          tags: string[] | null
           updated_at: string
         }
         ComputedFields: never
@@ -343,6 +344,7 @@ export type Database = {
           price_cents?: number | null
           publisher?: string[] | null
           release_date?: string | null
+          tags?: string[] | null
           updated_at?: string
         }
         Update: {
@@ -362,6 +364,7 @@ export type Database = {
           price_cents?: number | null
           publisher?: string[] | null
           release_date?: string | null
+          tags?: string[] | null
           updated_at?: string
         }
         Relationships: []

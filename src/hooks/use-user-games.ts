@@ -17,6 +17,8 @@ import { fetchAllUserGames } from '@/utils/fetch-all-user-games';
  * - Played vs unplayed: use `isPlayed()` (any recorded playtime).
  * - `games.library_capsule`: full URL of Steam's portrait box art, or null when
  *   Steam has none or it hasn't been checked yet (fall back to header_image).
+ * - `games.tags`: Steam user tags (up to 20 names, highest weight first, e.g.
+ *   "Horror", "Roguelike"), or null when Steam has none or not checked yet.
  * - Refreshes automatically after an import or a library change: its cache key
  *   sits under ['libraryGames', userId], which those flows already invalidate.
  */
@@ -30,6 +32,7 @@ export type UserGameDetails = Pick<
   | 'header_image'
   | 'image_url'
   | 'library_capsule'
+  | 'tags'
   | 'price_cents'
   | 'metacritic_score'
 >;
@@ -66,6 +69,7 @@ const USER_GAMES_SELECT = `
     header_image,
     image_url,
     library_capsule,
+    tags,
     price_cents,
     metacritic_score
   )
