@@ -8,9 +8,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { useLibraryData } from '@/hooks/use-library-data';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, PieChart, Pie, Cell } from 'recharts';
 import GenreWordCloud from './GenreWordCloud';
+import { isUnplayedMinutes } from '@/lib/library-rules';
 
 const LibraryGenresTab = () => {
-  const { games: libraryGames } = useLibraryData();
+  const { countedGames: libraryGames } = useLibraryData();
 
   // Calculate genre statistics
   const genreStats = React.useMemo(() => {
@@ -18,8 +19,7 @@ const LibraryGenresTab = () => {
     
     libraryGames.forEach(game => {
       const genres = game.genres || [];
-      const playtime = game.userGame?.playtime_minutes || 0;
-      const isUnplayed = playtime === 0;
+      const isUnplayed = isUnplayedMinutes(game.userGame?.playtime_minutes);
       
       genres.forEach(genre => {
         if (!genreCount[genre]) {

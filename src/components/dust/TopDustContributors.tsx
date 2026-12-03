@@ -5,6 +5,7 @@ import { Skull, HelpCircle } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatReleaseDate } from '@/utils/date-only';
+import { isUnplayedMinutes } from '@/lib/library-rules';
 
 interface DustContributor {
   id: number;
@@ -154,7 +155,7 @@ const TopDustContributors: React.FC<TopDustContributorsProps> = ({ contributors 
                 </div>
                 
                 <div className="col-span-2 text-center">
-                  <span className={`text-sm ${game.playtimeMinutes === 0 ? 'text-unplayed-mint' : 'text-gray-300'}`}>
+                  <span className={`text-sm ${isUnplayedMinutes(game.playtimeMinutes) ? 'text-unplayed-mint' : 'text-gray-300'}`}>
                     {formatPlaytime(game.playtimeMinutes)}
                   </span>
                 </div>

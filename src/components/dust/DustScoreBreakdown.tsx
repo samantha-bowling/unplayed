@@ -14,6 +14,7 @@ import { useMemo } from 'react';
 import GameOpportunityCard from './GameOpportunityCard';
 import { safePercent } from '@/utils/safe-percent';
 import { parseDateOnly, isFutureDate } from '@/utils/date-only';
+import { isUnplayedMinutes } from '@/lib/library-rules';
 
 interface DustScoreBreakdownProps {
   totalScore: number;
@@ -37,7 +38,7 @@ const DustScoreBreakdown = ({ totalScore, breakdown }: DustScoreBreakdownProps) 
     return dustBreakdowns
       .map(game => ({ game, date: parseDateOnly(game.releaseDate) }))
       .filter((item): item is { game: typeof item.game; date: Date } =>
-        item.game.playtimeMinutes === 0 && item.date !== null && !isFutureDate(item.date, now))
+        isUnplayedMinutes(item.game.playtimeMinutes) && item.date !== null && !isFutureDate(item.date, now))
       .sort((a, b) => a.date.getTime() - b.date.getTime())
       .map(item => ({ ...item.game, releaseYear: item.date.getFullYear() }))[0] ?? null;
   }, [dustBreakdowns]);

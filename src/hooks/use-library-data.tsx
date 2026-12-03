@@ -3,6 +3,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import { fetchAllUserGames } from '@/utils/fetch-all-user-games';
+import { isCounted, isUnplayedMinutes } from '@/lib/library-rules';
+import { refreshSavedNumbers } from '@/lib/refresh-saved-numbers';
 
 // Type definitions for our data
 type Game = {
@@ -162,9 +164,7 @@ export function useLibraryData() {
 
     // Filter to only unplayed games if onlyUnplayed is true
     if (filters.onlyUnplayed) {
-      result = result.filter(game => 
-        !game.userGame.playtime_minutes || game.userGame.playtime_minutes === 0
-      );
+      result = result.filter(game => isUnplayedMinutes(game.userGame.playtime_minutes));
     }
 
     // Filter by selected genre
@@ -232,6 +232,13 @@ export function useLibraryData() {
     return result;
   }, [data, filters, sortBy, sortDirection]);
 
+  // Games that count toward numbers (not hidden), regardless of the list filters.
+  // Stats and charts use this; the game list uses `games`.
+  const countedGames = useMemo(
+    () => (data ?? []).filter(game => isCounted(game.userGame)),
+    [data]
+  );
+
   // Mark game as played
   const markAsPlayed = useMutation({
     mutationFn: async ({ userGameId, playtime = 60 }: { userGameId: string; playtime?: number }) => {
@@ -250,6 +257,8 @@ export function useLibraryData() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['libraryGames', user?.id] });
+      // Changes the saved numbers too (unplayed count, dust, library value).
+      if (user) void refreshSavedNumbers(queryClient, user.id);
     }
   });
 
@@ -268,6 +277,8 @@ export function useLibraryData() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['libraryGames', user?.id] });
+      // Changes the saved numbers too (unplayed count, dust, library value).
+      if (user) void refreshSavedNumbers(queryClient, user.id);
     }
   });
 
@@ -349,6 +360,7 @@ export function useLibraryData() {
 
   return {
     games: filteredAndSortedGames,
+    countedGames,
     isLoading,
     error,
     // Filters

@@ -3,8 +3,9 @@ import { supabase } from '@/integrations/supabase/client';
 const PAGE_SIZE = 1000;
 
 /**
- * Fetches ALL user_games rows for a user, paginating in chunks of 1000
- * to avoid the Supabase default row limit.
+ * Fetches ALL of a user's games still in their Steam library (removed games are
+ * skipped), paginating in chunks of 1000 to avoid the Supabase default row limit.
+ * Hidden games are included; filter with isCounted() for numbers.
  */
 export async function fetchAllUserGames(
   userId: string,
@@ -23,6 +24,9 @@ export async function fetchAllUserGames(
       .from('user_games')
       .select(select)
       .eq('user_id', userId)
+      // Games no longer in the user's Steam library are kept (marked removed) but
+      // never shown or counted. See src/lib/library-rules.ts.
+      .is('removed_at', null)
       .range(from, to);
 
     // Paging needs a stable order: without one, Postgres can return rows in a

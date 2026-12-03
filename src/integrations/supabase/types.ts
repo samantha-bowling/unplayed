@@ -658,6 +658,7 @@ export type Database = {
           last_played_date: string | null
           notes: string | null
           playtime_minutes: number | null
+          removed_at: string | null
           updated_at: string
           user_id: string
         }
@@ -672,6 +673,7 @@ export type Database = {
           last_played_date?: string | null
           notes?: string | null
           playtime_minutes?: number | null
+          removed_at?: string | null
           updated_at?: string
           user_id: string
         }
@@ -685,6 +687,7 @@ export type Database = {
           last_played_date?: string | null
           notes?: string | null
           playtime_minutes?: number | null
+          removed_at?: string | null
           updated_at?: string
           user_id?: string
         }

@@ -111,6 +111,27 @@ Deno.serve(async (req) => {
 
     console.log(`Found ${eligibleUsers.length} eligible users`);
 
+    // Bring the numbers up to date before taking the snapshot: rescore dust that
+    // changed (games aging, details arriving), then recalculate each user's saved
+    // metrics (which also refreshes spending, genres and shelf life) and per-game
+    // dust. Without this the snapshot used whatever was last calculated.
+    const { data: rescored, error: rescoreError } = await supabase.rpc('rescore_dust_where_changed');
+    if (rescoreError) console.error('Error rescoring dust:', rescoreError);
+    else console.log(`Rescored dust for ${rescored ?? 0} games`);
+
+    let refreshed = 0;
+    for (const eligible of eligibleUsers) {
+      const { error: metricsError } = await supabase.rpc('calculate_user_metrics_with_clean_score', { p_user_id: eligible.id });
+      if (metricsError) {
+        console.error(`Error recalculating metrics for user ${eligible.id}:`, metricsError);
+        continue;
+      }
+      const { error: dustError } = await supabase.rpc('refresh_user_dust_breakdowns', { p_user_id: eligible.id });
+      if (dustError) console.error(`Error refreshing dust breakdowns for user ${eligible.id}:`, dustError);
+      refreshed++;
+    }
+    console.log(`Recalculated metrics for ${refreshed}/${eligibleUsers.length} users`);
+
     // Get the previous snapshot date (most recent snapshot before today)
     const { data: previousSnapshotData, error: previousError } = await supabase
       .from('leaderboard_snapshots')

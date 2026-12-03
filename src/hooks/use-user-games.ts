@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import type { Tables } from '@/integrations/supabase/types';
 import { fetchAllUserGames } from '@/utils/fetch-all-user-games';
+import { isPlayedMinutes } from '@/lib/library-rules';
 
 /**
  * The signed-in user's full library: one row per owned game, with the game's
@@ -14,7 +15,8 @@ import { fetchAllUserGames } from '@/utils/fetch-all-user-games';
  *   stable order).
  * - Read-only. Hidden games are included; filter on `hidden` if needed.
  * - `games.id` is the Steam appid.
- * - Played vs unplayed: use `isPlayed()` (any recorded playtime).
+ * - Played vs unplayed: use `isPlayed()` (30+ minutes; see src/lib/library-rules.ts).
+ * - Removed games (no longer in the Steam library) are never returned.
  * - `games.library_capsule`: full URL of Steam's portrait box art, or null when
  *   Steam has none or it hasn't been checked yet (fall back to header_image).
  * - `games.tags`: Steam user tags (up to 20 names, highest weight first, e.g.
@@ -79,9 +81,9 @@ const USER_GAMES_SELECT = `
 export const userGamesQueryKey = (userId: string | undefined) =>
   ['libraryGames', userId, 'all'] as const;
 
-/** True if the user has any recorded playtime for this game. */
+/** True if the game counts as played: 30+ minutes (src/lib/library-rules.ts). */
 export const isPlayed = (game: Pick<UserGame, 'playtime_minutes'>): boolean =>
-  (game.playtime_minutes ?? 0) > 0;
+  isPlayedMinutes(game.playtime_minutes);
 
 export function useUserGames() {
   const { user } = useAuth();

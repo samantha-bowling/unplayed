@@ -5,6 +5,8 @@ import { useAuth } from '@/context/AuthContext';
 import { LibraryGame, SortOption } from '@/hooks/use-library-data';
 import { queryKeys, FilterOptions } from './use-query-keys';
 import { devLog } from '../lib/dev-log';
+import { NOT_HIDDEN_OR_FILTER, UNPLAYED_OR_FILTER } from '@/lib/library-rules';
+import { refreshSavedNumbers } from '@/lib/refresh-saved-numbers';
 
 // Constants for pagination
 const DEFAULT_PAGE_SIZE = 24;
@@ -87,17 +89,18 @@ export function usePaginatedLibrary(): PaginatedLibraryResult {
       let query = supabase
         .from('user_games')
         .select(searchTerm ? 'game_id, games!inner(name)' : 'game_id', { count: 'exact' })
-        .eq('user_id', user.id);
+        .eq('user_id', user.id)
+        .is('removed_at', null); // games no longer in the Steam library
       
       // Apply filters
       // NULL counts as "not hidden" / "unplayed". Separate .or() calls are
       // sent as separate `or` params, which PostgREST ANDs together.
       if (filters.hideIgnored) {
-        query = query.or('hidden.is.null,hidden.eq.false');
+        query = query.or(NOT_HIDDEN_OR_FILTER);
       }
       
       if (filters.onlyUnplayed) {
-        query = query.or('playtime_minutes.is.null,playtime_minutes.eq.0');
+        query = query.or(UNPLAYED_OR_FILTER);
       }
       
       // Handle genre filtering
@@ -192,17 +195,18 @@ export function usePaginatedLibrary(): PaginatedLibraryResult {
           )
         `)
         .eq('user_id', user.id)
+        .is('removed_at', null) // games no longer in the Steam library
         .range(from, to);
       
       // Apply filters
       // NULL counts as "not hidden" / "unplayed". Separate .or() calls are
       // sent as separate `or` params, which PostgREST ANDs together.
       if (filters.hideIgnored) {
-        query = query.or('hidden.is.null,hidden.eq.false');
+        query = query.or(NOT_HIDDEN_OR_FILTER);
       }
       
       if (filters.onlyUnplayed) {
-        query = query.or('playtime_minutes.is.null,playtime_minutes.eq.0');
+        query = query.or(UNPLAYED_OR_FILTER);
       }
       
       // Handle genre filtering
@@ -410,6 +414,12 @@ export function usePaginatedLibrary(): PaginatedLibraryResult {
     }
     
     await invalidateLibraryQueries();
+
+    // Hiding or marking played changes the saved numbers (unplayed count, dust,
+    // library value). Recalculate them in the background.
+    if ('hidden' in values || 'playtime_minutes' in values) {
+      void refreshSavedNumbers(queryClient, user.id);
+    }
   };
   
   const markAsPlayed = async (userGameId: string) => {
