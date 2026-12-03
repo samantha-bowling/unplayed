@@ -101,7 +101,9 @@ function processAppDetails(appId, details) {
     return {
       id: appId,
       name: details.data.name,
-      description: details.data.detailed_description || details.data.about_the_game || null,
+      // Short blurb only. detailed_description is the full store-page HTML (10-50 KB per game)
+      // and was the largest contributor to the database going over the free-plan quota.
+      description: details.data.short_description || null,
       image_url: normalizedImages.image_url,
       header_image: normalizedImages.header_image,
       price_cents: details.data.price_overview ? details.data.price_overview.initial : null,
@@ -116,9 +118,6 @@ function processAppDetails(appId, details) {
         ? details.data.categories.map((category) => category.description) 
         : [],
       platforms: determinePlatforms(details.data.platforms),
-      screenshots: details.data.screenshots 
-        ? details.data.screenshots.map((screenshot) => screenshot.path_full) 
-        : null,
     };
   } catch (error) {
     console.error(`Error processing app details for ${appId}:`, error);
