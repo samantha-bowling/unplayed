@@ -6,7 +6,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   // supabase/functions is Deno code (checked with `deno check`), not part of the web app.
-  { ignores: ["dist", "supabase/functions", ".claude"] },
+  { ignores: ["dist", "supabase/functions", ".claude", "public/v1"] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],
