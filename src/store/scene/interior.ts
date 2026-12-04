@@ -1853,6 +1853,31 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const ARRIVE_LINES = ["(from the counter) Yeah, that one. Don't make it weird.", '(from the counter) Found it? Due date: whenever.', "(from the counter) Enjoy. Or don't. Whatever."];
   const aisleNumber = (slot: Slot) => inventory.aisles.findIndex((a) => a.genre === slot.item.genre) + 1;
 
+  /**
+   * The route for a far ask: out to the walkway in front of the gondolas, across, then down the aisle
+   * to a couple of steps from the box. Every stop is kept out of the walk-blocking boxes (the outer
+   * aisles run past the New Arrivals rack and the counter), or the player lands inside one and can't move.
+   */
+  const walkPath = (slot: Slot, from: THREE.Vector3): THREE.Vector3[] => {
+    const WALK_Z = -4.5;
+    const ax = Math.max(-5.45, Math.min(5.45, slot.aisleX + slot.side * 0.35));
+    // on the walkway: slide toward the middle of the store until clear
+    let lx = ax;
+    for (let i = 0; i < 40 && blocked(lx, WALK_Z); i++) lx -= Math.sign(ax) * 0.05;
+    // at the box: step further down the aisle until clear
+    let ez = Math.min(WALK_Z, slot.pos.z + 1.6);
+    for (let i = 0; i < 40 && blocked(ax, ez); i++) ez -= 0.05;
+    const end = blocked(ax, ez) ? new THREE.Vector3(lx, EYE, ez) : new THREE.Vector3(ax, EYE, ez);
+    let fx = from.x;
+    for (let i = 0; i < 40 && blocked(fx, WALK_Z); i++) fx -= Math.sign(fx || 1) * 0.05;
+    const path = [from];
+    if (fx !== from.x) path.push(new THREE.Vector3(fx, EYE, from.z));
+    path.push(new THREE.Vector3(fx, EYE, WALK_Z), new THREE.Vector3(lx, EYE, WALK_Z));
+    if (lx !== end.x) path.push(new THREE.Vector3(lx, EYE, ez));
+    path.push(end);
+    return path.filter((p, i) => i === 0 || p.distanceToSquared(path[i - 1]) > 1e-6);
+  };
+
   const askFor = (item: StoreItem): AskResult => {
     if (item.hidden) {
       say([`${item.title}? That's in the stockroom.`, "You hid it. Employees only. I'm not going back there."]);
@@ -1881,15 +1906,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     // She stays behind the counter and points; the player gets walked there.
     // Route along the open walkway in front of the gondolas (z -4.5): straight out of whatever aisle
     // or spot you're in, across, then down the right aisle to a couple of steps from the box.
-    const from = pos.clone().setY(EYE);
-    const WALK_Z = -4.5;
-    const ax = Math.max(-5.45, Math.min(5.45, slot.aisleX + slot.side * 0.35));
-    const path = [
-      from,
-      new THREE.Vector3(from.x, EYE, WALK_Z),
-      new THREE.Vector3(ax, EYE, WALK_Z),
-      new THREE.Vector3(ax, EYE, Math.min(WALK_Z, slot.pos.z + 1.6)),
-    ];
+    const path = walkPath(slot, pos.clone().setY(EYE));
     ask = { slot, kind: 'far', path, seg: 0, u: 0, done: false, follow: true, wait: 1.2 };
     point(new THREE.Vector3(slot.aisleX, 1.7, -5.2));
     clerk.react('dismiss');
@@ -2124,8 +2141,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         const nz = Math.max(-(D - 0.6), Math.min(-0.4, tPos.z + move.z));
         const ox = tPos.x;
         const oz = tPos.z;
-        if (!blocked(nx, oz)) tPos.x = nx;
-        if (!blocked(tPos.x, nz)) tPos.z = nz;
+        // already inside a blocked box (a scripted move put you there): let any step out
+        const stuck = blocked(tPos.x, tPos.z);
+        if (stuck || !blocked(nx, oz)) tPos.x = nx;
+        if (stuck || !blocked(tPos.x, nz)) tPos.z = nz;
         tLook.x += tPos.x - ox;
         tLook.z += tPos.z - oz;
       }
