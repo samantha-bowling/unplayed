@@ -61,6 +61,10 @@ export type InteriorHit =
   | { kind: 'photo' }
   | { kind: 'egg'; egg: EggId }
   | { kind: 'backlog-exit' }
+  // back of house (scene/hall): the door out to the sales floor, the emergency exit, and things with a line
+  | { kind: 'hall-door' }
+  | { kind: 'emergency-exit' }
+  | { kind: 'note'; label: string; lines: string[] }
   | null;
 
 /** Little things to poke at in the front of the store. */
@@ -113,8 +117,12 @@ export interface InteriorStage extends Stage {
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
   lean(target: 'kiosk' | 'photo' | null): void;
   /** Through EMPLOYEES ONLY into the Backlog (Bob's room), or back out to the sales floor. */
+  /** In through EMPLOYEES ONLY, to the hall. */
   enterBacklog(): void;
+  /** Back out to the sales floor from anywhere behind EMPLOYEES ONLY. */
   leaveBacklog(): void;
+  /** The doors back there: the emergency exit (hall to Backlog), the Backlog's EXIT (back to the hall). */
+  door(which: 'emergency-exit' | 'backlog-exit'): void;
   readonly inBacklog: boolean;
 }
 
@@ -1769,8 +1777,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     }
   };
 
-  // ---- the Backlog, behind EMPLOYEES ONLY (scene/backroom): Bob's room. The store keeps running
-  // underneath; while you're back there this stage hands the renderer the Backlog's scene and camera.
+  // ---- behind EMPLOYEES ONLY (scene/backroom): the hall and stockroom (scene/hall), and past the
+  // emergency exit, the Backlog, Bob's room. The store keeps running underneath; while you're back
+  // there this stage hands the renderer that scene and camera.
   const keys = new Set<string>();
   const backroom = createBackroom({
     inventory,
@@ -1781,6 +1790,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     closed: () => closed,
     reduce,
     onLeave: () => leaveBacklog(),
+    blink: (then) => {
+      opts.onBlink?.();
+      window.setTimeout(() => {
+        if (!alive) return;
+        keys.clear();
+        then();
+        backroom.camera.aspect = camera.aspect;
+        backroom.camera.updateProjectionMatrix();
+      }, 200);
+    },
     returnSam: () => {
       scene.add(sam);
       resetSam();
@@ -1983,6 +2002,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     },
     enterBacklog,
     leaveBacklog,
+    door(which) {
+      if (which === 'emergency-exit') backroom.toBacklog();
+      else backroom.fromBacklog();
+    },
     colorFor,
     react: (clip: ClerkClip) => clerk.react(clip),
     setBargains,

@@ -5,9 +5,13 @@ import { createNavGrid } from '../engine/nav';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
 import { BACKLOG_BOB, BACKLOG_ENTRY, buildBacklog, type BacklogStage } from './backlog';
+import { buildHall, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, type HallHit, type HallStage } from './hall';
 
 /**
- * Behind EMPLOYEES ONLY: the Backlog, walkable, and Bob, who works back there and never comes out.
+ * Behind EMPLOYEES ONLY: first a perfectly normal back of house (the hall and the stockroom, see
+ * hall.ts), and through the EMERGENCY EXIT at the end of the hall, the Backlog.
+ *
+ * The Backlog: walkable, and Bob, who works back there and never comes out.
  * SAM keeps the front; now and then, while you're in the back, she wanders in, has a word with Bob,
  * and goes back to the counter. Their lines float over their heads (you're overhearing, not being served).
  *
@@ -23,13 +27,15 @@ export interface BackroomDeps {
   /** SAM's gone home: no visits. */
   closed: () => boolean;
   reduce: boolean;
-  /** Walked out (or clicked EXIT): the store swaps you back to the sales floor. */
+  /** Walked out of the hall (or clicked the door): the store swaps you back to the sales floor. */
   onLeave: () => void;
+  /** Black out for a beat, then run this (the cut between the hall and the Backlog). */
+  blink: (then: () => void) => void;
   /** SAM's done visiting: put her back behind the counter. */
   returnSam: () => void;
 }
 
-export type BackroomHit = { kind: 'backlog-exit' } | { kind: 'bob' } | null;
+export type BackroomHit = { kind: 'backlog-exit' } | { kind: 'bob' } | Exclude<HallHit, null> | null;
 
 type Speaker = 'sam' | 'bob';
 type Beat = [Speaker, string, ClerkClip];
@@ -57,6 +63,9 @@ export function createBackroom(deps: BackroomDeps) {
   const { inventory, sam, clerk, keys } = deps;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 40);
   let stage: BacklogStage | null = null;
+  let hall: HallStage | null = null;
+  let place: 'hall' | 'backlog' | null = null;
+  let swapping = false;
   let bob: ClerkController | null = null;
   const pos = new THREE.Vector3();
   let yaw = 0;
@@ -307,62 +316,122 @@ export function createBackroom(deps: BackroomDeps) {
     if (visit && Math.hypot(x - sam.position.x, z - sam.position.z) < 0.45) return true;
     return stage.obstacles.some(([a, b, c, d]) => x > a - R && x < b + R && z > c - R && z < d + R);
   };
+  const hallBlocked = (x: number, z: number) => {
+    if (!hall) return true;
+    const inside = hall.walkable.some(([a, b, c, d]) => x > a + R && x < b - R && z > c + R && z < d - R);
+    // the doorway strip is narrow on purpose: count it without the radius along its length
+    const door = hall.walkable[2];
+    const inDoor = x > door[0] && x < door[1] && z > door[2] + R && z < door[3] - R;
+    if (!inside && !inDoor) return true;
+    return hall.obstacles.some(([a, b, c, d]) => x > a - R && x < b + R && z > c - R && z < d + R);
+  };
   const fwd = new THREE.Vector3();
   const right = new THREE.Vector3();
+
+  const enterHall = (at: { x: number; z: number; yaw: number }) => {
+    hall ??= buildHall({ inventory, reduce: deps.reduce });
+    place = 'hall';
+    pos.set(at.x, EYE, at.z);
+    yaw = at.yaw;
+    pitch = -0.03;
+    hall.sense(pos.x, pos.z); // the sensor by the door catches you straight away
+  };
+  const enterBacklogRoom = () => {
+    const n = visits();
+    countVisit(n + 1);
+    const year = years.length ? years[n % years.length] : undefined;
+    stage = buildBacklog({
+      inventory,
+      mood: deps.night() ? 'night' : 'day',
+      seed: Date.now(),
+      year,
+      controlled: true,
+    });
+    stage.scene.traverse((o) => {
+      if ((o as THREE.Light).isLight) o.layers.enable(HI_RES_LAYER);
+    });
+    nav = navFor(stage);
+    place = 'backlog';
+    pos.set(BACKLOG_ENTRY[0], EYE, BACKLOG_ENTRY[1]);
+    yaw = Math.atan2(0.4, 9.3); // down the room, toward Bob's corner
+    pitch = -0.04;
+    bob ??= createClerk(undefined, {
+      url: BOB_MODEL_URL,
+      idle: 'neutral-idle',
+      standIn: false,
+    });
+    bob.holder.position.set(BACKLOG_BOB[0], 0, BACKLOG_BOB[1]);
+    bobYaw = bobTurn = BOB_TO_PALLET;
+    bob.holder.rotation.y = bobYaw;
+    stage.scene.add(bob.holder);
+    bobNext = 4;
+    // SAM drops by on some visits (never the first: Bob gets the room to himself)
+    visitIn = n > 0 && !deps.closed() && Math.random() < 0.6 ? 14 + Math.random() * 18 : Infinity;
+    if (n === 0) window.setTimeout(() => stage && say('bob', 'Oh. Hey. Nobody comes back here.'), 2200);
+  };
+  const leaveBacklogRoom = () => {
+    if (!stage) return;
+    if (visit) endVisit();
+    clearBubbles();
+    bob?.holder.removeFromParent(); // keep Bob (and his textures) for next time
+    stage.dispose();
+    stage = null;
+    nav = null;
+  };
+  /** Through the EMERGENCY EXIT: the alarm doesn't sound. */
+  const toBacklog = () => {
+    if (place !== 'hall' || swapping) return;
+    swapping = true;
+    keys.clear();
+    deps.blink(() => {
+      swapping = false;
+      enterBacklogRoom();
+    });
+  };
+  /** Out of the Backlog: back through the emergency exit into the hall, lights as you left them. */
+  const fromBacklog = () => {
+    if (place !== 'backlog' || swapping) return;
+    swapping = true;
+    keys.clear();
+    deps.blink(() => {
+      swapping = false;
+      leaveBacklogRoom();
+      enterHall(HALL_FROM_EXIT);
+    });
+  };
+  const leaveAll = () => {
+    leaveBacklogRoom();
+    hall?.dispose();
+    hall = null;
+    place = null;
+    swapping = false;
+  };
 
   return {
     camera,
     get scene() {
-      return stage?.scene ?? null;
+      return place === 'hall' ? (hall?.scene ?? null) : (stage?.scene ?? null);
     },
     get active() {
-      return stage !== null;
+      return place !== null;
     },
+    get place() {
+      return place;
+    },
+    /** In through EMPLOYEES ONLY: the hall, lights off. */
     enter() {
-      if (stage) return;
-      const n = visits();
-      countVisit(n + 1);
-      const year = years.length ? years[n % years.length] : undefined;
-      stage = buildBacklog({
-        inventory,
-        mood: deps.night() ? 'night' : 'day',
-        seed: Date.now(),
-        year,
-        controlled: true,
-      });
-      stage.scene.traverse((o) => {
-        if ((o as THREE.Light).isLight) o.layers.enable(HI_RES_LAYER);
-      });
-      nav = navFor(stage);
-      pos.set(BACKLOG_ENTRY[0], EYE, BACKLOG_ENTRY[1]);
-      yaw = Math.atan2(0.4, 9.3); // down the room, toward Bob's corner
-      pitch = -0.04;
-      bob ??= createClerk(undefined, {
-        url: BOB_MODEL_URL,
-        idle: 'neutral-idle',
-        standIn: false,
-      });
-      bob.holder.position.set(BACKLOG_BOB[0], 0, BACKLOG_BOB[1]);
-      bobYaw = bobTurn = BOB_TO_PALLET;
-      bob.holder.rotation.y = bobYaw;
-      stage.scene.add(bob.holder);
-      bobNext = 4;
-      // SAM drops by on some visits (never the first: Bob gets the room to himself)
-      visitIn = n > 0 && !deps.closed() && Math.random() < 0.6 ? 14 + Math.random() * 18 : Infinity;
-      if (n === 0) window.setTimeout(() => stage && say('bob', 'Oh. Hey. Nobody comes back here.'), 2200);
+      if (place) return;
+      enterHall(HALL_ENTRY);
     },
     leave() {
-      if (!stage) return;
-      if (visit) endVisit();
-      clearBubbles();
-      bob?.holder.removeFromParent(); // keep Bob (and his textures) for next time
-      stage.dispose();
-      stage = null;
-      nav = null;
+      leaveAll();
     },
+    toBacklog,
+    fromBacklog,
     hit(ndc: THREE.Vector2): BackroomHit {
-      if (!stage) return null;
       raycaster.setFromCamera(ndc, camera);
+      if (place === 'hall') return hall?.hit(raycaster) ?? null;
+      if (!stage) return null;
       const targets = [...stage.exits, ...(bob ? [bob.holder] : [])];
       for (const h of raycaster.intersectObjects(targets, true)) {
         if (stage.exits.includes(h.object)) return { kind: 'backlog-exit' };
@@ -382,6 +451,34 @@ export function createBackroom(deps: BackroomDeps) {
       pitch = Math.max(-0.7, Math.min(0.6, pitch - dy * 0.003));
     },
     update(dt: number, t: number) {
+      if (place === 'hall' && hall) {
+        hall.update(dt, t);
+        fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
+        right.set(-fwd.z, 0, fwd.x);
+        const sp = 2.4 * dt;
+        const move = new THREE.Vector3();
+        if (keys.has('KeyW') || keys.has('ArrowUp')) move.addScaledVector(fwd, sp);
+        if (keys.has('KeyS') || keys.has('ArrowDown')) move.addScaledVector(fwd, -sp);
+        if (keys.has('KeyD') || keys.has('ArrowRight')) move.addScaledVector(right, sp);
+        if (keys.has('KeyA') || keys.has('ArrowLeft')) move.addScaledVector(right, -sp);
+        if (move.lengthSq() && !swapping) {
+          const nx = pos.x + move.x;
+          const nz = pos.z + move.z;
+          const stuck = hallBlocked(pos.x, pos.z);
+          if (stuck || !hallBlocked(nx, pos.z)) pos.x = nx;
+          if (stuck || !hallBlocked(pos.x, nz)) pos.z = nz;
+          hall.sense(pos.x, pos.z);
+          if (pos.z > -0.32 && Math.abs(pos.x) < 0.6) {
+            // walked back into the door to the sales floor; step back so it can't fire twice
+            pos.z = -0.4;
+            return deps.onLeave();
+          }
+          if (pos.z < HALL_EXIT_Z + 0.06 && Math.abs(pos.x) < 0.5) toBacklog();
+        }
+        camera.position.copy(pos);
+        camera.lookAt(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch));
+        return;
+      }
       if (!stage) return;
       stage.update(dt, t);
       // walking: same speed and keys as the sales floor
@@ -398,7 +495,11 @@ export function createBackroom(deps: BackroomDeps) {
         const nz = pos.z + move.z;
         if (!blocked(nx, pos.z)) pos.x = nx;
         if (!blocked(pos.x, nz)) pos.z = nz;
-        if (pos.z > -0.05) return deps.onLeave(); // out through the door you came in by
+        if (pos.z > -0.05) {
+          // back out through the door you came in by: the emergency exit, into the hall
+          pos.z = -0.1;
+          return fromBacklog();
+        }
       }
       camera.position.copy(pos);
       camera.lookAt(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch));
@@ -433,7 +534,7 @@ export function createBackroom(deps: BackroomDeps) {
       }
     },
     dispose() {
-      this.leave();
+      leaveAll();
       bob?.dispose();
     },
   };
