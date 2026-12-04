@@ -41,8 +41,10 @@ export function lifetimeReceipt(inv: Inventory): ReceiptLine[] {
   if (priciest?.priceCents) lines.push({ label: 'PRICIEST UNOPENED', value: money(priciest.priceCents) }, { label: `  ${short(priciest.title, 30)}` });
   const rated = [...unplayed].filter((i) => i.metacritic).sort((a, b) => b.metacritic! - a.metacritic!)[0];
   if (rated) lines.push({ label: 'BEST REVIEWED, UNOPENED', value: String(rated.metacritic) }, { label: `  ${short(rated.title, 30)}` });
-  const oldest = [...unplayed].filter((i) => i.acquiredAt).sort((a, b) => a.acquiredAt!.localeCompare(b.acquiredAt!))[0];
-  if (oldest) lines.push({ label: 'WAITING LONGEST', value: `SINCE ${monthYear(oldest.acquiredAt!)}` }, { label: `  ${short(oldest.title, 30)}` });
+  // by release date: user_games.acquisition_date is when the library was imported (and was randomised by
+  // the old importer), not when the game was bought, so it can't say how long anything has waited
+  const oldest = [...unplayed].filter((i) => i.releaseDate).sort((a, b) => a.releaseDate!.localeCompare(b.releaseDate!))[0];
+  if (oldest) lines.push({ label: 'OLDEST UNOPENED', value: `FROM ${monthYear(oldest.releaseDate!)}` }, { label: `  ${short(oldest.title, 30)}` });
 
   lines.push({ label: '' });
   lines.push({ label: 'LATE FEES', value: '$0.00' });

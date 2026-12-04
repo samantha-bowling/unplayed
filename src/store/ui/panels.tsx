@@ -161,21 +161,26 @@ export function Terminal({
             <div ref={viewport} className="relative mt-2 h-[112px] overflow-hidden border border-unplayed-mint/40 bg-black/40" aria-hidden="true">
               <div ref={strip} className="absolute left-0 top-[6px] flex will-change-transform" style={{ gap: CARD_GAP }}>
                 {deck.map((item, i) => {
+                  // Every card spins past as the same sealed case: no art, no colour, nothing to guess from.
+                  // Only the one under the needle turns over when it lands.
                   const lit = phase === 'landed' && i === LAND;
                   return (
-                    <div
-                      key={i}
-                      className="relative shrink-0 overflow-hidden border border-black transition-[filter,transform] duration-500"
-                      style={{
-                        width: CARD_W,
-                        height: 96,
-                        filter: lit ? 'none' : 'blur(2.5px) brightness(0.45) saturate(0.3) contrast(1.2)',
-                        transform: lit ? 'scale(1.08)' : 'none',
-                        background: hex(colorOf(item)),
-                      }}
-                    >
-                      <CoverArt item={item} color={colorOf(item)} className="h-full w-full" />
-                      {!lit && <span className="absolute inset-0 grid place-items-center text-4xl text-unplayed-mint/80">?</span>}
+                    <div key={i} className="relative shrink-0 [perspective:400px]" style={{ width: CARD_W, height: 96 }}>
+                      <div
+                        className="absolute inset-0 transition-transform duration-500 [transform-style:preserve-3d]"
+                        style={{ transform: lit ? 'rotateY(180deg) scale(1.08)' : 'none' }}
+                      >
+                        <div className="absolute inset-0 grid place-items-center border border-black bg-[#24212c] [backface-visibility:hidden]">
+                          <div className="absolute inset-x-1 top-1 h-2 bg-[#3a3644]" />
+                          <div className="absolute inset-x-1 bottom-1 h-2 bg-[#3a3644]" />
+                          <span className="text-4xl text-unplayed-mint/70">?</span>
+                        </div>
+                        {lit && (
+                          <div className="absolute inset-0 overflow-hidden border border-black [backface-visibility:hidden] [transform:rotateY(180deg)]" style={{ background: hex(colorOf(item)) }}>
+                            <CoverArt item={item} color={colorOf(item)} className="h-full w-full" />
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
