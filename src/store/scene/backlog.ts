@@ -25,11 +25,30 @@ export interface BacklogOptions {
   /** Which release year this room holds; defaults to the year with the most unopened games. */
   year?: string;
   seed?: number;
+  /** The store walks you around (camera, keys) instead of the mockup's slow look. */
+  controlled?: boolean;
 }
 
-const ROOM = { w: 9, d: 11, h: 2.7 };
+/** [x0, x1, z0, z1] on the floor. */
+type Rect = [number, number, number, number];
 
-export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
+export const BACKLOG_ROOM = { w: 9, d: 11, h: 2.7 };
+const ROOM = BACKLOG_ROOM;
+/** Where you come in: the doorway in the wall behind you, back to the store. */
+export const BACKLOG_ENTRY: [number, number] = [-0.6, -0.7];
+/** Where Bob works: by the pallet, at the far end. Nothing gets stacked here. */
+export const BACKLOG_BOB: [number, number] = [0.7, -8.5];
+
+export interface BacklogStage extends Stage {
+  year: string;
+  bounds: Rect;
+  /** Everything you'd walk into, as floor rectangles. */
+  obstacles: Rect[];
+  /** Click any of these to go back out to the store. */
+  exits: THREE.Object3D[];
+}
+
+export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const night = opts.mood === 'night';
   const rnd = seeded(opts.seed ?? Date.now());
   const all = [...opts.inventory.shelved, ...opts.inventory.stockroom].filter((i) => !i.extra);
@@ -87,7 +106,7 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
     add(new THREE.PlaneGeometry(len, WAINSCOT), lam(tint(0xffffff, 0x7a7468), { map: repeatOf(wains, len / 0.4, 1) }), cx, WAINSCOT / 2, cz, ry);
     return up;
   };
-  const wall = (w: number, x: number, z: number, ry: number, gapAt?: number, gapW = 1.3) => {
+  const wall = (w: number, x: number, z: number, ry: number, gapAt?: number, gapW = 1.3, beyondColor?: number) => {
     const dir = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry));
     if (gapAt === undefined) return wallSeg(w, x, z, ry);
     const left = w / 2 + gapAt - gapW / 2;
@@ -96,14 +115,25 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
     wallSeg(right, x + dir.x * (w / 2 - right / 2), z + dir.z * (w / 2 - right / 2), ry);
     add(new THREE.PlaneGeometry(gapW, ROOM.h - 2.1), lam(tint(0xffffff, 0x7a8a80), { map: paint }), x + dir.x * gapAt, 2.1 + (ROOM.h - 2.1) / 2, z + dir.z * gapAt, ry);
     // through the doorway: more of the same, darker, then nothing
-    const beyond = add(new THREE.PlaneGeometry(gapW, 2.1), new THREE.MeshBasicMaterial({ color: night ? 0x040606 : 0x2b4a47 }), 0, 1.05, 0, ry);
+    const beyond = add(new THREE.PlaneGeometry(gapW, 2.1), new THREE.MeshBasicMaterial({ color: beyondColor ?? (night ? 0x040606 : 0x2b4a47) }), 0, 1.05, 0, ry);
     beyond.position.set(x + dir.x * gapAt + Math.sin(ry) * -2.5, 1.05, z + dir.z * gapAt + Math.cos(ry) * -2.5);
-    return null;
+    return beyond;
   };
+  const obstacles: Rect[] = [];
+  const exits: THREE.Object3D[] = [];
   wall(ROOM.d, -ROOM.w / 2, -ROOM.d / 2, Math.PI / 2); // left: the wall of return slots
   wall(ROOM.d, ROOM.w / 2, -ROOM.d / 2, -Math.PI / 2, 1.8); // right, with a doorway
   wall(ROOM.w, 0, -ROOM.d, 0, -1.2); // far, with a doorway
-  wall(ROOM.w, 0, 0, Math.PI); // behind you
+  // behind you: the way back to the store, warm light through it
+  const storeSide = wall(ROOM.w, 0, 0, Math.PI, -BACKLOG_ENTRY[0], 1.0, night ? 0x2a2418 : 0xe8d8b0);
+  if (storeSide) exits.push(storeSide);
+  const backTex = canvasTexture(64, 12, (g, w, h) => {
+    px(g, night ? '#2a2a20' : '#ffd866', 0, 0, w, h);
+    g.fillStyle = '#1b1c22';
+    g.font = 'bold 9px monospace';
+    g.fillText('SALES FLOOR', 4, 10);
+  });
+  exits.push(add(new THREE.PlaneGeometry(0.8, 0.15), lam(night ? 0x8a8470 : 0xffffff, { map: backTex }), BACKLOG_ENTRY[0], 2.3, -0.02, Math.PI));
 
   // ---- lights: a grid of troffers. Day: all on. Night: most dead, one flickering, one pool in the middle.
   const tubeOn = new THREE.MeshBasicMaterial({ color: night ? 0xd8f0e0 : 0xfffbf0, fog: false });
@@ -174,6 +204,7 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
       const zc = -2.6 - seg * (L + 0.5) - L / 2;
       box(0.5, 1.9, L, lam(tint(0xffffff, 0x8a8a80), { map: repeatOf(peg, L / 0.5, 1.9 / 0.5) }), gx, 0.95, zc);
       box(0.92, 1.95, 0.06, lam(tint(0x5d5a68, 0x3a3a40)), gx, 0.975, zc + L / 2 + 0.03);
+      obstacles.push([gx - 0.47, gx + 0.47, zc - L / 2, zc + L / 2 + 0.07]);
       for (let sh = 0; sh < 5; sh++) {
         const y = 0.2 + sh * 0.36;
         box(0.9, 0.03, L, lam(tint(0xffffff, 0x8a8a80), { map: repeatOf(lamTex, 1, L / 0.6) }), gx, y, zc);
@@ -200,6 +231,7 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
   const steel = lam(tint(0xb8bcc4, 0x5a5e64));
   for (let r = 0; r < 4; r++) {
     const z = -1.9 - r * 2.3;
+    obstacles.push([-ROOM.w / 2, -ROOM.w / 2 + 0.65, z - 0.45, z + 0.45]);
     box(0.04, 0.34, 0.62, steel, -ROOM.w / 2 + 0.02, 1.15, z);
     box(0.05, 0.07, 0.48, lam(0x0b0b0b), -ROOM.w / 2 + 0.03, 1.2, z);
     const label = canvasTexture(32, 8, (g, w, h) => {
@@ -221,6 +253,7 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
   const palletX = -0.9;
   const palletZ = -ROOM.d + 1.1;
   box(1.1, 0.12, 1.0, lam(tint(0x9a7a52, 0x4a3e30)), palletX, 0.06, palletZ);
+  obstacles.push([palletX - 0.58, palletX + 0.58, palletZ - 0.52, palletZ + 0.52]);
   for (let i = 0; i < 3; i++) for (let c = 0; c < 2; c++) carton(palletX - 0.26 + c * 0.52, 0.12 + i * 0.36, palletZ, 0);
   box(1.12, 1.12, 0.84, new THREE.MeshLambertMaterial({ color: night ? 0x9aa8a4 : 0xe8f0f4, transparent: true, opacity: night ? 0.18 : 0.32, depthWrite: false }), palletX, 0.12 + 0.56, palletZ);
 
@@ -233,6 +266,9 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
     const ry = night ? 0 : (rnd() - 0.5) * 0.5;
     // at night the pool of light in the middle is kept clear for the one box that stands in it
     if (night && Math.hypot(tx - troffers[4].position.x, tz - troffers[4].position.z) < 1.6) continue;
+    // and Bob's corner stays clear
+    if (Math.hypot(tx + 0.15 - BACKLOG_BOB[0], tz + 0.25 - BACKLOG_BOB[1]) < 1.5) continue;
+    obstacles.push([tx - 0.4, tx + 0.7, tz - 0.3, tz + 0.75]);
     const high = 1 + Math.floor(rnd() * 3);
     for (let i = 0; i < high; i++) carton(tx + (night ? 0 : (rnd() - 0.5) * 0.08), i * 0.36, tz, ry + (night ? 0 : (rnd() - 0.5) * 0.25));
     const lean = 2 + Math.floor(rnd() * 3);
@@ -310,6 +346,7 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
   const hidden = opts.inventory.stockroom;
   const cageM = new THREE.MeshLambertMaterial({ color: night ? 0x5a5a60 : 0x8a8a94, wireframe: true });
   box(1.6, 2.2, 1.2, cageM, ROOM.w / 2 - 0.9, 1.1, -ROOM.d + 0.7);
+  obstacles.push([ROOM.w / 2 - 1.75, ROOM.w / 2, -ROOM.d, -ROOM.d + 1.35]);
   box(0.12, 0.16, 0.05, lam(0xc8a040), ROOM.w / 2 - 1.7, 1.1, -ROOM.d + 1.32);
   hidden.slice(0, 8).forEach((item, i) => {
     const m = gameBox(item, ROOM.w / 2 - 1.4 + (i % 4) * 0.25, 0.02 + Math.floor(i / 4) * 0.3, -ROOM.d + 0.5, 0, false, night);
@@ -323,12 +360,16 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
     g.font = 'bold 9px monospace';
     g.fillText('EXIT', 5, 10);
   });
-  add(new THREE.PlaneGeometry(0.5, 0.18), new THREE.MeshBasicMaterial({ map: exitTex, fog: false }), 2.2, 2.35, -ROOM.d + 0.02);
+  exits.push(add(new THREE.PlaneGeometry(0.5, 0.18), new THREE.MeshBasicMaterial({ map: exitTex, fog: false }), 2.2, 2.35, -ROOM.d + 0.02));
 
   // ---- night only: the oddity. One box, alone, in the only working light, with no cover.
   if (night && pool) {
     const lone = gameBox(stock[0], pool.position.x, 0, pool.position.z + 0.4, 0.15, false, true, 2.2);
     lone.position.y = 0.27;
+    // and Bob's clip lamp on the pallet, the only other light that works
+    const lamp = new THREE.PointLight(0xffe0a8, 5, 3.5, 1.6);
+    lamp.position.set(palletX + 0.3, 1.5, palletZ + 0.4);
+    scene.add(lamp);
   }
 
   // ---- camera: standing just inside the doorway, a slow look around
@@ -336,13 +377,22 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
   camera.position.set(-0.6, 1.6, -0.9);
   let alive = true;
   let flickT = 0;
+  if (opts.controlled) {
+    camera.position.set(BACKLOG_ENTRY[0], 1.6, BACKLOG_ENTRY[1]);
+    camera.lookAt(BACKLOG_ENTRY[0] + 0.4, 1.4, -ROOM.d + 1);
+  }
   return {
     scene,
     camera,
     year,
+    bounds: [-ROOM.w / 2, ROOM.w / 2, -ROOM.d, 0],
+    obstacles,
+    exits,
     update(dt, t) {
-      const sway = Math.sin(t * 0.2) * 0.25;
-      camera.lookAt(-0.2 + sway * 3, 1.25, -ROOM.d + 1);
+      if (!opts.controlled) {
+        const sway = Math.sin(t * 0.2) * 0.25;
+        camera.lookAt(-0.2 + sway * 3, 1.25, -ROOM.d + 1);
+      }
       if (flickers.length && (flickT -= dt) <= 0) {
         const f = flickers[0];
         const on = f.material !== tubeOn;

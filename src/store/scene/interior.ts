@@ -26,6 +26,7 @@ import { loadCover } from '../engine/shelfArt';
 import { phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
+import { createBackroom } from './backroom';
 import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
 import { gradeCardTexture } from '../engine/gradeCard';
 import { sfx } from '../engine/sfx';
@@ -57,10 +58,11 @@ export type InteriorHit =
   | { kind: 'lights' }
   | { kind: 'card' }
   | { kind: 'egg'; egg: EggId }
+  | { kind: 'backlog-exit' }
   | null;
 
 /** Little things to poke at in the front of the store. */
-export type EggId = 'door' | 'open-sign' | 'window' | 'ficus' | 'corner-tv' | 'camera' | 'baskets';
+export type EggId = 'door' | 'open-sign' | 'window' | 'ficus' | 'corner-tv' | 'camera' | 'baskets' | 'bob';
 /** What a poke did, for SAM's line: e.g. the channel the corner TV landed on. */
 export type PokeResult = { channel?: string; off?: boolean } | void;
 
@@ -81,6 +83,8 @@ export interface InteriorOptions {
   dustGrade?: DustGrade;
   onSay?: (lines: string[]) => void;
   onView?: (view: ViewName | 'ask') => void;
+  /** A quick cut to black and back (going through the stockroom door); the swap happens mid-blink. */
+  onBlink?: () => void;
 }
 
 export interface InteriorStage extends Stage {
@@ -104,6 +108,10 @@ export interface InteriorStage extends Stage {
   setClosed(closed: boolean): void;
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
   lean(target: 'kiosk' | null): void;
+  /** Through EMPLOYEES ONLY into the Backlog (Bob's room), or back out to the sales floor. */
+  enterBacklog(): void;
+  leaveBacklog(): void;
+  readonly inBacklog: boolean;
 }
 
 interface Slot {
@@ -1358,10 +1366,18 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   }
 
   // ---- back wall: stockroom, arcade corner, the store pet
-  const stockDoor = box(1.0, 2.1, 0.08, lam(0x5a5f6b), 4.3, 1.05, -D + 0.15);
+  // hinged on its left edge so it can open a crack onto the dark behind it (the Backlog)
+  add(new THREE.PlaneGeometry(0.96, 2.08), new THREE.MeshBasicMaterial({ color: 0x050706 }), 4.3, 1.04, -D + 0.104);
+  const doorHinge = new THREE.Group();
+  doorHinge.position.set(3.8, 0, -D + 0.15);
+  scene.add(doorHinge);
+  const stockDoor = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.1, 0.08), lam(0x5a5f6b));
+  stockDoor.position.set(0.5, 1.05, 0);
+  doorHinge.add(stockDoor);
   clickables.push({ obj: stockDoor, hit: { kind: 'stockroom' } });
-  sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.2, 0, 16);
-  if (inventory.stockroom.length) sign(`STOCKROOM: ${inventory.stockroom.length}`, 0.7, 0.14, '#ffd866', '#0b0c0b', 4.3, 1.42, -D + 0.2, 0, 14);
+  stockDoor.updateWorldMatrix(true, false);
+  stockDoor.attach(sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.2, 0, 16));
+  if (inventory.stockroom.length) stockDoor.attach(sign(`STOCKROOM: ${inventory.stockroom.length}`, 0.7, 0.14, '#ffd866', '#0b0c0b', 4.3, 1.42, -D + 0.2, 0, 14));
   const highScores: { title: string; rows: Array<{ name: string; score: string }> } = { title: 'HIGH SCORES', rows: [] };
   // Arcade cabinets: Sam's models with live marquees (invented titles) and attract-mode screens.
   // The code-built cabinets stand in until (or if) a model doesn't load.
@@ -1624,6 +1640,67 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     }
   };
 
+  // ---- the Backlog, behind EMPLOYEES ONLY (scene/backroom): Bob's room. The store keeps running
+  // underneath; while you're back there this stage hands the renderer the Backlog's scene and camera.
+  const keys = new Set<string>();
+  const backroom = createBackroom({
+    inventory,
+    sam,
+    clerk,
+    keys,
+    night: () => closed || outsidePhase === 'dusk' || outsidePhase === 'night',
+    closed: () => closed,
+    reduce,
+    onLeave: () => leaveBacklog(),
+    returnSam: () => {
+      scene.add(sam);
+      resetSam();
+    },
+  });
+  let doorSwing = 0; // 0 shut .. 1 open a crack
+  let doorTarget = 0;
+  let swapping = false;
+  const enterBacklog = () => {
+    if (backroom.active || swapping) return;
+    swapping = true;
+    ask = null;
+    unlight();
+    doorTarget = 1;
+    window.setTimeout(() => {
+      opts.onBlink?.();
+      window.setTimeout(() => {
+        swapping = false;
+        if (!alive) return;
+        keys.clear();
+        backroom.camera.aspect = camera.aspect;
+        backroom.camera.updateProjectionMatrix();
+        backroom.enter();
+        doorTarget = 0;
+        doorSwing = 0;
+      }, 200);
+    }, 450);
+  };
+  /** Back out onto the sales floor, just outside the door, facing into the store. */
+  const leaveBacklog = () => {
+    if (!backroom.active || swapping) return;
+    swapping = true;
+    opts.onBlink?.();
+    window.setTimeout(() => {
+      swapping = false;
+      if (!alive) return;
+      keys.clear();
+      backroom.leave();
+      // out past the gondola's end, looking up the right-hand aisle toward the counter
+      tPos.set(4.7, EYE, -D + 1.0);
+      tLook.set(5.0, 1.4, -D + 5);
+      pos.copy(tPos);
+      lookAt.copy(tLook);
+      yawOff = pitchOff = 0;
+      doorSwing = 0.7;
+      doorTarget = 0;
+    }, 200);
+  };
+
   /** She turns partway toward it (she's not getting up) and aims her arm. */
   const point = (target: THREE.Vector3) => {
     const toward = Math.atan2(target.x - sam.position.x, target.z - sam.position.z);
@@ -1707,7 +1784,6 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   };
 
   // ---- input
-  const keys = new Set<string>();
   const raycaster = new THREE.Raycaster();
   raycaster.far = 9;
   raycaster.layers.enableAll(); // SAM's model lives on the full-resolution layer
@@ -1748,12 +1824,24 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   });
 
   return {
-    scene,
-    camera,
+    get scene() {
+      return backroom.scene ?? scene;
+    },
+    get camera() {
+      return backroom.active ? backroom.camera : camera;
+    },
+    get inBacklog() {
+      return backroom.active;
+    },
+    enterBacklog,
+    leaveBacklog,
     colorFor,
     react: (clip: ClerkClip) => clerk.react(clip),
     setBargains,
-    setView,
+    setView: (v: ViewName) => {
+      if (backroom.active) leaveBacklog();
+      setView(v);
+    },
     setClosed,
     setHighScores(title, rows) {
       highScores.title = title;
@@ -1773,6 +1861,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       }
     },
     poke(id: EggId): PokeResult {
+      if (id === 'bob') return backroom.pokeBob();
       const obj = eggs.get(id);
       if (id === 'ficus' && obj) wobble(obj, 'sway', 1.2);
       if (id === 'baskets' && obj) wobble(obj, 'hop', 0.6);
@@ -1801,10 +1890,18 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         return { off: dies };
       }
     },
-    askFor,
+    askFor: (item: StoreItem) => {
+      if (backroom.active) leaveBacklog();
+      return askFor(item);
+    },
     spotlight,
-    hit,
+    hit(ndc) {
+      if (!backroom.active) return hit(ndc);
+      const h = backroom.hit(ndc);
+      return h?.kind === 'bob' ? { kind: 'egg', egg: 'bob' } : h;
+    },
     look(dx, dy) {
+      if (backroom.active) return backroom.look(dx, dy);
       yawOff -= dx * 0.004;
       pitchOff = Math.max(-0.6, Math.min(0.6, pitchOff - dy * 0.003));
     },
@@ -1813,6 +1910,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       else keys.delete(code);
     },
     update(dt, t) {
+      // the stockroom door: swings open a crack when you go through, eases shut behind you
+      doorSwing += (doorTarget - doorSwing) * Math.min(1, dt * (doorTarget ? 5 : 2.5));
+      doorHinge.rotation.y = doorSwing * 0.9;
+      if (backroom.active) {
+        backroom.update(dt, t);
+        clerk.update(dt, t);
+        return;
+      }
       if (osd > 0) osd -= dt;
       if (tvStatic > 0) tvStatic -= dt;
       for (let i = anims.length - 1; i >= 0; i--) if (!anims[i](dt)) anims.splice(i, 1);
@@ -1912,6 +2017,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     dispose() {
       window.clearInterval(skyClock);
       shelfArt.dispose();
+      backroom.dispose();
       clerk.dispose();
       alive = false;
       disposeScene(scene);

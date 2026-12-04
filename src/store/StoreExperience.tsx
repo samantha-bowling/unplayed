@@ -52,6 +52,7 @@ const EGG_LABELS: Record<EggId, string> = {
   'corner-tv': 'TV',
   camera: 'Security camera',
   baskets: 'Baskets',
+  bob: 'Bob',
 };
 type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card';
 type Place = 'outside' | 'entering' | 'inside';
@@ -141,6 +142,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
   // easter eggs in the front of the store: a sound, a little in-world bit, and a line from SAM
   const pokes = useRef(new Map<EggId, number>());
+  const stockroomKnocks = useRef(0);
   const [closedUp, setClosedUp] = useState(false);
   const enteredAt = useRef(Date.now());
   const poke = useCallback(
@@ -148,6 +150,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       const n = (pokes.current.get(id) ?? 0) + 1;
       pokes.current.set(id, n);
       const res = api.current?.poke(id);
+      if (id === 'bob') return; // Bob talks for himself, in the back
       const shelved = inventory.shelved.filter((i) => !i.extra);
       const sealed = shelved.filter((i) => !i.played).length;
       const nth = <T,>(xs: T[]) => xs[(n - 1) % xs.length];
@@ -220,13 +223,31 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         sfx.channel();
         window.setTimeout(() => setPanel('catalog'), prefersReducedMotion() ? 0 : 650);
       } else if (hit.kind === 'stockroom') {
+        // knock once: SAM says no. Knock again: the door gives, and you're in the Backlog.
         setHeld(null);
+        sfx.knock();
         const n = inventory.stockroom.length;
-        api.current?.react('shake-no');
-        if (n) {
-          setPanel('stockroom');
-          say([`That's the stockroom. ${n} game${n === 1 ? '' : 's'} you hid.`, "I'm not going back there. Here's the list."]);
-        } else say(["Stockroom. Nothing's back there but my lunch."]);
+        // after closing there's no SAM to say no: the door just gives
+        const knocks = closedUp ? 2 : ++stockroomKnocks.current;
+        if (knocks >= 2) {
+          setPanel('none');
+          api.current?.react('whatever');
+          if (!closedUp)
+            say(
+              knocks === 2
+                ? ["Fine. Don't touch anything.", "And don't startle Bob. He's been back there since the grand opening."]
+                : [pick(['Say hi to Bob.', 'Back again? Bob will be thrilled. Internally.', "Bring me a soda if there's one back there."])],
+            );
+          api.current?.enterBacklog();
+        } else {
+          api.current?.react('shake-no');
+          if (n) {
+            setPanel('stockroom');
+            say([`That's the stockroom. ${n} game${n === 1 ? '' : 's'} you hid.`, "Employees only. Here's the list."]);
+          } else say(['Stockroom. Employees only.', 'Nothing back there but my lunch. And Bob.']);
+        }
+      } else if (hit.kind === 'backlog-exit') {
+        api.current?.leaveBacklog();
       } else if (hit.kind === 'bargain') {
         setHeld(null);
         const n = sales.items.length;
@@ -300,7 +321,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         ]);
       }
     },
-    [inventory, say, sales, poke],
+    [inventory, say, sales, poke, closedUp],
   );
 
   // Escape closes whatever is open
@@ -539,6 +560,7 @@ function GameCanvas({
   const exteriorRef = useRef<ExteriorStage | null>(null);
   const [place, setPlace] = useState<Place>(startInside ? 'entering' : 'outside');
   const [fade, setFade] = useState(false);
+  const [blink, setBlink] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const [view, setView] = useState<string>('entrance');
   // the store PA: CC0 muzak through a ceiling-speaker filter (engine/storeRadio)
@@ -608,6 +630,10 @@ function GameCanvas({
       openBox: openBox(inventory),
       onSay: (l) => latest.current.onSay(l),
       onView: (v) => setView(v),
+      onBlink: () => {
+        setBlink(true);
+        window.setTimeout(() => setBlink(false), 260);
+      },
     });
     exteriorRef.current = null;
     apiRef.current = interior;
@@ -679,7 +705,7 @@ function GameCanvas({
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
       const h = apiRef.current.hit(ndc(e));
-      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'backlog-exit' ? 'Back to the sales floor' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
     } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
     setHover(label);
   };
@@ -717,7 +743,7 @@ function GameCanvas({
         onPointerUp={onPointerUp}
         onPointerLeave={() => setHover(null)}
       />
-      <div className={`pointer-events-none absolute inset-0 bg-black transition-opacity duration-200 ${fade ? 'opacity-100' : 'opacity-0'}`} />
+      <div className={`pointer-events-none absolute inset-0 bg-black transition-opacity duration-200 ${fade || blink ? 'opacity-100' : 'opacity-0'}`} />
 
       <div className="pointer-events-auto absolute right-3 top-14 flex max-w-[60vw] items-center gap-2">
         {track && !muted && (

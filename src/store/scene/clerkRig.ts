@@ -19,6 +19,8 @@ export type ClerkClip =
   | 'acknowledge' | 'angry' | 'happy' | 'nod-hard' | 'nod-yes' | 'nod-lengthy' | 'shake-no' | 'thoughtful';
 
 export const SAM_MODEL_URL = `${import.meta.env.BASE_URL}models/sam-clerk.glb`;
+/** Bob, from BobClerk_Ready: same rig, same 18 clips, 2.03 m to Sam's 1.90 at the same scale. */
+export const BOB_MODEL_URL = `${import.meta.env.BASE_URL}models/bob-clerk.glb`;
 const IDLE = 'weight-shift';
 const STAND = 'neutral-idle';
 const WALK = 'dwarf-walk';
@@ -109,8 +111,17 @@ function aimBone(bone: THREE.Object3D, target: THREE.Vector3, w: number) {
   bone.quaternion.slerp(local, w);
 }
 
-async function modelRig(): Promise<Rig> {
-  const gltf = await new GLTFLoader().loadAsync(assetUrl(SAM_MODEL_URL));
+/** Which model, and what it does when it's doing nothing. */
+export interface ClerkOptions {
+  url?: string;
+  /** The loop for 'counter' mode: SAM leans her weight about; Bob just stands. */
+  idle?: string;
+  /** Show the primitive stand-in until the model loads (SAM only; Bob just isn't there yet). */
+  standIn?: boolean;
+}
+
+async function modelRig(url: string, idle: string): Promise<Rig> {
+  const gltf = await new GLTFLoader().loadAsync(assetUrl(url));
   const root = gltf.scene;
   // the handoff's settings, drawn at full screen resolution like her preview (not the store's 1/3)
   applyPS1Material(root, { snapRes: 180, dither: true, scanlines: true, scanlineStrength: 0.14, occludeBy: 'scene' });
@@ -140,7 +151,7 @@ async function modelRig(): Promise<Rig> {
     actions.set(clip.name, mixer.clipAction(clip));
   });
   actions.get(WALK)?.setEffectiveTimeScale(WALK_RATE);
-  let base = actions.get(IDLE);
+  let base = actions.get(idle) ?? actions.get(IDLE);
   base?.play();
   let current = base;
   mixer.addEventListener('finished', (e) => {
@@ -156,7 +167,7 @@ async function modelRig(): Promise<Rig> {
     root,
     walkSpeed,
     setMode(mode) {
-      const next = actions.get(mode === 'walk' ? WALK : mode === 'stand' ? STAND : IDLE) ?? actions.get(IDLE);
+      const next = actions.get(mode === 'walk' ? WALK : mode === 'stand' ? STAND : idle) ?? actions.get(IDLE);
       if (!next || next === base) return;
       base = next;
       next.reset().setLoop(THREE.LoopRepeat, Infinity).play();
@@ -188,9 +199,12 @@ async function modelRig(): Promise<Rig> {
   };
 }
 
-export function createClerk(onLoaded?: () => void): ClerkController {
+const emptyRig = (): Rig => ({ root: new THREE.Group(), walkSpeed: 1.1, setMode() {}, react() {}, update() {}, dispose() {} });
+
+export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): ClerkController {
+  const { url = SAM_MODEL_URL, idle = IDLE, standIn = true } = opts;
   const holder = new THREE.Group();
-  let rig = standInRig();
+  let rig = standIn ? standInRig() : emptyRig();
   holder.add(rig.root);
   let loaded = false;
   let disposed = false;
@@ -198,7 +212,7 @@ export function createClerk(onLoaded?: () => void): ClerkController {
   let lastPoint: THREE.Vector3 | null = null; // keeps aiming while the arm lowers
   let w = 0;
 
-  modelRig()
+  modelRig(url, idle)
     .then((m) => {
       if (disposed) return m.dispose();
       holder.remove(rig.root);
@@ -208,7 +222,7 @@ export function createClerk(onLoaded?: () => void): ClerkController {
       loaded = true;
       onLoaded?.();
     })
-    .catch((err) => console.warn('SAM model failed to load; keeping the stand-in', err));
+    .catch((err) => console.warn(`clerk model ${url} failed to load`, err));
 
   return {
     holder,
