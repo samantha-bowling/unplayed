@@ -133,10 +133,11 @@ export function wallPaintTexture() {
 /** Gondola backs: warm grey pegboard. One tile = 0.5 m. */
 export function pegboardTexture() {
   const rnd = seeded(1995);
-  return canvasTexture(20, 20, (g, w, h) => {
+  // holes at the same 10 cm spacing, half the size and softer, so they sit behind the box art
+  return canvasTexture(40, 40, (g, w, h) => {
     px(g, '#8f8878', 0, 0, w, h);
-    speckle(g, rnd, w, h, ['#968f7f', '#88816f'], 40);
-    for (let y = 2; y < h; y += 4) for (let x = 2; x < w; x += 4) px(g, '#4a4539', x, y, 1, 1);
+    speckle(g, rnd, w, h, ['#938c7c', '#8b8474'], 60);
+    for (let y = 4; y < h; y += 8) for (let x = 4; x < w; x += 8) px(g, '#6a6455', x, y, 1, 1);
   });
 }
 
