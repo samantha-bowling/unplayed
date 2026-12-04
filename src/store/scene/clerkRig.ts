@@ -11,8 +11,8 @@ import { buildClerk } from './clerk';
  * (public/models/sam-clerk.glb, from SamClerk_Ready) when it loads. Either way the store talks to
  * the same small interface: react with a clip, point at something, update.
  *
- * Per the handoff README she stays behind the counter: there's no walk clip, so the store moves
- * the player, not her.
+ * Mostly she stays behind the counter. Now and then the store walks her somewhere (the handoff's
+ * neutral-idle and dwarf-walk clips): the walk is made in-place here, and the store moves the holder.
  */
 export type ClerkClip =
   | 'whatever' | 'sigh' | 'dismiss' | 'look-away' | 'nod-sarcastic' | 'shake-annoyed' | 'cocky'
@@ -20,6 +20,13 @@ export type ClerkClip =
 
 export const SAM_MODEL_URL = `${import.meta.env.BASE_URL}models/sam-clerk.glb`;
 const IDLE = 'weight-shift';
+const STAND = 'neutral-idle';
+const WALK = 'dwarf-walk';
+/** Her walk, a touch lazier than Mixamo's. */
+const WALK_RATE = 0.8;
+
+/** What she's doing when she isn't reacting: leaning on the counter, standing somewhere, or walking. */
+export type ClerkMode = 'counter' | 'stand' | 'walk';
 
 export interface ClerkController {
   /** Position and turn this; clicks hit anything inside it. */
@@ -28,6 +35,10 @@ export interface ClerkController {
   /** Aim her right arm at a world point; null lowers it. */
   pointAt(target: THREE.Vector3 | null): void;
   update(dt: number, t: number): void;
+  /** Switch her base loop. Reactions play over it and return to it. */
+  setMode(mode: ClerkMode): void;
+  /** Ground speed of her walk, m/s, so the store can move her in step (0 on the stand-in). */
+  readonly walkSpeed: number;
   /** True once the rigged model is in. */
   readonly loaded: boolean;
   dispose(): void;
@@ -35,6 +46,8 @@ export interface ClerkController {
 
 interface Rig {
   root: THREE.Object3D;
+  walkSpeed: number;
+  setMode(mode: ClerkMode): void;
   react(clip: ClerkClip): void;
   update(dt: number, t: number, point: THREE.Vector3 | null, w: number): void;
   dispose(): void;
@@ -50,6 +63,8 @@ function standInRig(): Rig {
   let nod = 0;
   return {
     root,
+    walkSpeed: 1.1,
+    setMode() {},
     react() {
       nod = 0.6;
     },
@@ -105,21 +120,50 @@ async function modelRig(): Promise<Rig> {
   });
   const mixer = new THREE.AnimationMixer(root);
   const actions = new Map<string, THREE.AnimationAction>();
-  gltf.animations.forEach((clip) => actions.set(clip.name, mixer.clipAction(clip)));
-  const idle = actions.get(IDLE);
-  idle?.play();
-  let current = idle;
+  // The walk carries root motion (the hips travel ~2 m per cycle). Pin it in place and keep the
+  // distance, so the store can slide her along at the same speed her feet move.
+  let walkSpeed = 1.1;
+  gltf.animations.forEach((clip) => {
+    if (clip.name === WALK) {
+      const hips = clip.tracks.find((tr) => /Hips\.position$/.test(tr.name));
+      if (hips) {
+        const v = hips.values;
+        const n = v.length / 3;
+        // forward is the axis that moved furthest over the clip
+        const d = [0, 1, 2].map((k) => Math.abs(v[(n - 1) * 3 + k] - v[k]));
+        const axis = d.indexOf(Math.max(...d));
+        const travel = d[axis] * (root.getObjectByName('Armature')?.scale.x ?? 0.01);
+        walkSpeed = (travel / clip.duration) * WALK_RATE;
+        for (let i = 0; i < n; i++) v[i * 3 + axis] = v[axis];
+      }
+    }
+    actions.set(clip.name, mixer.clipAction(clip));
+  });
+  actions.get(WALK)?.setEffectiveTimeScale(WALK_RATE);
+  let base = actions.get(IDLE);
+  base?.play();
+  let current = base;
   mixer.addEventListener('finished', (e) => {
-    if (idle && e.action !== idle) {
-      idle.reset().play();
-      e.action.crossFadeTo(idle, 0.35, false);
-      current = idle;
+    if (base && e.action !== base) {
+      base.reset().play();
+      e.action.crossFadeTo(base, 0.35, false);
+      current = base;
     }
   });
   const arm = root.getObjectByName('mixamorigRightArm') ?? root.getObjectByName('mixamorig:RightArm');
   const fore = root.getObjectByName('mixamorigRightForeArm') ?? root.getObjectByName('mixamorig:RightForeArm');
   return {
     root,
+    walkSpeed,
+    setMode(mode) {
+      const next = actions.get(mode === 'walk' ? WALK : mode === 'stand' ? STAND : IDLE) ?? actions.get(IDLE);
+      if (!next || next === base) return;
+      base = next;
+      next.reset().setLoop(THREE.LoopRepeat, Infinity).play();
+      if (mode === 'walk') next.setEffectiveTimeScale(WALK_RATE);
+      current?.crossFadeTo(next, 0.3, false);
+      current = next;
+    },
     react(name) {
       const a = actions.get(name);
       if (!a || a === current) return;
@@ -171,6 +215,10 @@ export function createClerk(onLoaded?: () => void): ClerkController {
     get loaded() {
       return loaded;
     },
+    get walkSpeed() {
+      return rig.walkSpeed;
+    },
+    setMode: (mode) => rig.setMode(mode),
     react: (clip) => rig.react(clip),
     pointAt(target) {
       point = target ? target.clone() : null;

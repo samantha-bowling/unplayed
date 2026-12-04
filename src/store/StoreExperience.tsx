@@ -38,7 +38,7 @@ const EGG_LABELS: Record<EggId, string> = {
   door: 'Door',
   'open-sign': 'OPEN sign',
   window: 'Window',
-  ficus: 'Ficus',
+  ficus: 'Monstera',
   'corner-tv': 'TV',
   camera: 'Security camera',
   baskets: 'Baskets',
