@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HI_RES_LAYER, hiResUniforms } from './pixelRenderer';
 import { applyPS1Material } from './ps1Material';
+import { assetUrl } from './assets';
 
 /**
  * Generated 3D props (Sam's models), blended into the store.
@@ -93,7 +94,7 @@ gl_FragColor.rgb *= 1.0 - 0.45 * pow(max(e.x, e.y), 4.0);`,
 export function loadProp(url: string, opts: PropOptions): Promise<THREE.Group | null> {
   return new Promise((resolve) => {
     loader.load(
-      url,
+      assetUrl(url),
       (gltf) => {
         const model = gltf.scene;
         applyPS1Material(model, { snapRes: opts.snapRes ?? 220, dither: opts.dither ?? true, scanlines: false, flat: true });
@@ -143,7 +144,11 @@ export function loadProp(url: string, opts: PropOptions): Promise<THREE.Group | 
         resolve(holder);
       },
       undefined,
-      () => resolve(null), // missing or broken file: the code-built stand-in (if any) stays
+      (err) => {
+        // missing or broken file: the code-built stand-in (if any) stays
+        console.warn(`[store] prop ${url} not loaded:`, err);
+        resolve(null);
+      },
     );
   });
 }

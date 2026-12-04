@@ -30,8 +30,18 @@ export interface ShelfArtSlot {
 type TileState = { tile: number; loading: false } | { tile: -1; loading: true } | { tile: -1; loading: false; failed: true };
 
 /** Where to look for a box's portrait art, best first. */
+/**
+ * Where covers come from. Normally Steam's CDN; a hosted build that can't reach other hosts
+ * (a claude.ai artifact) ships them beside the page and points here instead.
+ */
+let localCoverBase: string | null = null;
+export function useLocalCovers(base: string) {
+  localCoverBase = base;
+}
+
 export function coverSources(item: StoreItem): string[] {
   if (isDemoItem(item.appId)) return [];
+  if (localCoverBase) return [`${localCoverBase}${item.appId}.jpg`];
   return [item.capsuleUrl, item.coverUrl, item.headerUrl].filter((u): u is string => Boolean(u));
 }
 
@@ -96,8 +106,9 @@ async function fetchTile(sources: string[], w: number, h: number): Promise<HTMLC
       g.drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, w, h);
       bmp.close();
       return c;
-    } catch {
+    } catch (err) {
       /* CORS / network: try the next source */
+      if (localCoverBase) console.warn('[store] cover not loaded:', url, err);
     }
   }
   return null;

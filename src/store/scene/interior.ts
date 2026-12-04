@@ -120,16 +120,16 @@ const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 
 /** Sam's prop models (public/models/props), pre-optimized; see engine/props.ts. */
 const PROP_URL = {
-  counter: '/models/props/counter.glb',
-  kiosk: '/models/props/kiosk.glb',
-  tvcart: '/models/props/tvcart.glb',
-  ficus: '/models/props/ficus.glb',
-  returncart: '/models/props/returncart.glb',
-  baskets: '/models/props/baskets.glb',
-  gumball: '/models/props/gumball.glb',
-  watercooler: '/models/props/watercooler.glb',
-  arcade1: '/models/props/arcade1.glb',
-  arcade2: '/models/props/arcade2.glb',
+  counter: `${import.meta.env.BASE_URL}models/props/counter.glb`,
+  kiosk: `${import.meta.env.BASE_URL}models/props/kiosk.glb`,
+  tvcart: `${import.meta.env.BASE_URL}models/props/tvcart.glb`,
+  ficus: `${import.meta.env.BASE_URL}models/props/ficus.glb`,
+  returncart: `${import.meta.env.BASE_URL}models/props/returncart.glb`,
+  baskets: `${import.meta.env.BASE_URL}models/props/baskets.glb`,
+  gumball: `${import.meta.env.BASE_URL}models/props/gumball.glb`,
+  watercooler: `${import.meta.env.BASE_URL}models/props/watercooler.glb`,
+  arcade1: `${import.meta.env.BASE_URL}models/props/arcade1.glb`,
+  arcade2: `${import.meta.env.BASE_URL}models/props/arcade2.glb`,
 };
 
 export function buildInterior(opts: InteriorOptions): InteriorStage {

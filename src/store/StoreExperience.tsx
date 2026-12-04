@@ -15,6 +15,7 @@ import { BoxBack } from './ui/BoxBack';
 import { AskSam, GameList, Terminal } from './ui/panels';
 import { SpeechBubble } from './ui/SpeechBubble';
 import { StoreLite } from './ui/StoreLite';
+import { createStoreRadio, radioStartsMuted, STORE_TRACKS, type RadioTrack, type StoreRadio } from './engine/storeRadio';
 
 export interface StoreExperienceProps {
   /** Show invented demo stock even when signed in. Signed-out visitors always get demo stock. */
@@ -362,6 +363,16 @@ function GameCanvas({
   const [fade, setFade] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const [view, setView] = useState<string>('entrance');
+  // the store PA: CC0 muzak through a ceiling-speaker filter (engine/storeRadio)
+  const radioRef = useRef<StoreRadio | null>(null);
+  const [muted, setMuted] = useState(radioStartsMuted);
+  const [track, setTrack] = useState<RadioTrack | null>(null);
+  useEffect(() => {
+    const r = createStoreRadio(STORE_TRACKS, setTrack);
+    radioRef.current = r;
+    return () => r.dispose();
+  }, []);
+  useEffect(() => radioRef.current?.setInside(place === 'inside'), [place]);
   const deals = useMemo(() => sales.items.map((d) => ({ item: d.item, discountPercent: d.sale.discountPercent })), [sales]);
   const latest = useRef({ onSay, onHit, inputBlocked, deals });
   latest.current = { onSay, onHit, inputBlocked, deals };
@@ -488,6 +499,7 @@ function GameCanvas({
     setHover(label);
   };
   const onPointerDown = (e: React.PointerEvent) => {
+    radioRef.current?.start(); // the first click is the browser's permission to play sound
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
     drag.current = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0 };
   };
@@ -503,6 +515,7 @@ function GameCanvas({
   };
 
   const enter = () => {
+    radioRef.current?.start();
     if (!ready) return;
     exteriorRef.current?.enter();
   };
@@ -520,6 +533,27 @@ function GameCanvas({
         onPointerLeave={() => setHover(null)}
       />
       <div className={`pointer-events-none absolute inset-0 bg-black transition-opacity duration-200 ${fade ? 'opacity-100' : 'opacity-0'}`} />
+
+      <div className="pointer-events-auto absolute right-3 top-14 flex max-w-[60vw] items-center gap-2">
+        {track && !muted && (
+          <span className="hidden truncate border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-[10px] uppercase text-[#f6f3ea] sm:block" title="CC0 music from OpenGameArt.org">
+            ♪ {track.title} · {track.artist}
+          </span>
+        )}
+        <button
+          onClick={() => {
+            const m = !muted;
+            setMuted(m);
+            radioRef.current?.start();
+            radioRef.current?.setMuted(m);
+          }}
+          aria-pressed={!muted}
+          aria-label={muted ? 'Turn store music on' : 'Turn store music off'}
+          className="border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber"
+        >
+          {muted ? '♪ Off' : '♪ On'}
+        </button>
+      </div>
 
       {hover && (
         <div className="pointer-events-none absolute left-1/2 top-14 -translate-x-1/2 border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-mono text-xs uppercase text-black shadow-[3px_3px_0_#000]">
