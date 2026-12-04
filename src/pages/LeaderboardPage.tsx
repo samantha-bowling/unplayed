@@ -66,11 +66,12 @@ const LeaderboardPage = () => {
     }
   }, [error]);
 
-  // Calculate correct rankings based on dust score (memoized)
+  // The rank shown is the saved one (the same number as on profiles and in
+  // "you're ranked #N"); the page position is only a fallback.
   const leaderboardWithCorrectRanks = useMemo(() => 
     leaderboardData?.map((entry, index) => ({
       ...entry,
-      calculatedRank: (pagination.page - 1) * pagination.pageSize + index + 1
+      calculatedRank: entry.ranking ?? (pagination.page - 1) * pagination.pageSize + index + 1
     })) || []
   , [leaderboardData, pagination.page, pagination.pageSize]);
 

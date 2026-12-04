@@ -117,11 +117,9 @@ function processAppDetails(appId: string | number, details: any) {
       description: details.data.short_description || null,
       image_url: normalizedImages.image_url,
       header_image: normalizedImages.header_image,
-      // US list price in cents (requests pin cc=us). Free games are stored as 0, not
-      // null, so "free" and "no price data" stay distinguishable.
-      price_cents: details.data.is_free
-        ? 0
-        : (details.data.price_overview ? details.data.price_overview.initial : null),
+      // No price here: prices come only from the store lookup (shared/steam-capsules.ts),
+      // which runs right after enrichment. Writing appdetails' price too let the two
+      // sources disagree (dust and library value on different prices).
       release_date: releaseDate,
       metacritic_score: details.data.metacritic ? details.data.metacritic.score : null,
       developer: Array.isArray(details.data.developers) ? details.data.developers : null,

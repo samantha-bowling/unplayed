@@ -111,12 +111,15 @@ function calcBargainHunter(spending: SpendingData): { score: number; stat: strin
   if (!totalGames) return { score: 0, stat: '$0 spent', desc: 'No spending data yet', explanation: 'No spending data available yet.' };
   const freePct = (freeGames / totalGames) * 100;
   const avgPricePaid = paidGames > 0 ? totalSpentCents / paidGames / 100 : 0;
-  const costPerHour = totalPlaytimeHours > 0 ? (totalSpentCents / 100) / totalPlaytimeHours : 999;
+  const hasPlaytime = totalPlaytimeHours > 0;
+  // No playtime yet: cost per hour is undefined, so it scores 0 and isn't shown as a number.
+  const costPerHour = hasPlaytime ? (totalSpentCents / 100) / totalPlaytimeHours : null;
   const priceScore = clamp(100 - (avgPricePaid / 30) * 100);
   const freeScore = clamp(freePct * 2);
-  const cphScore = clamp(100 - (costPerHour / 5) * 100);
+  const cphScore = costPerHour === null ? 0 : clamp(100 - (costPerHour / 5) * 100);
   const score = clamp(priceScore * 0.4 + freeScore * 0.3 + cphScore * 0.3);
-  const stat = `$${(totalSpentCents / 100).toFixed(0)} total · $${costPerHour.toFixed(2)}/hr`;
+  const cphText = costPerHour === null ? 'no playtime yet' : `$${costPerHour.toFixed(2)}/hr`;
+  const stat = `$${(totalSpentCents / 100).toFixed(0)} value · ${cphText}`;
   const tiers: [number, string][] = [
     [85, "Steam sale sniper — never pays full price"],
     [60, "Savvy shopper with an eye for deals"],
@@ -124,7 +127,7 @@ function calcBargainHunter(spending: SpendingData): { score: number; stat: strin
     [0,  "Money is no object"],
   ];
   const desc = tiers.find(([t]) => score >= t)?.[1] ?? tiers[tiers.length - 1][1];
-  const explanation = `Avg price $${avgPricePaid.toFixed(2)} (40% weight, $0=100), ${Math.round(freePct)}% free games (30% weight), $${costPerHour.toFixed(2)}/hr cost (30% weight, $0=100).`;
+  const explanation = `Avg regular price $${avgPricePaid.toFixed(2)} per paid game (40% weight, $0=100), ${Math.round(freePct)}% free games (30% weight), ${costPerHour === null ? 'no playtime yet' : `$${costPerHour.toFixed(2)}/hr of play`} (30% weight, $0=100). Prices are regular US prices; Steam doesn't share what you paid.`;
   return { score, stat, desc, explanation };
 }
 
@@ -192,7 +195,7 @@ function detectArchetype(dims: DNADimension[]): { name: string; description: str
 function findSurprisingStat(metrics: UserMetrics, genreStats: GenreStat[], spending: SpendingData): string {
   const candidates: string[] = [];
   if (metrics.unplayedGames > 50)
-    candidates.push(`You own ${metrics.unplayedGames} games you've never launched`);
+    candidates.push(`You own ${metrics.unplayedGames} games you've played for under 30 minutes`);
   if (metrics.totalPlaytimeHours > 1000)
     candidates.push(`You've logged ${Math.round(metrics.totalPlaytimeHours)} hours — that's ${Math.round(metrics.totalPlaytimeHours / 24)} full days of gaming`);
   if (spending.freeGames > 20)
@@ -202,7 +205,7 @@ function findSurprisingStat(metrics: UserMetrics, genreStats: GenreStat[], spend
   if (metrics.cleanScore > 80)
     candidates.push(`Your Clean Score of ${metrics.cleanScore} puts you in elite territory`);
   if (spending.totalSpentCents > 100000)
-    candidates.push(`You've invested over $${(spending.totalSpentCents / 100).toFixed(0)} in your collection`);
+    candidates.push(`Your collection is worth over $${(spending.totalSpentCents / 100).toFixed(0)} at regular prices`);
 
   return candidates.length
     ? candidates[Math.floor(Math.random() * candidates.length)]
