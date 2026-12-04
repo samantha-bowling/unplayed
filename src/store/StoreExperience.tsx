@@ -8,11 +8,12 @@ import { newArrivals, openBox, overdue, overdueFor, posterPicks, type Inventory,
 import { PixelRenderer, webglAvailable } from './engine/pixelRenderer';
 import type { Phase } from './engine/timeOfDay';
 import { buildExterior, type ExteriorStage } from './scene/exterior';
-import { buildInterior, type InteriorHit, type InteriorStage, type ViewName } from './scene/interior';
+import { buildInterior, type EggId, type InteriorHit, type InteriorStage, type ViewName } from './scene/interior';
 import { checkout } from './lib/checkout';
 import { staffPicks } from './lib/picker';
+import { setSfxMuted, sfx } from './engine/sfx';
 import { BoxBack } from './ui/BoxBack';
-import { AskSam, GameList, Terminal } from './ui/panels';
+import { AskSam, GameList, Receipt, Terminal } from './ui/panels';
 import { SpeechBubble } from './ui/SpeechBubble';
 import { StoreLite } from './ui/StoreLite';
 import { createStoreRadio, radioStartsMuted, STORE_TRACKS, type RadioTrack, type StoreRadio } from './engine/storeRadio';
@@ -33,7 +34,16 @@ export interface StoreExperienceProps {
 }
 
 type Held = { item: StoreItem; via: 'shelf' | 'search' | 'pick' };
-type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox';
+const EGG_LABELS: Record<EggId, string> = {
+  door: 'Door',
+  'open-sign': 'OPEN sign',
+  window: 'Window',
+  ficus: 'Ficus',
+  'corner-tv': 'TV',
+  camera: 'Security camera',
+  baskets: 'Baskets',
+};
+type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -93,6 +103,65 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     [mode],
   );
 
+  // easter eggs in the front of the store: a sound, a little in-world bit, and a line from SAM
+  const pokes = useRef(new Map<EggId, number>());
+  const enteredAt = useRef(Date.now());
+  const poke = useCallback(
+    (id: EggId) => {
+      const n = (pokes.current.get(id) ?? 0) + 1;
+      pokes.current.set(id, n);
+      const res = api.current?.poke(id);
+      const shelved = inventory.shelved.filter((i) => !i.extra);
+      const sealed = shelved.filter((i) => !i.played).length;
+      const nth = <T,>(xs: T[]) => xs[(n - 1) % xs.length];
+      switch (id) {
+        case 'door':
+          sfx.bell();
+          say([nth([`Leaving? ${sealed} sealed games say bye.`, "That bell's older than your backlog. Barely.", 'The door works both ways. Theoretically.'])]);
+          break;
+        case 'open-sign':
+          sfx.buzz();
+          if (res && res.off) {
+            api.current?.react('shake-annoyed');
+            say(['Great. Now we look closed.', 'It comes back. Usually.']);
+          } else say([nth(["Don't touch the sign.", "It buzzes. It's supposed to buzz."])]);
+          break;
+        case 'window':
+          sfx.knock();
+          say([nth(["We're open. You're inside. It's fine.", "Don't tap the glass. The games get nervous.", 'Nothing out there you own.'])]);
+          break;
+        case 'ficus':
+          sfx.rustle();
+          say([nth(["It's plastic. Like 'I'll play it this weekend.'", "Don't water it. Someone watered it.", "It's the only thing in here that's never been played either."])]);
+          break;
+        case 'baskets':
+          sfx.basket();
+          say([nth(['Take a basket. Fill it with stuff you won\'t play.', `${shelved.length} games. That's ${Math.ceil(shelved.length / 8)} baskets, if you were wondering.`])]);
+          break;
+        case 'camera': {
+          sfx.whirr();
+          const mins = Math.max(1, Math.round((Date.now() - enteredAt.current) / 60000));
+          say([nth(["Smile. It's not plugged in.", "Okay. It's plugged in.", `You've been in here ${mins} minute${mins === 1 ? '' : 's'}. It's judging. Not me.`])]);
+          break;
+        }
+        case 'corner-tv': {
+          sfx.channel();
+          const ch = res && res.channel;
+          const lines: Record<string, string> = {
+            'NOW SHOWING': 'Leave it on three.',
+            'DUST REPORT': 'Channel four is just about you now.',
+            SPORTS: "You're losing.",
+            WEATHER: 'Dusty, with a chance of you starting something.',
+            'NO SIGNAL': 'Thirteen never comes in.',
+          };
+          if (ch && lines[ch] && n % 2) say([lines[ch]]);
+          break;
+        }
+      }
+    },
+    [inventory, say],
+  );
+
   const onHit = useCallback(
     (hit: InteriorHit) => {
       if (!hit) return;
@@ -150,6 +219,14 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setPanel('openbox');
         api.current?.react('whatever');
         say(['Open box. You tried these for like four minutes.', 'Like new. Give one a real shot.']);
+      } else if (hit.kind === 'pos') {
+        setHeld(null);
+        setPanel('receipt');
+        sfx.drawer();
+        api.current?.react('cocky');
+        say(['Printing your lifetime receipt.', "Don't read it in public."]);
+      } else if (hit.kind === 'egg') {
+        poke(hit.egg);
       } else if (hit.kind === 'clerk') {
         api.current?.react(pick(['whatever', 'look-away', 'cocky', 'sigh', 'nod-sarcastic'] as const));
         const unplayed = inventory.shelved.filter((i) => !i.played).length;
@@ -163,7 +240,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         ]);
       }
     },
-    [inventory, say, sales],
+    [inventory, say, sales, poke],
   );
 
   // Escape closes whatever is open
@@ -242,6 +319,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
       {/* panels */}
       <div className="pointer-events-none fixed inset-x-0 bottom-16 flex flex-col items-center gap-3 px-3 sm:items-end sm:pr-6">
+        {panel === 'receipt' && <Receipt inventory={inventory} onClose={() => setPanel('none')} />}
         {panel === 'terminal' && <Terminal inventory={inventory} onCheckout={doCheckout} onShowMe={showMe} onClose={() => setPanel('none')} />}
         {panel === 'ask' && (
           <AskSam
@@ -494,7 +572,7 @@ function GameCanvas({
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
       const h = apiRef.current.hit(ndc(e));
-      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : null;
+      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
     } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
     setHover(label);
   };
@@ -546,9 +624,10 @@ function GameCanvas({
             setMuted(m);
             radioRef.current?.start();
             radioRef.current?.setMuted(m);
+            setSfxMuted(m);
           }}
           aria-pressed={!muted}
-          aria-label={muted ? 'Turn store music on' : 'Turn store music off'}
+          aria-label={muted ? 'Turn store sound on' : 'Turn store sound off'}
           className="border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber"
         >
           {muted ? '♪ Off' : '♪ On'}

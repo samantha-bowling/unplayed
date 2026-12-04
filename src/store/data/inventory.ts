@@ -35,6 +35,11 @@ export interface StoreItem {
   headerUrl: string | null;
   releaseDate: string | null;
   lastPlayed: string | null;
+  /** When it landed in the library (user_games.acquisition_date). */
+  acquiredAt: string | null;
+  /** Steam's current list price, in cents (games.price_cents). Not what the player paid. */
+  priceCents: number | null;
+  metacritic: number | null;
 }
 
 export interface Aisle {
@@ -175,6 +180,9 @@ export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
       headerUrl: g.header_image && g.header_image.startsWith('http') ? g.header_image : steamHeaderUrl(g.id),
       releaseDate: g.release_date ?? null,
       lastPlayed: r.last_played_date ?? null,
+      acquiredAt: r.acquisition_date ?? null,
+      priceCents: typeof g.price_cents === 'number' ? g.price_cents : null,
+      metacritic: typeof g.metacritic_score === 'number' ? g.metacritic_score : null,
     };
   });
 

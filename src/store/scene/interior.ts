@@ -48,7 +48,14 @@ export type InteriorHit =
   | { kind: 'overdue' }
   | { kind: 'openbox' }
   | { kind: 'kiosk' }
+  | { kind: 'pos' }
+  | { kind: 'egg'; egg: EggId }
   | null;
+
+/** Little things to poke at in the front of the store. */
+export type EggId = 'door' | 'open-sign' | 'window' | 'ficus' | 'corner-tv' | 'camera' | 'baskets';
+/** What a poke did, for SAM's line: e.g. the channel the corner TV landed on. */
+export type PokeResult = { channel?: string; off?: boolean } | void;
 
 export type AskResult = 'near' | 'far' | 'stockroom' | 'missing';
 
@@ -80,6 +87,8 @@ export interface InteriorStage extends Stage {
   /** Play one of SAM's reaction clips (no-op on the stand-in). */
   react(clip: ClerkClip): void;
   setBargains(deals: Array<{ item: StoreItem; discountPercent: number }>): void;
+  /** Play an easter egg's in-world bit (a flicker, a sway, a channel change). */
+  poke(egg: EggId): PokeResult;
 }
 
 interface Slot {
@@ -312,15 +321,17 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // OPEN sign, all seen from behind (mirrored), where the storefront has them
   const frameM = lam(0x3b3848);
   const glassM = new THREE.MeshBasicMaterial({ color: 0x9fc8d8, transparent: true, opacity: 0.1, depthWrite: false });
+  const windowPanes: THREE.Object3D[] = [];
   [-1, 1].forEach((s) => {
-    add(new THREE.PlaneGeometry(winW, WIN.y1 - WIN.y0), glassM, s * winX, (WIN.y0 + WIN.y1) / 2, 0.0, Math.PI);
+    const pane = add(new THREE.PlaneGeometry(winW, WIN.y1 - WIN.y0), glassM, s * winX, (WIN.y0 + WIN.y1) / 2, 0.0, Math.PI);
+    windowPanes.push(pane);
     box(winW, 0.06, 0.08, frameM, s * winX, WIN.y0 + 0.03, -0.02);
     box(winW, 0.06, 0.08, frameM, s * winX, WIN.y1 - 0.03, -0.02);
     box(0.06, WIN.y1 - WIN.y0, 0.08, frameM, s * (WIN.x0 + 0.03), (WIN.y0 + WIN.y1) / 2, -0.02);
     box(0.06, WIN.y1 - WIN.y0, 0.08, frameM, s * winX, (WIN.y0 + WIN.y1) / 2, -0.02); // mullion
   });
   // the glass door, from inside: two panes, a centre stile, chrome push bars
-  add(new THREE.PlaneGeometry(2.3, 2.55), glassM, 0, 1.3, 0.02, Math.PI);
+  const doorGlass = add(new THREE.PlaneGeometry(2.3, 2.55), glassM, 0, 1.3, 0.02, Math.PI);
   box(0.05, 2.55, 0.06, frameM, 0, 1.3, 0.0);
   box(2.4, 0.08, 0.08, frameM, 0, 2.62, 0.0);
   [-0.45, 0.45].forEach((x) => box(0.5, 0.04, 0.05, lam(0xd7d9de), x, 1.05, -0.06));
@@ -353,7 +364,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   openBack.repeat.x = -1; // the back of the sign
   openBack.offset.x = 1;
   openBack.wrapS = THREE.RepeatWrapping;
-  add(new THREE.PlaneGeometry(1.3, 0.57), new THREE.MeshBasicMaterial({ map: openBack, transparent: true, depthWrite: false }), -2.3, 1.8, -0.03, Math.PI);
+  const openSign = add(new THREE.PlaneGeometry(1.3, 0.57), new THREE.MeshBasicMaterial({ map: openBack, transparent: true, depthWrite: false }), -2.3, 1.8, -0.03, Math.PI);
 
   // fluorescent troffers set into the grid; one tube at the back is on its way out
   const trofferOn = new THREE.MeshBasicMaterial({ map: trofferTexture(), fog: false });
@@ -537,7 +548,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         bi++;
       });
       const sx = x + s * 0.46;
-      add(new THREE.PlaneGeometry(0.9, 0.34), new THREE.MeshBasicMaterial({ map: aisleSignTexture(aisle.genre.toUpperCase(), hex(base.getHex())) }), sx, 2.45, Z0 + 0.08);
+      // two faces back to back, so the sign reads (not mirrored) from the door and from the back of the store
+      const signM = new THREE.MeshBasicMaterial({ map: aisleSignTexture(aisle.genre.toUpperCase(), hex(base.getHex())) });
+      add(new THREE.PlaneGeometry(0.9, 0.34), signM, sx, 2.45, Z0 + 0.085);
+      add(new THREE.PlaneGeometry(0.9, 0.34), signM, sx, 2.45, Z0 + 0.075, Math.PI);
       // hung from the ceiling grid on two chains
       [-0.36, 0.36].forEach((dx) => box(0.012, H - 2.62, 0.012, chainM, sx + dx, (2.62 + H) / 2, Z0 + 0.07));
     });
@@ -603,6 +617,40 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
 
   // things that tick: live CRT screens on the props
   const screenTicks: Array<(t: number) => void> = [];
+  let signPokes = 0;
+  /** Short one-off animations (easter eggs): each runs until it returns false. */
+  const anims: Array<(dt: number) => boolean> = [];
+  const eggs = new Map<EggId, THREE.Object3D>();
+  const egg = (obj: THREE.Object3D, id: EggId) => {
+    eggs.set(id, obj);
+    clickables.push({ obj, hit: { kind: 'egg', egg: id } });
+  };
+  /** A wobble about the object's current pose: yaw sway or a hop, decaying over `dur` seconds. */
+  const wobble = (obj: THREE.Object3D, kind: 'sway' | 'hop' | 'pan', dur: number) => {
+    if (reduce) return;
+    const ry = obj.rotation.y;
+    const y = obj.position.y;
+    const rz = obj.rotation.z;
+    let t = 0;
+    anims.push((dt) => {
+      t += dt;
+      const k = Math.min(1, t / dur);
+      const fall = 1 - k;
+      if (kind === 'sway') obj.rotation.z = rz + Math.sin(t * 22) * 0.06 * fall;
+      if (kind === 'hop') obj.position.y = y + Math.abs(Math.sin(t * 18)) * 0.05 * fall;
+      if (kind === 'pan') obj.rotation.y = ry + Math.sin(k * Math.PI * 2) * 0.45;
+      if (k >= 1) {
+        obj.rotation.y = ry;
+        obj.rotation.z = rz;
+        obj.position.y = y;
+        return false;
+      }
+      return true;
+    });
+  };
+  egg(doorGlass, 'door');
+  egg(openSign, 'open-sign');
+  windowPanes.forEach((p) => clickables.push({ obj: p, hit: { kind: 'egg', egg: 'window' } }));
 
   // ---- catalog kiosk: the Picker, library-style (opens the terminal). Against the front wall
   // between the ficus and the returns drop, facing into the store: it needs an outlet.
@@ -712,34 +760,98 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   scene.add(tvGlow);
 
   // ---- set dressing: decoration only (no click), each with its footprint blocked
-  const dress = (url: string, x: number, z: number, height: number, rotateY: number, foot: [number, number] | null) => {
+  const dress = (url: string, x: number, z: number, height: number, rotateY: number, foot: [number, number] | null, onLoad?: (m: THREE.Object3D) => void) => {
     if (foot) block(x, z, foot[0], foot[1]);
     loadProp(url, { place: { at: [x, z], height, rotateY } }).then((model) => {
       if (!model) return;
       if (!alive) return disposeScene(model);
       scene.add(model);
+      onLoad?.(model);
     });
   };
-  dress(PROP_URL.ficus, -5.45, -0.45, 1.6, 0.7, [0.7, 0.6]); // front-left corner
+  dress(PROP_URL.ficus, -5.45, -0.45, 1.6, 0.7, [0.7, 0.6], (m) => egg(m, 'ficus')); // front-left corner
   dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
-  // returns cart flush with the right wall between the counter and the poster, long side to the
-  // wall, its RETURNS sign (the model's +x end) facing the front of the store
   // flush to the wall under the Slay the Spire poster; its RETURNS sign is on the end facing the counter, so leave a gap to read it
   dress(PROP_URL.returncart, W / 2 - 0.35, -6.0, 1.05, -Math.PI / 2, [0.5, 0.9]);
-  dress(PROP_URL.baskets, 1.75, -0.35, 0.45, 0.25, [0.5, 0.4]); // by the door, between it and Staff Picks
+  dress(PROP_URL.baskets, 1.75, -0.35, 0.45, 0.25, [0.5, 0.4], (m) => egg(m, 'baskets')); // by the door, between it and Staff Picks
   dress(PROP_URL.hightop, -3.1, -D + 0.55, 1.05, 0, [0.8, 0.8]); // beside the arcade cabinets
   dress(PROP_URL.watercooler, -2.45, -D + 0.35, 1.25, 0, [0.5, 0.45]); // under the poster
   dress(PROP_URL.gumball, -1.8, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // the other side of the water cooler
   // a TV hung from the ceiling in the front-left corner, over the ficus, angled
   // into the store: same loop as the cart
+  // Click it to change the channel: 3 mirrors the attract loop, the rest are about your library.
+  const cornerTv = canvasTexture(128, 96, () => {});
+  const shelvedGames = opts.inventory.shelved.filter((i) => !i.extra);
+  const playedN = shelvedGames.filter((i) => i.played).length;
+  const dustiest = [...shelvedGames].sort((a, b) => b.dust - a.dust)[0];
+  const hoursLogged = Math.round(shelvedGames.reduce((t, i) => t + i.playtimeMinutes, 0) / 60);
+  const CHANNELS = ['NOW SHOWING', 'DUST REPORT', 'SPORTS', 'WEATHER', 'NO SIGNAL'] as const;
+  const CH_NUM = ['03', '04', '06', '08', '13'];
+  let channel = 0;
+  let osd = 0; // seconds the channel number stays up
+  let tvStatic = 0;
+  const drawCorner = () => {
+    const g = (cornerTv.image as HTMLCanvasElement).getContext('2d')!;
+    const name = CHANNELS[channel];
+    if (tvStatic > 0 || name === 'NO SIGNAL') {
+      for (let y = 0; y < 96; y += 2) for (let x = 0; x < 128; x += 2) px(g, Math.random() > 0.5 ? '#c8d0d8' : '#2a2e36', x, y, 2, 2);
+      if (name === 'NO SIGNAL' && tvStatic <= 0) {
+        px(g, '#0b0c14', 30, 40, 68, 14);
+        g.fillStyle = '#f6f3ea';
+        g.font = 'bold 8px monospace';
+        g.textAlign = 'center';
+        g.fillText('NO SIGNAL', 64, 50);
+      }
+    } else if (name === 'NOW SHOWING') {
+      g.drawImage(tvScreen.image as HTMLCanvasElement, 0, 0);
+    } else {
+      px(g, name === 'DUST REPORT' ? '#2b1e4a' : name === 'SPORTS' ? '#0f3d2a' : '#123a6b', 0, 0, 128, 96);
+      g.textAlign = 'center';
+      g.fillStyle = '#ffd866';
+      g.font = 'bold 9px monospace';
+      g.fillText(name, 64, 14);
+      g.font = '8px monospace';
+      g.fillStyle = '#f6f3ea';
+      const line = (t: string, y: number, color = '#f6f3ea') => {
+        g.fillStyle = color;
+        g.fillText(t.length > 24 ? t.slice(0, 23) + '…' : t, 64, y);
+      };
+      if (name === 'DUST REPORT' && dustiest) {
+        line('DUSTIEST ON THE SHELF:', 32, '#9fc8d8');
+        line(dustiest.title.toUpperCase(), 46);
+        line(dustiest.lastPlayed ? `LAST PLAYED ${dustiest.lastPlayed.slice(0, 4)}` : 'NEVER PLAYED', 60, '#ff9f43');
+        px(g, '#f6f3ea', 24, 70, 80, 8);
+        px(g, '#ff3c38', 25, 71, Math.round(78 * Math.max(0.15, dustiest.dust)), 6);
+      } else if (name === 'SPORTS') {
+        line('YOU', 36, '#9fc8d8');
+        line('BACKLOG', 62, '#ff9f43');
+        g.font = 'bold 14px monospace';
+        line(String(playedN), 50);
+        line(String(shelvedGames.length - playedN), 78);
+      } else if (name === 'WEATHER') {
+        line('LOCAL FORECAST', 30, '#9fc8d8');
+        line(`${outsidePhase.toUpperCase()} · DUSTY`, 46);
+        line('100% CHANCE OF', 62);
+        line(`${hoursLogged} MORE HRS`, 74, '#ffd866');
+      }
+    }
+    if (osd > 0) {
+      g.textAlign = 'right';
+      g.font = 'bold 10px monospace';
+      g.fillStyle = '#2ed3b7';
+      g.fillText(`CH ${CH_NUM[channel]}`, 122, 12);
+    }
+    cornerTv.needsUpdate = true;
+  };
+  screenTicks.push(() => drawCorner());
   loadProp(PROP_URL.crt, {
     place: { at: [-5.45, -0.6], height: 1.0, y: H - 1.0, rotateY: 2.1 },
-    screens: [{ center: [0, 0.49, 0.495], size: [0.6, 0.44], texture: tvScreen }],
+    screens: [{ center: [0, 0.49, 0.495], size: [0.6, 0.44], texture: cornerTv }],
   }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
     scene.add(model);
-    if (tvHit) clickables.push({ obj: model, hit: tvHit });
+    egg(model, 'corner-tv');
   });
   // the counter itself is the click target (the Picker); on top: just the POS and the snack rack
   counterParts.forEach((obj) => clickables.push({ obj, hit: { kind: 'counter' } }));
@@ -758,6 +870,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     if (!alive) return disposeScene(model);
     register.forEach((m) => (m.visible = false));
     scene.add(model);
+    clickables.push({ obj: model, hit: { kind: 'pos' } });
   });
   const candyTex = canvasTexture(16, 14, (g, w) => {
     px(g, '#2a2a2a', 0, 0, w, 14);
@@ -845,18 +958,22 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       boardTex.needsUpdate = true;
     });
   });
-  // security camera high on the right side wall, just behind the front windows, watching the POS.
-  // It mounts on solid wall (the glass runs right up to the corner), bracket at +x, lens toward -x.
-  const CAM = { x: 5.62, z: -0.95, y: 2.45 };
-  const camBox = box(0.35, 0.28, 0.3, lam(0x2a2a2a), 5.75, CAM.y + 0.15, CAM.z);
-  const camLens = add(new THREE.PlaneGeometry(0.26, 0.19), glow(0x5f7a73), 5.59, CAM.y + 0.15, CAM.z, -Math.PI / 2);
-  // lens along the model's -x, aimed at the POS on the counter's corner (3.95, -3.95)
-  const camYaw = Math.atan2(-(-3.95 - CAM.z), CAM.x - 3.95);
-  loadProp(PROP_URL.camera, { place: { at: [CAM.x, CAM.z], height: 0.36, y: CAM.y, rotateY: -camYaw } }).then((model) => {
+  // security camera on the header above the front windows, in the right-hand corner, watching the POS.
+  // Sam's model: lens toward -x, wall plate facing +x (the cable hangs off the back). The plate goes flat-ish
+  // on the header (inner face z = 0, above the glass at WIN.y1); the body is swung ~20deg toward the register.
+  const CAM = { x: 5.3, y: WIN.y1 + 0.04, plate: 0.17 }; // plate: origin-to-plate distance at this scale
+  const POS_AT = { x: 3.95, z: -3.95 };
+  const camYaw = Math.atan2(POS_AT.z - -0.2, CAM.x - POS_AT.x); // model +x (plate) -> (cos, -sin), lens -> (-cos, sin)
+  const plateN = { x: Math.cos(camYaw), z: -Math.sin(camYaw) };
+  const camAt: [number, number] = [CAM.x - plateN.x * (CAM.plate - 0.01), -0.01 - plateN.z * (CAM.plate - 0.01)];
+  const camBox = box(0.3, 0.22, 0.34, lam(0x2a2a2a), CAM.x, CAM.y + 0.22, -0.2);
+  const camLens = add(new THREE.PlaneGeometry(0.2, 0.15), glow(0x5f7a73), CAM.x, CAM.y + 0.22, -0.375, Math.PI);
+  loadProp(PROP_URL.camera, { place: { at: camAt, height: 0.36, y: CAM.y, rotateY: camYaw } }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
     camBox.visible = camLens.visible = false;
     scene.add(model);
+    egg(model, 'camera');
   });
 
   // ---- staff picks endcap (the Picker, in the world), against the front wall by the counter
@@ -1299,6 +1416,35 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     react: (clip: ClerkClip) => clerk.react(clip),
     setBargains,
     setView,
+    poke(id: EggId): PokeResult {
+      const obj = eggs.get(id);
+      if (id === 'ficus' && obj) wobble(obj, 'sway', 1.2);
+      if (id === 'baskets' && obj) wobble(obj, 'hop', 0.6);
+      if (id === 'camera' && obj) wobble(obj, 'pan', 1.6);
+      if (id === 'corner-tv') {
+        channel = (channel + 1) % CHANNELS.length;
+        osd = 2.2;
+        tvStatic = reduce ? 0 : 0.25;
+        return { channel: CHANNELS[channel] };
+      }
+      if (id === 'open-sign') {
+        // a stutter; every third poke it gives up for a few seconds
+        signPokes++;
+        const dies = signPokes % 3 === 0;
+        let t = 0;
+        anims.push((dt) => {
+          t += dt;
+          const dark = dies ? t < 4 : t < 0.5 && Math.sin(t * 60) > 0;
+          openSign.visible = !dark;
+          if (dies ? t >= 4 : t >= 0.5) {
+            openSign.visible = true;
+            return false;
+          }
+          return true;
+        });
+        return { off: dies };
+      }
+    },
     askFor,
     spotlight,
     hit,
@@ -1311,6 +1457,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       else keys.delete(code);
     },
     update(dt, t) {
+      if (osd > 0) osd -= dt;
+      if (tvStatic > 0) tvStatic -= dt;
+      for (let i = anims.length - 1; i >= 0; i--) if (!anims[i](dt)) anims.splice(i, 1);
       screenTicks.forEach((tick) => tick(t));
       // the dying tube: mostly on, then a stutter every few seconds
       if (flicker && !reduce && (flickerT -= dt) <= 0) {

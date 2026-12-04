@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { StoreItem } from '../data/inventory';
-import { isDemoItem } from '../data/demo';
+import { coverSources } from '../engine/shelfArt';
 import { formatPlaytime } from '../lib/checkout';
 import { formatPrice, type Sale } from '../data/useStoreSales';
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
-/** Steam portrait art, then the header image, then a procedural cover. */
+/** Steam portrait art, then the header image (or the bundled local covers), then a procedural cover. */
 export function CoverArt({ item, color, className = '' }: { item: StoreItem; color: number; className?: string }) {
-  const sources = isDemoItem(item.appId) ? [] : ([item.capsuleUrl, item.coverUrl, item.headerUrl].filter(Boolean) as string[]);
+  const sources = coverSources(item);
   const [idx, setIdx] = useState(0);
   useEffect(() => setIdx(0), [item.appId]);
   if (idx < sources.length) {
