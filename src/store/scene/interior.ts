@@ -13,6 +13,7 @@ import {
   counterFrontTexture,
   counterTopTexture,
   laminateTexture,
+  outsideViewTexture,
   pegboardTexture,
   priceRailTexture,
   repeatOf,
@@ -22,10 +23,10 @@ import {
   wornPathTexture,
 } from '../engine/surfaces';
 import { loadCover } from '../engine/shelfArt';
-import { DOOR_SKY, phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
+import { phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
-import { neonWordTexture, standoffs } from '../engine/neon';
+import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { loadProp } from '../engine/props';
 import { ShelfArt } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
@@ -206,22 +207,84 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   wall(W, H, 0.2, 0, H / 2, -D);
   wall(0.2, H, D, -W / 2, H / 2, -D / 2);
   wall(0.2, H, D, W / 2, H / 2, -D / 2);
-  wall(4.75, H, 0.2, -3.65, H / 2, 0.1);
-  wall(4.75, H, 0.2, 3.65, H / 2, 0.1);
+  // front wall: store windows either side of the door, matching the storefront outside
+  // (glass from x 1.6 to the side wall, sill 0.3 m, header from 2.7 m)
+  const WIN = { x0: 1.6, y0: 0.3, y1: 2.7 };
+  const winW = W / 2 - 0.1 - WIN.x0;
+  const winX = WIN.x0 + winW / 2;
+  [-1, 1].forEach((s) => {
+    wall(WIN.x0 - 1.25, H, 0.2, s * (1.25 + (WIN.x0 - 1.25) / 2), H / 2, 0.1); // pillar beside the door
+    wall(winW + 0.1, WIN.y0, 0.2, s * winX, WIN.y0 / 2, 0.1); // sill
+    wall(winW + 0.1, H - WIN.y1, 0.2, s * winX, (H + WIN.y1) / 2, 0.1); // header
+  });
   wall(2.5, 0.9, 0.2, 0, H - 0.45, 0.1);
   panel(W - 0.2, 0, -D + 0.105, 0);
   panel(D, -W / 2 + 0.105, -D / 2, Math.PI / 2);
   panel(D, W / 2 - 0.105, -D / 2, -Math.PI / 2);
-  panel(4.725, -3.6375, -0.005, Math.PI);
-  panel(4.725, 3.6375, -0.005, Math.PI);
   // magenta chair rail on top of the panelling
   const stripe = lam(0xef5dff);
   [-W / 2 + 0.11, W / 2 - 0.11].forEach((x) => box(0.02, 0.14, D, stripe, x, 1.05, -D / 2));
   box(W, 0.14, 0.02, stripe, 0, 1.05, -D + 0.11);
 
   // daylight through the front door follows the player's clock
-  const doorSky = add(new THREE.PlaneGeometry(3, 2.6), new THREE.MeshBasicMaterial({ color: DOOR_SKY[phaseFor()], fog: false }), 0, 1.3, 0.6, Math.PI);
-  const skyClock = window.setInterval(() => doorSky.material.color.setHex(DOOR_SKY[phaseFor()]), 60_000);
+  // the lot outside, seen through the windows and the door; repainted when the time of day changes
+  let outsidePhase = phaseFor();
+  const outsideM = new THREE.MeshBasicMaterial({ map: outsideViewTexture(outsidePhase), fog: false });
+  add(new THREE.PlaneGeometry(W + 4, H + 1), outsideM, 0, H / 2, 2.5, Math.PI);
+  const skyClock = window.setInterval(() => {
+    const p = phaseFor();
+    if (p === outsidePhase) return;
+    outsidePhase = p;
+    outsideM.map?.dispose();
+    outsideM.map = outsideViewTexture(p);
+    outsideM.needsUpdate = true;
+  }, 60_000);
+  // glass, frames, and what's taped to the windows: poster backs, the vinyl lettering and the
+  // OPEN sign, all seen from behind (mirrored), where the storefront has them
+  const frameM = lam(0x3b3848);
+  const glassM = new THREE.MeshBasicMaterial({ color: 0x9fc8d8, transparent: true, opacity: 0.1, depthWrite: false });
+  [-1, 1].forEach((s) => {
+    add(new THREE.PlaneGeometry(winW, WIN.y1 - WIN.y0), glassM, s * winX, (WIN.y0 + WIN.y1) / 2, 0.0, Math.PI);
+    box(winW, 0.06, 0.08, frameM, s * winX, WIN.y0 + 0.03, -0.02);
+    box(winW, 0.06, 0.08, frameM, s * winX, WIN.y1 - 0.03, -0.02);
+    box(0.06, WIN.y1 - WIN.y0, 0.08, frameM, s * (WIN.x0 + 0.03), (WIN.y0 + WIN.y1) / 2, -0.02);
+    box(0.06, WIN.y1 - WIN.y0, 0.08, frameM, s * winX, (WIN.y0 + WIN.y1) / 2, -0.02); // mullion
+  });
+  // the glass door, from inside: two panes, a centre stile, chrome push bars
+  add(new THREE.PlaneGeometry(2.3, 2.55), glassM, 0, 1.3, 0.02, Math.PI);
+  box(0.05, 2.55, 0.06, frameM, 0, 1.3, 0.0);
+  box(2.4, 0.08, 0.08, frameM, 0, 2.62, 0.0);
+  [-0.45, 0.45].forEach((x) => box(0.5, 0.04, 0.05, lam(0xd7d9de), x, 1.05, -0.06));
+  const posterBack = lam(0xd8d4c8);
+  [-5.4, -4.4, 4.4, 5.4].forEach((x) => add(new THREE.PlaneGeometry(0.75, 1.05), posterBack, x, 1.35, -0.015, Math.PI));
+  const vinyl = (text: string, color: string, x: number) =>
+    add(
+      new THREE.PlaneGeometry(4.2, 0.32),
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        alphaTest: 0.5,
+        map: canvasTexture(256, 20, (g, w, h) => {
+          g.clearRect(0, 0, w, h);
+          g.translate(w, 0);
+          g.scale(-1, 1); // read from inside, the lettering is backwards
+          g.fillStyle = color;
+          g.font = 'bold 14px monospace';
+          g.textAlign = 'center';
+          g.fillText(text, w / 2, 15);
+        }),
+      }),
+      x,
+      2.42,
+      -0.012,
+      Math.PI,
+    );
+  vinyl('NOW RENTING · PC GAMES', '#ef5dff', -3.9);
+  vinyl('NEW ARRIVALS WEEKLY', '#2b1e4a', 3.9);
+  const openBack = neonOpenTexture();
+  openBack.repeat.x = -1; // the back of the sign
+  openBack.offset.x = 1;
+  openBack.wrapS = THREE.RepeatWrapping;
+  add(new THREE.PlaneGeometry(1.3, 0.57), new THREE.MeshBasicMaterial({ map: openBack, transparent: true, depthWrite: false }), -2.3, 1.8, -0.03, Math.PI);
 
   // fluorescent troffers set into the grid; one tube at the back is on its way out
   const trofferOn = new THREE.MeshBasicMaterial({ map: trofferTexture(), fog: false });
@@ -560,18 +623,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   dress(PROP_URL.gumball, -3.1, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // the arcade corner
   dress(PROP_URL.watercooler, -2.45, -D + 0.35, 1.25, 0, [0.5, 0.45]); // next to the gumball machine, under the poster
   dress(PROP_URL.hightop, -5.15, -D + 2.0, 1.05, 0, [0.8, 0.8]); // in front of the arcade cabinets
-  // snack rack at the end of the counter, facing the floor. Its texture was cut to 128px offline
-  // and it takes extra vertex wobble here, so the generator's nonsense labels read as colour only.
-  block(2.95, -3.85, 0.6, 1.3);
-  loadProp(PROP_URL.snacks, { place: { at: [3.0, -3.85], height: 1.12, rotateY: -Math.PI / 2 }, snapRes: 160, tint: 0xb0a79c }).then((model) => {
-    if (!model) return;
-    if (!alive) return disposeScene(model);
-    scene.add(model);
-  });
-
-  // a TV hung from the ceiling over the walkway into the middle aisle: same attract loop as the cart
+  // a TV hung from the ceiling in the front corner behind the counter, over the Overdue board and
+  // clear of the neon, angled at the floor: same loop as the cart
   loadProp(PROP_URL.crt, {
-    place: { at: [-0.2, -4.6], height: 1.0, y: H - 1.0 },
+    place: { at: [5.4, -0.75], height: 1.0, y: H - 1.0, rotateY: -1.95 },
     screens: [{ center: [0, 0.49, 0.495], size: [0.6, 0.44], texture: tvScreen }],
   }).then((model) => {
     if (!model) return;
@@ -604,7 +659,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const bars = ['#ff3c38', '#ffd866', '#5ac8fa', '#ef5dff', '#ff9f43', '#2ed3b7', '#f6f3ea'];
     for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) px(g, bars[(r * 4 + c * 3) % bars.length], 1 + c * 4, 1 + r * 4 + (c % 2), 3, 3);
   });
-  box(0.12, 0.24, 0.3, [lam(0x2a2a2a), lam(0xffffff, { map: candyTex }), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a)], 3.6, 1.23, -1.4);
+  const candyBox = box(0.12, 0.24, 0.3, [lam(0x2a2a2a), lam(0xffffff, { map: candyTex }), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a)], 3.6, 1.23, -1.4);
+  // Sam's snack rack, countertop size, at the door end of the counter (the candy box stands in).
+  // Its texture was cut to 128px offline and it takes extra vertex wobble here, so the generator's
+  // nonsense labels read as colour only.
+  loadProp(PROP_URL.snacks, { place: { at: [3.85, -1.35], height: 0.5, rotateY: -Math.PI / 2, y: 1.11 }, snapRes: 160, tint: 0xb0a79c }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    candyBox.visible = false;
+    scene.add(model);
+  });
   // the UNPLAYED neon behind SAM: bare magenta tube held off the wall on standoffs (engine/neon)
   const neonSign = new THREE.Group();
   neonSign.position.set(W / 2 - 0.1, 2.45, -2.6);

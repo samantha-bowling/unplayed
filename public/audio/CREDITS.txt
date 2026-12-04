@@ -1,9 +1,9 @@
-In-store music (CC0, public domain dedication), from OpenGameArt.org:
+In-store music by Kevin MacLeod (incompetech.com), licensed under Creative Commons:
+By Attribution 4.0 License, https://creativecommons.org/licenses/by/4.0/
 
-- "Two Left Socks" by congusbongus
-  https://opengameart.org/content/two-left-socks  (CC0)
-- "Elevator Music 2" by Pro Sensory (Alex McCulloch)
-  https://opengameart.org/content/elevator-music-2  (CC0; the author asks to be credited by name)
+- "Night in Venice" Kevin MacLeod (incompetech.com)  (plays 8 PM - 6 AM)
+- "Deuces" Kevin MacLeod (incompetech.com)           (plays 6 AM - 8 PM)
 
 Converted to 112 kbps MP3 for the store. The "ceiling speaker" sound is a live filter in the
-page (src/store/engine/storeRadio.ts); the files are unaltered otherwise.
+page (src/store/engine/storeRadio.ts); the recordings are otherwise unaltered. The store shows
+the credit while a track plays.

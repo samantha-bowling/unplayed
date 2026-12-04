@@ -536,7 +536,7 @@ function GameCanvas({
 
       <div className="pointer-events-auto absolute right-3 top-14 flex max-w-[60vw] items-center gap-2">
         {track && !muted && (
-          <span className="hidden truncate border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-[10px] uppercase text-[#f6f3ea] sm:block" title="CC0 music from OpenGameArt.org">
+          <span className="hidden truncate border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-[10px] uppercase text-[#f6f3ea] sm:block" title={`${track.title} by ${track.artist}. ${track.license}.`}>
             ♪ {track.title} · {track.artist}
           </span>
         )}

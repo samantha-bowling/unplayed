@@ -28,8 +28,16 @@ export interface Stage {
 }
 
 export interface PixelRendererOptions {
-  /** Screen pixels per scene pixel, vertically. 3 = Pixel 3D default. */
-  divisor?: number;
+  /** Rows of the low-res image, roughly: the pixel size is the whole number closest to this. */
+  rows?: number;
+}
+
+/** Default chunkiness: rows of the low-res image (it used to be a third of the window, ~250 on a laptop). */
+export const PIXEL_ROWS = 380;
+let defaultRows = PIXEL_ROWS;
+/** Override the default (the dev preview's ?rows=, for tuning by eye). */
+export function setPixelRows(rows: number) {
+  defaultRows = rows;
 }
 
 export function webglAvailable(): boolean {
@@ -50,16 +58,17 @@ export class PixelRenderer {
   private raf = 0;
   private last = 0;
   private ro: ResizeObserver | null = null;
-  private divisor: number;
+  private rows: number;
   private onVis = () => {
     // Don't accumulate a huge dt while the tab was hidden.
     this.last = performance.now();
   };
 
   constructor(private canvas: HTMLCanvasElement, opts: PixelRendererOptions = {}) {
-    this.divisor = opts.divisor ?? 3;
+    this.rows = opts.rows ?? defaultRows;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(1);
+    // render at the screen's real resolution, so the final upscale is a whole number of device pixels
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.target = new THREE.WebGLRenderTarget(2, 2, {
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
@@ -128,9 +137,12 @@ export class PixelRenderer {
     const w = Math.max(2, this.canvas.clientWidth);
     const h = Math.max(2, this.canvas.clientHeight);
     this.renderer.setSize(w, h, false);
-    hiResUniforms.uScreen.value.set(w, h);
-    const th = Math.max(2, Math.round(h / this.divisor));
-    this.target.setSize(Math.max(2, Math.round((th * w) / h)), th);
+    const buf = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    hiResUniforms.uScreen.value.copy(buf);
+    // a whole-number pixel size near the target row count: every pixel is the same size, and the
+    // look holds from a laptop to a 4K screen instead of always being a third of the window
+    const px = Math.max(1, Math.round(buf.y / this.rows));
+    this.target.setSize(Math.max(2, Math.round(buf.x / px)), Math.max(2, Math.round(buf.y / px)));
     if (this.stage) {
       this.stage.camera.aspect = w / h;
       this.stage.camera.updateProjectionMatrix();

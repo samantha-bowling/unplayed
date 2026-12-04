@@ -318,3 +318,46 @@ export function marqueeTexture(title: string, color: string) {
     g.fillText(title, w / 2, h / 2);
   });
 }
+
+/**
+ * The parking lot seen through the front windows and door from inside: sky by time of day, the
+ * strip mall across the lot, a street lamp, painted stripes. One wide backdrop behind the glass.
+ */
+export function outsideViewTexture(phase: 'dawn' | 'day' | 'dusk' | 'night') {
+  const sky = { dawn: ['#9fb4e0', '#d8b4c0'], day: ['#7ec8f0', '#a8d8f0'], dusk: ['#4a2f62', '#8a5070'], night: ['#0d0b1e', '#1a1730'] }[phase];
+  const dark = phase === 'night' || phase === 'dusk';
+  const rnd = seeded(2002);
+  return canvasTexture(256, 64, (g, w, h) => {
+    px(g, sky[0], 0, 0, w, 24);
+    px(g, sky[1], 0, 24, w, 10);
+    if (phase === 'night') for (let i = 0; i < 40; i++) px(g, '#d8dcff', Math.floor(rnd() * w), Math.floor(rnd() * 22), 1, 1);
+    // the strip mall across the lot: low blocks, a few lit windows and one sign
+    for (let x = 0; x < w; ) {
+      const bw = 18 + Math.floor(rnd() * 26);
+      const bh = 6 + Math.floor(rnd() * 6);
+      px(g, dark ? '#16131f' : '#6d6a7a', x, 34 - bh, bw - 1, bh);
+      if (dark && rnd() > 0.4) px(g, rnd() > 0.5 ? '#ffd866' : '#9fc8d8', x + 3, 34 - bh + 2, bw - 8, 2);
+      x += bw;
+    }
+    px(g, dark ? '#ff3c38' : '#c84ac8', 150, 25, 22, 3); // somebody's sign
+    // the lot: asphalt, stripes, curb
+    px(g, dark ? '#24222c' : '#403e48', 0, 34, w, h - 34);
+    for (let x = 6; x < w; x += 22) px(g, dark ? '#4a4858' : '#d8d6e0', x, 40, 1, 12);
+    px(g, dark ? '#4a4858' : '#6a6878', 0, h - 6, w, 6);
+    // a street lamp and its pool of light
+    px(g, '#3b3848', 196, 16, 1, 40);
+    px(g, '#3b3848', 196, 16, 8, 1);
+    if (dark) {
+      g.fillStyle = 'rgba(255,179,90,0.28)';
+      g.beginPath();
+      g.ellipse(203, 52, 20, 6, 0, 0, Math.PI * 2);
+      g.fill();
+      px(g, '#ffb35a', 202, 17, 3, 2);
+    } else px(g, '#6a604c', 202, 17, 3, 2);
+    // a parked hatchback
+    px(g, dark ? '#20304a' : '#2c4a8a', 60, 44, 20, 6);
+    px(g, dark ? '#2a3a56' : '#3c5a9a', 64, 40, 11, 4);
+    px(g, '#0b0b0b', 62, 50, 4, 2);
+    px(g, '#0b0b0b', 74, 50, 4, 2);
+  });
+}
