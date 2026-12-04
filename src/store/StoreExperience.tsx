@@ -13,6 +13,10 @@ import { checkout } from './lib/checkout';
 import { hiddenGems } from './lib/picker';
 import { useLeaderboardData } from '@/hooks/use-leaderboard-data';
 import { dustGrade } from './lib/dustGrade';
+import { buildMembership } from './lib/membership';
+import { MembershipCard } from './ui/MembershipCard';
+import { useAuth } from '@/context/AuthContext';
+import { useProfile } from '@/hooks/use-profile';
 import { setSfxMuted, sfx } from './engine/sfx';
 import { BoxBack } from './ui/BoxBack';
 import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
@@ -49,7 +53,7 @@ const EGG_LABELS: Record<EggId, string> = {
   camera: 'Security camera',
   baskets: 'Baskets',
 };
-type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust';
+type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -69,6 +73,20 @@ function defaultMode(): 'game' | 'lite' {
 export default function StoreExperience({ demo = false, mode: forcedMode, startInside = false, phase = 'auto', onExit, onClassic, fixture }: StoreExperienceProps) {
   const stock = useStoreInventory({ demo, rows: fixture?.rows });
   const { inventory, status, isDemo } = stock;
+  const { user } = useAuth();
+  const { profile } = useProfile();
+  const membership = useMemo(
+    () =>
+      inventory.total
+        ? buildMembership(inventory, {
+            id: user?.id,
+            name: profile?.profile_username || profile?.steam_name,
+            createdAt: profile?.created_at,
+            publicProfile: profile?.profile_visibility === 'public',
+          })
+        : null,
+    [inventory, user?.id, profile],
+  );
   // the Turbo Dust cabinet's HIGH SCORES: the real dust leaderboard when it loads, your own hours until then
   const board = useLeaderboardData('dust');
   const highScores = useMemo(() => {
@@ -241,6 +259,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setPanel('openbox');
         api.current?.react('whatever');
         say(['Open box. You tried these for like four minutes.', 'Like new. Give one a real shot.']);
+      } else if (hit.kind === 'card') {
+        setHeld(null);
+        setPanel('card');
+        api.current?.react('acknowledge');
+        say([pick(["Here. Your card. Don't lose it.", "Laminated it myself. Don't ask.", 'Your card. It says a lot about you. Mostly bad.'])]);
       } else if (hit.kind === 'lights') {
         sfx.knock();
         setClosedUp((c) => {
@@ -388,6 +411,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             }}
           />
         )}
+        {panel === 'card' && membership && <MembershipCard membership={membership} onClose={() => setPanel('none')} />}
         {panel === 'dust' && <DustReport grade={dustGrade(inventory)} onShowMe={(item) => { setPanel('none'); showMe(item); }} onClose={() => setPanel('none')} />}
         {panel === 'receipt' && <Receipt inventory={inventory} onClose={() => setPanel('none')} />}
         {panel === 'terminal' && <Terminal inventory={inventory} onCheckout={doCheckout} onShowMe={showMe} onClose={() => setPanel('none')} />}
@@ -655,7 +679,7 @@ function GameCanvas({
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
       const h = apiRef.current.hit(ndc(e));
-      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
     } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
     setHover(label);
   };
