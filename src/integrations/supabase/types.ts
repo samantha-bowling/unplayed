@@ -1051,34 +1051,6 @@ export type Database = {
           username: string | null
         }
         ComputedFields: never
-        Insert: {
-          clean_ranking?: number | null
-          clean_score?: number | null
-          dust_score?: number | null
-          id?: string | null
-          is_anonymous?: boolean | null
-          library_value_cents?: number | null
-          previous_ranking?: number | null
-          rank_change?: number | null
-          ranking?: number | null
-          snapshot_date?: string | null
-          user_id?: never
-          username?: string | null
-        }
-        Update: {
-          clean_ranking?: number | null
-          clean_score?: number | null
-          dust_score?: number | null
-          id?: string | null
-          is_anonymous?: boolean | null
-          library_value_cents?: number | null
-          previous_ranking?: number | null
-          rank_change?: number | null
-          ranking?: number | null
-          snapshot_date?: string | null
-          user_id?: never
-          username?: string | null
-        }
         Relationships: []
       }
       steam_errors_last_24h: {
@@ -1302,6 +1274,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      prune_old_logs: { Args: Record<PropertyKey, never>; Returns: Json }
       recalculate_all_dust_scores: {
         Args: Record<PropertyKey, never>
         Returns: {
