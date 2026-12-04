@@ -46,6 +46,20 @@ All of these use the same rules. The saved tables are recalculated together (`ca
 - **Dust page:** the played-percentage tooltip says 30+ minutes.
 - **Picker's "oldest games" source:** it could include unreleased games for small libraries. It now uses released games only, the same as the saved shelf life.
 
+### From the production check (2026-12-03)
+
+| Number | Result |
+| --- | --- |
+| Total games, unplayed games, library value, unplayed value, Spend page, leaderboard | Matched for all 464 users |
+| Saved dust score | Off for 73 users |
+| Per-game dust | Off for 86 users |
+| Library rows with a stale dust score | 0 |
+| Games whose dust price and value price disagree | 1 |
+
+**Dust drift (73 and 86 users):** gaps were small (for example, 99,909 vs 99,891). Enrichment had updated game details since the evening recalculation, which rescored those users' games. The saved totals would have caught up within 12 hours. Now any change to a user's library rows (including a rescore) gets them refreshed on the next 10-minute run.
+
+**Price mismatch (1 game, 10170):** enrichment's per-game lookup (`appdetails`) had overwritten the store price with "unknown", so dust used an unknown price while library value used $0. Enrichment no longer writes prices; the store lookup is the only source. The game is aligned by the SQL below.
+
 ## Known, not changed
 
 - Session depth (Clean Score) averages every game with any playtime, including 1–29-minute ones. Recently played counts any game launched in 30 days. Both are by design: they measure activity, not "played".
@@ -156,6 +170,72 @@ grant select on public.leaderboard_entries to anon, authenticated;
 
 Expected: "Success. No rows returned".
 
-## 3. Merge and publish
+## 3. Fresher saved numbers, and the price mismatch
 
-There are no edge functions to deploy.
+```sql
+-- 1. Refresh saved numbers within about 10 minutes of a change, not only when
+--    they're 12 hours old. A game's details changing (enrichment, a price
+--    re-check) rescores everyone's copy of it, and that touches their library
+--    rows; those users are now picked up on the next run.
+create or replace function public.refresh_stale_saved_numbers(
+  p_limit integer default 40,
+  p_max_age interval default interval '12 hours'
+)
+returns integer
+language plpgsql
+security definer
+set search_path = pg_temp, public
+set statement_timeout = '120s'
+as $$
+declare
+  u uuid;
+  n integer := 0;
+begin
+  for u in
+    select x.user_id
+    from (
+      select ug.user_id, max(ug.updated_at) as changed_at
+      from public.user_games ug
+      group by ug.user_id
+    ) x
+    left join public.user_metrics m on m.user_id = x.user_id
+    where m.last_calculated is null
+       or m.last_calculated < now() - p_max_age
+       or x.changed_at > m.last_calculated
+    order by m.last_calculated asc nulls first
+    limit p_limit
+  loop
+    begin
+      perform public.calculate_user_metrics_with_clean_score_internal(u);
+      perform public.refresh_user_dust_breakdowns_internal(u);
+      n := n + 1;
+    exception when others then
+      raise warning 'refresh_stale_saved_numbers: user % failed: %', u, sqlerrm;
+    end;
+  end loop;
+  return n;
+end;
+$$;
+revoke execute on function public.refresh_stale_saved_numbers(integer, interval) from public, anon, authenticated;
+grant execute on function public.refresh_stale_saved_numbers(integer, interval) to service_role;
+
+-- 2. Games whose dust price and value price disagree (enrichment's per-game
+--    lookup overwrote the store price; it no longer writes prices). Align them
+--    to the store price; this rescores everyone's copy of those games.
+with fixed as (
+  update public.games g
+     set price_cents = public.validate_and_clean_game_price(gp.initial_price_cents)
+    from public.game_prices gp
+   where gp.app_id = g.id
+     and gp.initial_price_cents is not null
+     and public.validate_and_clean_game_price(gp.initial_price_cents) is distinct from g.price_cents
+  returning g.id
+)
+select count(*) as games_aligned from fixed;
+```
+
+Expected: `games_aligned` = 1.
+
+## 4. Merge, deploy, publish
+
+Deploy `fetch-steam-app-details` (it no longer writes prices), then publish.
