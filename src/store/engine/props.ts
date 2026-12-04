@@ -38,6 +38,10 @@ export interface PropScreen {
   center: [number, number, number];
   size: [number, number];
   texture: THREE.Texture;
+  /** Lean back about x, in radians (negative = top away from the viewer), for tilted CRTs. */
+  tilt?: number;
+  /** CRT scanlines; off for backlit signs like arcade marquees. */
+  scanlines?: boolean;
 }
 
 export interface PropOptions {
@@ -56,7 +60,7 @@ export interface PropOptions {
 const loader = new GLTFLoader();
 
 /** Unlit, full-res CRT glass: scanlines, a soft edge vignette, hidden behind anything in the low-res scene. */
-export function crtScreenMaterial(map: THREE.Texture) {
+export function crtScreenMaterial(map: THREE.Texture, scanlines = true) {
   map.magFilter = THREE.NearestFilter;
   map.minFilter = THREE.NearestFilter;
   map.generateMipmaps = false;
@@ -77,12 +81,12 @@ export function crtScreenMaterial(map: THREE.Texture) {
         '#include <dithering_fragment>',
         `#include <dithering_fragment>
 float row = step(2.0, mod(floor(gl_FragCoord.y), 4.0));
-gl_FragColor.rgb *= 1.0 - row * 0.22;
+gl_FragColor.rgb *= 1.0 - row * ${scanlines ? '0.22' : '0.0'};
 vec2 e = abs(vCrtUv - 0.5) * 2.0;
 gl_FragColor.rgb *= 1.0 - 0.45 * pow(max(e.x, e.y), 4.0);`,
       );
   };
-  mat.customProgramCacheKey = () => 'crt-screen';
+  mat.customProgramCacheKey = () => `crt-screen-${scanlines}`;
   return mat;
 }
 
@@ -129,8 +133,9 @@ export function loadProp(url: string, opts: PropOptions): Promise<THREE.Group | 
         }
 
         (opts.screens ?? []).forEach((s) => {
-          const glass = new THREE.Mesh(new THREE.PlaneGeometry(s.size[0], s.size[1]), crtScreenMaterial(s.texture));
+          const glass = new THREE.Mesh(new THREE.PlaneGeometry(s.size[0], s.size[1]), crtScreenMaterial(s.texture, s.scanlines ?? true));
           glass.position.set(...s.center);
+          glass.rotation.x = s.tilt ?? 0;
           glass.name = 'screen';
           glass.layers.set(HI_RES_LAYER);
           model.add(glass);
