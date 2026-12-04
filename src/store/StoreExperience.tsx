@@ -54,7 +54,7 @@ const EGG_LABELS: Record<EggId, string> = {
   baskets: 'Baskets',
   bob: 'Bob',
 };
-type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card';
+type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -246,6 +246,13 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             say([`That's the stockroom. ${n} game${n === 1 ? '' : 's'} you hid.`, "Employees only. Here's the list."]);
           } else say(['Stockroom. Employees only.', 'Nothing back there but my lunch. And Bob.']);
         }
+      } else if (hit.kind === 'photo') {
+        // lean in to look at the old store; going there is the player's call
+        setHeld(null);
+        setPanel('photo');
+        api.current?.lean('photo');
+        api.current?.react('nod-lengthy');
+        say(["That's our first location.", 'We used to be a website. It still works, if you want to go look.']);
       } else if (hit.kind === 'backlog-exit') {
         api.current?.leaveBacklog();
       } else if (hit.kind === 'bargain') {
@@ -333,7 +340,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         return false;
       });
       // the kiosk catalog uses Escape to go back a screen, and logs itself off
-      setPanel((p) => (p === 'catalog' ? p : 'none'));
+      setPanel((p) => {
+        if (p === 'photo') api.current?.lean(null);
+        return p === 'catalog' ? p : 'none';
+      });
       setHeld((h) => {
         if (h) api.current?.spotlight(null);
         return null;
@@ -433,6 +443,32 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           />
         )}
         {panel === 'card' && membership && <MembershipCard membership={membership} onClose={() => setPanel('none')} />}
+        {panel === 'photo' && (
+          <div className="pointer-events-auto w-full max-w-sm border-[3px] border-black bg-[#f2eedd] p-4 font-mono text-[#1b1c22] shadow-[6px_6px_0_#000]">
+            <p className="text-[10px] font-bold tracking-widest text-[#8a6a1c]">OUR FIRST LOCATION</p>
+            <p className="mt-1 text-sm">Unplayed v1, the site before the store. A time capsule: look around, nothing there saves.</p>
+            <div className="mt-3 flex gap-2">
+              <a
+                href={`${import.meta.env.BASE_URL}v1/index.html`}
+                target="_blank"
+                rel="noopener"
+                className="flex-1 border-[3px] border-black bg-[#a3f7bf] px-3 py-2 text-center text-sm font-bold shadow-[3px_3px_0_#000]"
+                onClick={() => say(['Wipe your feet.'])}
+              >
+                Visit the old store ▸
+              </a>
+              <button
+                className="border-[3px] border-black px-3 py-2 text-sm font-bold"
+                onClick={() => {
+                  api.current?.lean(null);
+                  setPanel('none');
+                }}
+              >
+                Back
+              </button>
+            </div>
+          </div>
+        )}
         {panel === 'dust' && <DustReport grade={dustGrade(inventory)} onShowMe={(item) => { setPanel('none'); showMe(item); }} onClose={() => setPanel('none')} />}
         {panel === 'receipt' && <Receipt inventory={inventory} onClose={() => setPanel('none')} />}
         {panel === 'terminal' && <Terminal inventory={inventory} onCheckout={doCheckout} onShowMe={showMe} onClose={() => setPanel('none')} />}
@@ -705,7 +741,7 @@ function GameCanvas({
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
       const h = apiRef.current.hit(ndc(e));
-      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'backlog-exit' ? 'Back to the sales floor' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Back to the sales floor' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
     } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
     setHover(label);
   };
