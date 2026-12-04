@@ -3,6 +3,28 @@ import { disposeScene, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, labelTexture, px } from '../engine/textures';
 import { phaseFor, prefersReducedMotion, type Phase } from '../engine/timeOfDay';
 import { neonOpenTexture, neonWordTexture } from '../engine/neon';
+import { loadProp } from '../engine/props';
+import { assetUrl } from '../engine/assets';
+import {
+  asphaltTexture,
+  bulkheadTileTexture,
+  concreteTexture,
+  neighbourGlassTexture,
+  securityGateTexture,
+  storefrontGlassTexture,
+  stuccoTexture,
+} from '../engine/exteriorSurfaces';
+
+const BASE = import.meta.env.BASE_URL;
+const PROPS = {
+  trash: `${BASE}models/props/outdoortrash.glb`,
+  dropbox: `${BASE}models/props/returnboxoutside.glb`,
+  news: `${BASE}models/props/newspaper.glb`,
+};
+/** Sam's window posters (AI-made), shrunk and sun-faded offline so the detail smears out. */
+const WINDOW_POSTERS = [1, 2, 4, 3].map((n) => `${BASE}textures/posters/poster${n}.png`);
+/** The lot under each light: a multiplier on the asphalt texture. */
+const LOT_TINT: Record<Phase, number> = { night: 0x7a7898, dawn: 0xc8c0cc, day: 0xffffff, dusk: 0x948aa4 };
 
 /**
  * The strip-mall storefront. Two letters of the UNPLAYED sign flicker; the sky, lamps and window
@@ -35,12 +57,6 @@ const LOOKS: Record<Phase, PhaseLook> = {
   dusk: { sky: 0x4a2f62, fog: 0x8a5070, amb: [0x9a7aa8, 1.0], dir: [0xff9a6a, 1.0, -12, 3, 6], stars: false, clouds: true, orb: [0xff8a50, -16, 3.5, -30], lamp: 12, bulb: 0xffb35a, win: 0x92b6c6, door: 0xb0d4dc, lot: 0x2e2a36, sign: 0.8, spill: 4 },
 };
 
-const POSTERS: Array<[string, string, string, (g: CanvasRenderingContext2D) => void]> = [
-  ['DUST|KNIGHT', '#2b1e4a', '#ffd866', (g) => { px(g, '#c9d1c9', 22, 22, 4, 26); px(g, '#ffd866', 18, 44, 12, 3); px(g, '#8a5a2b', 22, 47, 4, 8); }],
-  ['BACKLOG|BLASTER', '#0e2a3a', '#a3f7bf', (g) => { px(g, '#a3f7bf', 20, 30, 8, 14); px(g, '#ef5dff', 14, 40, 20, 4); px(g, '#ffd866', 22, 46, 4, 6); }],
-  ['TUTORIAL|ISLAND', '#1d4e5a', '#ffd866', (g) => { px(g, '#e9c46a', 10, 46, 28, 6); px(g, '#8a5a2b', 22, 30, 3, 16); px(g, '#2ed3b7', 14, 26, 20, 5); }],
-  ["SALE|SEASON '97", '#5a1420', '#f6f3ea', (g) => { px(g, '#ffd866', 14, 26, 20, 16); px(g, '#f6f3ea', 22, 44, 4, 8); }],
-];
 
 export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   const scene = new THREE.Scene();
@@ -57,6 +73,26 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   const label = (text: string, w: number, h: number, bg: string, fg: string, size: number, x: number, y: number, z: number, lit = true) => {
     const t = labelTexture(text, size, bg, fg);
     return add(new THREE.PlaneGeometry(w, h), lit ? new THREE.MeshBasicMaterial({ map: t }) : lam(0xffffff, { map: t }), x, y, z);
+  };
+
+  let alive = true;
+  // a sky dome: horizon (the fog colour) up to the zenith, so the sky isn't one flat colour
+  const skyGeo = new THREE.SphereGeometry(70, 16, 12);
+  const skyCols = new Float32Array(skyGeo.attributes.position.count * 3);
+  skyGeo.setAttribute('color', new THREE.BufferAttribute(skyCols, 3));
+  const skyDome = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  scene.add(skyDome);
+  const paintSky = (zenith: number, horizon: number) => {
+    const top = new THREE.Color(zenith);
+    const low = new THREE.Color(horizon);
+    const c = new THREE.Color();
+    const pos = skyGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const k = Math.max(0, Math.min(1, pos.getY(i) / 70 / 0.45));
+      c.copy(low).lerp(top, Math.pow(k, 0.7));
+      skyCols.set([c.r, c.g, c.b], i * 3);
+    }
+    skyGeo.attributes.color.needsUpdate = true;
   };
 
   const amb = new THREE.AmbientLight(0x5a5a9a, 0.9);
@@ -85,47 +121,121 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   scene.add(stars);
 
   // lot, sidewalk, curb, stalls
-  const lotMat = lam(0x24222c);
+  const lotMat = lam(0xffffff, { map: asphaltTexture(20, 10) });
   add(new THREE.PlaneGeometry(80, 40), lotMat, 0, 0, 10).rotation.x = -Math.PI / 2;
-  box(40, 0.18, 3, lam(0x4a4858), 0, 0.09, 1.5);
-  box(40, 0.2, 0.25, lam(0x6a6878), 0, 0.1, 3.1);
-  const paint = lam(0xd8d6e0);
-  for (let x = -15; x <= 15; x += 3) box(0.12, 0.01, 4.2, paint, x, 0.01, 6.4);
-  box(30, 0.01, 0.12, paint, 0, 0.01, 8.5);
+  box(40, 0.18, 3, lam(0xffffff, { map: concreteTexture(40 / 1.5, 2) }), 0, 0.09, 1.5);
+  box(40, 0.2, 0.25, lam(0x7a7886), 0, 0.1, 3.1);
+  box(4.2, 0.205, 0.255, lam(0xb8463e), 0, 0.1, 3.1); // red curb by the door: fire lane
+  const paint = lam(0xc8c6cf);
+  for (let x = -15; x <= 15; x += 3) box(0.12, 0.012, 4.2, paint, x, 0.01, 6.4);
+  box(30, 0.012, 0.12, paint, 0, 0.01, 8.5);
+  // concrete wheel stops, one per stall, a couple knocked crooked
+  const stopM = lam(0x8a8894);
+  for (let x = -13.5; x <= 13.5; x += 3) {
+    const w = box(1.6, 0.12, 0.2, stopM, x, 0.06, 4.75);
+    w.rotation.y = Math.abs(x - 4.5) < 0.1 ? 0.12 : Math.abs(x + 10.5) < 0.1 ? -0.08 : 0;
+  }
 
-  // strip mall: closed neighbours and the store
-  const stucco = lam(0x6d6a7a);
+  // strip mall: the neighbours (open by day, gated after dark) and the store
+  const stucco = lam(0xffffff, { map: stuccoTexture('#6f6c80', 18, 2.3) });
   const trim = lam(0x3b3848);
   box(36, 4.6, 6, stucco, 0, 2.3, -3);
   box(36, 0.5, 6.2, trim, 0, 4.85, -3);
-  [-10.5, 10.5].forEach((x, i) => {
-    box(7, 2.4, 0.1, lam(0x1c1b26), x, 1.4, 0.02);
-    label(i ? 'PAWN & GOLD' : 'COIN LAUNDRY', 5, 0.7, '#2a2834', '#4a4858', 26, x, 3.6, 0.03, false);
-    label('CLOSED', 1.2, 0.3, '#1c1b26', '#5a2a2a', 18, x + 2.4, 1.9, 0.05, false);
+  const neighbours = ([
+    [-10.5, 'laundry', 'COIN LAUNDRY', '#2a6f9a', '#f6f3ea', ['dawn', 'day']],
+    [10.5, 'pawn', 'PAWN & GOLD', '#ffd866', '#5a1420', ['day']],
+  ] as const).map(([x, kind, name, bg, fg, hours]) => {
+    const gate = securityGateTexture();
+    gate.wrapS = gate.wrapT = THREE.RepeatWrapping;
+    gate.repeat.set(3, 3);
+    const gateMesh = box(7, 2.4, 0.1, lam(0xffffff, { map: gate }), x, 1.4, 0.02);
+    const glassM = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const glass = box(7, 2.4, 0.08, glassM, x, 1.4, 0.01);
+    box(7.2, 0.22, 0.3, trim, x, 2.72, 0.1); // the rolled-up gate's drum housing
+    const signOn = label(name, 5, 0.7, bg, fg, 26, x, 3.6, 0.03, false);
+    const signOff = label(name, 5, 0.7, '#2a2834', '#4a4858', 26, x, 3.6, 0.031, false);
+    const closed = label('CLOSED', 1.2, 0.3, '#1c1b26', '#5a2a2a', 18, x + 2.4, 1.9, 0.08, false);
+    const open = label('OPEN', 0.9, 0.3, '#f6f3ea', '#d7392f', 22, x + 2.6, 1.9, 0.06, false);
+    const tex = new Map<Phase, THREE.CanvasTexture>();
+    return {
+      set(phase: Phase) {
+        const isOpen = (hours as readonly Phase[]).includes(phase);
+        gateMesh.visible = closed.visible = signOff.visible = !isOpen;
+        glass.visible = open.visible = signOn.visible = isOpen;
+        if (isOpen) {
+          if (!tex.has(phase)) tex.set(phase, neighbourGlassTexture(phase, kind));
+          glassM.map = tex.get(phase)!;
+          glassM.needsUpdate = true;
+        }
+      },
+      dispose: () => tex.forEach((t) => t.dispose()),
+    };
   });
-  [-6.6, 6.6].forEach((x) => box(0.3, 4.6, 0.3, trim, x, 2.3, 0.05));
+  const pilaster = lam(0xffffff, { map: stuccoTexture('#7c788e', 0.3, 2.3) });
+  [-6.6, 6.6].forEach((x) => box(0.34, 4.6, 0.34, pilaster, x, 2.3, 0.07));
 
   // windows, posters, vinyl lettering, OPEN neon, hours card
-  const win = new THREE.MeshBasicMaterial({ color: 0x86b4c6 });
-  [-3.9, 3.9].forEach((x) => {
-    box(4.6, 2.5, 0.05, win, x, 1.45, 0.02);
+  const glassTex = new Map<string, THREE.CanvasTexture>();
+  const glassFor = (phase: Phase, kind: 'shelves' | 'counter' | 'door') => {
+    const key = `${phase}:${kind}`;
+    if (!glassTex.has(key)) glassTex.set(key, storefrontGlassTexture(phase, kind));
+    return glassTex.get(key)!;
+  };
+  const winL = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const winR = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const tile = lam(0xffffff, { map: bulkheadTileTexture(4.8) });
+  // striped canvas awnings over the two windows, sloping out over the walk
+  const awningTex = canvasTexture(48, 24, (g, w, h) => {
+    for (let x = 0; x < w; x += 4) px(g, (x / 4) % 2 ? '#e8e0cc' : '#2a8f86', x, 0, 4, h);
+    for (let x = 0; x < w; x += 6) px(g, 'rgba(0,0,0,0)', x, h - 3, 3, 3);
+  });
+  const awningM = lam(0xffffff, { map: awningTex, side: THREE.DoubleSide, alphaTest: 0.5, transparent: true });
+  [-3.9, 3.9].forEach((x, i) => {
+    box(4.6, 2.5, 0.05, i ? winR : winL, x, 1.45, 0.02);
     box(4.8, 0.12, 0.2, trim, x, 2.75, 0.05);
-    box(4.8, 0.3, 0.2, trim, x, 0.15, 0.05);
+    box(4.8, 0.3, 0.2, tile, x, 0.15, 0.05);
+    const slope = add(new THREE.PlaneGeometry(4.9, 1.25), awningM, x, 2.66, 0.72);
+    slope.rotation.x = -Math.PI / 2 + 0.33;
+    const valance = add(new THREE.PlaneGeometry(4.9, 0.2), awningM, x, 2.4, 1.31);
+    valance.rotation.x = 0;
+    box(0.04, 0.04, 1.2, trim, x - 2.42, 2.66, 0.72).rotation.x = 0.33; // the frame's side arms
+    box(0.04, 0.04, 1.2, trim, x + 2.42, 2.66, 0.72).rotation.x = 0.33;
   });
-  POSTERS.forEach(([title, bg, fg, draw], i) => {
-    const t = canvasTexture(48, 68, (g, w, h) => {
-      g.fillStyle = bg;
-      g.fillRect(0, 0, w, h);
-      draw(g);
-      g.fillStyle = fg;
-      g.font = 'bold 7px monospace';
-      g.textAlign = 'center';
-      title.split('|').forEach((l, k) => g.fillText(l, w / 2, 9 + k * 8));
+  const posterLoader = new THREE.TextureLoader();
+  WINDOW_POSTERS.forEach((url, i) => {
+    const m = new THREE.MeshBasicMaterial({ color: 0xb8bcc4 });
+    const plane = add(new THREE.PlaneGeometry(0.75, 1.05), m, [-5.4, -4.4, 4.4, 5.4][i], 1.35 + (i % 2 ? -0.04 : 0.03), 0.05);
+    plane.rotation.z = [0.015, -0.02, 0.01, -0.012][i];
+    posterLoader.load(assetUrl(url), (t) => {
+      if (!alive) return t.dispose();
+      t.magFilter = t.minFilter = THREE.NearestFilter;
+      t.generateMipmaps = false;
+      t.colorSpace = THREE.SRGBColorSpace;
+      m.map = t;
+      m.color.setHex(0xffffff);
+      m.needsUpdate = true;
     });
-    add(new THREE.PlaneGeometry(0.75, 1.05), new THREE.MeshBasicMaterial({ map: t }), [-5.4, -4.4, 4.4, 5.4][i], 1.35, 0.05);
   });
-  label('NOW RENTING · PC GAMES', 4.2, 0.32, '#9fc8d8', '#ef5dff', 20, -3.9, 2.42, 0.05);
-  label('NEW ARRIVALS WEEKLY', 4.2, 0.32, '#9fc8d8', '#2b1e4a', 20, 3.9, 2.42, 0.05);
+  // vinyl lettering on the glass, just under the awnings
+  const vinyl = (text: string, color: string, x: number) =>
+    add(
+      new THREE.PlaneGeometry(4.2, 0.32),
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        alphaTest: 0.5,
+        map: canvasTexture(256, 20, (g, w) => {
+          g.fillStyle = color;
+          g.font = 'bold 14px monospace';
+          g.textAlign = 'center';
+          g.fillText(text, w / 2, 15);
+        }),
+      }),
+      x,
+      2.12,
+      0.052,
+    );
+  vinyl('NOW RENTING · PC GAMES', '#ef5dff', -3.9);
+  vinyl('NEW ARRIVALS WEEKLY', '#f6f3ea', 3.9);
   const openSign = add(new THREE.PlaneGeometry(1.3, 0.57), new THREE.MeshBasicMaterial({ map: neonOpenTexture(), transparent: true, depthWrite: false }), -2.3, 1.8, 0.07);
   const hrs = canvasTexture(32, 40, (g) => {
     px(g, '#f6f3ea', 0, 0, 32, 40);
@@ -136,7 +246,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   add(new THREE.PlaneGeometry(0.32, 0.4), new THREE.MeshBasicMaterial({ map: hrs }), 1.25, 1.3, 0.06);
 
   // glass door
-  const doorMat = new THREE.MeshBasicMaterial({ color: 0xb8e0e8 });
+  const doorMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const door = box(1.9, 2.6, 0.05, doorMat, 0, 1.3, 0.02);
   box(0.12, 2.7, 0.18, trim, -0.98, 1.35, 0.05);
   box(0.12, 2.7, 0.18, trim, 0.98, 1.35, 0.05);
@@ -153,7 +263,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   });
 
   // the sign: UNPLAYED in neon tube on a raceway, with P and E on their last legs (engine/neon)
-  box(8.6, 1.35, 0.5, lam(0x625f72), 0, 3.6, 0.1); // fascia, same stucco family as the building
+  box(8.6, 1.35, 0.5, lam(0xffffff, { map: stuccoTexture('#645f76', 4.3, 0.7) }), 0, 3.6, 0.1); // fascia, same stucco family as the building
   box(8.8, 0.08, 0.55, lam(0xa3f7bf), 0, 2.9, 0.12);
   box(7.4, 0.07, 0.06, lam(0x4a4658), 0, 3.32, 0.38); // raceway the letters mount on, tucked under them
   const word = 'UNPLAYED';
@@ -172,9 +282,47 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   let signBoost = 1;
 
   // night drop, street lamp, a parked hatchback
-  box(0.8, 1.2, 0.7, lam(0x2c4a8a), 5.6, 0.78, 2.2);
-  box(0.55, 0.06, 0.1, lam(0x0b0b0b), 5.6, 1.15, 2.56);
-  label('GAME RETURNS', 0.7, 0.16, '#2c4a8a', '#f6f3ea', 14, 5.6, 0.85, 2.56, false);
+  // Sam's return box (its stand-in until it loads), a trash can by the door
+  // the return box stands just right of the door, against the right-hand window, where you'd see it walking up
+  const DROP = { x: 2.0, z: 0.75 };
+  const dropStandIn = [box(0.8, 1.2, 0.7, lam(0x2c4a8a), DROP.x, 0.78, DROP.z), box(0.55, 0.06, 0.1, lam(0x0b0b0b), DROP.x, 1.15, DROP.z + 0.36)];
+  const prop = (url: string, x: number, z: number, height: number, rotateY: number, then?: () => void) =>
+    loadProp(url, { place: { at: [x, z], height, rotateY, y: 0.18 }, tint: 0xffffff, dither: false }).then((m) => {
+      if (!m) return;
+      if (!alive) return disposeScene(m);
+      scene.add(m);
+      then?.();
+    });
+  prop(PROPS.dropbox, DROP.x, DROP.z, 1.25, 0, () => dropStandIn.forEach((m) => (m.visible = false)));
+  prop(PROPS.trash, -1.6, 2.45, 0.95, 0.4);
+  prop(PROPS.news, -4.4, 2.55, 1.05, 0.04); // Sam's row of newspaper boxes at the curb, facing the lot
+  // a payphone on the left pilaster: back plate, housing, handset, the blue PHONE topper
+  const steel = lam(0x9a9ca6);
+  box(0.5, 1.1, 0.05, steel, -6.6, 1.45, 0.27);
+  box(0.36, 0.5, 0.16, lam(0x6e7280), -6.6, 1.35, 0.36);
+  box(0.06, 0.26, 0.07, lam(0x1b1c22), -6.79, 1.38, 0.42);
+  box(0.16, 0.14, 0.02, lam(0xc8ccd4), -6.6, 1.42, 0.45); // keypad
+  label('PHONE', 0.46, 0.12, '#1d4f9a', '#f6f3ea', 18, -6.6, 2.07, 0.3, false);
+  // power poles and sagging lines behind the roof: they're what makes it a strip mall at the edge of town
+  const poleM = lam(0x2a2630);
+  const poles = [-22, -9, 4, 17].map((x) => {
+    box(0.26, 12, 0.26, poleM, x, 6, -11);
+    box(2.4, 0.14, 0.14, poleM, x, 11.4, -11);
+    return x;
+  });
+  const wireM = new THREE.LineBasicMaterial({ color: 0x1a1820 });
+  [-1, 0, 1].forEach((k) => {
+    for (let i = 0; i < poles.length - 1; i++) {
+      const pts: THREE.Vector3[] = [];
+      for (let s = 0; s <= 12; s++) {
+        const u = s / 12;
+        pts.push(new THREE.Vector3(poles[i] + (poles[i + 1] - poles[i]) * u, 11.5 - Math.sin(u * Math.PI) * 0.9, -11 + k * 0.01));
+      }
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireM);
+      line.position.x = k * 0.9;
+      scene.add(line);
+    }
+  });
   box(0.14, 5.2, 0.14, trim, -6.8, 2.6, 4.2);
   box(1.2, 0.1, 0.12, trim, -6.3, 5.15, 4.2);
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffb35a });
@@ -209,6 +357,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     current = k;
     const c = LOOKS[k];
     (scene.background as THREE.Color).setHex(c.sky);
+    paintSky(c.sky, c.fog);
     (scene.fog as THREE.Fog).color.setHex(c.fog);
     amb.color.setHex(c.amb[0]);
     amb.intensity = c.amb[1];
@@ -221,9 +370,12 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     orb.position.set(c.orb[1], c.orb[2], c.orb[3]);
     lamp.intensity = c.lamp;
     bulbMat.color.setHex(c.bulb);
-    win.color.setHex(c.win);
-    doorMat.color.setHex(c.door);
-    lotMat.color.setHex(c.lot);
+    winL.map = glassFor(k, 'shelves');
+    winR.map = glassFor(k, 'counter');
+    doorMat.map = glassFor(k, 'door');
+    [winL, winR, doorMat].forEach((m) => (m.needsUpdate = true));
+    lotMat.color.setHex(LOT_TINT[k]);
+    neighbours.forEach((n) => n.set(k));
     on.setScalar(c.sign >= 0.8 ? 1 : c.sign >= 0.5 ? 0.85 : 0.6); // washed out by daylight
     signBoost = c.sign;
     spill.forEach((l) => (l.intensity = c.spill));
@@ -285,7 +437,10 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
       return raycaster.intersectObject(door, false).length ? 'door' : null;
     },
     dispose() {
+      alive = false;
       window.clearInterval(clock);
+      glassTex.forEach((t) => t.dispose());
+      neighbours.forEach((n) => n.dispose());
       disposeScene(scene);
     },
   };

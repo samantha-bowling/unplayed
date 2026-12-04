@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { assetUrl } from '../engine/assets';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { applyPS1Material } from '../engine/ps1Material';
-import { useHiResLayer } from '../engine/pixelRenderer';
+import { setHiResLayer } from '../engine/pixelRenderer';
 import { prefersReducedMotion } from '../engine/timeOfDay';
 import { buildClerk } from './clerk';
 
@@ -99,7 +99,7 @@ async function modelRig(): Promise<Rig> {
   const root = gltf.scene;
   // the handoff's settings, drawn at full screen resolution like her preview (not the store's 1/3)
   applyPS1Material(root, { snapRes: 180, dither: true, scanlines: true, scanlineStrength: 0.14, occludeBy: 'scene' });
-  useHiResLayer(root);
+  setHiResLayer(root);
   root.traverse((o) => {
     o.frustumCulled = false; // skinned bounds don't follow the animation
   });

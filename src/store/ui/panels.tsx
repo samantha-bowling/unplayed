@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { pickForMe, searchStock } from '../lib/picker';
+import { CoverArt } from './BoxBack';
+import { lifetimeReceipt } from '../lib/receipt';
+import { sfx } from '../engine/sfx';
+import { prefersReducedMotion } from '../engine/timeOfDay';
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
@@ -12,6 +16,41 @@ const crtButton = 'border border-unplayed-mint px-2 py-0.5 uppercase hover:bg-un
  * The counter computer: the Picker, plus quick checkout. "Check out now" launches the game
  * straight away; "Show me" has SAM take you to it.
  */
+const CARD_W = 64;
+const CARD_GAP = 8;
+const STEP = CARD_W + CARD_GAP;
+const DECK = 30;
+const LAND = 24;
+const SPIN_MS = 3200;
+const GLYPHS = '#%&@$?!*+=<>/\\|';
+
+/** A title that resolves out of noise, left to right. */
+function useDecode(text: string, run: boolean, ms = 700) {
+  const [shown, setShown] = useState(run ? '' : text);
+  useEffect(() => {
+    if (!run) {
+      setShown(text);
+      return;
+    }
+    const t0 = performance.now();
+    let raf = 0;
+    const frame = () => {
+      const k = Math.min(1, (performance.now() - t0) / ms);
+      const fixed = Math.floor(k * text.length);
+      setShown(
+        text
+          .split('')
+          .map((ch, i) => (i < fixed || ch === ' ' ? ch : GLYPHS[Math.floor(Math.random() * GLYPHS.length)]))
+          .join(''),
+      );
+      if (k < 1) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [text, run, ms]);
+  return shown;
+}
+
 export function Terminal({
   inventory,
   onCheckout,
@@ -25,15 +64,73 @@ export function Terminal({
 }) {
   const [pick, setPick] = useState<StoreItem | null>(null);
   const [seen, setSeen] = useState<Set<number>>(new Set());
+  const [deck, setDeck] = useState<StoreItem[]>([]);
+  const [phase, setPhase] = useState<'idle' | 'spin' | 'landed'>('idle');
+  const [scramble, setScramble] = useState('');
+  const strip = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const raf = useRef(0);
   const unplayed = inventory.shelved.filter((i) => !i.played).length;
+  const colorOf = (item: StoreItem) => inventory.aisles.find((a) => a.genre === item.genre)?.color ?? 0x5d5a68;
+  const title = useDecode(pick?.title.toUpperCase() ?? '', phase === 'landed' && !prefersReducedMotion());
+
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
 
   const roll = () => {
     const next = pickForMe(inventory, seen);
-    if (next) {
-      setPick(next);
-      setSeen((s) => new Set(s).add(next.appId));
+    if (!next) return;
+    setSeen((s) => new Set(s).add(next.appId));
+    setPick(next);
+    if (prefersReducedMotion()) {
+      setPhase('landed');
+      sfx.land();
+      return;
     }
+    // a deck of random stock with tonight's pick waiting at LAND
+    const pool = inventory.shelved.filter((i) => !i.extra && i.appId !== next.appId);
+    const cards: StoreItem[] = [];
+    for (let i = 0; i < DECK; i++) cards.push(i === LAND ? next : pool[Math.floor(Math.random() * pool.length)] ?? next);
+    setDeck(cards);
+    setPhase('spin');
   };
+
+  // the spin: fast, then a long slow crawl with a tick per card, the last few hanging before they drop
+  useEffect(() => {
+    if (phase !== 'spin' || !strip.current || !viewport.current) return;
+    const center = viewport.current.clientWidth / 2 - CARD_W / 2;
+    const at = (idx: number) => center - idx * STEP;
+    const end = LAND + (Math.random() - 0.5) * 0.5; // overshoot by a hair, then settle
+    const t0 = performance.now();
+    let last = -1;
+    const frame = () => {
+      const k = Math.min(1, (performance.now() - t0) / SPIN_MS);
+      const e = 1 - Math.pow(1 - k, 4);
+      const idx = e * end;
+      strip.current!.style.transform = `translateX(${at(idx)}px)`;
+      const whole = Math.round(idx);
+      if (whole !== last) {
+        last = whole;
+        sfx.tick(0.9 + Math.random() * 0.2);
+        setScramble(
+          Array.from({ length: 10 + Math.floor(Math.random() * 8) }, () => GLYPHS[Math.floor(Math.random() * GLYPHS.length)]).join(''),
+        );
+      }
+      if (k < 1) raf.current = requestAnimationFrame(frame);
+      else {
+        strip.current!.style.transition = 'transform 260ms ease-out';
+        strip.current!.style.transform = `translateX(${at(LAND)}px)`;
+        window.setTimeout(() => {
+          if (strip.current) strip.current.style.transition = '';
+          sfx.land();
+          setPhase('landed');
+        }, 280);
+      }
+    };
+    strip.current.style.transition = '';
+    strip.current.style.transform = `translateX(${at(0)}px)`;
+    raf.current = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf.current);
+  }, [phase, deck]);
 
   return (
     <div role="dialog" aria-label="Counter computer" className={crtShell}>
@@ -46,7 +143,7 @@ export function Terminal({
       <div className="mt-1 text-base opacity-70">
         {inventory.total.toLocaleString()} TITLES IN STOCK · {unplayed.toLocaleString()} NEVER RENTED
       </div>
-      {!pick ? (
+      {phase === 'idle' && (
         <div className="mt-4">
           <p>&gt; WHAT ARE YOU IN THE MOOD FOR?</p>
           <p className="text-base opacity-70">&gt; DOESN'T MATTER. I'LL PICK.</p>
@@ -54,24 +151,59 @@ export function Terminal({
             &gt; PICK FOR ME
           </button>
         </div>
-      ) : (
-        <div className="mt-4">
-          <p className="text-base opacity-70">&gt; TONIGHT YOU ARE RENTING:</p>
-          <p className="mt-1 text-3xl uppercase leading-none text-white">{pick.title}</p>
-          <p className="mt-1 text-base opacity-70">
-            {pick.genre.toUpperCase()} · {pick.played ? 'RENTED BEFORE' : 'NEVER OPENED'}
+      )}
+      {phase !== 'idle' && (
+        <div className="mt-3">
+          <p className="text-base opacity-70" aria-live="polite">
+            {phase === 'spin' ? `> SEARCHING THE SHELVES... ${scramble}` : '> TONIGHT YOU ARE RENTING:'}
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button autoFocus onClick={() => onCheckout(pick)} className={crtButton}>
-              CHECK OUT NOW
-            </button>
-            <button onClick={() => onShowMe(pick)} className={crtButton}>
-              SHOW ME
-            </button>
-            <button onClick={roll} className={crtButton}>
-              REROLL
-            </button>
-          </div>
+          {deck.length > 0 && (
+            <div ref={viewport} className="relative mt-2 h-[112px] overflow-hidden border border-unplayed-mint/40 bg-black/40" aria-hidden="true">
+              <div ref={strip} className="absolute left-0 top-[6px] flex will-change-transform" style={{ gap: CARD_GAP }}>
+                {deck.map((item, i) => {
+                  const lit = phase === 'landed' && i === LAND;
+                  return (
+                    <div
+                      key={i}
+                      className="relative shrink-0 overflow-hidden border border-black transition-[filter,transform] duration-500"
+                      style={{
+                        width: CARD_W,
+                        height: 96,
+                        filter: lit ? 'none' : 'blur(2.5px) brightness(0.45) saturate(0.3) contrast(1.2)',
+                        transform: lit ? 'scale(1.08)' : 'none',
+                        background: hex(colorOf(item)),
+                      }}
+                    >
+                      <CoverArt item={item} color={colorOf(item)} className="h-full w-full" />
+                      {!lit && <span className="absolute inset-0 grid place-items-center text-4xl text-unplayed-mint/80">?</span>}
+                    </div>
+                  );
+                })}
+              </div>
+              {/* the needle */}
+              <div className="pointer-events-none absolute inset-y-0 left-1/2 w-[76px] -translate-x-1/2 border-x-2 border-unplayed-mint/80" />
+              <div className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(0,0,0,0.25)_0_1px,transparent_1px_3px)]" />
+            </div>
+          )}
+          {phase === 'landed' && pick && (
+            <>
+              <p className="mt-2 min-h-[1.75rem] text-3xl uppercase leading-none text-white">{title}</p>
+              <p className="mt-1 text-base opacity-70">
+                {pick.genre.toUpperCase()} · {pick.played ? 'RENTED BEFORE' : 'NEVER OPENED'}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button autoFocus onClick={() => onCheckout(pick)} className={crtButton}>
+                  CHECK OUT NOW
+                </button>
+                <button onClick={() => onShowMe(pick)} className={crtButton}>
+                  SHOW ME
+                </button>
+                <button onClick={roll} className={crtButton}>
+                  REROLL
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -179,6 +311,60 @@ export function GameList({
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** The register's lifetime receipt: your library, rung up. Prints a line at a time. */
+export function Receipt({ inventory, onClose }: { inventory: Inventory; onClose: () => void }) {
+  const lines = useMemo(() => lifetimeReceipt(inventory), [inventory]);
+  const [shown, setShown] = useState(prefersReducedMotion() ? lines.length : 0);
+  const stamp = useMemo(() => new Date().toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }), []);
+  useEffect(() => {
+    if (shown >= lines.length) return;
+    const t = window.setTimeout(() => setShown((n) => n + 1), 90);
+    return () => window.clearTimeout(t);
+  }, [shown, lines.length]);
+  useEffect(() => {
+    if (!prefersReducedMotion()) sfx.printer(Math.min(24, lines.length + 4));
+  }, [lines.length]);
+  const done = shown >= lines.length;
+  return (
+    <div
+      role="dialog"
+      aria-label="Lifetime receipt"
+      className="pointer-events-auto relative max-h-[78vh] w-[min(92vw,330px)] overflow-y-auto bg-[#f4f1e8] px-4 pb-5 pt-4 font-mono text-[12px] leading-snug text-[#26232c] shadow-[6px_6px_0_#000] [clip-path:polygon(0_0,100%_0,100%_calc(100%-6px),95%_100%,90%_calc(100%-6px),85%_100%,80%_calc(100%-6px),75%_100%,70%_calc(100%-6px),65%_100%,60%_calc(100%-6px),55%_100%,50%_calc(100%-6px),45%_100%,40%_calc(100%-6px),35%_100%,30%_calc(100%-6px),25%_100%,20%_calc(100%-6px),15%_100%,10%_calc(100%-6px),5%_100%,0_calc(100%-6px))]"
+    >
+      <button onClick={onClose} className="absolute right-2 top-1 px-1 hover:text-unplayed-red" aria-label="Close the receipt">
+        ✕
+      </button>
+      <div className="text-center">
+        <div className="font-vt text-2xl leading-none">UNPLAYED VIDEO</div>
+        <div className="opacity-70">STORE #{String(inventory.total).padStart(4, '0')} · LIFETIME RECEIPT</div>
+        <div className="opacity-70">{stamp}</div>
+      </div>
+      <div className="my-2 border-t border-dashed border-[#26232c]/60" />
+      <ul aria-live="polite">
+        {lines.slice(0, shown).map((l, i) =>
+          l.note ? (
+            <li key={i} className="text-[10px] opacity-70">
+              {l.label}
+            </li>
+          ) : (
+            <li key={i} className="flex justify-between gap-2 whitespace-pre">
+              <span className="min-w-0 truncate">{l.label || ' '}</span>
+              {l.value && <span className="shrink-0">{l.value}</span>}
+            </li>
+          ),
+        )}
+      </ul>
+      {done && (
+        <>
+          <div className="my-2 border-t border-dashed border-[#26232c]/60" />
+          <div className="text-center">THANK YOU. PLEASE PLAY SOMETHING.</div>
+          <div className="mx-auto mt-2 h-8 w-48 bg-[repeating-linear-gradient(90deg,#26232c_0_2px,transparent_2px_3px,#26232c_3px_4px,transparent_4px_7px,#26232c_7px_10px,transparent_10px_11px)]" aria-hidden="true" />
+        </>
+      )}
     </div>
   );
 }

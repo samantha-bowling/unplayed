@@ -3,7 +3,7 @@
  * DB cleanup merges). Run `bun run dev` and open /store-preview.html. Not part of the production
  * build: Vite only bundles index.html.
  *
- * Query params: ?demo=1 (invented stock) · ?mode=game|lite · ?inside=1 · ?phase=dawn|day|dusk|night
+ * Query params: ?demo=1 (invented stock) · ?mode=game|lite · ?inside=1 · ?phase=dawn|day|dusk|night · ?rows=380 (pixel size)
  *   ?fixture=<name> loads fixtures.local/<name>-library.json (exported user_games rows, UserGame shape)
  *   and, if present, fixtures.local/<name>-sales.json (a saved get-sales response). fixtures.local/ is
  *   gitignored (*.local): real libraries never go in the repo.
@@ -18,10 +18,13 @@ import { AuthProvider } from '@/context/AuthContext';
 import { Toaster } from '@/components/ui/sonner';
 import { StoreExperience } from '../index';
 import type { Phase } from '../engine/timeOfDay';
+import { setPixelRows } from '../engine/pixelRenderer';
 
 const params = new URLSearchParams(window.location.search);
 const mode = params.get('mode');
 const phase = params.get('phase') as Phase | null;
+const rows = Number(params.get('rows'));
+if (rows >= 100 && rows <= 2000) setPixelRows(rows); // ?rows=380: tune the pixel size by eye
 
 const fixtureName = params.get('fixture');
 async function loadFixture() {

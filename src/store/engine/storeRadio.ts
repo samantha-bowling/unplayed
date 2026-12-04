@@ -1,22 +1,30 @@
 import { assetUrl } from './assets';
 
 /**
- * The store's PA: CC0 muzak on shuffle, played through a "ceiling speaker" filter (thin, a bit
- * boxy). Outside, it's muffled through the glass; inside, it opens up. Browsers only allow sound
- * after a click, so start() is called from the first pointer down / Go inside. Muting persists.
- * Credits: public/audio/CREDITS.txt.
+ * The store's PA: a night track and a day track on the player's clock, played through a "ceiling
+ * speaker" filter (thin, a bit boxy). Outside, it's muffled through the glass; inside, it opens up.
+ * Browsers only allow sound after a click, so start() is called from the first pointer down / Go
+ * inside. Muting persists. Music by Kevin MacLeod, CC BY 4.0: the store shows the credit while a
+ * track plays, and public/audio/CREDITS.txt has the full notice.
  */
 
 export interface RadioTrack {
   file: string; // under public/audio
   title: string;
   artist: string;
+  /** When it plays: night is 8 PM to 6 AM on the player's clock. */
+  hours: 'day' | 'night';
+  license: string;
 }
 
+const KEVIN = 'Kevin MacLeod (incompetech.com)';
+const CC_BY = 'Licensed under Creative Commons: By Attribution 4.0';
 export const STORE_TRACKS: RadioTrack[] = [
-  { file: 'two-left-socks.mp3', title: 'Two Left Socks', artist: 'congusbongus' },
-  { file: 'elevator-music-2.mp3', title: 'Elevator Music 2', artist: 'Alex McCulloch' },
+  { file: 'night-in-venice.mp3', title: 'Night in Venice', artist: KEVIN, hours: 'night', license: CC_BY },
+  { file: 'deuces.mp3', title: 'Deuces', artist: KEVIN, hours: 'day', license: CC_BY },
 ];
+
+const isNight = (d = new Date()) => d.getHours() >= 20 || d.getHours() < 6;
 
 const MUTE_KEY = 'unplayed-store-radio-muted';
 
@@ -45,16 +53,18 @@ export function createStoreRadio(tracks: RadioTrack[], onTrack: (t: RadioTrack) 
   let started = false;
   let inside = false;
   let muted = radioStartsMuted();
-  let order = shuffle(tracks.map((_, i) => i));
-  let at = -1;
+  let last: RadioTrack | null = null;
 
   const level = () => (muted ? 0 : inside ? 0.42 : 0.18);
   const cutoff = () => (inside ? 4200 : 650);
 
+  // each time a track ends, pick again by the clock: 8 PM swaps Deuces for Night in Venice
   const next = () => {
-    at = (at + 1) % order.length;
-    if (at === 0 && order.length > 1) order = shuffle(order);
-    const t = tracks[order[at]];
+    const now = isNight() ? 'night' : 'day';
+    const pool = tracks.filter((t) => t.hours === now);
+    const choices = pool.length > 1 ? pool.filter((t) => t !== last) : pool.length ? pool : tracks;
+    const t = choices[Math.floor(Math.random() * choices.length)];
+    last = t;
     audio.src = assetUrl(`${import.meta.env.BASE_URL}audio/${t.file}`);
     onTrack(t);
     if (!muted) audio.play().catch(() => {});
@@ -117,13 +127,4 @@ export function createStoreRadio(tracks: RadioTrack[], onTrack: (t: RadioTrack) 
       ctx?.close().catch(() => {});
     },
   };
-}
-
-function shuffle<T>(xs: T[]): T[] {
-  const a = xs.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
 }
