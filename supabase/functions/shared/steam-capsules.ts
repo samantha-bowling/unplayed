@@ -12,8 +12,12 @@
 //   GetItems returns tag ids; names come from IStoreService/GetTagList (cached).
 // Prices (US dollars, context country_code US):
 //   - is_free                      -> list 0, today 0
-//   - best_purchase_option         -> list = original_price_in_cents (set when on sale)
-//                                     or final_price_in_cents; today = final; discount
+//   - the game's own package       -> list = original_price_in_cents (set when on sale)
+//                                     or final_price_in_cents; today = final; discount.
+//     "Own package" = the first purchase option that is a package (not a bundle with
+//     other games); Steam lists the default/base package first. best_purchase_option
+//     alone isn't enough: it can be a cheaper multi-game bundle (House Flipper's was
+//     a 2-game bundle at $38.23 list instead of the game's $24.99).
 //   - neither (unlisted / not sold) -> unknown: list and today null
 //   Saved to game_prices (one row per app) and games.price_cents (list price), so
 //   library value, dust and the sales feed all read the same US list price.
@@ -42,9 +46,17 @@ const cents = (v: unknown): number | null => {
   return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
 };
 
+function ownPackage(item: any): any | null {
+  const options: any[] = Array.isArray(item?.purchase_options) ? item.purchase_options : [];
+  const isPackage = (o: any) => o && o.packageid != null && o.bundleid == null && Number(o.included_game_count ?? 1) >= 1;
+  const first = options.find(isPackage);
+  if (first) return first;
+  return isPackage(item?.best_purchase_option) ? item.best_purchase_option : null;
+}
+
 function usPrice(item: any): UsPrice {
   if (item?.is_free === true) return { status: "free", initialCents: 0, finalCents: 0, discountPercent: 0 };
-  const option = item?.best_purchase_option;
+  const option = ownPackage(item);
   const final = cents(option?.final_price_in_cents);
   if (option && final != null) {
     const original = cents(option.original_price_in_cents);
@@ -110,7 +122,7 @@ export async function fetchLibraryCapsules(appIds: number[]): Promise<CapsuleLoo
   const input = {
     ids: ids.map((appid) => ({ appid })),
     context: { language: "english", country_code: "US" },
-    data_request: { include_assets: true, include_tag_count: TAG_COUNT },
+    data_request: { include_assets: true, include_tag_count: TAG_COUNT, include_all_purchase_options: true },
   };
   try {
     const names = await getTagNames();

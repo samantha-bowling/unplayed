@@ -227,6 +227,16 @@ limit 10;
 
 ---
 
+## Follow-up (same day): use the game's own package, not a bundle
+
+The first run priced a few games from multi-game bundles. Steam's "best purchase option" can be a cheaper bundle: House Flipper came out at $38.23 list for a 2-game bundle instead of $24.99. The lookup now takes the game's own package, the first non-bundle option, which is how Steam lists the base game. Bundles are never used.
+
+To apply it:
+1. Merge the pull request, then deploy `fetch-steam-app-details` and `get-sales`.
+2. Re-run **step 4** (queue every game, then the backfill job; about 25 minutes).
+3. Re-run **step 5** (recalculate everyone; about 12 minutes), including its cleanup.
+4. Run the step 6 checks.
+
 ## Undo
 
 Revert the pull request and deploy both functions. The refreshed prices are correct data and can stay. To restore the old job condition, re-run the step 2b block from `data-b-leaderboard-ranks.md`.
