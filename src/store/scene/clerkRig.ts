@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assetUrl } from '../engine/assets';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { applyPS1Material } from '../engine/ps1Material';
 import { useHiResLayer } from '../engine/pixelRenderer';
@@ -17,7 +18,7 @@ export type ClerkClip =
   | 'whatever' | 'sigh' | 'dismiss' | 'look-away' | 'nod-sarcastic' | 'shake-annoyed' | 'cocky'
   | 'acknowledge' | 'angry' | 'happy' | 'nod-hard' | 'nod-yes' | 'nod-lengthy' | 'shake-no' | 'thoughtful';
 
-export const SAM_MODEL_URL = '/models/sam-clerk.glb';
+export const SAM_MODEL_URL = `${import.meta.env.BASE_URL}models/sam-clerk.glb`;
 const IDLE = 'weight-shift';
 
 export interface ClerkController {
@@ -94,7 +95,7 @@ function aimBone(bone: THREE.Object3D, target: THREE.Vector3, w: number) {
 }
 
 async function modelRig(): Promise<Rig> {
-  const gltf = await new GLTFLoader().loadAsync(SAM_MODEL_URL);
+  const gltf = await new GLTFLoader().loadAsync(assetUrl(SAM_MODEL_URL));
   const root = gltf.scene;
   // the handoff's settings, drawn at full screen resolution like her preview (not the store's 1/3)
   applyPS1Material(root, { snapRes: 180, dither: true, scanlines: true, scanlineStrength: 0.14, occludeBy: 'scene' });

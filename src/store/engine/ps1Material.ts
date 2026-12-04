@@ -18,10 +18,12 @@ export interface PS1Options {
   scanlinePeriod?: number;
   /** Discard fragments behind the low-res scene's depth (for PixelRenderer's full-res pass). */
   occludeBy?: 'scene';
+  /** Faceted lighting, like the store's own boxes (props); SAM keeps smooth shading. */
+  flat?: boolean;
 }
 
 export function applyPS1Material(root: THREE.Object3D, options: PS1Options = {}) {
-  const { snapRes = 180, dither = true, scanlines = true, scanlineStrength = 0.14, scanlinePeriod = 4, occludeBy } = options;
+  const { snapRes = 180, dither = true, scanlines = true, scanlineStrength = 0.14, scanlinePeriod = 4, occludeBy, flat = false } = options;
   const half = Math.max(1, Math.floor(scanlinePeriod / 2));
 
   root.traverse((obj) => {
@@ -36,7 +38,7 @@ export function applyPS1Material(root: THREE.Object3D, options: PS1Options = {})
     map.colorSpace = THREE.SRGBColorSpace;
     map.needsUpdate = true;
 
-    const mat = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide });
+    const mat = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, flatShading: flat });
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uSnapRes = { value: snapRes };
       shader.uniforms.uDither = { value: dither ? 1 : 0 };
@@ -91,7 +93,7 @@ if (uScanlines > 0.5) {
 }`,
         );
     };
-    mat.customProgramCacheKey = () => `ps1-${snapRes}-${dither}-${scanlines}-${scanlineStrength}-${half}-${occludeBy ?? ''}`;
+    mat.customProgramCacheKey = () => `ps1-${snapRes}-${dither}-${scanlines}-${scanlineStrength}-${half}-${occludeBy ?? ''}-${flat}`;
     old.dispose();
     mesh.material = mat;
   });

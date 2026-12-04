@@ -1,0 +1,9 @@
+In-store music (CC0, public domain dedication), from OpenGameArt.org:
+
+- "Two Left Socks" by congusbongus
+  https://opengameart.org/content/two-left-socks  (CC0)
+- "Elevator Music 2" by Pro Sensory (Alex McCulloch)
+  https://opengameart.org/content/elevator-music-2  (CC0; the author asks to be credited by name)
+
+Converted to 112 kbps MP3 for the store. The "ceiling speaker" sound is a live filter in the
+page (src/store/engine/storeRadio.ts); the files are unaltered otherwise.

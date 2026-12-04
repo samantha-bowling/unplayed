@@ -1,10 +1,32 @@
 import * as THREE from 'three';
 import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, coverTexture, fittedLabelTexture, hex, labelTexture, px } from '../engine/textures';
+import {
+  aisleSignTexture,
+  arcadeSideTexture,
+  bargainBinTexture,
+  cardboardSignTexture,
+  marqueeTexture,
+  tableSkirtTexture,
+  carpetTexture,
+  ceilingTexture,
+  counterFrontTexture,
+  counterTopTexture,
+  laminateTexture,
+  pegboardTexture,
+  priceRailTexture,
+  repeatOf,
+  trofferTexture,
+  wainscotTexture,
+  wallPaintTexture,
+  wornPathTexture,
+} from '../engine/surfaces';
 import { loadCover } from '../engine/shelfArt';
 import { DOOR_SKY, phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
+import { neonWordTexture, standoffs } from '../engine/neon';
+import { loadProp } from '../engine/props';
 import { ShelfArt } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
 
@@ -24,6 +46,7 @@ export type InteriorHit =
   | { kind: 'bargain' }
   | { kind: 'overdue' }
   | { kind: 'openbox' }
+  | { kind: 'kiosk' }
   | null;
 
 export type AskResult = 'near' | 'far' | 'stockroom' | 'missing';
@@ -69,7 +92,6 @@ interface Slot {
 }
 
 const W = 12;
-const D = 14;
 const H = 3.2;
 const EYE = 1.6;
 const GONDOLA_X = [-4.1, -1.5, 1.1, 3.7];
@@ -81,14 +103,37 @@ const SPINE_STEP = 0.045;
 const SAM_HOME = new THREE.Vector3(4.9, 0, -2.7);
 const SAM_FACING = -Math.PI / 2 - 0.3;
 
-const VIEWS: Record<ViewName, { p: [number, number, number]; t: [number, number, number] }> = {
+/** Jump-to views; the back view follows the back wall, wherever the library puts it. */
+const viewsFor = (D: number): Record<ViewName, { p: [number, number, number]; t: [number, number, number] }> => ({
   entrance: { p: [0, EYE, -0.6], t: [0.3, 1.3, -8] },
   counter: { p: [2.2, EYE, -2.4], t: [4.9, 1.35, -2.7] },
   aisles: { p: [-2.8, EYE, -4.4], t: [-2.8, 1.1, -11] },
-  back: { p: [-0.4, EYE, -9.6], t: [-0.4, 1.25, -14] },
-};
+  back: { p: [-0.4, EYE, -D + 3.0], t: [-0.4, 1.25, -D] }, // just past the last shelf in a small store
+});
+
+/** Behind the last shelf: room for the back-wall cluster (TV, bin, arcade) plus a walkway. */
+const BACK_ZONE = 3.0;
+const MIN_DEPTH = 10;
+const MAX_DEPTH = 16; // a 3,000-game library still keeps its full back zone
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
+
+/** Sam's prop models (public/models/props), pre-optimized; see engine/props.ts. */
+const PROP_URL = {
+  counter: `${import.meta.env.BASE_URL}models/props/counter.glb`,
+  kiosk: `${import.meta.env.BASE_URL}models/props/kiosk.glb`,
+  tvcart: `${import.meta.env.BASE_URL}models/props/tvcart.glb`,
+  ficus: `${import.meta.env.BASE_URL}models/props/ficus.glb`,
+  returncart: `${import.meta.env.BASE_URL}models/props/returncart.glb`,
+  baskets: `${import.meta.env.BASE_URL}models/props/baskets.glb`,
+  gumball: `${import.meta.env.BASE_URL}models/props/gumball.glb`,
+  watercooler: `${import.meta.env.BASE_URL}models/props/watercooler.glb`,
+  arcade1: `${import.meta.env.BASE_URL}models/props/arcade1.glb`,
+  arcade2: `${import.meta.env.BASE_URL}models/props/arcade2.glb`,
+  crt: `${import.meta.env.BASE_URL}models/props/crt.glb`,
+  snacks: `${import.meta.env.BASE_URL}models/props/snackdisplay.glb`,
+  hightop: `${import.meta.env.BASE_URL}models/props/table.glb`,
+};
 
 export function buildInterior(opts: InteriorOptions): InteriorStage {
   const { inventory } = opts;
@@ -96,10 +141,25 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const rnd = seeded(inventory.total * 31 + inventory.playedCount + 11);
   const reduce = prefersReducedMotion();
 
+  // ---- gondola layout first: the room's depth follows it
+  const pairs: Array<[Aisle, Aisle | null]> = [];
+  for (let i = 0; i < inventory.aisles.length && pairs.length < GONDOLA_X.length; i += 2) pairs.push([inventory.aisles[i], inventory.aisles[i + 1] ?? null]);
+  const sideLayout = (n: number) => {
+    const cols = Math.ceil(n / SHELVES);
+    const faceLen = cols * FACE_STEP + 0.1;
+    if (faceLen <= MAX_LEN) return { faceOut: true, step: FACE_STEP, len: Math.max(1.6, Math.ceil(faceLen * 2) / 2), cap: n };
+    const step = Math.max(SPINE_STEP, (MAX_LEN - 0.1) / cols);
+    return { faceOut: false, step, len: MAX_LEN, cap: SHELVES * Math.floor((MAX_LEN - 0.1) / step) };
+  };
+  const longest = Math.max(0, ...pairs.flatMap(([a, b]) => [a, b].filter((x): x is Aisle => !!x).map((x) => sideLayout(x.items.length).len)));
+  // A small library gets a small store: the back wall sits BACK_ZONE behind the last shelf.
+  const D = Math.min(MAX_DEPTH, Math.max(MIN_DEPTH, -Z0 + longest + 0.1 + BACK_ZONE));
+  const VIEWS = viewsFor(D);
+
   const scene = new THREE.Scene();
   const BG = 0x1a1626;
   scene.background = new THREE.Color(BG);
-  scene.fog = new THREE.Fog(BG, 14, 26);
+  scene.fog = new THREE.Fog(BG, 9, 28); // the back of the store falls off a little
 
   const lam = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
   const glow = (color: number) => new THREE.MeshBasicMaterial({ color });
@@ -123,48 +183,81 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const blocks: Array<[number, number, number, number]> = [];
   const block = (cx: number, cz: number, w: number, d: number) => blocks.push([cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2]);
 
-  // ---- room
-  const floorTex = canvasTexture(16, 16, (g) => {
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) px(g, (i + j) % 2 ? '#3d3566' : '#5a5190', i * 8, j * 8, 8, 8);
-  });
-  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
-  floorTex.repeat.set(W, D);
-  add(new THREE.PlaneGeometry(W, D), lam(0xffffff, { map: floorTex }), 0, 0, -D / 2).rotation.x = -Math.PI / 2;
-  add(new THREE.PlaneGeometry(W, D), lam(0x34304a), 0, H, -D / 2).rotation.x = Math.PI / 2;
-  const wallM = lam(0x2f6b66);
-  box(W, H, 0.2, wallM, 0, H / 2, -D);
-  box(0.2, H, D, wallM, -W / 2, H / 2, -D / 2);
-  box(0.2, H, D, wallM, W / 2, H / 2, -D / 2);
+  // ---- room: confetti carpet, drop ceiling, panelled walls (painted textures: engine/surfaces)
+  add(new THREE.PlaneGeometry(W, D), lam(0xffffff, { map: carpetTexture(W, D) }), 0, 0, -D / 2).rotation.x = -Math.PI / 2;
+  // the worn track customers walk: door to counter, and up the middle aisle
+  const wornM = lam(0xffffff, { map: wornPathTexture(), transparent: true, depthWrite: false });
+  const track = (x0: number, z0: number, x1: number, z1: number, w: number) => {
+    const m = add(new THREE.PlaneGeometry(w, Math.hypot(x1 - x0, z1 - z0)), wornM, (x0 + x1) / 2, 0.004, (z0 + z1) / 2);
+    m.rotation.order = 'YXZ';
+    m.rotation.set(-Math.PI / 2, Math.atan2(-(x1 - x0), -(z1 - z0)), 0);
+  };
+  track(0, -0.2, 3.1, -2.6, 1.1);
+  track(-0.1, -0.2, -0.2, -(D - 2.5), 1.0);
+
+  const ceiling = add(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ map: ceilingTexture(W, D), color: 0xb0aa9c }), 0, H, -D / 2);
+  ceiling.rotation.x = Math.PI / 2;
+
+  const paint = wallPaintTexture();
+  const wainscot = wainscotTexture();
+  const wall = (w: number, h: number, d: number, x: number, y: number, z: number) => box(w, h, d, lam(0xffffff, { map: repeatOf(paint, Math.max(w, d) / 2, h / 2) }), x, y, z);
+  const WAIN = 0.98;
+  const panel = (len: number, x: number, z: number, ry: number) => add(new THREE.PlaneGeometry(len, WAIN), lam(0xffffff, { map: repeatOf(wainscot, len / 0.6, 1) }), x, WAIN / 2, z, ry);
+  wall(W, H, 0.2, 0, H / 2, -D);
+  wall(0.2, H, D, -W / 2, H / 2, -D / 2);
+  wall(0.2, H, D, W / 2, H / 2, -D / 2);
+  wall(4.75, H, 0.2, -3.65, H / 2, 0.1);
+  wall(4.75, H, 0.2, 3.65, H / 2, 0.1);
+  wall(2.5, 0.9, 0.2, 0, H - 0.45, 0.1);
+  panel(W - 0.2, 0, -D + 0.105, 0);
+  panel(D, -W / 2 + 0.105, -D / 2, Math.PI / 2);
+  panel(D, W / 2 - 0.105, -D / 2, -Math.PI / 2);
+  panel(4.725, -3.6375, -0.005, Math.PI);
+  panel(4.725, 3.6375, -0.005, Math.PI);
+  // magenta chair rail on top of the panelling
   const stripe = lam(0xef5dff);
   [-W / 2 + 0.11, W / 2 - 0.11].forEach((x) => box(0.02, 0.14, D, stripe, x, 1.05, -D / 2));
   box(W, 0.14, 0.02, stripe, 0, 1.05, -D + 0.11);
-  box(4.75, H, 0.2, wallM, -3.65, H / 2, 0.1);
-  box(4.75, H, 0.2, wallM, 3.65, H / 2, 0.1);
-  box(2.5, 0.9, 0.2, wallM, 0, H - 0.45, 0.1);
 
   // daylight through the front door follows the player's clock
   const doorSky = add(new THREE.PlaneGeometry(3, 2.6), new THREE.MeshBasicMaterial({ color: DOOR_SKY[phaseFor()], fog: false }), 0, 1.3, 0.6, Math.PI);
   const skyClock = window.setInterval(() => doorSky.material.color.setHex(DOOR_SKY[phaseFor()]), 60_000);
 
-  const panel = glow(0xe8f4ff);
-  for (let z = -2; z > -D + 1; z -= 3.5) for (let x = -3.5; x <= 3.5; x += 3.5) box(1.2, 0.05, 0.45, panel, x, H - 0.03, z);
-  scene.add(new THREE.AmbientLight(0xa8a2d0, 1.35));
-  scene.add(new THREE.HemisphereLight(0xf2f6ff, 0x3d3566, 0.7));
-  const top = new THREE.DirectionalLight(0xf2f6ff, 1.3);
+  // fluorescent troffers set into the grid; one tube at the back is on its way out
+  const trofferOn = new THREE.MeshBasicMaterial({ map: trofferTexture(), fog: false });
+  const trofferDim = new THREE.MeshBasicMaterial({ map: trofferTexture(true) });
+  let flicker: THREE.Mesh | null = null;
+  for (let z = -2; z > -D + 1; z -= 3.5)
+    for (let x = -3.5; x <= 3.5; x += 3.5) {
+      const t = add(new THREE.PlaneGeometry(1.2, 0.6), trofferOn, x, H - 0.005, z);
+      t.rotation.x = Math.PI / 2;
+      if (x === 3.5 && z === -9) flicker = t;
+    }
+  // flat fill plus pools of light under the front and middle troffers; the back falls off
+  scene.add(new THREE.AmbientLight(0xd6cfc2, 0.85));
+  scene.add(new THREE.HemisphereLight(0xf4f1e2, 0x1f2340, 0.55));
+  const top = new THREE.DirectionalLight(0xf4f1e2, 0.75);
   top.position.set(2, 10, 3);
   scene.add(top);
+  for (const [x, z] of [[-3.5, -2], [0, -2], [3.5, -2], [-3.5, -5.5], [0, -5.5], [3.5, -5.5], [0, -9]]) {
+    const l = new THREE.PointLight(0xf6f2e4, 5, 7, 1.5);
+    l.position.set(x, H - 0.35, z);
+    scene.add(l);
+  }
+  let flickerT = 2;
 
   // ---- clickable things
   const clickables: Array<{ obj: THREE.Object3D; hit: Exclude<InteriorHit, null> }> = [];
 
   // ---- posters: the player's most-played games, from their own Steam art (invented posters fill any gaps)
+  const sideZ = (f: number) => -6.2 + f * (-(D - 1.5) + 6.2); // 0 = by the shelves, 1 = near the back wall
   const POSTER_SPOTS: Array<[number, number, number, number]> = [
-    [-W / 2 + 0.12, 1.85, -6.2, Math.PI / 2],
-    [-W / 2 + 0.12, 1.85, -10.2, Math.PI / 2],
-    [W / 2 - 0.12, 1.85, -6.6, -Math.PI / 2],
-    [W / 2 - 0.12, 1.85, -10.0, -Math.PI / 2],
+    [-W / 2 + 0.12, 1.85, sideZ(0), Math.PI / 2],
+    [-W / 2 + 0.12, 1.85, sideZ(1), Math.PI / 2],
+    [W / 2 - 0.12, 1.85, sideZ(0.15), -Math.PI / 2],
+    [W / 2 - 0.12, 1.85, sideZ(0.95), -Math.PI / 2],
     [-2.2, 1.95, -D + 0.12, 0],
-    [-W / 2 + 0.12, 1.85, -8.2, Math.PI / 2],
+    [-W / 2 + 0.12, 1.85, sideZ(0.5), Math.PI / 2],
   ];
   const fallbackPosters = inventedPosters();
   POSTER_SPOTS.forEach(([x, y, z, ry], i) => {
@@ -189,17 +282,6 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   block(-4.7, -0.9, 0.6, 0.5);
 
   // ---- genre gondolas
-  const pairs: Array<[Aisle, Aisle | null]> = [];
-  for (let i = 0; i < inventory.aisles.length && pairs.length < GONDOLA_X.length; i += 2) pairs.push([inventory.aisles[i], inventory.aisles[i + 1] ?? null]);
-
-  const sideLayout = (n: number) => {
-    const cols = Math.ceil(n / SHELVES);
-    const faceLen = cols * FACE_STEP + 0.1;
-    if (faceLen <= MAX_LEN) return { faceOut: true, step: FACE_STEP, len: Math.max(1.6, Math.ceil(faceLen * 2) / 2), cap: n };
-    const step = Math.max(SPINE_STEP, (MAX_LEN - 0.1) / cols);
-    return { faceOut: false, step, len: MAX_LEN, cap: SHELVES * Math.floor((MAX_LEN - 0.1) / step) };
-  };
-
   const shelfCount = pairs.reduce((s, [a, b]) => s + a.items.length + (b?.items.length ?? 0), 0);
   const boxGeo = new THREE.BoxGeometry(0.17, 0.24, 0.04);
   // own geometry: it carries per-instance art attributes the featured box mustn't share
@@ -214,9 +296,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const grey = new THREE.Color(0x8a8794);
   let bi = 0;
   let si = 0;
-  const shelfM = lam(0x6b6f7a);
-  const bodyM = lam(0x2d313a);
-  const capM = lam(0x3a3f4a);
+  // gondolas: pegboard backs, laminate shelves with price rails, laminate end caps
+  const peg = pegboardTexture();
+  const shelfLam = laminateTexture();
+  const rail = priceRailTexture();
+  const capM = lam(0xffffff, { map: laminateTexture('#5d5a68') });
+  const chainM = lam(0x8a8794);
 
   pairs.forEach(([a, b], k) => {
     const x = GONDOLA_X[k];
@@ -224,11 +309,44 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const layouts = sides.map(([aisle]) => sideLayout(aisle.items.length));
     const L = Math.max(...layouts.map((l) => l.len));
     const zc = Z0 - L / 2;
-    box(0.5, 2.1, L, bodyM, x, 1.05, zc);
-    for (let s = 0; s < SHELVES; s++) box(0.9, 0.03, L, shelfM, x, 0.2 + s * 0.33, zc);
+    box(0.5, 2.1, L, lam(0xffffff, { map: repeatOf(peg, L / 0.5, 2.1 / 0.5) }), x, 1.05, zc);
+    const shelfM = lam(0xffffff, { map: repeatOf(shelfLam, 1, L / 0.6) });
+    const railM = lam(0xffffff, { map: repeatOf(rail, L / 0.4, 1) });
+    for (let s = 0; s < SHELVES; s++) {
+      const y = 0.2 + s * 0.33;
+      box(0.9, 0.03, L, shelfM, x, y, zc);
+      box(0.006, 0.045, L, railM, x + 0.452, y - 0.005, zc);
+      box(0.006, 0.045, L, railM, x - 0.452, y - 0.005, zc);
+    }
     box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 + 0.03);
     box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - L - 0.03);
+    // aisle colour on both end caps: a kick band and a top band per side, so each gondola says what it holds
+    sides.forEach(([aisle, s]) => {
+      const cm = lam(aisle.color);
+      const half = b ? 0.45 : 0.9;
+      const cx = b ? x + s * 0.23 : x;
+      [Z0 + 0.065, Z0 - L - 0.065].forEach((z) => {
+        box(half, 0.14, 0.012, cm, cx, 0.09, z);
+        box(half, 0.06, 0.012, cm, cx, 2.1, z);
+      });
+    });
     block(x, zc, 0.95, L + 0.1);
+    // end-cap display facing the door: each aisle's three most-played games, face out
+    const ledgeM = lam(0xffffff, { map: shelfLam });
+    [0.5, 1.0, 1.5].forEach((y) => box(0.88, 0.025, 0.16, ledgeM, x, y, Z0 + 0.14));
+    block(x, Z0 + 0.14, 0.95, 0.22);
+    sides.forEach(([aisle, s]) => {
+      const ranked = aisle.items.filter((i) => i.played).sort((p, q) => q.playtimeMinutes - p.playtimeMinutes);
+      const top = (ranked.length ? ranked : aisle.items).slice(0, 3);
+      const cx = b ? x + s * 0.22 : x;
+      top.forEach((item, r) => {
+        const side = lam(aisle.color);
+        const face = lam(0xffffff, { map: coverTexture(item, aisle.color) });
+        const m = box(0.17, 0.24, 0.04, [side, side, side, side, face, side], cx, 1.5 - r * 0.5 + 0.135, Z0 + 0.12);
+        m.rotation.x = -0.1;
+        clickables.push({ obj: m, hit: { kind: 'item', item } });
+      });
+    });
 
     sides.forEach(([aisle, s], j) => {
       const lay = layouts[j];
@@ -260,13 +378,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         }
         bi++;
       });
-      add(
-        new THREE.PlaneGeometry(0.9, 0.34),
-        new THREE.MeshBasicMaterial({ map: fittedLabelTexture(aisle.genre.toUpperCase(), 96, 36, hex(base.getHex()), '#0b0c0b', 26) }),
-        x + s * 0.46,
-        2.45,
-        Z0 + 0.08,
-      );
+      const sx = x + s * 0.46;
+      add(new THREE.PlaneGeometry(0.9, 0.34), new THREE.MeshBasicMaterial({ map: aisleSignTexture(aisle.genre.toUpperCase(), hex(base.getHex())) }), sx, 2.45, Z0 + 0.08);
+      // hung from the ceiling grid on two chains
+      [-0.36, 0.36].forEach((dx) => box(0.012, H - 2.62, 0.012, chainM, sx + dx, (2.62 + H) / 2, Z0 + 0.07));
     });
   });
   inst.count = bi;
@@ -278,7 +393,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const shelfArt = new ShelfArt(inst, byInstance.filter(Boolean));
 
   // ---- new arrivals wall (left front): newest releases, real box art
-  box(0.3, 2.0, 3.2, bodyM, -5.7, 1.0, -2.7);
+  box(0.3, 2.0, 3.2, lam(0xffffff, { map: repeatOf(peg, 3.2 / 0.5, 2.0 / 0.5) }), -5.7, 1.0, -2.7);
   block(-5.75, -2.7, 0.5, 3.4);
   sign('NEW ARRIVALS', 2.4, 0.4, '#a3f7bf', '#0b0c0b', -5.53, 2.35, -2.7, Math.PI / 2, 26);
   const ARRIVAL_COLORS = [0xef5dff, 0xffd866, 0xa3f7bf, 0x5ac8fa, 0xff9f43, 0x9b8cff, 0xff3c38];
@@ -293,16 +408,177 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     }
 
   // ---- counter, CRT (the Picker), neon, leaderboard, security cam
-  const ctrM = lam(0x3b2d4f);
-  const topM = lam(0xa3f7bf);
+  // painted laminate on the customer-facing sides (box faces: +x, -x, +y, -y, +z, -z)
+  const ctrM = lam(0x45395a);
+  const runFront = lam(0xffffff, { map: counterFrontTexture(3.0, true) });
+  const returnFront = lam(0xffffff, { map: counterFrontTexture(1.9, false) });
+  const endFront = lam(0xffffff, { map: counterFrontTexture(0.8, false) });
+  const topM = lam(0xffffff, { map: counterTopTexture() });
   const counterParts = [
-    box(0.8, 1.05, 3.0, ctrM, 3.9, 0.525, -2.6),
+    box(0.8, 1.05, 3.0, [ctrM, runFront, ctrM, ctrM, endFront, ctrM], 3.9, 0.525, -2.6),
     box(0.9, 0.06, 3.1, topM, 3.9, 1.08, -2.6),
-    box(1.9, 1.05, 0.8, ctrM, 4.85, 0.525, -4.0),
+    box(1.9, 1.05, 0.8, [ctrM, ctrM, ctrM, ctrM, ctrM, returnFront], 4.85, 0.525, -4.0),
     box(2.0, 0.06, 0.9, topM, 4.85, 1.08, -4.0),
   ];
   block(3.9, -2.6, 0.9, 3.1);
   block(4.95, -2.4, 2.2, 3.6); // behind the counter is staff only
+  // Sam's counter model replaces the code-built one once it loads; the boxes stay as click and
+  // walk proxies (hidden, still hit by the raycaster) and as the stand-in if the file is missing
+  let alive = true;
+  // a quarter turn lines its L up with the store's: long run facing the aisles, return at the back
+  loadProp(PROP_URL.counter, { fit: { min: [3.45, 0, -4.45], max: [5.85, 1.11, -1.05], rotateY: Math.PI / 2 } }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    counterParts.forEach((m) => (m.visible = false));
+    scene.add(model);
+    scene.traverse((o) => (o as THREE.Light).isLight && o.layers.enable(HI_RES_LAYER));
+  });
+
+  // things that tick: live CRT screens on the props
+  const screenTicks: Array<(t: number) => void> = [];
+
+  // ---- catalog kiosk: the Picker, library-style (opens the terminal). Against the front wall
+  // between the standee and the returns drop, facing into the store: it needs an outlet.
+  const KIOSK = { x: -3.3, z: -0.5 };
+  block(KIOSK.x, KIOSK.z, 0.95, 0.95);
+  const kioskScreen = canvasTexture(128, 96, () => {});
+  const drawKiosk = (cursor: boolean) => {
+    const g = (kioskScreen.image as HTMLCanvasElement).getContext('2d')!;
+    px(g, '#06140b', 0, 0, 128, 96);
+    g.fillStyle = '#7dff9a';
+    g.font = 'bold 10px monospace';
+    g.fillText('UNPLAYED CATALOG', 8, 18);
+    px(g, '#2f8a4a', 8, 23, 112, 1);
+    g.font = '9px monospace';
+    g.fillText(`${inventory.total} TITLES ON FILE`, 8, 38);
+    g.fillText(`${inventory.total - inventory.playedCount} NEVER CHECKED OUT`, 8, 50);
+    g.fillText('> FIND A GAME', 8, 72);
+    if (cursor) px(g, '#7dff9a', 86, 64, 6, 9);
+    kioskScreen.needsUpdate = true;
+  };
+  drawKiosk(true);
+  loadProp(PROP_URL.kiosk, {
+    place: { at: [KIOSK.x, KIOSK.z], height: 1.4, rotateY: Math.PI },
+    screens: [{ center: [-0.172, 1.594, 0.2], size: [0.42, 0.29], texture: kioskScreen }],
+  }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    scene.add(model);
+    clickables.push({ obj: model, hit: { kind: 'kiosk' } });
+    let last = -1;
+    screenTicks.push((t) => {
+      const on = Math.floor(t * 2) % 2 === 0;
+      if (+on !== last) drawKiosk(on);
+      last = +on;
+    });
+  });
+  const kioskGlow = new THREE.PointLight(0x7dff9a, 0.3, 1.2);
+  kioskGlow.position.set(KIOSK.x + 0.17, 1.45, KIOSK.z - 0.6);
+  scene.add(kioskGlow);
+
+  // ---- TV cart at the end of the middle aisle: an attract loop of the player's most-played games
+  const TV = { x: -0.2, z: -D + 0.55 };
+  block(TV.x, TV.z, 1.1, 0.8);
+  const tvScreen = canvasTexture(128, 96, () => {});
+  const tvHit: { kind: 'item'; item: StoreItem } | null = opts.posters.length ? { kind: 'item', item: opts.posters[0] } : null;
+  const tvArt = new Map<number, CanvasImageSource>();
+  const drawTv = (i: number, staticNoise: boolean) => {
+    const g = (tvScreen.image as HTMLCanvasElement).getContext('2d')!;
+    if (staticNoise || !opts.posters.length) {
+      for (let y = 0; y < 96; y += 2) for (let x = 0; x < 128; x += 2) px(g, Math.random() > 0.5 ? '#c8d0d8' : '#2a2e36', x, y, 2, 2);
+      tvScreen.needsUpdate = true;
+      return;
+    }
+    const item = opts.posters[i % opts.posters.length];
+    px(g, '#0b0c14', 0, 0, 128, 96);
+    const art = tvArt.get(item.appId);
+    if (art) g.drawImage(art, 40, 6, 48, 72);
+    else px(g, hex(colorFor(item.genre)), 40, 6, 48, 72);
+    px(g, '#0b0c14', 0, 80, 128, 16);
+    g.fillStyle = '#ffd866';
+    g.font = 'bold 8px monospace';
+    g.textAlign = 'center';
+    const t = item.title.toUpperCase();
+    g.fillText(t.length > 22 ? t.slice(0, 21) + '…' : t, 64, 88);
+    g.fillStyle = '#9fc8d8';
+    g.font = '7px monospace';
+    g.fillText(`${Math.max(1, Math.round(item.playtimeMinutes / 60))} HRS LOGGED`, 64, 95);
+    g.textAlign = 'left';
+    g.fillStyle = '#ff3c38';
+    g.fillText('● PLAY', 4, 9);
+    tvScreen.needsUpdate = true;
+  };
+  opts.posters.slice(0, 8).forEach((item) => {
+    loadCover(item, 48, 72).then((img) => {
+      if (img) tvArt.set(item.appId, img);
+    });
+  });
+  drawTv(0, false);
+  loadProp(PROP_URL.tvcart, {
+    place: { at: [TV.x, TV.z], height: 1.55 },
+    screens: [{ center: [0, 1.58, 0.255], size: [0.66, 0.44], texture: tvScreen }],
+  }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    scene.add(model);
+    if (tvHit) clickables.push({ obj: model, hit: tvHit });
+    let shown = -1;
+    let noise = false;
+    const shows = Math.min(8, opts.posters.length) || 1;
+    screenTicks.push((t) => {
+      const slot = t / 4; // a new game every 4 s, with a beat of static between
+      const i = Math.floor(slot) % shows;
+      const between = !reduce && slot - Math.floor(slot) < 0.05;
+      if (between) {
+        drawTv(i, true);
+        noise = true;
+      } else if (i !== shown || noise) {
+        shown = i;
+        noise = false;
+        if (tvHit) tvHit.item = opts.posters[i];
+        drawTv(i, false);
+      }
+    });
+  });
+  const tvGlow = new THREE.PointLight(0x9ad8ff, 1.6, 3.2);
+  tvGlow.position.set(TV.x, 1.6, TV.z + 0.7);
+  scene.add(tvGlow);
+
+  // ---- set dressing: decoration only (no click), each with its footprint blocked
+  const dress = (url: string, x: number, z: number, height: number, rotateY: number, foot: [number, number] | null) => {
+    if (foot) block(x, z, foot[0], foot[1]);
+    loadProp(url, { place: { at: [x, z], height, rotateY } }).then((model) => {
+      if (!model) return;
+      if (!alive) return disposeScene(model);
+      scene.add(model);
+    });
+  };
+  dress(PROP_URL.ficus, -5.45, -0.45, 1.6, 0.7, [0.7, 0.6]); // front-left corner
+  dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
+  dress(PROP_URL.returncart, 5.3, -1.1, 1.05, Math.PI, null); // behind the counter (staff area is already blocked); sign toward customers
+  dress(PROP_URL.baskets, 3.1, -0.4, 0.45, 0.25, [0.5, 0.4]); // stacked by the door
+  dress(PROP_URL.gumball, -3.1, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // the arcade corner
+  dress(PROP_URL.watercooler, -2.45, -D + 0.35, 1.25, 0, [0.5, 0.45]); // next to the gumball machine, under the poster
+  dress(PROP_URL.hightop, -5.15, -D + 2.0, 1.05, 0, [0.8, 0.8]); // in front of the arcade cabinets
+  // snack rack at the end of the counter, facing the floor. Its texture was cut to 128px offline
+  // and it takes extra vertex wobble here, so the generator's nonsense labels read as colour only.
+  block(2.95, -3.85, 0.6, 1.3);
+  loadProp(PROP_URL.snacks, { place: { at: [3.0, -3.85], height: 1.12, rotateY: -Math.PI / 2 }, snapRes: 160, tint: 0xb0a79c }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    scene.add(model);
+  });
+
+  // a TV hung from the ceiling over the walkway into the middle aisle: same attract loop as the cart
+  loadProp(PROP_URL.crt, {
+    place: { at: [-0.2, -4.6], height: 1.0, y: H - 1.0 },
+    screens: [{ center: [0, 0.49, 0.495], size: [0.6, 0.44], texture: tvScreen }],
+  }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    scene.add(model);
+    if (tvHit) clickables.push({ obj: model, hit: tvHit });
+  });
   const monitor = box(0.5, 0.42, 0.45, lam(0xd8d2c0), 3.9, 1.32, -1.9, -Math.PI / 2 + 0.25);
   const crtTex = canvasTexture(64, 48, (g, w, h) => {
     px(g, '#0b1a12', 0, 0, w, h);
@@ -316,17 +592,34 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const crt = add(new THREE.PlaneGeometry(0.36, 0.28), new THREE.MeshBasicMaterial({ map: crtTex }), 3.67, 1.34, -1.84, -Math.PI / 2 + 0.25);
   const keyboard = box(0.42, 0.03, 0.16, lam(0xd8d2c0), 3.65, 1.12, -2.25, -Math.PI / 2 + 0.25);
   [monitor, crt, keyboard, ...counterParts].forEach((obj) => clickables.push({ obj, hit: { kind: 'counter' } }));
-  box(0.22, 0.12, 0.2, lam(0x2a2a2a), 3.75, 1.17, -3.4);
-  const neon = canvasTexture(256, 48, (g, w) => {
-    px(g, '#120f18', 0, 0, w, 48);
-    g.fillStyle = '#ef5dff';
-    g.font = 'bold 34px monospace';
-    g.textAlign = 'center';
-    g.fillText('UNPLAYED', w / 2, 36);
+  // register, service bell and a candy rack
+  const beige = lam(0xd8d0b8);
+  box(0.28, 0.12, 0.3, beige, 3.78, 1.17, -3.4);
+  box(0.16, 0.08, 0.22, beige, 3.82, 1.27, -3.4, 0).rotation.z = 0.35;
+  add(new THREE.PlaneGeometry(0.12, 0.04), glow(0x2ed3b7), 3.633, 1.2, -3.4, -Math.PI / 2);
+  add(new THREE.CylinderGeometry(0.045, 0.05, 0.035, 8), lam(0xc9a046), 3.62, 1.13, -2.95);
+  add(new THREE.SphereGeometry(0.012, 6, 4), lam(0xc9a046), 3.62, 1.155, -2.95);
+  const candyTex = canvasTexture(16, 14, (g, w) => {
+    px(g, '#2a2a2a', 0, 0, w, 14);
+    const bars = ['#ff3c38', '#ffd866', '#5ac8fa', '#ef5dff', '#ff9f43', '#2ed3b7', '#f6f3ea'];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) px(g, bars[(r * 4 + c * 3) % bars.length], 1 + c * 4, 1 + r * 4 + (c % 2), 3, 3);
   });
-  add(new THREE.PlaneGeometry(2.8, 0.52), new THREE.MeshBasicMaterial({ map: neon }), W / 2 - 0.12, 2.45, -2.6, -Math.PI / 2);
-  const neonL = new THREE.PointLight(0xef5dff, 4, 5);
-  neonL.position.set(5.2, 2.4, -2.6);
+  box(0.12, 0.24, 0.3, [lam(0x2a2a2a), lam(0xffffff, { map: candyTex }), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a)], 3.6, 1.23, -1.4);
+  // the UNPLAYED neon behind SAM: bare magenta tube held off the wall on standoffs (engine/neon)
+  const neonSign = new THREE.Group();
+  neonSign.position.set(W / 2 - 0.1, 2.45, -2.6);
+  neonSign.rotation.y = -Math.PI / 2;
+  scene.add(neonSign);
+  const neonGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.9, 0.725),
+    new THREE.MeshBasicMaterial({ map: neonWordTexture('UNPLAYED', { color: 'rgba(239,93,255,0.95)', core: '#ffe2ff', width: 11 }), transparent: true, depthWrite: false }),
+  );
+  neonGlass.position.z = 0.07;
+  neonSign.add(neonGlass);
+  standoffs(neonSign, [-1.1, -0.37, 0.37, 1.1], -0.2, 0.07, lam(0x2a2430));
+  // close to the wall, so the tube washes the paint behind it pink
+  const neonL = new THREE.PointLight(0xef5dff, 3.5, 4);
+  neonL.position.set(5.55, 2.45, -2.6);
   scene.add(neonL);
   // ---- overdue board behind the counter: games you started and haven't come back to
   const late = opts.overdue ?? [];
@@ -407,15 +700,18 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   });
   add(new THREE.PlaneGeometry(0.4, 0.2), new THREE.MeshBasicMaterial({ map: card }), 2.2, 0.7, -0.77, Math.PI);
 
-  // ---- bargain bin: owned games on sale right now (get-sales), decorative until that loads
-  const binBody = box(1.2, 0.65, 0.8, lam(0xd7392f), -3.4, 0.33, -3.4);
+  // ---- bargain bin: owned games on sale right now (get-sales), decorative until that loads.
+  // Against the back wall beside the TV; red-painted plywood, stencilled on the side facing the door.
+  const BIN = { x: 1.7, z: -D + 0.55 };
+  const binRed = lam(0xc8342b);
+  const binBody = box(1.2, 0.65, 0.8, [binRed, binRed, binRed, binRed, lam(0xffffff, { map: bargainBinTexture() }), binRed], BIN.x, 0.33, BIN.z);
   clickables.push({ obj: binBody, hit: { kind: 'bargain' } });
-  block(-3.4, -3.4, 1.3, 0.9);
+  block(BIN.x, BIN.z, 1.3, 0.9);
   const bin = new THREE.Group();
   scene.add(bin);
   // sign on a post at the back of the bin, so it doesn't hide the boxes
-  box(0.05, 0.75, 0.05, lam(0x3b3848), -3.4, 0.95, -3.78);
-  const binSign = sign('BARGAIN BIN', 1.1, 0.22, '#ffd866', '#d7392f', -3.4, 1.38, -3.74, 0, 18);
+  box(0.05, 0.75, 0.05, lam(0x3b3848), BIN.x, 0.95, BIN.z - 0.38);
+  const binSign = sign('BARGAIN BIN', 1.1, 0.22, '#ffd866', '#d7392f', BIN.x, 1.38, BIN.z - 0.34, 0, 18);
   const binColors = [lam(0x8a8794), lam(0x9a8f7a), lam(0x7d8a8a)];
   const binRnd = seeded(inventory.total + 5);
   const clearBin = () => {
@@ -439,8 +735,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const shown = deals.slice(0, 15);
     for (let i = 0; i < 15; i++) {
       const deal = shown[i];
-      const x = -3.85 + (i % 5) * 0.22 + (binRnd() - 0.5) * 0.05;
-      const z = -3.15 - Math.floor(i / 5) * 0.22 + (binRnd() - 0.5) * 0.05;
+      const x = BIN.x - 0.45 + (i % 5) * 0.22 + (binRnd() - 0.5) * 0.05;
+      const z = BIN.z + 0.25 - Math.floor(i / 5) * 0.22 + (binRnd() - 0.5) * 0.05;
       const y = 0.68 + binRnd() * 0.06;
       if (!deal) {
         if (shown.length) continue; // a stocked bin only holds real deals
@@ -493,7 +789,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // ---- Open Box: opened, then put down within the hour. Like new.
   const ob = opts.openBox ?? [];
   if (ob.length) {
-    const table = box(1.3, 0.7, 0.7, lam(0x2d313a), 0.6, 0.35, -3.4);
+    // a skirted merch table with a hand-lettered sign
+    const table = box(1.3, 0.7, 0.7, lam(0xffffff, { map: repeatOf(tableSkirtTexture('#2a8f80', '#1f6e63'), 3, 1) }), 0.6, 0.35, -3.4);
     box(1.34, 0.04, 0.74, lam(0xa3f7bf), 0.6, 0.72, -3.4);
     box(1.2, 0.22, 0.3, lam(0x3a3f4a), 0.6, 0.85, -3.55); // riser for the back row
     clickables.push({ obj: table, hit: { kind: 'openbox' } });
@@ -501,7 +798,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     box(0.05, 0.9, 0.05, lam(0x3b3848), 0.6, 1.2, -3.72);
     add(
       new THREE.PlaneGeometry(1.1, 0.3),
-      new THREE.MeshBasicMaterial({ map: fittedLabelTexture('OPEN BOX · LIKE NEW', 128, 34, '#a3f7bf', '#0b0c0b', 16) }),
+      new THREE.MeshBasicMaterial({ map: cardboardSignTexture(['OPEN BOX', 'LIKE NEW!']) }),
       0.6,
       1.62,
       -3.69,
@@ -531,14 +828,75 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   clickables.push({ obj: stockDoor, hit: { kind: 'stockroom' } });
   sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.2, 0, 16);
   if (inventory.stockroom.length) sign(`STOCKROOM: ${inventory.stockroom.length}`, 0.7, 0.14, '#ffd866', '#0b0c0b', 4.3, 1.42, -D + 0.2, 0, 14);
-  ([[-5.2, 0xa3f7bf], [-4.2, 0xef5dff]] as const).forEach(([x, c]) => {
-    box(0.8, 1.8, 0.7, lam(0x1b1c22), x, 0.9, -D + 0.8);
-    box(0.62, 0.48, 0.02, glow(c), x, 1.35, -D + 1.16);
-    box(0.8, 0.22, 0.72, glow(c), x, 1.92, -D + 0.8);
-    block(x, -D + 0.8, 0.9, 0.8);
+  // Arcade cabinets: Sam's models with live marquees (invented titles) and attract-mode screens.
+  // The code-built cabinets stand in until (or if) a model doesn't load.
+  const CABINETS = [
+    { x: -5.2, color: 0xa3f7bf, title: 'MALL RATS 2000', url: PROP_URL.arcade2, marquee: { center: [0, 1.785, 0.152], size: [0.56, 0.19] }, screen: { center: [0, 1.285, 0.05], size: [0.42, 0.3], tilt: -0.27 } },
+    { x: -4.2, color: 0xef5dff, title: 'TURBO DUST', url: PROP_URL.arcade1, marquee: { center: [0, 1.78, 0.225], size: [0.61, 0.17] }, screen: { center: [0, 1.27, 0.115], size: [0.44, 0.32], tilt: -0.165 } },
+  ] as const;
+  CABINETS.forEach((cab, k) => {
+    const { x, color: c, title } = cab;
+    const standIn = new THREE.Group();
+    scene.add(standIn);
+    const body = lam(0x1b1c22);
+    const art = lam(0xffffff, { map: arcadeSideTexture(hex(c)) });
+    const part = (m: THREE.Mesh) => standIn.add(m);
+    part(box(0.8, 1.8, 0.7, [art, art, body, body, body, body], x, 0.9, -D + 0.8));
+    part(box(0.62, 0.48, 0.02, glow(c), x, 1.35, -D + 1.16));
+    const lit = glow(c);
+    part(box(0.8, 0.22, 0.72, [lit, lit, lit, lit, new THREE.MeshBasicMaterial({ map: marqueeTexture(title, hex(c)) }), lit], x, 1.92, -D + 0.8));
+    block(x, -D + 0.6, 0.85, 0.95);
     const l = new THREE.PointLight(c, 2, 3);
     l.position.set(x, 1.4, -D + 1.6);
     scene.add(l);
+
+    // attract mode: title, a sprite running across, INSERT COIN blinking
+    const attract = canvasTexture(96, 72, () => {});
+    const drawAttract = (t: number) => {
+      const g = (attract.image as HTMLCanvasElement).getContext('2d')!;
+      px(g, '#07060d', 0, 0, 96, 72);
+      for (let i = 0; i < 18; i++) px(g, '#2a2650', (i * 37 + Math.floor(t * 20)) % 96, (i * 23) % 40, 1, 1); // stars
+      g.fillStyle = hex(c);
+      g.font = 'bold 10px monospace';
+      g.textAlign = 'center';
+      g.fillText(title.split(' ')[0], 48, 16);
+      g.fillText(title.split(' ').slice(1).join(' '), 48, 28);
+      const sx = Math.floor((t * 30 + k * 40) % 120) - 12;
+      if (k === 0) {
+        px(g, '#c9c6bb', sx, 44, 10, 5); px(g, '#c9c6bb', sx + 8, 41, 4, 4); px(g, '#ef5dff', sx - 4, 46, 4, 1); // rat on a board
+        px(g, '#ffd866', sx - 1, 50, 12, 2);
+      } else {
+        px(g, '#ef5dff', sx, 44, 12, 5); px(g, '#5ac8fa', sx + 3, 41, 5, 3); // car
+        for (let d = 1; d < 4; d++) px(g, 'rgba(255,216,102,' + (0.6 - d * 0.15) + ')', sx - d * 4, 47 + (d % 2), 3, 2); // dust
+      }
+      px(g, '#3a3650', 0, 52, 96, 1);
+      if (Math.floor(t * 1.6) % 2 === 0) {
+        g.fillStyle = '#f6f3ea';
+        g.font = '8px monospace';
+        g.fillText('INSERT COIN', 48, 66);
+      }
+      attract.needsUpdate = true;
+    };
+    drawAttract(0);
+    const marqueeTex = marqueeTexture(title, hex(c));
+    loadProp(cab.url, {
+      place: { at: [x, -D + 0.55], height: 1.8 },
+      screens: [
+        { center: [...cab.marquee.center], size: [...cab.marquee.size], texture: marqueeTex, scanlines: false },
+        { center: [...cab.screen.center], size: [...cab.screen.size], texture: attract, tilt: cab.screen.tilt },
+      ],
+    }).then((model) => {
+      if (!model) return;
+      if (!alive) return disposeScene(model);
+      standIn.visible = false;
+      scene.add(model);
+      let last = -1;
+      screenTicks.push((t) => {
+        const f = Math.floor(t * 8); // 8 fps, like the real thing
+        if (f !== last) drawAttract(t);
+        last = f;
+      });
+    });
   });
   sign('ARCADE', 1.3, 0.28, '#120f18', '#a3f7bf', -4.7, 2.6, -D + 0.12, 0, 20);
   const worm = new THREE.Group();
@@ -772,6 +1130,13 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       else keys.delete(code);
     },
     update(dt, t) {
+      screenTicks.forEach((tick) => tick(t));
+      // the dying tube: mostly on, then a stutter every few seconds
+      if (flicker && !reduce && (flickerT -= dt) <= 0) {
+        const wasOn = flicker.material === trofferOn;
+        flicker.material = wasOn ? trofferDim : trofferOn;
+        flickerT = wasOn ? 0.04 + Math.random() * 0.1 : Math.random() < 0.6 ? 0.05 + Math.random() * 0.12 : 3 + Math.random() * 6;
+      }
       // walking the player to a far game (after a beat to watch SAM point)
       if (ask && ask.kind === 'far' && !ask.done && ask.path) {
         if (ask.wait !== undefined && ask.wait > 0) {
@@ -835,7 +1200,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         if (ask) ask.follow = false;
         tPos.y = EYE;
         const nx = Math.max(-5.5, Math.min(5.5, tPos.x + move.x));
-        const nz = Math.max(-13.4, Math.min(-0.4, tPos.z + move.z));
+        const nz = Math.max(-(D - 0.6), Math.min(-0.4, tPos.z + move.z));
         const ox = tPos.x;
         const oz = tPos.z;
         if (!blocked(nx, oz)) tPos.x = nx;
@@ -857,6 +1222,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       window.clearInterval(skyClock);
       shelfArt.dispose();
       clerk.dispose();
+      alive = false;
       disposeScene(scene);
     },
   };
