@@ -334,17 +334,6 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     if (item) clickables.push({ obj: m, hit: { kind: 'item', item } });
   });
 
-  // standee by the entrance (an invented hero, cardboard)
-  const standeeTex = canvasTexture(40, 80, (g) => {
-    g.clearRect(0, 0, 40, 80);
-    px(g, '#8a8794', 12, 14, 16, 16); px(g, '#ffd866', 10, 12, 20, 4); px(g, '#0b0c0b', 15, 20, 3, 3); px(g, '#0b0c0b', 22, 20, 3, 3);
-    px(g, '#4a3a8a', 10, 30, 20, 22); px(g, '#c9d1c9', 30, 18, 3, 30); px(g, '#ffd866', 27, 44, 9, 2);
-    px(g, '#2b2238', 12, 52, 7, 18); px(g, '#2b2238', 21, 52, 7, 18); px(g, '#ef5dff', 2, 72, 36, 8);
-    g.fillStyle = '#0b0c0b'; g.font = 'bold 6px monospace'; g.textAlign = 'center'; g.fillText('OUT NOW', 20, 78);
-  });
-  add(new THREE.PlaneGeometry(0.9, 1.8), new THREE.MeshLambertMaterial({ map: standeeTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), -4.7, 0.95, -0.9, 0.7);
-  box(0.5, 0.04, 0.3, lam(0x6b5a40), -4.7, 0.02, -0.9, 0.7);
-  block(-4.7, -0.9, 0.6, 0.5);
 
   // ---- genre gondolas
   const shelfCount = pairs.reduce((s, [a, b]) => s + a.items.length + (b?.items.length ?? 0), 0);
@@ -361,6 +350,15 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const grey = new THREE.Color(0x8a8794);
   let bi = 0;
   let si = 0;
+  // Blank stock: plain cases behind each face-out game and in the gaps, so the shelves read stocked.
+  // Not clickable and no cover art; only your games carry art.
+  const blankMats: THREE.Matrix4[] = [];
+  const blankCols: THREE.Color[] = [];
+  const CASE_COLS = [0x24212c, 0x2e2a36, 0x3a3644, 0x4a4656, 0x8c867a];
+  const blank = (m: THREE.Matrix4, c: THREE.Color) => {
+    blankMats.push(m.clone());
+    blankCols.push(c.clone());
+  };
   // gondolas: pegboard backs, laminate shelves with price rails, laminate end caps
   const peg = pegboardTexture();
   const shelfLam = laminateTexture();
@@ -421,7 +419,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         const colIdx = Math.floor(n / SHELVES);
         const bz = Z0 - 0.1 - colIdx * lay.step - (lay.faceOut ? 0 : 0.02);
         const by = 0.2 + shelf * 0.33 + 0.135;
-        const bx = x + s * (lay.faceOut ? 0.3 : 0.36);
+        const bx = x + s * (lay.faceOut ? 0.4 : 0.36);
         const jitter = (rnd() - 0.5) * (lay.faceOut ? 0.06 : 0.02);
         if (lay.faceOut) mtx.makeRotationY(s > 0 ? Math.PI / 2 : -Math.PI / 2);
         else mtx.makeRotationY(s > 0 ? 0 : Math.PI);
@@ -431,6 +429,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         inst.setMatrixAt(bi, mtx);
         col.copy(base).offsetHSL((rnd() - 0.5) * 0.06, 0, (rnd() - 0.5) * 0.16).lerp(grey, item.dust * 0.55);
         inst.setColorAt(bi, col);
+        if (lay.faceOut) {
+          // 1-3 blank copies behind it, a touch darker; more for the games you actually play
+          const copies = 1 + (item.played ? 1 : 0) + (rnd() < 0.5 ? 1 : 0);
+          for (let c = 1; c <= copies; c++) {
+            const back = mtx.clone();
+            back.multiply(tmp.makeRotationZ((rnd() - 0.5) * 0.05));
+            back.setPosition(x + s * (0.4 - c * 0.043), by - 0.004 * c, bz + (rnd() - 0.5) * 0.012);
+            blank(back, col.clone().multiplyScalar(0.62 - c * 0.08));
+          }
+        }
         const slot: Slot = { item, pos: new THREE.Vector3(bx, by, bz), side: s, aisleX: x + s * 1.3, faceOut: lay.faceOut, instance: bi, matrix: mtx.clone() };
         slots.set(item.appId, slot);
         byInstance[bi] = slot;
@@ -443,6 +451,24 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         }
         bi++;
       });
+      // empty slots on this side (a short last column, or a side shorter than its gondola): blank spines
+      const cols = lay.faceOut ? Math.floor((L - 0.2) / lay.step) + 1 : Math.floor((L - 0.15) / lay.step) + 1;
+      const used = Math.min(aisle.items.length, lay.cap);
+      const spineRot = new THREE.Matrix4().makeRotationY(s > 0 ? 0 : Math.PI);
+      for (let n = used; n < cols * SHELVES; n++) {
+        const shelf = SHELVES - 1 - (n % SHELVES);
+        const colIdx = Math.floor(n / SHELVES);
+        const cz = Z0 - 0.1 - colIdx * lay.step;
+        const by = 0.2 + shelf * 0.33 + 0.135;
+        const k = lay.faceOut ? (rnd() < 0.2 ? 0 : 2 + Math.floor(rnd() * 3)) : rnd() < 0.25 ? 0 : 1;
+        for (let j = 0; j < k; j++) {
+          const m = spineRot.clone().multiply(tmp.makeRotationZ((rnd() - 0.5) * 0.03));
+          m.setPosition(x + s * 0.36, by, cz + (j - (k - 1) / 2) * 0.046);
+          const c = new THREE.Color(CASE_COLS[Math.floor(rnd() * CASE_COLS.length)]);
+          if (rnd() < 0.2) c.copy(base).multiplyScalar(0.4).lerp(new THREE.Color(0x2e2a36), 0.4);
+          blank(m, c.lerp(grey, rnd() * 0.15));
+        }
+      }
       const sx = x + s * 0.46;
       add(new THREE.PlaneGeometry(0.9, 0.34), new THREE.MeshBasicMaterial({ map: aisleSignTexture(aisle.genre.toUpperCase(), hex(base.getHex())) }), sx, 2.45, Z0 + 0.08);
       // hung from the ceiling grid on two chains
@@ -455,6 +481,15 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   stick.instanceMatrix.needsUpdate = true;
   if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   inst.computeBoundingSphere();
+  if (blankMats.length) {
+    const blanks = new THREE.InstancedMesh(boxGeo, lam(0xffffff), blankMats.length);
+    blankMats.forEach((m, i) => {
+      blanks.setMatrixAt(i, m);
+      blanks.setColorAt(i, blankCols[i]);
+    });
+    blanks.computeBoundingSphere();
+    scene.add(blanks);
+  }
   const shelfArt = new ShelfArt(inst, byInstance.filter(Boolean));
 
   // ---- new arrivals wall (left front): newest releases, real box art
@@ -503,7 +538,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const screenTicks: Array<(t: number) => void> = [];
 
   // ---- catalog kiosk: the Picker, library-style (opens the terminal). Against the front wall
-  // between the standee and the returns drop, facing into the store: it needs an outlet.
+  // between the ficus and the returns drop, facing into the store: it needs an outlet.
   const KIOSK = { x: -3.3, z: -0.5 };
   block(KIOSK.x, KIOSK.z, 0.95, 0.95);
   const kioskScreen = canvasTexture(128, 96, () => {});
@@ -620,12 +655,15 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   };
   dress(PROP_URL.ficus, -5.45, -0.45, 1.6, 0.7, [0.7, 0.6]); // front-left corner
   dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
-  dress(PROP_URL.returncart, 5.3, -1.1, 1.05, Math.PI, null); // behind the counter (staff area is already blocked); sign toward customers
-  dress(PROP_URL.baskets, 3.1, -0.4, 0.45, 0.25, [0.5, 0.4]); // stacked by the door
-  dress(PROP_URL.gumball, -3.1, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // the arcade corner
-  dress(PROP_URL.watercooler, -2.45, -D + 0.35, 1.25, 0, [0.5, 0.45]); // next to the gumball machine, under the poster
-  dress(PROP_URL.hightop, -5.15, -D + 2.0, 1.05, 0, [0.8, 0.8]); // in front of the arcade cabinets
-  // a TV hung from the ceiling in the front-left corner, over the ficus and the standee, angled
+  // returns cart flush with the right wall between the counter and the poster, long side to the
+  // wall, its RETURNS sign (the model's +x end) facing the front of the store
+  // flush to the wall under the Slay the Spire poster; its RETURNS sign is on the end facing the counter, so leave a gap to read it
+  dress(PROP_URL.returncart, W / 2 - 0.35, -6.0, 1.05, -Math.PI / 2, [0.5, 0.9]);
+  dress(PROP_URL.baskets, 1.75, -0.35, 0.45, 0.25, [0.5, 0.4]); // by the door, between it and Staff Picks
+  dress(PROP_URL.hightop, -3.1, -D + 0.55, 1.05, 0, [0.8, 0.8]); // beside the arcade cabinets
+  dress(PROP_URL.watercooler, -2.45, -D + 0.35, 1.25, 0, [0.5, 0.45]); // under the poster
+  dress(PROP_URL.gumball, -1.8, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // the other side of the water cooler
+  // a TV hung from the ceiling in the front-left corner, over the ficus, angled
   // into the store: same loop as the cart
   loadProp(PROP_URL.crt, {
     place: { at: [-5.45, -0.6], height: 1.0, y: H - 1.0, rotateY: 2.1 },
@@ -636,19 +674,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     scene.add(model);
     if (tvHit) clickables.push({ obj: model, hit: tvHit });
   });
-  const monitor = box(0.5, 0.42, 0.45, lam(0xd8d2c0), 3.9, 1.32, -1.9, -Math.PI / 2 + 0.25);
-  const crtTex = canvasTexture(64, 48, (g, w, h) => {
-    px(g, '#0b1a12', 0, 0, w, h);
-    g.fillStyle = '#a3f7bf';
-    g.font = 'bold 9px monospace';
-    g.fillText('UNPLAYED OS', 4, 11);
-    g.fillText('> PICK FOR', 4, 25);
-    g.fillText('  ME', 4, 35);
-    g.fillRect(4, 40, 6, 3);
-  });
-  const crt = add(new THREE.PlaneGeometry(0.36, 0.28), new THREE.MeshBasicMaterial({ map: crtTex }), 3.67, 1.34, -1.84, -Math.PI / 2 + 0.25);
-  const keyboard = box(0.42, 0.03, 0.16, lam(0xd8d2c0), 3.65, 1.12, -2.25, -Math.PI / 2 + 0.25);
-  [monitor, crt, keyboard, ...counterParts].forEach((obj) => clickables.push({ obj, hit: { kind: 'counter' } }));
+  // the counter itself is the click target (the Picker); on top: just the POS and the snack rack
+  counterParts.forEach((obj) => clickables.push({ obj, hit: { kind: 'counter' } }));
   // register, service bell and a candy rack
   const beige = lam(0xd8d0b8);
   const register = [
@@ -658,15 +685,13 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   ];
   register[1].rotation.z = 0.35;
   // Sam's point-of-sale station (monitor, keyboard, drawer, printer, scanner) replaces the
-  // code-built register; it faces SAM, so customers see the back of the monitor
-  loadProp(PROP_URL.pos, { place: { at: [3.95, -3.35], height: 0.5, y: 1.11, rotateY: Math.PI / 2 } }).then((model) => {
+  // code-built register: in the corner of the counter's L, facing the front-right corner of the room
+  loadProp(PROP_URL.pos, { place: { at: [3.95, -3.95], height: 0.5, y: 1.11, rotateY: 0.46 } }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
     register.forEach((m) => (m.visible = false));
     scene.add(model);
   });
-  add(new THREE.CylinderGeometry(0.045, 0.05, 0.035, 8), lam(0xc9a046), 3.62, 1.13, -2.95);
-  add(new THREE.SphereGeometry(0.012, 6, 4), lam(0xc9a046), 3.62, 1.155, -2.95);
   const candyTex = canvasTexture(16, 14, (g, w) => {
     px(g, '#2a2a2a', 0, 0, w, 14);
     const bars = ['#ff3c38', '#ffd866', '#5ac8fa', '#ef5dff', '#ff9f43', '#2ed3b7', '#f6f3ea'];
@@ -753,27 +778,31 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       boardTex.needsUpdate = true;
     });
   });
-  // security camera up in the back corner behind the counter, angled at the counter and the floor.
-  // Sam's model bolts to the side wall (bracket at +x, lens toward -x); the box stands in until it loads.
-  const camBox = box(0.35, 0.28, 0.3, lam(0x2a2a2a), 5.75, 2.4, -4.4);
-  const camLens = add(new THREE.PlaneGeometry(0.26, 0.19), glow(0x5f7a73), 5.59, 2.4, -4.4, -Math.PI / 2);
-  loadProp(PROP_URL.camera, { place: { at: [5.6, -4.35], height: 0.36, y: 2.25, rotateY: 0.5 } }).then((model) => {
+  // security camera high on the right side wall, just behind the front windows, watching the POS.
+  // It mounts on solid wall (the glass runs right up to the corner), bracket at +x, lens toward -x.
+  const CAM = { x: 5.62, z: -0.95, y: 2.45 };
+  const camBox = box(0.35, 0.28, 0.3, lam(0x2a2a2a), 5.75, CAM.y + 0.15, CAM.z);
+  const camLens = add(new THREE.PlaneGeometry(0.26, 0.19), glow(0x5f7a73), 5.59, CAM.y + 0.15, CAM.z, -Math.PI / 2);
+  // lens along the model's -x, aimed at the POS on the counter's corner (3.95, -3.95)
+  const camYaw = Math.atan2(-(-3.95 - CAM.z), CAM.x - 3.95);
+  loadProp(PROP_URL.camera, { place: { at: [CAM.x, CAM.z], height: 0.36, y: CAM.y, rotateY: -camYaw } }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
     camBox.visible = camLens.visible = false;
     scene.add(model);
   });
 
-  // ---- staff picks endcap (the Picker, in the world)
-  box(1.0, 1.5, 0.4, capM, 2.2, 0.75, -0.55);
-  block(2.2, -0.55, 1.1, 0.5);
-  sign('STAFF PICKS', 1.0, 0.24, '#ef5dff', '#0b0c0b', 2.2, 1.68, -0.76, Math.PI, 18);
+  // ---- staff picks endcap (the Picker, in the world), against the front wall by the counter
+  const SP = 2.75;
+  box(1.0, 1.5, 0.4, capM, SP, 0.75, -0.55);
+  block(SP, -0.55, 1.1, 0.5);
+  sign('STAFF PICKS', 1.0, 0.24, '#ef5dff', '#0b0c0b', SP, 1.68, -0.76, Math.PI, 18);
   [0xffd866, 0x2ed3b7, 0xff3c38].forEach((c, i) => {
     const item = opts.staffPicks[i];
     const side = lam(c);
     const face = item ? lam(0xffffff, { map: coverTexture(item, colorFor(item.genre)) }) : side;
     // -z face (index 5) faces the room
-    const m = box(0.24, 0.34, 0.05, [side, side, side, side, side, face], 2.5 - i * 0.3, 1.1, -0.78);
+    const m = box(0.24, 0.34, 0.05, [side, side, side, side, side, face], SP + 0.3 - i * 0.3, 1.1, -0.78);
     if (item) clickables.push({ obj: m, hit: { kind: 'item', item } });
   });
   const card = canvasTexture(40, 20, (g) => {
@@ -783,7 +812,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     g.fillText('"its fine i', 2, 8);
     g.fillText(' guess" -SAM', 2, 16);
   });
-  add(new THREE.PlaneGeometry(0.4, 0.2), new THREE.MeshBasicMaterial({ map: card }), 2.2, 0.7, -0.77, Math.PI);
+  add(new THREE.PlaneGeometry(0.4, 0.2), new THREE.MeshBasicMaterial({ map: card }), SP, 0.7, -0.77, Math.PI);
 
   // ---- bargain bin: owned games on sale right now (get-sales), decorative until that loads.
   // Against the back wall beside the TV; red-painted plywood, stencilled on the side facing the door.
@@ -1036,7 +1065,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     featuredFace.needsUpdate = true;
     // pulled forward and turned face-out, so spine-out games show their cover too
     const gondolaX = slot.aisleX - slot.side * 1.3;
-    featuredPos.set(gondolaX + slot.side * 0.42, slot.pos.y, slot.pos.z);
+    featuredPos.set(gondolaX + slot.side * (slot.faceOut ? 0.5 : 0.42), slot.pos.y, slot.pos.z);
     const rot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), slot.side > 0 ? Math.PI / 2 : -Math.PI / 2);
     featured.matrix.compose(featuredPos, rot, new THREE.Vector3(1, 1, 1));
     featured.visible = true;
