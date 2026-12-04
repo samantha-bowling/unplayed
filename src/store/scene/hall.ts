@@ -19,7 +19,7 @@ import { openBox, type Inventory, type StoreItem } from '../data/inventory';
  * you actually played.
  *
  * Coordinates: the door from the sales floor is at z = 0, the hall runs down -z, the stockroom is off
- * to the left (-x), the restroom off to the right (+x), past the break room.
+ * to the left (-x), the break room and the restroom off to the right (+x).
  *
  * Props are Sam's Meshy models where she's made one (public/models/props), each with a code-built
  * stand-in that shows until it loads (or if it never does).
@@ -37,6 +37,8 @@ export type HallHit =
 
 export const HALL = { half: 0.9, len: 10, h: 2.6 };
 const STOCK = { x0: -6.4, x1: -HALL.half, z0: -6.6, z1: -0.6 };
+/** The break room, off the right of the hall by the way in; its door swings in when you come close. */
+const BREAK = { x0: HALL.half, x1: 4.6, z0: -5.25, z1: -0.6, door0: -4.05, door1: -3.15 };
 /** The restroom, off the right of the hall; its door swings in when you come close. */
 const LOO = { x0: HALL.half, x1: 3.4, z0: -8.7, z1: -5.4, door0: -7.45, door1: -6.55 };
 /** The stockroom doorway: an opening in the hall's left wall. */
@@ -174,10 +176,11 @@ export function buildHall(opts: HallOptions): HallStage {
     plane(len, H, wallM(len, H), hw, H / 2, (z0 + z1) / 2, -Math.PI / 2);
     box(0.02, 0.1, len, baseM, hw - 0.01, 0.05, (z0 + z1) / 2);
   };
-  rightSeg(0, LOO.door1);
+  rightSeg(0, BREAK.door1);
+  rightSeg(BREAK.door0, LOO.door1);
   rightSeg(LOO.door0, -L);
   const looW = LOO.door1 - LOO.door0;
-  plane(looW, H - DOOR.top, wallM(looW, H - DOOR.top), hw, (H + DOOR.top) / 2, (LOO.door0 + LOO.door1) / 2, -Math.PI / 2);
+  [BREAK, LOO].forEach((r) => plane(r.door1 - r.door0, H - DOOR.top, wallM(r.door1 - r.door0, H - DOOR.top), hw, (H + DOOR.top) / 2, (r.door0 + r.door1) / 2, -Math.PI / 2));
   // left wall: open where the stockroom door is
   const leftSeg = (z0: number, z1: number) => {
     const len = z0 - z1;
@@ -268,29 +271,35 @@ export function buildHall(opts: HallOptions): HallStage {
   signOn(floorDoor, 'SALES FLOOR', 1.62, '#a3f7bf');
   signOn(floorDoor, 'SMILE. YOU WORK HERE.', 1.46, '#f2eedd', '#1b1c22', 0.62);
   click(floorDoor, { kind: 'hall-door' });
-  // the break room: shut until it's built
-  const breakDoor = slab(hw - 0.03, -3.6, -Math.PI / 2);
+  // the break room and the restroom: doors in the right wall that swing in (+x) when you walk up,
+  // on a hinge at the far edge, inside a frame that stays put
+  type Swing = { hinge: THREE.Group; open: number; target: number; z: number; strip: Rect };
+  const swings: Swing[] = [];
+  const rightDoor = (z0: number, z1: number) => {
+    const w = z1 - z0;
+    const hinge = new THREE.Group();
+    hinge.position.set(hw + 0.02, 0, z1);
+    scene.add(hinge);
+    const door = slab(0, 0, -Math.PI / 2, w, 2.08, 'door-standard', false);
+    door.removeFromParent();
+    hinge.add(door);
+    door.position.set(0, 0, -w / 2);
+    const fr = new THREE.Group();
+    fr.position.set(hw, 0, (z0 + z1) / 2);
+    fr.rotation.y = -Math.PI / 2; // faces into the hall
+    scene.add(fr);
+    doorFrame(fr, w, 2.08);
+    swings.push({ hinge, open: 0, target: 0, z: (z0 + z1) / 2, strip: [hw - 0.3, hw + 0.3, z0, z1] });
+    return door;
+  };
+  const breakDoor = rightDoor(BREAK.door0, BREAK.door1);
   signOn(breakDoor, 'BREAK ROOM', 1.62);
   const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), new THREE.MeshLambertMaterial({ map: fittedLabelTexture('BACK IN 15', 64, 40, '#ffd866', '#1b1c22', 12) }));
   tag.position.set(-0.3, 1.18, 0.06);
   tag.rotation.z = 0.06;
   breakDoor.add(tag);
-  click(breakDoor, note('Break room', "(intercom) Break room's being redone.", "(intercom) Don't ask by who."));
-  // the restroom: a door on a hinge at its far edge, swinging in (+x) when you come close
-  const looHinge = new THREE.Group();
-  looHinge.position.set(hw + 0.02, 0, LOO.door1);
-  scene.add(looHinge);
-  const loo = slab(0, 0, -Math.PI / 2, 0.9, 2.08, 'door-standard', false); // swings: its frame stays put
-  loo.removeFromParent();
-  looHinge.add(loo);
-  loo.position.set(0, 0, -looW / 2);
-  const looFrame = new THREE.Group();
-  looFrame.position.set(hw, 0, (LOO.door0 + LOO.door1) / 2);
-  looFrame.rotation.y = -Math.PI / 2; // faces into the hall
-  scene.add(looFrame);
-  doorFrame(looFrame, looW, 2.08);
-  let looOpen = 0;
-  let looTarget = 0;
+  click(breakDoor, note('Break room', '(intercom) It says back in 15.', "(intercom) It's said that since 2019."));
+  const loo = rightDoor(LOO.door0, LOO.door1);
   signOn(loo, 'RESTROOM', 1.62, '#5b8cff', '#f2eedd', 0.4);
   const ooo = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.3), new THREE.MeshLambertMaterial({ map: canvasTexture(52, 60, (g, w, h) => {
     px(g, '#f4f4ee', 0, 0, w, h);
@@ -786,10 +795,10 @@ export function buildHall(opts: HallOptions): HallStage {
     looWall(RW, rcx, LOO.z0, 0); // back wall, behind the stall
     looWall(RD, LOO.x1, rcz, -Math.PI / 2); // far wall
     // the hall side, open at the door
-    const hs = (z0: number, z1: number) => looWall(z0 - z1, LOO.x0, (z0 + z1) / 2, Math.PI / 2);
+    const hs = (z0: number, z1: number) => looWall(z0 - z1, LOO.x0 + 0.02, (z0 + z1) / 2, Math.PI / 2);
     hs(LOO.z1, LOO.door1);
     hs(LOO.door0, LOO.z0);
-    plane(looW, H - DOOR.top, wallM(looW, H - DOOR.top), LOO.x0 + 0.001, (H + DOOR.top) / 2, (LOO.door0 + LOO.door1) / 2, Math.PI / 2);
+    plane(looW, H - DOOR.top, wallM(looW, H - DOOR.top), LOO.x0 + 0.02, (H + DOOR.top) / 2, (LOO.door0 + LOO.door1) / 2, Math.PI / 2);
 
     // sink on the right as you come in, with Sam's sink model; the mirror over it
     const sinkStand = new THREE.Group();
@@ -885,6 +894,185 @@ export function buildHall(opts: HallOptions): HallStage {
     click(graffiti, note('Stall graffiti', "(intercom) Don't read the stall.", "(intercom) It's mostly about you."));
   }
 
+  // ---- the break room: Sam's counter, table, chairs, vending machine and appliances; a fridge built
+  // here (its door is all stickies), Employee of the Month (your most played) and the schedule board
+  // (your real recent play dates)
+  {
+    const RW = BREAK.x1 - BREAK.x0;
+    const RD = BREAK.z1 - BREAK.z0;
+    const rcx = (BREAK.x0 + BREAK.x1) / 2;
+    const rcz = (BREAK.z0 + BREAK.z1) / 2;
+    plane(RW, RD, lam(0xffffff, { map: repeatOf(vctTex, RW / 0.6, RD / 0.6) }), rcx, 0.001, rcz).rotation.x = -Math.PI / 2;
+    plane(RW, RD, lam(0xffffff, { map: ceilingTexture(RW, RD) }), rcx, H, rcz).rotation.x = Math.PI / 2;
+    // painted block in a tired sage, a darker band below a chair rail
+    const sage = (len: number, hh: number) => lam(0xc6d4c8, { map: repeatOf(blockTex, len / 0.8, hh / 0.4) });
+    const bandM = lam(0x7f978a);
+    const railM = lam(0x5d6f64);
+    const bw = (len: number, x: number, z: number, ry: number) => {
+      plane(len, H, sage(len, H), x, H / 2, z, ry);
+      const n = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry));
+      plane(len, 0.95, bandM, x + n.x * 0.004, 0.475, z + n.z * 0.004, ry);
+      box(len, 0.05, 0.025, railM, x + n.x * 0.015, 0.96, z + n.z * 0.015, ry);
+      box(len, 0.1, 0.02, baseM, x + n.x * 0.012, 0.05, z + n.z * 0.012, ry);
+    };
+    bw(RW, rcx, BREAK.z0, 0); // counter wall
+    bw(RW, rcx, BREAK.z1, Math.PI); // Employee of the Month, the schedule
+    bw(RD, BREAK.x1, rcz, -Math.PI / 2); // vending machine
+    // 2 cm off the hall wall, so what's mounted on the hall side can't show through
+    const hs = (z0: number, z1: number) => bw(z0 - z1, BREAK.x0 + 0.02, (z0 + z1) / 2, Math.PI / 2);
+    hs(BREAK.z1, BREAK.door1);
+    hs(BREAK.door0, BREAK.z0);
+    const bdw = BREAK.door1 - BREAK.door0;
+    plane(bdw, H - DOOR.top, sage(bdw, H - DOOR.top), BREAK.x0 + 0.02, (H + DOOR.top) / 2, (BREAK.door0 + BREAK.door1) / 2, Math.PI / 2);
+
+    // the counter along the back wall (Sam's, with its sink), and what's on it
+    const TOP = 0.86; // counter-top height: the top sits at 0.69 of the model, faucet above
+    const ccz = BREAK.z0 + 0.33;
+    prop('counter-break', 2.9, 0, ccz, 2.0, TOP / 0.69, 0.66, 0, box(2.0, TOP, 0.62, lam(0xb8b4aa), 0, TOP / 2, 0));
+    block(2.9, ccz, 2.0, 0.66);
+    const onTop = (name: string, x: number, w: number, h: number, d: number, ry: number, line: [string, string] | null, standColor = 0xdddad0) => {
+      const g = prop(name, x, TOP, ccz + 0.04, w, h, d, ry, box(w * 0.9, h, d * 0.9, lam(standColor), 0, h / 2, 0));
+      if (line) click(g, note(line[0], line[1]));
+      return g;
+    };
+    onTop('microwave', 2.2, 0.5, 0.27, 0.34, 0, ['Microwave', '(intercom) Someone microwaved fish in there once. It remembers.']);
+    onTop('coffeemaker', 2.82, 0.28, 0.35, 0.26, 0, ['Coffee maker', "(intercom) It's been on since we opened. Don't touch it."], 0x2a2a2a);
+    onTop('mug1', 3.06, 0.135, 0.1, 0.1, -0.5, null, 0x2a2a2a);
+    onTop('toaster', 3.38, 0.3, 0.2, 0.19, Math.PI / 2, ['Toaster', "(intercom) That's Bob's toaster. Don't ask what he toasts."]);
+
+    // the fridge: built here (Sam's models are static, and it's never opening anyway)
+    const fx = 4.24;
+    const fz = BREAK.z0 + 0.36;
+    const fridge = new THREE.Group();
+    fridge.position.set(fx, 0, fz);
+    scene.add(fridge);
+    const fridgeM = lam(0xe9e6dc);
+    box(0.7, 1.75, 0.66, fridgeM, 0, 0.875, 0, 0, fridge);
+    box(0.68, 0.012, 0.02, lam(0x9a9890), 0, 1.3, 0.335, 0, fridge); // freezer seam
+    box(0.03, 0.3, 0.04, lam(0xb9bdc2), -0.28, 1.5, 0.35, 0, fridge); // handles
+    box(0.03, 0.5, 0.04, lam(0xb9bdc2), -0.28, 0.95, 0.35, 0, fridge);
+    block(fx, fz, 0.72, 0.68);
+    const oldestSealed = [...inventory.shelved]
+      .filter((i) => !i.played && !i.extra && i.releaseDate)
+      .sort((a, b) => (a.releaseDate! < b.releaseDate! ? -1 : 1))[0];
+    const recent = [...inventory.shelved].filter((i) => i.lastPlayed && !i.extra).sort((a, b) => (a.lastPlayed! < b.lastPlayed! ? 1 : -1));
+    const stickyTex = canvasTexture(70, 160, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      const st = (x: number, y: number, bg: string, lines: string[], rot: number) => {
+        g.save();
+        g.translate(x + 15, y + 13);
+        g.rotate(rot);
+        px(g, 'rgba(0,0,0,.25)', -14, -12, 30, 26);
+        px(g, bg, -15, -13, 30, 26);
+        g.fillStyle = '#1b1c22';
+        g.font = 'bold 4px monospace';
+        lines.forEach((l, i) => g.fillText(l, -13, -6 + i * 5));
+        g.restore();
+      };
+      st(4, 6, '#ef5dff', ['DO NOT EAT', 'MY YOGURT.', '-SAM'], -0.06);
+      st(36, 10, '#f2eedd', ['define', '"your"', '-B'], 0.08);
+      st(6, 70, '#ffd866', oldestSealed ? ['STILL IN THE', 'WRAP SINCE', oldestSealed.releaseDate!.slice(0, 4) + ':', oldestSealed.title.split(':')[0].toUpperCase().slice(0, 11)] : ['NOTHING', 'SEALED.', 'WEIRD.'], 0.05);
+      st(38, 78, '#a3f7bf', recent[0] ? ['LAST PLAYED', recent[0].title.split(':')[0].toUpperCase().slice(0, 11), shortDate(recent[0].lastPlayed!)] : ['NOBODY', 'PLAYS', 'ANYTHING'], -0.07);
+      st(20, 120, '#f2eedd', ['LABEL YOUR', 'FOOD.', '-MGMT'], 0.03);
+    });
+    const stickies = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.37), new THREE.MeshLambertMaterial({ map: stickyTex, transparent: true, alphaTest: 0.3 }));
+    stickies.position.set(0.02, 0.9, 0.334);
+    fridge.add(stickies);
+    click(fridge, note('Fridge', "(intercom) Don't open the fridge.", "(intercom) It's been unplugged since 2019. Bob files things in it."));
+
+    // trash can by the counter
+    prop('trashcan', 1.35, 0, BREAK.z0 + 0.3, 0.44, 0.7, 0.37, 0, box(0.42, 0.68, 0.36, lam(0xb8b0a0), 0, 0.34, 0));
+    block(1.35, BREAK.z0 + 0.3, 0.46, 0.4);
+
+    // the vending machine against the far wall
+    const vend = prop('vending', BREAK.x1 - 0.43, 0, -2.4, 0.96, 1.83, 0.84, -Math.PI / 2, box(0.96, 1.83, 0.84, lam(0x3a3f48), 0, 0.915, 0));
+    block(BREAK.x1 - 0.43, -2.4, 0.86, 0.98);
+    click(vend, note('Vending machine', '(intercom) It only takes exact change.', '(intercom) Nobody has had exact change since 2004.'));
+
+    // the table, three chairs (one left pulled out), fruit nobody eats, a mug nobody washed
+    const tx = 2.45;
+    const tz = -2.35;
+    prop('table-break', tx, 0, tz, 0.9, 0.74, 0.9, 0, add(new THREE.CylinderGeometry(0.45, 0.45, 0.03, 16), lam(0xf2f2ee), 0, 0.73, 0));
+    block(tx, tz, 0.8, 0.8);
+    (
+      [
+        [tx, tz + 0.68, 0],
+        [tx - 0.68, tz, 0],
+        [tx + 0.62, tz - 0.42, 0.45],
+      ] as Array<[number, number, number]>
+    ).forEach(([cx, cz, off]) => {
+      const ry = Math.atan2(tx - cx, tz - cz) + off;
+      prop('chair', cx, 0, cz, 0.48, 0.85, 0.6, ry, box(0.44, 0.46, 0.44, lam(0xc8a46a), 0, 0.23, 0));
+      block(cx, cz, 0.42, 0.42);
+    });
+    prop('fruit', tx - 0.08, 0.745, tz - 0.08, 0.3, 0.15, 0.3, 0.4);
+    prop('mug2', tx + 0.2, 0.745, tz + 0.15, 0.126, 0.1, 0.087, 2.2);
+
+    // Employee of the Month: your most-played game, framed. Click it to pick the game up.
+    const best = [...inventory.shelved].filter((i) => !i.extra).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
+    const eotm = new THREE.Group();
+    eotm.position.set(3.45, 1.5, BREAK.z1 - 0.02);
+    eotm.rotation.y = Math.PI;
+    scene.add(eotm);
+    box(0.5, 0.66, 0.03, lam(0xc9a24a), 0, 0, 0, 0, eotm);
+    const eotmTex = canvasTexture(50, 66, (g, w, h) => {
+      px(g, '#3a2e1c', 0, 0, w, h);
+      g.fillStyle = '#ffd866';
+      g.font = 'bold 5px monospace';
+      g.textAlign = 'center';
+      g.fillText('EMPLOYEE OF', w / 2, 7);
+      g.fillText('THE MONTH', w / 2, 13);
+      g.fillStyle = '#f2eedd';
+      g.font = 'bold 5px monospace';
+      g.fillText(best ? best.title.split(':')[0].toUpperCase().slice(0, 14) : 'NOBODY', w / 2, 56);
+      g.fillStyle = '#ffd866';
+      g.fillText(best ? `${Math.round(best.playtimeMinutes / 60)} HOURS` : 'VACANT', w / 2, 62);
+    });
+    const eotmFace = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.6), lam(0xffffff, { map: eotmTex }));
+    eotmFace.position.z = 0.016;
+    eotm.add(eotmFace);
+    if (best) {
+      const pic = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.34), lam(0xffffff, { map: coverTexture(best, colorFor(best.genre), 40, 60) }));
+      pic.position.set(0, 0.03, 0.018);
+      eotm.add(pic);
+      click(eotm, { kind: 'item', item: best });
+    }
+
+    // the schedule board: who played what, your last five play dates
+    const board = new THREE.Group();
+    board.position.set(1.95, 1.45, BREAK.z1 - 0.02);
+    board.rotation.y = Math.PI;
+    scene.add(board);
+    box(1.2, 0.8, 0.025, lam(0xa9a9a9), 0, 0, 0, 0, board);
+    const boardTex = canvasTexture(150, 100, (g, w, h) => {
+      px(g, '#f4f4ee', 0, 0, w, h);
+      g.fillStyle = '#c2321e';
+      g.font = 'bold 9px monospace';
+      g.fillText('SCHEDULE', 6, 13);
+      g.fillStyle = '#22304f';
+      g.font = '6px monospace';
+      g.fillText('(WHO PLAYED WHAT)', 62, 13);
+      g.font = 'bold 7px monospace';
+      const rows = recent.slice(0, 5);
+      if (!rows.length) g.fillText('NOBODY. EVER.', 6, 32);
+      rows.forEach((it, i) => g.fillText(`${shortDate(it.lastPlayed!)}  ${it.title.split(':')[0].toUpperCase().slice(0, 22)}`, 6, 28 + i * 12));
+      g.fillStyle = '#8a8f86';
+      g.fillText('...', 6, 28 + rows.length * 12);
+      px(g, '#c2321e', 120, 88, 14, 3); // a marker in the tray
+    });
+    const boardFace = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.72), lam(0xffffff, { map: boardTex }));
+    boardFace.position.z = 0.014;
+    board.add(boardFace);
+    click(
+      board,
+      note(
+        'Schedule',
+        recent[0] ? `(intercom) Last shift: ${recent[0].title}, ${shortDate(recent[0].lastPlayed!).slice(0, 3)} ${Number(shortDate(recent[0].lastPlayed!).slice(3))}.` : '(intercom) The schedule is blank. Like your calendar.',
+        "(intercom) That's the whole staff schedule. It's just you.",
+      ),
+    );
+  }
+
   // ---- lights: one motion sensor per stretch; everything starts dark
   const offM = new THREE.MeshBasicMaterial({ map: trofferTexture(true), color: 0x4a4d4a }); // a dead lens, not a hole
   const onM = new THREE.MeshBasicMaterial({ map: trofferTexture(false) });
@@ -913,6 +1101,10 @@ export function buildHall(opts: HallOptions): HallStage {
   zone([-hw, hw, -6.8, -3.4], [[0, -5.1]], 5, [0.5, -3.6]);
   zone([-hw, hw, -L, -6.8], [[0, -8.5]], 5, [0.5, -7.0]);
   zone([LOO.x0, LOO.x1, LOO.z0, LOO.z1], [[2.15, -7.0]], 4.5, [1.25, -6.0]);
+  zone([BREAK.x0, BREAK.x1, BREAK.z0, BREAK.z1], [
+    [2.2, -2.9],
+    [3.8, -2.9],
+  ], 5, [1.3, -3.0]);
   zone([STOCK.x0, STOCK.x1, STOCK.z0, STOCK.z1], [
     [-4.6, -2.0],
     [-2.6, -4.5],
@@ -948,10 +1140,10 @@ export function buildHall(opts: HallOptions): HallStage {
     [-hw, hw, -L, 0],
     [STOCK.x0, STOCK.x1, STOCK.z0, STOCK.z1],
     [LOO.x0, LOO.x1, LOO.z0, LOO.z1],
+    [BREAK.x0, BREAK.x1, BREAK.z0, BREAK.z1],
   ];
   // the doorways: narrow strips through the wall, counted without your radius along their length
   const stockDoor: Rect = [STOCK.x1 - 0.3, -hw + 0.3, DOOR.z0, DOOR.z1];
-  const looDoor: Rect = [hw - 0.3, LOO.x0 + 0.3, LOO.door0, LOO.door1];
   let clockTick = 0;
 
   return {
@@ -959,7 +1151,7 @@ export function buildHall(opts: HallOptions): HallStage {
     camera: new THREE.PerspectiveCamera(), // the backroom drives its own camera
     blocked(x, z, r) {
       const within = ([a, b, c, d]: Rect, rx: number, rz: number) => x > a + rx && x < b - rx && z > c + rz && z < d - rz;
-      const inside = rooms.some((rc) => within(rc, r, r)) || within(stockDoor, 0, r) || (looOpen > 0.6 && within(looDoor, 0, r));
+      const inside = rooms.some((rc) => within(rc, r, r)) || within(stockDoor, 0, r) || swings.some((sw) => sw.open > 0.6 && within(sw.strip, 0, r));
       if (!inside) return true;
       return obstacles.some(([a, b, c, d]) => x > a - r && x < b + r && z > c - r && z < d + r);
     },
@@ -979,18 +1171,21 @@ export function buildHall(opts: HallOptions): HallStage {
       return null;
     },
     sense(x, z) {
-      // the restroom door swings in when you come up to it (and stays open)
-      if (Math.hypot(x - hw, z - (LOO.door0 + LOO.door1) / 2) < 1.1) looTarget = 1;
+      // the side doors swing in when you come up to one (and stay open)
+      swings.forEach((sw) => {
+        if (Math.hypot(x - hw, z - sw.z) < 1.1) sw.target = 1;
+      });
       zones.forEach((zn) => {
         const [a, b, c, d] = zn.rect;
         if (x >= a - 0.3 && x <= b + 0.3 && z >= c - 0.3 && z <= d + 0.3) trigger(zn);
       });
     },
     update(dt) {
-      if (looOpen !== looTarget) {
-        looOpen = Math.min(looTarget, looOpen + dt * (opts.reduce ? 10 : 1.6));
-        looHinge.rotation.y = -looOpen * 1.45;
-      }
+      swings.forEach((sw) => {
+        if (sw.open === sw.target) return;
+        sw.open = Math.min(sw.target, sw.open + dt * (opts.reduce ? 10 : 1.6));
+        sw.hinge.rotation.y = -sw.open * 1.45;
+      });
       if ((clockTick -= dt) <= 0) {
         clockTick = 15;
         drawClock();
