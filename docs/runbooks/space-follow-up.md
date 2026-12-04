@@ -302,6 +302,63 @@ Expected: the last result is `pruned` with two counts. If Supabase shows the RLS
 
 Run step 1 again. Dead rows on `game_dust_breakdowns` should stay low, and the database size should hold steady.
 
+## 4. Reclaim space (done 2026-12-03)
+
+The size check showed 382 MB of the free plan's 500 MB, mostly leftover space from the day's full-table rewrites and from unused indexes.
+
+**Drop unused and duplicate indexes** (index usage counts from `pg_stat_user_indexes`):
+
+```sql
+-- Indexes nothing uses, or that another index already covers. Dropping them
+-- frees about 31 MB and makes every write to these tables a little cheaper.
+-- Reads are unaffected: the queries that look up a user's games use the
+-- (user_id, game_id) unique indexes, which stay.
+
+-- Never used (0-1 uses since statistics began):
+drop index if exists public.idx_games_categories;             -- 5.0 MB
+drop index if exists public.idx_user_games_acquisition_date;  -- 4.2 MB
+drop index if exists public.idx_user_games_dust_score;        -- 3.8 MB
+drop index if exists public.idx_user_games_hidden;            -- 3.3 MB
+drop index if exists public.idx_games_genres;                 -- 2.0 MB
+drop index if exists public.idx_games_name;                   -- 1.9 MB
+
+-- Covered by the (user_id, game_id) unique index, which starts with user_id:
+drop index if exists public.idx_user_games_user_id;           -- 3.8 MB
+
+-- Same for per-game dust, but only if it really is a plain (user_id) index:
+do $$
+begin
+  if exists (select 1 from pg_indexes
+             where schemaname = 'public' and indexname = 'idx_game_dust_breakdowns_user_id'
+               and indexdef like '%USING btree (user_id)')
+     and exists (select 1 from pg_indexes
+                 where schemaname = 'public' and indexname = 'game_dust_breakdowns_user_id_game_id_key') then
+    drop index public.idx_game_dust_breakdowns_user_id;     -- 7.1 MB
+  end if;
+end $$;
+
+select pg_size_pretty(pg_database_size(current_database())) as database_size_now;
+```
+
+**Compact the big tables**, one statement per run (`vacuum full` can't share a run), smallest first. Check the size before the last one, because compacting needs room about the size of the table's live data:
+
+```sql
+vacuum full public.games;
+```
+
+```sql
+vacuum full public.user_games;
+```
+
+```sql
+vacuum full public.game_dust_breakdowns;
+```
+
+| | Whole database | `game_dust_breakdowns` | `user_games` | `games` |
+| --- | --- | --- | --- | --- |
+| Before | 382 MB | 156 MB | 109 MB | 75 MB |
+| After | 243 MB | 107 MB | 62 MB | 32 MB |
+
 ## Undo
 
 ```sql
