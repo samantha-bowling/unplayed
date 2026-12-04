@@ -27,11 +27,8 @@ const SteamLoginButton = ({
   disabled = false,
   showInHeader = true,
 }: SteamLoginButtonProps) => {
-  // If this is being rendered in the header and we don't want to show it there, return null
-  if (showInHeader === false) {
-    return null;
-  }
-
+  // Hooks first: React requires the same hooks on every render, so the early
+  // returns below come after them.
   const { user, signInWithProvider } = useAuth();
   const { profile } = useProfile();
   const [buttonLoading, setButtonLoading] = useState(false);
@@ -63,9 +60,16 @@ const SteamLoginButton = ({
       .catch((error) => {
         console.error('[Steam Auth] Error initiating Steam auth:', error);
         toast.error("Failed to start Steam authentication. Please try again.");
-        setButtonLoading(false);
-      });
+      })
+      // On success the browser leaves for Steam; on failure signInWithProvider has
+      // already shown an error, so the button just needs to be usable again.
+      .finally(() => setButtonLoading(false));
   };
+
+  // If this is being rendered in the header and we don't want to show it there
+  if (showInHeader === false) {
+    return null;
+  }
 
   // Don't show button if user already has Steam linked
   if (profile?.steam_id) {

@@ -17,13 +17,13 @@ const LeaderboardWelcomeModal: React.FC<LeaderboardWelcomeModalProps> = ({
   open,
   onOpenChange,
 }) => {
-  const { updateProfile, isUpdating } = useProfile();
+  const { updateProfileAsync, isUpdating } = useProfile();
   
   const [selectedVisibility, setSelectedVisibility] = useState<'off' | 'anonymous' | 'public'>('anonymous');
 
   const handleJoin = async () => {
     try {
-      await updateProfile({ 
+      await updateProfileAsync({ 
         leaderboard_visibility: selectedVisibility,
         leaderboard_prompt_shown: true
       });
@@ -42,7 +42,7 @@ const LeaderboardWelcomeModal: React.FC<LeaderboardWelcomeModalProps> = ({
 
   const handleSkip = async () => {
     try {
-      await updateProfile({ 
+      await updateProfileAsync({ 
         leaderboard_visibility: 'off',
         leaderboard_prompt_shown: true,
         leaderboard_opted_out_explicitly: true

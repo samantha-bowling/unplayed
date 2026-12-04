@@ -205,6 +205,10 @@ async function finishLink(userId: string, raw: unknown): Promise<Response> {
   if (!player) return fail("profile_not_found");
   if (player.communityvisibilitystate !== 3) return fail("profile_private");
 
+  // The Steam account linked before this one, if any.
+  const { data: before } = await admin.from("users").select("steam_id").eq("id", userId).maybeSingle();
+  const previousSteamId: string | null = before?.steam_id ?? null;
+
   // Write the verified Steam account to the user's row (service role).
   const { error } = await admin.from("users").upsert(
     {
@@ -222,6 +226,18 @@ async function finishLink(userId: string, raw: unknown): Promise<Response> {
     if (error.code === "23505") return fail("already_linked");
     console.error("[steam-auth] saving the link failed:", error.message);
     return fail("server_error");
+  }
+
+  // Switched to a different Steam account: the old account's games stop counting
+  // (marked removed, kept with notes and hidden state). The next import un-marks
+  // any that the new account also owns. Without this, the two libraries merged.
+  if (previousSteamId && previousSteamId !== steamId) {
+    const { error: clearError } = await admin
+      .from("user_games")
+      .update({ removed_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .is("removed_at", null);
+    if (clearError) console.error("[steam-auth] marking the old library removed failed:", clearError.message);
   }
 
   await admin.from("admin_audit_logs").insert({

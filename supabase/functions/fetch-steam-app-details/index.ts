@@ -117,11 +117,9 @@ function processAppDetails(appId: string | number, details: any) {
       description: details.data.short_description || null,
       image_url: normalizedImages.image_url,
       header_image: normalizedImages.header_image,
-      // US list price in cents (requests pin cc=us). Free games are stored as 0, not
-      // null, so "free" and "no price data" stay distinguishable.
-      price_cents: details.data.is_free
-        ? 0
-        : (details.data.price_overview ? details.data.price_overview.initial : null),
+      // No price here: prices come only from the store lookup (shared/steam-capsules.ts),
+      // which runs right after enrichment. Writing appdetails' price too let the two
+      // sources disagree (dust and library value on different prices).
       release_date: releaseDate,
       metacritic_score: details.data.metacritic ? details.data.metacritic.score : null,
       developer: Array.isArray(details.data.developers) ? details.data.developers : null,
@@ -195,17 +193,22 @@ function adjustDelayTime(success: boolean) {
 }
 
 const CAPSULE_TOP_UP = 200; // games per enrichment run (2 Steam calls)
+const STORE_DATA_MAX_AGE_DAYS = 30; // box art, tags and prices are re-checked monthly
 
 /**
- * Each enrichment run also checks box art for up to CAPSULE_TOP_UP games that were
- * never checked: newly imported games (ahead of their turn in the queue) and games
- * whose enrichment failed. Best-effort; returns what it did.
+ * Each enrichment run also refreshes Steam store data (box art, tags, US prices) for
+ * up to CAPSULE_TOP_UP games: never checked first (newly imported games, ahead of
+ * their turn in the queue; games whose enrichment failed), then any not checked in
+ * the last 30 days. Best-effort; returns what it did.
  */
 async function topUpLibraryCapsules(): Promise<{ checked: number } | { error: string }> {
+  // Never checked first (nulls first), then the oldest checks past 30 days.
+  const staleBefore = new Date(Date.now() - STORE_DATA_MAX_AGE_DAYS * 86_400_000).toISOString();
   const { data, error } = await supabase
     .from("games")
     .select("id")
-    .is("library_capsule_checked_at", null)
+    .or(`library_capsule_checked_at.is.null,library_capsule_checked_at.lt.${staleBefore}`)
+    .order("library_capsule_checked_at", { ascending: true, nullsFirst: true })
     .order("id", { ascending: true })
     .limit(CAPSULE_TOP_UP);
   if (error) {
@@ -240,6 +243,7 @@ async function backfillLibraryCapsules(limit: number): Promise<Response> {
   let checked = 0;
   let found = 0;
   let withTags = 0;
+  let priced = 0;
   let failedSaves = 0;
   let stoppedBecause: string | null = null;
 
@@ -257,8 +261,10 @@ async function backfillLibraryCapsules(limit: number): Promise<Response> {
     failedSaves += await saveLibraryCapsules(supabase, lookup.capsules);
     checked += lookup.capsules.size;
     for (const item of lookup.capsules.values()) {
+      if (!item.known) continue;
       if (item.capsule) found++;
       if (item.tags) withTags++;
+      if (item.price.status !== "not_sold") priced++;
     }
   }
 
@@ -268,9 +274,9 @@ async function backfillLibraryCapsules(limit: number): Promise<Response> {
     .is("library_capsule_checked_at", null);
 
   console.log(
-    `[capsules] backfill checked=${checked} found=${found} withTags=${withTags} failedSaves=${failedSaves} remaining=${remaining} stopped=${stoppedBecause}`,
+    `[capsules] backfill checked=${checked} found=${found} withTags=${withTags} priced=${priced} failedSaves=${failedSaves} remaining=${remaining} stopped=${stoppedBecause}`,
   );
-  return json({ checked, found, withTags, failedSaves, remaining, stoppedBecause });
+  return json({ checked, found, withTags, priced, failedSaves, remaining, stoppedBecause });
 }
 
 serve(async (req) => {
@@ -332,19 +338,19 @@ serve(async (req) => {
       
       // Fetch from Steam Store API
       const storeUrl = `https://store.steampowered.com/api/appdetails?appids=${appId}&cc=us&l=english`;
-      const response = await fetch(storeUrl);
+      const response = await fetch(storeUrl, { signal: AbortSignal.timeout(15_000) }); // a hung call can't stall the batch
       
       if (!response.ok) {
         const errorText = await response.text();
         console.error(`Error fetching details for app ${appId}:`, response.status, errorText);
         return new Response(
-          JSON.stringify({ error: "Steam API error", details: errorText }),
+          JSON.stringify({ error: "Steam API error", status: response.status }),
           { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
       
-      const data = await response.json();
-      const details = data[appId];
+      const data = await response.json().catch(() => null);
+      const details = data && typeof data === "object" ? data[appId] : null;
       
       if (!details || !details.success) {
         console.log(`No valid details returned for app ${appId}`);
@@ -491,7 +497,7 @@ serve(async (req) => {
             
             // Fetch from Steam Store API
             const storeUrl = `https://store.steampowered.com/api/appdetails?appids=${appId}&cc=us&l=english`;
-            const response = await fetch(storeUrl);
+            const response = await fetch(storeUrl, { signal: AbortSignal.timeout(15_000) }); // a hung call can't stall the batch
             
             if (!response.ok) {
               console.error(`Error fetching details for app ${appId}:`, response.status);
@@ -517,7 +523,23 @@ serve(async (req) => {
               continue;
             }
             
-            const data = await response.json();
+            const data = await response.json().catch(() => null);
+            if (!data || typeof data !== "object") {
+              // Steam answers a plain "null" when it's throttling appdetails: back
+              // off and put the game back in the queue instead of stranding it.
+              console.log(`Empty reply for app ${appId}; treating as rate limited`);
+              currentDelayMs = adjustDelayTime(false);
+              results.failed++;
+              await supabase
+                .from("steam_app_queue")
+                .update({
+                  status: "pending",
+                  attempts: await incrementAttempts(appId),
+                  last_attempt: new Date().toISOString()
+                })
+                .eq("app_id", appId);
+              continue;
+            }
             const details = data[appId];
             
             // Successfully received response, adjust delay time

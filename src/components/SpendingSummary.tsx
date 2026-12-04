@@ -180,12 +180,14 @@ const SpendingSummary = () => {
           {/* Methodology */}
           <div className="text-sm text-gray-400 space-y-2">
             <p>
-              <strong>Calculation Method:</strong> Values are based on current Steam store prices where available. 
-              Free games are properly identified and excluded from spending calculations.
+              <strong>Calculation Method:</strong> Each game counts at its regular US Steam price (the
+              price before any sale), checked at least monthly. Free-to-play games count as $0. Games
+              Steam no longer sells, or only sells in a bundle, have no price and aren't counted.
+              Hidden games and games no longer in your Steam library are left out.
             </p>
             <p>
-              <strong>Discount Tracking:</strong> When available, we track original prices vs. discounted prices 
-              to show you how much you've saved from sales.
+              <strong>Not what you paid:</strong> Steam doesn't share purchase prices, so this is what
+              your library is worth at regular prices, not what you spent or saved.
             </p>
             {spendingData.lastCalculated && (
               <p>

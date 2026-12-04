@@ -1,4 +1,5 @@
 
+import { safeStorage } from '@/lib/safe-storage';
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import useUnplayedData from '@/hooks/useUnplayedData';
 import { GameListItem } from '@/types/unplayed-data.types';
@@ -19,13 +20,13 @@ interface PersistedPicks {
 
 function loadPicksFromStorage(userId: string): PersistedPicks | null {
   try {
-    const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}${userId}`);
+    const raw = safeStorage.get(`${STORAGE_KEY_PREFIX}${userId}`);
     if (!raw) return null;
     const parsed: PersistedPicks = JSON.parse(raw);
     // Expire after 7 days
     const age = Date.now() - new Date(parsed.timestamp).getTime();
     if (age > EXPIRY_DAYS * 24 * 60 * 60 * 1000) {
-      localStorage.removeItem(`${STORAGE_KEY_PREFIX}${userId}`);
+      safeStorage.remove(`${STORAGE_KEY_PREFIX}${userId}`);
       return null;
     }
     return parsed;
@@ -41,7 +42,7 @@ function savePicksToStorage(userId: string, current: GameListItem | null, previo
       previousPick: previous,
       timestamp: new Date().toISOString(),
     };
-    localStorage.setItem(`${STORAGE_KEY_PREFIX}${userId}`, JSON.stringify(data));
+    safeStorage.set(`${STORAGE_KEY_PREFIX}${userId}`, JSON.stringify(data));
   } catch {
     // Storage full or unavailable — silently fail
   }
@@ -150,7 +151,7 @@ export const useSessionPicker = () => {
     setPreviousSessionPick(null);
     setHasPickedInSession(false);
     if (user?.id) {
-      localStorage.removeItem(`${STORAGE_KEY_PREFIX}${user.id}`);
+      safeStorage.remove(`${STORAGE_KEY_PREFIX}${user.id}`);
     }
   }, [user?.id]);
   

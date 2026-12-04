@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { parseDateOnly, isFutureDate } from '@/utils/date-only';
+import { fetchAllUserGames } from '@/utils/fetch-all-user-games';
 
 interface GameDNAExtraData {
   spending: {
@@ -32,11 +33,11 @@ export const useGameDNAData = () => {
           .select('total_spent_cents, free_games, paid_games, total_games')
           .eq('user_id', user.id)
           .single(),
-        supabase
-          .from('user_games')
-          .select('game_id, games!user_games_game_id_fkey(release_date)')
-          .eq('user_id', user.id),
+        // Every counted game (paged past the 1,000-row limit; removed games are
+        // skipped by fetchAllUserGames, hidden ones below).
+        fetchAllUserGames(user.id, 'game_id, hidden, games!user_games_game_id_fkey(release_date)'),
       ]);
+      const counted = (ageResult as Array<{ hidden: boolean | null; games: unknown }>).filter((ug) => !ug.hidden);
 
       const spending = spendingResult.data ?? null;
 
@@ -46,8 +47,8 @@ export const useGameDNAData = () => {
       let countWithDate = 0;
       let vintageCount = 0;
 
-      if (ageResult.data) {
-        for (const ug of ageResult.data) {
+      {
+        for (const ug of counted) {
           const game = ug.games as unknown as { release_date: string | null };
           // Local calendar date; skip invalid dates and upcoming releases
           const releaseDate = parseDateOnly(game?.release_date);
@@ -61,13 +62,12 @@ export const useGameDNAData = () => {
         }
       }
 
-      const totalGames = ageResult.data?.length || 1;
-
+      // Both figures are over games with a known (past) release date.
       return {
         spending,
         ageData: {
           avgYearsOld: countWithDate > 0 ? totalAge / countWithDate : 0,
-          vintagePct: (vintageCount / totalGames) * 100,
+          vintagePct: countWithDate > 0 ? (vintageCount / countWithDate) * 100 : 0,
         },
       };
     },

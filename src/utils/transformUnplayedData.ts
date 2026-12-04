@@ -4,6 +4,7 @@ import { calculateCleanScore } from './clean-score-utils';
 import { processGenres, countGenres } from './genre-processing';
 import { calculateRecentlyPlayedGames as calculateRecentlyPlayed } from './activity-insights';
 import { isCounted, isPlayedMinutes, isUnplayedMinutes } from '@/lib/library-rules';
+import { isFutureDate, parseDateOnly } from './date-only';
 
 /**
  * Transforms user game data into a structured format for the dashboard.
@@ -75,12 +76,17 @@ export const transformUserGameData = (
 
   // Calculate shelf life - get oldest unplayed games by RELEASE DATE only
   const unplayedGamesList = gamesList.filter(game => isUnplayedMinutes(game.playtimeMinutes));
+  const now = new Date();
   const shelfLife = unplayedGamesList
-    .filter(game => game.releaseDate) // Only games with release dates
+    // Released games only (same as the saved shelf life): upcoming ones aren't "old".
+    .filter(game => {
+      const released = parseDateOnly(game.releaseDate);
+      return released !== null && !isFutureDate(released, now);
+    })
     .sort((a, b) => {
-      const dateA = new Date(a.releaseDate!).getTime();
-      const dateB = new Date(b.releaseDate!).getTime();
-      return dateA - dateB; // Oldest release date first
+      const dateA = parseDateOnly(a.releaseDate)!.getTime();
+      const dateB = parseDateOnly(b.releaseDate)!.getTime();
+      return dateA - dateB || a.id - b.id; // Oldest release date first
     })
     .slice(0, 50) // Get top 50 oldest by release date
     .map(game => ({

@@ -66,9 +66,11 @@ export const useTopExpensiveUnplayedGames = () => {
         return [];
       }
 
-      // Same sanity limits as the database (validate_and_clean_game_price).
+      // Same rule as the database (list_price_cents / validate_and_clean_game_price):
+      // 0 is a real price (free now), so a game that went free isn't listed at an
+      // old price.
       const validPrice = (cents: number | null | undefined) =>
-        cents != null && cents > 0 && cents <= 50000 ? cents : null;
+        cents != null && cents >= 0 && cents <= 50000 ? cents : null;
 
       const listPrice = new Map<number, number>();
       for (const row of unplayedGames) {
@@ -96,7 +98,7 @@ export const useTopExpensiveUnplayedGames = () => {
       }
 
       const result: TopExpensiveGame[] = unplayedGames
-        .filter(row => listPrice.has(row.game_id))
+        .filter(row => (listPrice.get(row.game_id) ?? 0) > 0)
         .sort((a, b) => listPrice.get(b.game_id)! - listPrice.get(a.game_id)! || a.game_id - b.game_id)
         .slice(0, 3)
         .map(row => ({

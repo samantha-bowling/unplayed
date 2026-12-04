@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { getBestGameImage, formatGameTitle } from '@/utils/image-utils';
+import { isUnplayedMinutes, NOTE_MAX_LENGTH } from '@/lib/library-rules';
 
 interface GameCardProps {
   id: string;
@@ -50,7 +51,9 @@ const GameCard: React.FC<GameCardProps> = ({
   
   // Format playtime for display
   const formatPlaytime = (minutes: number | null): string => {
-    if (!minutes || minutes === 0) return "Unplayed";
+    // Under 30 minutes counts as unplayed (src/lib/library-rules.ts).
+    if (!minutes || minutes <= 0) return "Unplayed";
+    if (isUnplayedMinutes(minutes)) return `Unplayed (${minutes}m)`;
     if (minutes < 60) return `${minutes}m`;
     const hours = Math.floor(minutes / 60);
     const remainingMinutes = minutes % 60;
@@ -210,9 +213,16 @@ const GameCard: React.FC<GameCardProps> = ({
                     <Textarea
                       placeholder="Add your thoughts about this game..."
                       value={noteText}
-                      onChange={(e) => setNoteText(e.target.value)}
+                      onChange={(e) => setNoteText(e.target.value.slice(0, NOTE_MAX_LENGTH))}
+                      maxLength={NOTE_MAX_LENGTH}
                       rows={5}
                     />
+                    <p
+                      className={`mt-1 text-right text-xs ${noteText.length >= NOTE_MAX_LENGTH ? 'text-unplayed-amber' : 'text-gray-500'}`}
+                      aria-live="polite"
+                    >
+                      {noteText.length.toLocaleString()} / {NOTE_MAX_LENGTH.toLocaleString()}
+                    </p>
                   </div>
                   
                   <DialogFooter className="flex sm:justify-between">
@@ -221,7 +231,7 @@ const GameCard: React.FC<GameCardProps> = ({
                     </DialogClose>
                     <DialogClose asChild>
                       <Button 
-                        onClick={() => onSaveNote(noteText)}
+                        onClick={() => onSaveNote(noteText.slice(0, NOTE_MAX_LENGTH))}
                         className="bg-unplayed-mint hover:bg-unplayed-mint/90 text-black"
                       >
                         Save Note

@@ -45,7 +45,7 @@ export const calculateCleanScore = (
   const calculatedRecentlyPlayed = calculateRecentlyPlayedGames(gamesList);
 
   // Small library bonus (libraries under 10 games get a boost)
-  let adjustedTotalGames = totalGames;
+  const adjustedTotalGames = totalGames;
   let adjustedPlayedGames = playedGames;
   
   if (totalGames < 10) {

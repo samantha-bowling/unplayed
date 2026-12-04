@@ -89,7 +89,7 @@ export function useProfile() {
   });
   
   // Mutation for updating user profile
-  const { mutate: updateProfile, isPending: isUpdating } = useMutation({
+  const { mutate: updateProfile, mutateAsync: updateProfileAsync, isPending: isUpdating } = useMutation({
     mutationFn: async (profileData: Partial<UserProfile>) => {
       if (!user?.id) throw new Error('User not authenticated');
       
@@ -114,6 +114,9 @@ export function useProfile() {
       queryClient.setQueryData([PROFILE_CACHE_KEY, user?.id], data);
       // Invalidate to ensure fresh data on next fetch
       queryClient.invalidateQueries({ queryKey: [PROFILE_CACHE_KEY, user?.id] });
+      // Your own profile page reads these keys.
+      queryClient.invalidateQueries({ queryKey: ['public-profile', user?.id] });
+      queryClient.invalidateQueries({ queryKey: ['profile-stats', user?.id] });
       devLog('[useProfile] Profile updated successfully:', data);
     }
   });
@@ -136,6 +139,8 @@ export function useProfile() {
     isLoading,
     error,
     updateProfile,
+    /** Awaitable version: rejects when the save fails, so callers can show an error. */
+    updateProfileAsync,
     isUpdating,
     hasSteamLinked,
     refreshProfile,

@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/pagination";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, Settings, Crown, Trophy, Info, RotateCcw } from "lucide-react";
-import RankChangeIndicator from "@/components/RankChangeIndicator";
 import LeaderboardSettingsModal from "@/components/LeaderboardSettingsModal";
 import LeaderboardWelcomeModal from "@/components/LeaderboardWelcomeModal";
 import { useProfile } from "@/hooks/use-profile";
@@ -67,11 +66,12 @@ const LeaderboardPage = () => {
     }
   }, [error]);
 
-  // Calculate correct rankings based on dust score (memoized)
+  // The rank shown is the saved one (the same number as on profiles and in
+  // "you're ranked #N"); the page position is only a fallback.
   const leaderboardWithCorrectRanks = useMemo(() => 
     leaderboardData?.map((entry, index) => ({
       ...entry,
-      calculatedRank: (pagination.page - 1) * pagination.pageSize + index + 1
+      calculatedRank: entry.ranking ?? (pagination.page - 1) * pagination.pageSize + index + 1
     })) || []
   , [leaderboardData, pagination.page, pagination.pageSize]);
 
@@ -305,7 +305,7 @@ const LeaderboardPage = () => {
                         
                         return (
                           <TableRow 
-                            key={entry.user_id}
+                            key={entry.id}
                             className={isCurrentUser ? "bg-unplayed-amber/10" : ""}
                           >
                             <TableCell className="font-medium py-3 px-2 w-24 text-center">

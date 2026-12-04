@@ -6,7 +6,7 @@ import { LibraryGame, SortOption } from '@/hooks/use-library-data';
 import { queryKeys, FilterOptions } from './use-query-keys';
 import { devLog } from '../lib/dev-log';
 import { NOT_HIDDEN_OR_FILTER, UNPLAYED_OR_FILTER } from '@/lib/library-rules';
-import { refreshSavedNumbers } from '@/lib/refresh-saved-numbers';
+import { invalidateLibraryViews, refreshSavedNumbers } from '@/lib/refresh-saved-numbers';
 
 // Constants for pagination
 const DEFAULT_PAGE_SIZE = 24;
@@ -387,12 +387,7 @@ export function usePaginatedLibrary(): PaginatedLibraryResult {
   // useUserGames) and the dashboard's unplayed-data query.
   const invalidateLibraryQueries = useCallback(async () => {
     if (!user) return;
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['paginated-library-games', user.id] }),
-      queryClient.invalidateQueries({ queryKey: ['library-games-count', user.id] }),
-      queryClient.invalidateQueries({ queryKey: ['libraryGames', user.id] }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.unplayedData(user.id) }),
-    ]);
+    await invalidateLibraryViews(queryClient, user.id);
   }, [queryClient, user]);
 
   const updateUserGame = async (

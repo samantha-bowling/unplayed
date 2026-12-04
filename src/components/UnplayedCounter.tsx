@@ -68,7 +68,7 @@ const UnplayedCounter = React.memo<UnplayedCounterProps>(({
 
   // Memoized tooltip content to prevent recreation
   const tooltipContent = useMemo(() => ({
-    unplayed: "Includes games with 0 recorded minutes of playtime"
+    unplayed: "Games with under 30 minutes of playtime"
   }), []);
 
   // Memoized mood icon and tooltip based on percentage

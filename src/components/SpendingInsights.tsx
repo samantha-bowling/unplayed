@@ -60,8 +60,16 @@ const SpendingInsights = () => {
       value: spendingData.freeGames, 
       color: '#1F2937', // Dark gray to blend with background (Pac-Man mouth)
       percentage: safePercent(spendingData.freeGames, spendingData.totalGames).toFixed(1)
+    },
+    // Games with no known price are neither paid nor free; without this slice the
+    // percentages didn't add up to 100.
+    {
+      name: 'Unknown Price',
+      value: spendingData.gamesMissingPriceData,
+      color: '#6B7280',
+      percentage: safePercent(spendingData.gamesMissingPriceData, spendingData.totalGames).toFixed(1)
     }
-  ];
+  ].filter(slice => slice.value > 0);
 
   // Prepare top genre spending data with vibrant rainbow colors
   const topGenreSpending = genreStats
@@ -171,9 +179,10 @@ const SpendingInsights = () => {
             ) : (
               <div className="text-center py-8 text-gray-400">
                 <Gift className="w-12 h-12 mx-auto mb-2 opacity-50" />
-                <p>No savings data available</p>
+                <p>Savings aren't available</p>
                 <p className="text-sm mt-1">
-                  This happens when original prices aren't tracked
+                  Steam doesn't share what you paid for each game, so we can't tell what you saved.
+                  Values here use each game's regular US price.
                 </p>
               </div>
             )}

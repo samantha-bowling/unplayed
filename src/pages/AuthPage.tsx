@@ -7,11 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
-import AuthSuccessAnimation from '@/components/AuthSuccessAnimation';
 import PrivacyPolicyDialog from '@/components/PrivacyPolicyDialog';
 import TermsOfServiceDialog from '@/components/TermsOfServiceDialog';
 import DemoModeFallback from '@/components/DemoModeFallback';
-import { AuthStorage } from '@/utils/auth-service';
+import { AuthStorage, sanitizeRedirectUrl } from '@/utils/auth-service';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/hooks/use-query-keys';
 
@@ -49,7 +48,7 @@ const AuthPage = () => {
       
       // Then redirect
       const params = new URLSearchParams(location.search);
-      const redirectTo = params.get('redirectTo') || AuthStorage.getRedirectPath();
+      const redirectTo = sanitizeRedirectUrl(params.get('redirectTo') || AuthStorage.getRedirectPath());
       navigate(redirectTo, { replace: true });
     }
   }, [user, navigate, location.search, queryClient]);

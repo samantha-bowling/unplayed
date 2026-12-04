@@ -1,4 +1,5 @@
 
+import { safeStorage } from '@/lib/safe-storage';
 import { useState, useEffect } from "react";
 import { Helmet } from "react-helmet-async";
 import { useNavigate } from "react-router-dom";
@@ -10,7 +11,8 @@ import { useProfile } from "@/hooks/use-profile";
 import { useMetricsRefresh } from "@/hooks/useMetricsRefresh";
 import { useUserMetrics } from "@/hooks/use-user-metrics";
 import { callSupabaseFunction } from '@/utils/supabase-functions';
-import { useOptimizedCacheManagement } from '@/hooks/use-query-keys';
+import { queryKeys, useOptimizedCacheManagement } from '@/hooks/use-query-keys';
+import { invalidateLibraryViews } from '@/lib/refresh-saved-numbers';
 import { formatRelativeTime, isOlderThanDays } from '@/utils/format-utils';
 
 import Header from "../components/Header";
@@ -75,7 +77,7 @@ const Index = () => {
     if (user && profile?.steam_id && !dataLoading && !dataError && safeData.totalGames === 0 && !isImporting) {
       // Check if user has dismissed the onboarding modal
       try {
-        const dismissed = localStorage.getItem('unplayed_onboarding_dismissed');
+        const dismissed = safeStorage.get('unplayed_onboarding_dismissed');
         if (!dismissed) {
           setOnboardingModalOpen(true);
         }
@@ -99,21 +101,15 @@ const Index = () => {
           description: "This may take a moment to update all your stats."
         });
         
-        const keysToInvalidate = [
-          ...utils.invalidateUnplayed(user?.id),
-          ...utils.invalidateProfile(user?.id),
-          ['detailedDustData', user?.id],
-          ['libraryGames', user?.id],
-          ['paginatedLibraryGames', user?.id],
-          ['libraryGamesCount', user?.id],
-          ['pickerGames', user?.id],
-          ['spendingData', user?.id],
-          ['userMetrics', user?.id]
-        ];
-        
-        keysToInvalidate.forEach(queryKey => {
+        if (user?.id) {
+          void invalidateLibraryViews(queryClient, user.id);
+          for (const queryKey of [...queryKeys.helpers.phase2Metrics(user.id), ['profile-stats', user.id]]) {
+            queryClient.invalidateQueries({ queryKey });
+          }
+        }
+        for (const queryKey of utils.invalidateProfile(user?.id)) {
           queryClient.invalidateQueries({ queryKey });
-        });
+        }
         
         refetch?.();
         refreshProfile(true);

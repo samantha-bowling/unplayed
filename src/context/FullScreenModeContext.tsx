@@ -9,9 +9,8 @@ type ComponentSettings = {
   library?: {
     viewMode?: 'grid' | 'zen'
   },
-  picker?: {
-    // Add picker-specific settings here in the future if needed
-  }
+  // Picker-specific settings can go here later
+  picker?: Record<string, never>
 };
 
 interface FullScreenModeContextType {
