@@ -46,6 +46,7 @@ export type InteriorHit =
   | { kind: 'bargain' }
   | { kind: 'overdue' }
   | { kind: 'openbox' }
+  | { kind: 'kiosk' }
   | null;
 
 export type AskResult = 'near' | 'far' | 'stockroom' | 'missing';
@@ -115,6 +116,8 @@ const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 /** Sam's prop models (public/models/props), pre-optimized; see engine/props.ts. */
 const PROP_URL = {
   counter: '/models/props/counter.glb',
+  kiosk: '/models/props/kiosk.glb',
+  tvcart: '/models/props/tvcart.glb',
 };
 
 export function buildInterior(opts: InteriorOptions): InteriorStage {
@@ -410,6 +413,115 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     scene.add(model);
     scene.traverse((o) => (o as THREE.Light).isLight && o.layers.enable(HI_RES_LAYER));
   });
+
+  // things that tick: live CRT screens on the props
+  const screenTicks: Array<(t: number) => void> = [];
+
+  // ---- catalog kiosk by the entrance: the Picker, library-style (opens the terminal)
+  const KIOSK = { x: -1.9, z: -3.3 };
+  block(KIOSK.x, KIOSK.z, 0.95, 0.95);
+  const kioskScreen = canvasTexture(128, 96, () => {});
+  const drawKiosk = (cursor: boolean) => {
+    const g = (kioskScreen.image as HTMLCanvasElement).getContext('2d')!;
+    px(g, '#06140b', 0, 0, 128, 96);
+    g.fillStyle = '#7dff9a';
+    g.font = 'bold 10px monospace';
+    g.fillText('UNPLAYED CATALOG', 8, 18);
+    px(g, '#2f8a4a', 8, 23, 112, 1);
+    g.font = '9px monospace';
+    g.fillText(`${inventory.total} TITLES ON FILE`, 8, 38);
+    g.fillText(`${inventory.total - inventory.playedCount} NEVER CHECKED OUT`, 8, 50);
+    g.fillText('> FIND A GAME', 8, 72);
+    if (cursor) px(g, '#7dff9a', 86, 64, 6, 9);
+    kioskScreen.needsUpdate = true;
+  };
+  drawKiosk(true);
+  loadProp(PROP_URL.kiosk, {
+    place: { at: [KIOSK.x, KIOSK.z], height: 1.4, rotateY: 0.55 }, // turned toward the door
+    screens: [{ center: [-0.172, 1.594, 0.2], size: [0.42, 0.29], texture: kioskScreen }],
+  }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    scene.add(model);
+    clickables.push({ obj: model, hit: { kind: 'kiosk' } });
+    let last = -1;
+    screenTicks.push((t) => {
+      const on = Math.floor(t * 2) % 2 === 0;
+      if (+on !== last) drawKiosk(on);
+      last = +on;
+    });
+  });
+  const kioskGlow = new THREE.PointLight(0x7dff9a, 0.3, 1.2);
+  kioskGlow.position.set(KIOSK.x + 0.35, 1.45, KIOSK.z + 0.55);
+  scene.add(kioskGlow);
+
+  // ---- TV cart at the end of the middle aisle: an attract loop of the player's most-played games
+  const TV = { x: -0.2, z: -13.45 };
+  block(TV.x, TV.z, 1.1, 0.8);
+  const tvScreen = canvasTexture(128, 96, () => {});
+  const tvHit: { kind: 'item'; item: StoreItem } | null = opts.posters.length ? { kind: 'item', item: opts.posters[0] } : null;
+  const tvArt = new Map<number, CanvasImageSource>();
+  const drawTv = (i: number, staticNoise: boolean) => {
+    const g = (tvScreen.image as HTMLCanvasElement).getContext('2d')!;
+    if (staticNoise || !opts.posters.length) {
+      for (let y = 0; y < 96; y += 2) for (let x = 0; x < 128; x += 2) px(g, Math.random() > 0.5 ? '#c8d0d8' : '#2a2e36', x, y, 2, 2);
+      tvScreen.needsUpdate = true;
+      return;
+    }
+    const item = opts.posters[i % opts.posters.length];
+    px(g, '#0b0c14', 0, 0, 128, 96);
+    const art = tvArt.get(item.appId);
+    if (art) g.drawImage(art, 40, 6, 48, 72);
+    else px(g, hex(colorFor(item.genre)), 40, 6, 48, 72);
+    px(g, '#0b0c14', 0, 80, 128, 16);
+    g.fillStyle = '#ffd866';
+    g.font = 'bold 8px monospace';
+    g.textAlign = 'center';
+    const t = item.title.toUpperCase();
+    g.fillText(t.length > 22 ? t.slice(0, 21) + '…' : t, 64, 88);
+    g.fillStyle = '#9fc8d8';
+    g.font = '7px monospace';
+    g.fillText(`${Math.max(1, Math.round(item.playtimeMinutes / 60))} HRS LOGGED`, 64, 95);
+    g.textAlign = 'left';
+    g.fillStyle = '#ff3c38';
+    g.fillText('● PLAY', 4, 9);
+    tvScreen.needsUpdate = true;
+  };
+  opts.posters.slice(0, 8).forEach((item) => {
+    loadCover(item, 48, 72).then((img) => {
+      if (img) tvArt.set(item.appId, img);
+    });
+  });
+  drawTv(0, false);
+  loadProp(PROP_URL.tvcart, {
+    place: { at: [TV.x, TV.z], height: 1.55 },
+    screens: [{ center: [0, 1.58, 0.255], size: [0.66, 0.44], texture: tvScreen }],
+  }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    scene.add(model);
+    if (tvHit) clickables.push({ obj: model, hit: tvHit });
+    let shown = -1;
+    let noise = false;
+    const shows = Math.min(8, opts.posters.length) || 1;
+    screenTicks.push((t) => {
+      const slot = t / 4; // a new game every 4 s, with a beat of static between
+      const i = Math.floor(slot) % shows;
+      const between = !reduce && slot - Math.floor(slot) < 0.05;
+      if (between) {
+        drawTv(i, true);
+        noise = true;
+      } else if (i !== shown || noise) {
+        shown = i;
+        noise = false;
+        if (tvHit) tvHit.item = opts.posters[i];
+        drawTv(i, false);
+      }
+    });
+  });
+  const tvGlow = new THREE.PointLight(0x9ad8ff, 1.6, 3.2);
+  tvGlow.position.set(TV.x, 1.6, TV.z + 0.7);
+  scene.add(tvGlow);
   const monitor = box(0.5, 0.42, 0.45, lam(0xd8d2c0), 3.9, 1.32, -1.9, -Math.PI / 2 + 0.25);
   const crtTex = canvasTexture(64, 48, (g, w, h) => {
     px(g, '#0b1a12', 0, 0, w, h);
@@ -902,6 +1014,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       else keys.delete(code);
     },
     update(dt, t) {
+      screenTicks.forEach((tick) => tick(t));
       // the dying tube: mostly on, then a stutter every few seconds
       if (flicker && !reduce && (flickerT -= dt) <= 0) {
         const wasOn = flicker.material === trofferOn;
