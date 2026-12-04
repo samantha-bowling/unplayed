@@ -402,7 +402,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // Sam's counter model replaces the code-built one once it loads; the boxes stay as click and
   // walk proxies (hidden, still hit by the raycaster) and as the stand-in if the file is missing
   let alive = true;
-  loadProp(PROP_URL.counter, { fit: { min: [3.45, 0, -4.45], max: [5.85, 1.11, -1.05], swapXZ: true } }).then((model) => {
+  // a quarter turn lines its L up with the store's: long run facing the aisles, return at the back
+  loadProp(PROP_URL.counter, { fit: { min: [3.45, 0, -4.45], max: [5.85, 1.11, -1.05], rotateY: Math.PI / 2 } }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
     counterParts.forEach((m) => (m.visible = false));
