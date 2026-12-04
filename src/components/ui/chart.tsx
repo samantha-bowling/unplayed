@@ -76,6 +76,8 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
 
   return (
     <style
+      // Static CSS variables built from the chart config, not user input.
+      // eslint-disable-next-line no-restricted-syntax
       dangerouslySetInnerHTML={{
         __html: Object.entries(THEMES)
           .map(

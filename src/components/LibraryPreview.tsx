@@ -12,6 +12,7 @@ import { getBestGameImageFromDbData } from '@/utils/image-utils';
 import SteamLoader from './SteamLoader';
 import GameCard from './GameCard';
 import { devLog } from '../lib/dev-log';
+import { toast } from 'sonner';
 import { getPageWindow } from '@/utils/pagination';
 import { isUnplayedMinutes } from '@/lib/library-rules';
 
@@ -102,13 +103,17 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
     }));
   }, [currentPageGames]);
 
+  // Same actions as Library › Games. Demo mode has no real library to change.
   const handleMarkAsPlayed = async (userGameId: string) => {
     if (isDemo) {
       devLog('Demo mode: Mark as played:', userGameId);
       return;
     }
-    // Implementation for marking as played
-    devLog('Mark as played:', userGameId);
+    try {
+      await libraryDataResult.markAsPlayed.mutateAsync({ userGameId });
+    } catch {
+      toast.error("Couldn't mark game as played", { description: 'Please try again.' });
+    }
   };
 
   const handleToggleHidden = async (userGameId: string, currentHidden: boolean) => {
@@ -116,8 +121,11 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
       devLog('Demo mode: Toggle hidden:', userGameId, !currentHidden);
       return;
     }
-    // Implementation for toggling hidden
-    devLog('Toggle hidden:', userGameId, !currentHidden);
+    try {
+      await libraryDataResult.toggleGameHidden.mutateAsync({ userGameId, hidden: !currentHidden });
+    } catch {
+      toast.error("Couldn't update game visibility", { description: 'Please try again.' });
+    }
   };
 
   const handleSaveNote = async (userGameId: string, note: string) => {
@@ -125,8 +133,11 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
       devLog('Demo mode: Save note:', userGameId, note);
       return;
     }
-    // Implementation for saving note
-    devLog('Save note:', userGameId, note);
+    try {
+      await libraryDataResult.saveGameNote.mutateAsync({ userGameId, note });
+    } catch {
+      toast.error("Couldn't save note", { description: 'Please try again.' });
+    }
   };
 
   const resetFilters = () => {
