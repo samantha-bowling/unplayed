@@ -73,19 +73,6 @@ export type Database = {
         }
         Relationships: []
       }
-      data_c_breakdowns_done: {
-        Row: {
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          user_id: string
-        }
-        Update: {
-          user_id?: string
-        }
-        Relationships: []
-      }
       donors: {
         Row: {
           amount_cents: number | null
@@ -1200,7 +1187,6 @@ export type Database = {
         Returns: Json
       }
       can_user_refresh_prices: { Args: { p_user_id: string }; Returns: Json }
-      data_c_catch_up: { Args: Record<PropertyKey, never>; Returns: string }
       delete_user_data: { Args: { p_user_id: string }; Returns: undefined }
       get_all_user_roles: {
         Args: Record<PropertyKey, never>
