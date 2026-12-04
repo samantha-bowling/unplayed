@@ -202,6 +202,7 @@ const PROP_URL = {
   tvcart: `${import.meta.env.BASE_URL}models/props/tvcart.glb`,
   ficus: `${import.meta.env.BASE_URL}models/props/ficus.glb`,
   returncart: `${import.meta.env.BASE_URL}models/props/returncart.glb`,
+  indoorreturn: `${import.meta.env.BASE_URL}models/props/indoorreturn.glb`,
   baskets: `${import.meta.env.BASE_URL}models/props/baskets.glb`,
   gumball: `${import.meta.env.BASE_URL}models/props/gumball.glb`,
   watercooler: `${import.meta.env.BASE_URL}models/props/watercooler.glb`,
@@ -1079,10 +1080,19 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     binSign.position.y = deals.length ? 1.48 : 1.38;
   };
   setBargains(opts.bargains ?? []);
-  box(0.8, 0.95, 0.45, lam(0x5a5f6b), -1.9, 0.48, -0.4);
+  // the returns drop by the door: Sam's box (it says RETURN on it), the code-built one stands in until it loads
+  const dropParts = [
+    box(0.8, 0.95, 0.45, lam(0x5a5f6b), -1.9, 0.48, -0.4),
+    box(0.45, 0.05, 0.06, lam(0x0b0b0b), -1.9, 0.8, -0.63),
+    sign('RETURNS', 0.7, 0.16, '#ffd866', '#0b0c0b', -1.9, 1.08, -0.64, 0, 18),
+  ];
   block(-1.9, -0.4, 0.9, 0.55);
-  box(0.45, 0.05, 0.06, lam(0x0b0b0b), -1.9, 0.8, -0.63);
-  sign('RETURNS', 0.7, 0.16, '#ffd866', '#0b0c0b', -1.9, 1.08, -0.64, 0, 18);
+  loadProp(PROP_URL.indoorreturn, { place: { at: [-1.9, -0.4], height: 1.1, rotateY: Math.PI } }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    dropParts.forEach((m) => m && (m.visible = false));
+    scene.add(model);
+  });
 
   // ---- Open Box: opened, then put down within the hour. Like new.
   const ob = opts.openBox ?? [];
