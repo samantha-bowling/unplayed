@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { disposeScene, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, labelTexture, px } from '../engine/textures';
 import { phaseFor, prefersReducedMotion, type Phase } from '../engine/timeOfDay';
+import { neonOpenTexture, neonWordTexture } from '../engine/neon';
 
 /**
  * The strip-mall storefront. Two letters of the UNPLAYED sign flicker; the sky, lamps and window
@@ -24,14 +25,14 @@ export interface ExteriorStage extends Stage {
 type PhaseLook = {
   sky: number; fog: number; amb: [number, number]; dir: [number, number, number, number, number];
   stars: boolean; clouds: boolean; orb: [number, number, number, number]; lamp: number; bulb: number;
-  win: number; door: number; lot: number; letter: number; sign: number; spill: number;
+  win: number; door: number; lot: number; sign: number; spill: number;
 };
 
 const LOOKS: Record<Phase, PhaseLook> = {
-  night: { sky: 0x0d0b1e, fog: 0x0d0b1e, amb: [0x5a5a9a, 0.9], dir: [0x9fb0ff, 0.5, -6, 10, 8], stars: true, clouds: false, orb: [0xf2ecc8, -12, 15, -30], lamp: 18, bulb: 0xffb35a, win: 0x86b4c6, door: 0xb8e0e8, lot: 0x24222c, letter: 0xff6bff, sign: 1, spill: 6 },
-  dawn: { sky: 0x9fb4e0, fog: 0xd8b4c0, amb: [0xb8b0d0, 1.05], dir: [0xffc8a0, 1.1, 12, 3, 6], stars: false, clouds: true, orb: [0xffd0a0, 16, 4, -30], lamp: 4, bulb: 0xffc070, win: 0x9ab8c8, door: 0xa8c8d4, lot: 0x34323c, letter: 0xff7bff, sign: 0.5, spill: 2 },
-  day: { sky: 0x7ec8f0, fog: 0xa8d8f0, amb: [0xe8eef6, 1.7], dir: [0xfff4dc, 2.4, 6, 12, 10], stars: false, clouds: true, orb: [0xfff6d0, 9, 16, -30], lamp: 0, bulb: 0x6a604c, win: 0x4f7282, door: 0x5f8494, lot: 0x403e48, letter: 0xc84ac8, sign: 0.15, spill: 0.4 },
-  dusk: { sky: 0x4a2f62, fog: 0x8a5070, amb: [0x9a7aa8, 1.0], dir: [0xff9a6a, 1.0, -12, 3, 6], stars: false, clouds: true, orb: [0xff8a50, -16, 3.5, -30], lamp: 12, bulb: 0xffb35a, win: 0x92b6c6, door: 0xb0d4dc, lot: 0x2e2a36, letter: 0xff6bff, sign: 0.8, spill: 4 },
+  night: { sky: 0x0d0b1e, fog: 0x0d0b1e, amb: [0x5a5a9a, 0.9], dir: [0x9fb0ff, 0.5, -6, 10, 8], stars: true, clouds: false, orb: [0xf2ecc8, -12, 15, -30], lamp: 18, bulb: 0xffb35a, win: 0x86b4c6, door: 0xb8e0e8, lot: 0x24222c, sign: 1, spill: 6 },
+  dawn: { sky: 0x9fb4e0, fog: 0xd8b4c0, amb: [0xb8b0d0, 1.05], dir: [0xffc8a0, 1.1, 12, 3, 6], stars: false, clouds: true, orb: [0xffd0a0, 16, 4, -30], lamp: 4, bulb: 0xffc070, win: 0x9ab8c8, door: 0xa8c8d4, lot: 0x34323c, sign: 0.5, spill: 2 },
+  day: { sky: 0x7ec8f0, fog: 0xa8d8f0, amb: [0xe8eef6, 1.7], dir: [0xfff4dc, 2.4, 6, 12, 10], stars: false, clouds: true, orb: [0xfff6d0, 9, 16, -30], lamp: 0, bulb: 0x6a604c, win: 0x4f7282, door: 0x5f8494, lot: 0x403e48, sign: 0.15, spill: 0.4 },
+  dusk: { sky: 0x4a2f62, fog: 0x8a5070, amb: [0x9a7aa8, 1.0], dir: [0xff9a6a, 1.0, -12, 3, 6], stars: false, clouds: true, orb: [0xff8a50, -16, 3.5, -30], lamp: 12, bulb: 0xffb35a, win: 0x92b6c6, door: 0xb0d4dc, lot: 0x2e2a36, sign: 0.8, spill: 4 },
 };
 
 const POSTERS: Array<[string, string, string, (g: CanvasRenderingContext2D) => void]> = [
@@ -125,17 +126,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   });
   label('NOW RENTING · PC GAMES', 4.2, 0.32, '#9fc8d8', '#ef5dff', 20, -3.9, 2.42, 0.05);
   label('NEW ARRIVALS WEEKLY', 4.2, 0.32, '#9fc8d8', '#2b1e4a', 20, 3.9, 2.42, 0.05);
-  const openTex = canvasTexture(64, 24, (g) => {
-    px(g, '#0d0b1e', 0, 0, 64, 24);
-    g.strokeStyle = '#5ac8fa';
-    g.lineWidth = 2;
-    g.strokeRect(2, 2, 60, 20);
-    g.fillStyle = '#ff3c38';
-    g.font = 'bold 15px monospace';
-    g.textAlign = 'center';
-    g.fillText('OPEN', 32, 18);
-  });
-  const openSign = add(new THREE.PlaneGeometry(0.9, 0.34), new THREE.MeshBasicMaterial({ map: openTex }), -2.4, 1.8, 0.06);
+  const openSign = add(new THREE.PlaneGeometry(1.3, 0.57), new THREE.MeshBasicMaterial({ map: neonOpenTexture(), transparent: true, depthWrite: false }), -2.3, 1.8, 0.07);
   const hrs = canvasTexture(32, 40, (g) => {
     px(g, '#f6f3ea', 0, 0, 32, 40);
     g.fillStyle = '#1b1c22';
@@ -161,22 +152,18 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     return l;
   });
 
-  // the sign: UNPLAYED, with P and E on their last legs
-  box(8.6, 1.35, 0.5, lam(0x1a1726), 0, 3.6, 0.1);
+  // the sign: UNPLAYED in neon tube on a raceway, with P and E on their last legs (engine/neon)
+  box(8.6, 1.35, 0.5, lam(0x625f72), 0, 3.6, 0.1); // fascia, same stucco family as the building
   box(8.8, 0.08, 0.55, lam(0xa3f7bf), 0, 2.9, 0.12);
+  box(7.4, 0.07, 0.06, lam(0x4a4658), 0, 3.32, 0.38); // raceway the letters mount on, tucked under them
   const word = 'UNPLAYED';
-  const on = new THREE.Color(0xff6bff);
-  const off = new THREE.Color(0x3a1640);
+  const on = new THREE.Color(1, 1, 1); // brightness only: the tubes carry their own colour
+  const tubeStyle = { color: 'rgba(255,107,255,0.95)', core: '#ffe4ff', width: 9 };
   const letters = [...word].map((ch, i) => {
-    const t = canvasTexture(32, 40, (g) => {
-      g.clearRect(0, 0, 32, 40);
-      g.fillStyle = '#ffffff';
-      g.font = 'bold 36px monospace';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(ch, 16, 22);
-    });
-    return add(new THREE.PlaneGeometry(0.9, 1.12), new THREE.MeshBasicMaterial({ map: t, transparent: true, color: on.clone() }), -3.5 + i, 3.62, 0.36);
+    const lit = neonWordTexture(ch, tubeStyle, { w: 128, h: 160 });
+    const unlit = neonWordTexture(ch, tubeStyle, { w: 128, h: 160, lit: false });
+    const mesh = add(new THREE.PlaneGeometry(0.96, 1.2), new THREE.MeshBasicMaterial({ map: lit, transparent: true, depthWrite: false }), -3.5 + i, 3.62, 0.44);
+    return { mesh, lit, unlit };
   });
   const signLight = new THREE.PointLight(0xef5dff, 10, 9);
   signLight.position.set(0, 3.4, 1.6);
@@ -237,7 +224,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     win.color.setHex(c.win);
     doorMat.color.setHex(c.door);
     lotMat.color.setHex(c.lot);
-    on.setHex(c.letter);
+    on.setScalar(c.sign >= 0.8 ? 1 : c.sign >= 0.5 ? 0.85 : 0.6); // washed out by daylight
     signBoost = c.sign;
     spill.forEach((l) => (l.intensity = c.spill));
     opts.onPhase?.(k, forced === 'auto');
@@ -268,12 +255,11 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
           s.next = now + 600 + Math.random() * (k ? 3200 : 2200);
         }
         const dark = !reduce && now < s.until && Math.sin(now * 0.09 + k) > -0.3;
-        letters[idx].material.color.copy(dark ? off : on);
+        const l = letters[idx];
+        l.mesh.material.map = dark ? l.unlit : l.lit;
       });
-      letters.forEach((l, i) => {
-        if (!flick.includes(i)) l.material.color.copy(on);
-      });
-      const lit = letters.filter((l) => l.material.color.equals(on)).length;
+      letters.forEach((l) => l.mesh.material.color.copy(on));
+      const lit = letters.filter((l) => l.mesh.material.map === l.lit).length;
       signLight.intensity = (6 + lit * 0.6) * signBoost;
       openSign.material.color.setScalar(Math.sin((t - t0) * 1.3) > 0.985 ? 0.4 : 1);
       const goal = entering ? 1 : 0;

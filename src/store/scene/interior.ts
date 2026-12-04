@@ -25,6 +25,7 @@ import { loadCover } from '../engine/shelfArt';
 import { DOOR_SKY, phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
+import { neonWordTexture, standoffs } from '../engine/neon';
 import { ShelfArt } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
 
@@ -418,16 +419,21 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) px(g, bars[(r * 4 + c * 3) % bars.length], 1 + c * 4, 1 + r * 4 + (c % 2), 3, 3);
   });
   box(0.12, 0.24, 0.3, [lam(0x2a2a2a), lam(0xffffff, { map: candyTex }), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a)], 3.6, 1.23, -1.4);
-  const neon = canvasTexture(256, 48, (g, w) => {
-    px(g, '#120f18', 0, 0, w, 48);
-    g.fillStyle = '#ef5dff';
-    g.font = 'bold 34px monospace';
-    g.textAlign = 'center';
-    g.fillText('UNPLAYED', w / 2, 36);
-  });
-  add(new THREE.PlaneGeometry(2.8, 0.52), new THREE.MeshBasicMaterial({ map: neon }), W / 2 - 0.12, 2.45, -2.6, -Math.PI / 2);
-  const neonL = new THREE.PointLight(0xef5dff, 4, 5);
-  neonL.position.set(5.2, 2.4, -2.6);
+  // the UNPLAYED neon behind SAM: bare magenta tube held off the wall on standoffs (engine/neon)
+  const neonSign = new THREE.Group();
+  neonSign.position.set(W / 2 - 0.1, 2.45, -2.6);
+  neonSign.rotation.y = -Math.PI / 2;
+  scene.add(neonSign);
+  const neonGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.9, 0.725),
+    new THREE.MeshBasicMaterial({ map: neonWordTexture('UNPLAYED', { color: 'rgba(239,93,255,0.95)', core: '#ffe2ff', width: 11 }), transparent: true, depthWrite: false }),
+  );
+  neonGlass.position.z = 0.07;
+  neonSign.add(neonGlass);
+  standoffs(neonSign, [-1.1, -0.37, 0.37, 1.1], -0.2, 0.07, lam(0x2a2430));
+  // close to the wall, so the tube washes the paint behind it pink
+  const neonL = new THREE.PointLight(0xef5dff, 3.5, 4);
+  neonL.position.set(5.55, 2.45, -2.6);
   scene.add(neonL);
   // ---- overdue board behind the counter: games you started and haven't come back to
   const late = opts.overdue ?? [];
