@@ -1,12 +1,15 @@
 import type { Inventory, StoreItem } from '../data/inventory';
+import { mapMoodToGenres, moodIds } from './moods';
 
 /**
  * The counter computer's "PICK FOR ME". Weighted toward dusty, unplayed games;
  * falls back to anything on the shelves if everything has been played.
  * `exclude` keeps a reroll from landing on the same game.
  */
-export function pickForMe(inv: Inventory, exclude: Set<number> = new Set(), rand: () => number = Math.random): StoreItem | null {
-  const candidates = inv.shelved.filter((i) => !i.extra && !exclude.has(i.appId));
+export function pickForMe(inv: Inventory, exclude: Set<number> = new Set(), rand: () => number = Math.random, mood: string | null = null): StoreItem | null {
+  const all = inv.shelved.filter((i) => !i.extra && !exclude.has(i.appId));
+  const moody = mood ? all.filter((i) => fitsMood(i, mood)) : all;
+  const candidates = moody.length ? moody : all;
   const unplayed = candidates.filter((i) => !i.played);
   const pool = unplayed.length ? unplayed : candidates;
   if (!pool.length) return null;
@@ -19,10 +22,30 @@ export function pickForMe(inv: Inventory, exclude: Set<number> = new Set(), rand
   return pool[pool.length - 1];
 }
 
+/** The old picker's moods, matched against a game's genres and Steam tags (same mapping as the classic site). */
+export function fitsMood(item: StoreItem, mood: string): boolean {
+  const wanted = mapMoodToGenres(mood).map((g) => g.toLowerCase());
+  if (!wanted.length) return true;
+  return [...item.genres, ...item.tags].some((g) => wanted.some((w) => g.toLowerCase().includes(w)));
+}
+export { moodIds };
+
+/**
+ * Staff Picks, the old Hidden Gems: unopened games the critics scored 70 or more, best first.
+ * Topped up with ordinary picks when the library has fewer than n.
+ */
+export function hiddenGems(inv: Inventory, n: number): StoreItem[] {
+  const gems = inv.shelved
+    .filter((i) => !i.played && !i.extra && (i.metacritic ?? 0) >= 70)
+    .sort((a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0))
+    .slice(0, n);
+  if (gems.length < n) gems.push(...staffPicks(inv, n - gems.length, Math.random, new Set(gems.map((g) => g.appId))));
+  return gems;
+}
+
 /** Several distinct picks, for the Staff Picks endcap. */
-export function staffPicks(inv: Inventory, n: number, rand: () => number = Math.random): StoreItem[] {
+export function staffPicks(inv: Inventory, n: number, rand: () => number = Math.random, seen = new Set<number>()): StoreItem[] {
   const out: StoreItem[] = [];
-  const seen = new Set<number>();
   for (let k = 0; k < n; k++) {
     const p = pickForMe(inv, seen, rand);
     if (!p) break;

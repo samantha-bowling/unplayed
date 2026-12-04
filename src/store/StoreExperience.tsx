@@ -10,10 +10,12 @@ import type { Phase } from './engine/timeOfDay';
 import { buildExterior, type ExteriorStage } from './scene/exterior';
 import { buildInterior, type EggId, type InteriorHit, type InteriorStage, type ViewName } from './scene/interior';
 import { checkout } from './lib/checkout';
-import { staffPicks } from './lib/picker';
+import { hiddenGems } from './lib/picker';
+import { useLeaderboardData } from '@/hooks/use-leaderboard-data';
+import { dustGrade } from './lib/dustGrade';
 import { setSfxMuted, sfx } from './engine/sfx';
 import { BoxBack } from './ui/BoxBack';
-import { AskSam, GameList, Receipt, Terminal } from './ui/panels';
+import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
 import { Catalog } from './ui/Catalog';
 import { prefersReducedMotion } from './engine/timeOfDay';
 import { SpeechBubble } from './ui/SpeechBubble';
@@ -45,7 +47,7 @@ const EGG_LABELS: Record<EggId, string> = {
   camera: 'Security camera',
   baskets: 'Baskets',
 };
-type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog';
+type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -65,6 +67,18 @@ function defaultMode(): 'game' | 'lite' {
 export default function StoreExperience({ demo = false, mode: forcedMode, startInside = false, phase = 'auto', onExit, fixture }: StoreExperienceProps) {
   const stock = useStoreInventory({ demo, rows: fixture?.rows });
   const { inventory, status, isDemo } = stock;
+  // the Turbo Dust cabinet's HIGH SCORES: the real dust leaderboard when it loads, your own hours until then
+  const board = useLeaderboardData('dust');
+  const highScores = useMemo(() => {
+    const top = (board.data ?? []).slice(0, 5);
+    if (top.length >= 3)
+      return {
+        title: 'TOP DUSTERS',
+        rows: top.map((e) => ({ name: e.is_anonymous || !e.username ? 'ANON' : e.username, score: e.dust_score >= 10000 ? `${(e.dust_score / 1000).toFixed(1)}K` : String(e.dust_score) })),
+      };
+    const mine = inventory.shelved.filter((i) => i.played).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, 5);
+    return { title: 'YOUR HOURS', rows: mine.map((i) => ({ name: i.title.replace(/[^\w ]/g, '').split(' ')[0], score: `${Math.round(i.playtimeMinutes / 60)}H` })) };
+  }, [board.data, inventory]);
   const sales = useStoreSales(inventory, isDemo, fixture?.sales);
   const canGame = useMemo(() => webglAvailable(), []);
   const [mode, setMode] = useState<'game' | 'lite'>(() => forcedMode ?? defaultMode());
@@ -224,6 +238,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setPanel('openbox');
         api.current?.react('whatever');
         say(['Open box. You tried these for like four minutes.', 'Like new. Give one a real shot.']);
+      } else if (hit.kind === 'grade') {
+        setHeld(null);
+        setPanel('dust');
+        const g = dustGrade(inventory);
+        say([g.grade === 'A' ? 'An A. Suspicious.' : g.grade === 'F' ? 'An F. The inspector cried a little.' : `A ${g.grade}. The inspector's coming back.`]);
       } else if (hit.kind === 'pos') {
         setHeld(null);
         setPanel('receipt');
@@ -285,6 +304,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onHit={onHit}
           apiRef={api}
           inputBlocked={panel === 'ask' || panel === 'catalog'}
+          highScores={highScores}
           onPanel={setPanel}
           sales={sales}
           status={status}
@@ -344,6 +364,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             }}
           />
         )}
+        {panel === 'dust' && <DustReport grade={dustGrade(inventory)} onShowMe={(item) => { setPanel('none'); showMe(item); }} onClose={() => setPanel('none')} />}
         {panel === 'receipt' && <Receipt inventory={inventory} onClose={() => setPanel('none')} />}
         {panel === 'terminal' && <Terminal inventory={inventory} onCheckout={doCheckout} onShowMe={showMe} onClose={() => setPanel('none')} />}
         {panel === 'ask' && (
@@ -445,7 +466,9 @@ function GameCanvas({
   sales,
   status,
   retry,
+  highScores,
 }: {
+  highScores: { title: string; rows: Array<{ name: string; score: string }> };
   inventory: Inventory;
   ready: boolean;
   startInside: boolean;
@@ -477,8 +500,9 @@ function GameCanvas({
   }, []);
   useEffect(() => radioRef.current?.setInside(place === 'inside'), [place]);
   const deals = useMemo(() => sales.items.map((d) => ({ item: d.item, discountPercent: d.sale.discountPercent })), [sales]);
-  const latest = useRef({ onSay, onHit, inputBlocked, deals });
-  latest.current = { onSay, onHit, inputBlocked, deals };
+  const latest = useRef({ onSay, onHit, inputBlocked, deals, highScores });
+  latest.current = { onSay, onHit, inputBlocked, deals, highScores };
+  useEffect(() => apiRef.current?.setHighScores(highScores.title, highScores.rows), [highScores, apiRef]);
 
   // renderer + storefront
   useEffect(() => {
@@ -504,6 +528,10 @@ function GameCanvas({
   useEffect(() => {
     exteriorRef.current?.setPhase(phase);
   }, [phase]);
+  const grade = useMemo(() => (inventory.total ? dustGrade(inventory) : undefined), [inventory]);
+  useEffect(() => {
+    exteriorRef.current?.setDustGrade(grade);
+  }, [grade]);
 
   // after the fade to black, swap in the interior
   useEffect(() => {
@@ -519,7 +547,8 @@ function GameCanvas({
     const firstTime = place === 'entering';
     const interior = buildInterior({
       inventory,
-      staffPicks: staffPicks(inventory, 3),
+      staffPicks: hiddenGems(inventory, 3),
+      dustGrade: inventory.total ? dustGrade(inventory) : undefined,
       posters: posterPicks(inventory, 6),
       arrivals: newArrivals(inventory, 15),
       bargains: latest.current.deals,
@@ -530,6 +559,7 @@ function GameCanvas({
     });
     exteriorRef.current = null;
     apiRef.current = interior;
+    interior.setHighScores(latest.current.highScores.title, latest.current.highScores.rows);
     r.setStage(interior);
     if (firstTime) {
       setPlace('inside');
@@ -597,7 +627,7 @@ function GameCanvas({
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
       const h = apiRef.current.hit(ndc(e));
-      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
     } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
     setHover(label);
   };

@@ -27,6 +27,8 @@ import { phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
 import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
+import { gradeCardTexture } from '../engine/gradeCard';
+import type { DustGrade } from '../lib/dustGrade';
 import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { loadProp } from '../engine/props';
 import { ShelfArt } from '../engine/shelfArt';
@@ -50,6 +52,7 @@ export type InteriorHit =
   | { kind: 'openbox' }
   | { kind: 'kiosk' }
   | { kind: 'pos' }
+  | { kind: 'grade' }
   | { kind: 'egg'; egg: EggId }
   | null;
 
@@ -71,6 +74,8 @@ export interface InteriorOptions {
   overdue?: StoreItem[];
   /** Played under an hour: the Open Box table. */
   openBox?: StoreItem[];
+  /** The library's dust grade, for the inspection card by the door. */
+  dustGrade?: DustGrade;
   onSay?: (lines: string[]) => void;
   onView?: (view: ViewName | 'ask') => void;
 }
@@ -90,6 +95,8 @@ export interface InteriorStage extends Stage {
   setBargains(deals: Array<{ item: StoreItem; discountPercent: number }>): void;
   /** Play an easter egg's in-world bit (a flicker, a sway, a channel change). */
   poke(egg: EggId): PokeResult;
+  /** HIGH SCORES rows for the Turbo Dust cabinet's attract loop (the leaderboard, or your own hours). */
+  setHighScores(title: string, rows: Array<{ name: string; score: string }>): void;
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
   lean(target: 'kiosk' | null): void;
 }
@@ -655,6 +662,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       return true;
     });
   };
+  // the dust inspection card, framed on the pillar left of the door, facing in
+  if (opts.dustGrade) {
+    box(0.32, 0.42, 0.03, lam(0x3b3848), -1.425, 1.45, -0.03);
+    const gradeCard = add(new THREE.PlaneGeometry(0.28, 0.373), new THREE.MeshBasicMaterial({ map: gradeCardTexture(opts.dustGrade), color: 0xe8e4d8 }), -1.425, 1.45, -0.05, Math.PI);
+    clickables.push({ obj: gradeCard, hit: { kind: 'grade' } });
+  }
   egg(doorGlass, 'door');
   egg(openSign, 'open-sign');
   windowPanes.forEach((p) => clickables.push({ obj: p, hit: { kind: 'egg', egg: 'window' } }));
@@ -1017,14 +1030,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const m = box(0.24, 0.34, 0.05, [side, side, side, side, side, face], SP + 0.3 - i * 0.3, 1.1, -0.78);
     if (item) clickables.push({ obj: m, hit: { kind: 'item', item } });
   });
-  const card = canvasTexture(40, 20, (g) => {
-    px(g, '#f6f3ea', 0, 0, 40, 20);
+  // the picks are the old Hidden Gems: critics loved them, nobody here opened them
+  const card = canvasTexture(56, 24, (g) => {
+    px(g, '#f6f3ea', 0, 0, 56, 24);
     g.fillStyle = '#1b1c22';
     g.font = '6px monospace';
-    g.fillText('"its fine i', 2, 8);
-    g.fillText(' guess" -SAM', 2, 16);
+    g.fillText('"critics loved', 2, 8);
+    g.fillText(' these. you', 2, 15);
+    g.fillText(' didnt open em" -S', 2, 22);
   });
-  add(new THREE.PlaneGeometry(0.4, 0.2), new THREE.MeshBasicMaterial({ map: card }), SP, 0.7, -0.77, Math.PI);
+  add(new THREE.PlaneGeometry(0.46, 0.2), new THREE.MeshBasicMaterial({ map: card }), SP, 0.7, -0.77, Math.PI);
 
   // ---- bargain bin: owned games on sale right now (get-sales), decorative until that loads.
   // Against the back wall beside the TV; red-painted plywood, stencilled on the side facing the door.
@@ -1163,6 +1178,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   clickables.push({ obj: stockDoor, hit: { kind: 'stockroom' } });
   sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.2, 0, 16);
   if (inventory.stockroom.length) sign(`STOCKROOM: ${inventory.stockroom.length}`, 0.7, 0.14, '#ffd866', '#0b0c0b', 4.3, 1.42, -D + 0.2, 0, 14);
+  const highScores: { title: string; rows: Array<{ name: string; score: string }> } = { title: 'HIGH SCORES', rows: [] };
   // Arcade cabinets: Sam's models with live marquees (invented titles) and attract-mode screens.
   // The code-built cabinets stand in until (or if) a model doesn't load.
   // screen angles measured off the models (proptools/screenplane.mjs): an area-weighted normal of the glass
@@ -1191,6 +1207,23 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const drawAttract = (t: number) => {
       const g = (attract.image as HTMLCanvasElement).getContext('2d')!;
       px(g, '#07060d', 0, 0, 96, 72);
+      // TURBO DUST spends a third of its loop on the HIGH SCORES table, like a real attract mode
+      if (k === 1 && highScores.rows.length && t % 15 > 10) {
+        g.fillStyle = hex(c);
+        g.font = 'bold 8px monospace';
+        g.textAlign = 'center';
+        g.fillText(highScores.title, 48, 11);
+        g.font = '7px monospace';
+        highScores.rows.slice(0, 5).forEach((r, i) => {
+          g.fillStyle = i === 0 ? '#ffd866' : '#f6f3ea';
+          g.textAlign = 'left';
+          g.fillText(`${i + 1} ${r.name.toUpperCase().slice(0, 9)}`, 6, 24 + i * 10);
+          g.textAlign = 'right';
+          g.fillText(r.score, 90, 24 + i * 10);
+        });
+        attract.needsUpdate = true;
+        return;
+      }
       for (let i = 0; i < 18; i++) px(g, '#2a2650', (i * 37 + Math.floor(t * 20)) % 96, (i * 23) % 40, 1, 1); // stars
       g.fillStyle = hex(c);
       g.font = 'bold 10px monospace';
@@ -1537,6 +1570,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     react: (clip: ClerkClip) => clerk.react(clip),
     setBargains,
     setView,
+    setHighScores(title, rows) {
+      highScores.title = title;
+      highScores.rows = rows;
+    },
     lean(target) {
       if (target === 'kiosk') {
         if (!leanFrom) leanFrom = { p: tPos.clone(), t: tLook.clone() };
