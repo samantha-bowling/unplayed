@@ -134,6 +134,8 @@ const PROP_URL = {
   crt: `${import.meta.env.BASE_URL}models/props/crt.glb`,
   snacks: `${import.meta.env.BASE_URL}models/props/snackdisplay.glb`,
   hightop: `${import.meta.env.BASE_URL}models/props/table.glb`,
+  camera: `${import.meta.env.BASE_URL}models/props/camera.glb`,
+  pos: `${import.meta.env.BASE_URL}models/props/pos.glb`,
 };
 
 export function buildInterior(opts: InteriorOptions): InteriorStage {
@@ -649,9 +651,20 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   [monitor, crt, keyboard, ...counterParts].forEach((obj) => clickables.push({ obj, hit: { kind: 'counter' } }));
   // register, service bell and a candy rack
   const beige = lam(0xd8d0b8);
-  box(0.28, 0.12, 0.3, beige, 3.78, 1.17, -3.4);
-  box(0.16, 0.08, 0.22, beige, 3.82, 1.27, -3.4, 0).rotation.z = 0.35;
-  add(new THREE.PlaneGeometry(0.12, 0.04), glow(0x2ed3b7), 3.633, 1.2, -3.4, -Math.PI / 2);
+  const register = [
+    box(0.28, 0.12, 0.3, beige, 3.78, 1.17, -3.4),
+    box(0.16, 0.08, 0.22, beige, 3.82, 1.27, -3.4, 0),
+    add(new THREE.PlaneGeometry(0.12, 0.04), glow(0x2ed3b7), 3.633, 1.2, -3.4, -Math.PI / 2),
+  ];
+  register[1].rotation.z = 0.35;
+  // Sam's point-of-sale station (monitor, keyboard, drawer, printer, scanner) replaces the
+  // code-built register; it faces SAM, so customers see the back of the monitor
+  loadProp(PROP_URL.pos, { place: { at: [3.95, -3.35], height: 0.5, y: 1.11, rotateY: Math.PI / 2 } }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    register.forEach((m) => (m.visible = false));
+    scene.add(model);
+  });
   add(new THREE.CylinderGeometry(0.045, 0.05, 0.035, 8), lam(0xc9a046), 3.62, 1.13, -2.95);
   add(new THREE.SphereGeometry(0.012, 6, 4), lam(0xc9a046), 3.62, 1.155, -2.95);
   const candyTex = canvasTexture(16, 14, (g, w) => {
@@ -740,10 +753,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       boardTex.needsUpdate = true;
     });
   });
-  // security camera up in the back corner behind the counter, watching the floor (stand-in box
-  // until Sam's model arrives)
-  box(0.35, 0.28, 0.3, lam(0x2a2a2a), 5.75, 2.4, -4.4);
-  add(new THREE.PlaneGeometry(0.26, 0.19), glow(0x5f7a73), 5.59, 2.4, -4.4, -Math.PI / 2);
+  // security camera up in the back corner behind the counter, angled at the counter and the floor.
+  // Sam's model bolts to the side wall (bracket at +x, lens toward -x); the box stands in until it loads.
+  const camBox = box(0.35, 0.28, 0.3, lam(0x2a2a2a), 5.75, 2.4, -4.4);
+  const camLens = add(new THREE.PlaneGeometry(0.26, 0.19), glow(0x5f7a73), 5.59, 2.4, -4.4, -Math.PI / 2);
+  loadProp(PROP_URL.camera, { place: { at: [5.6, -4.35], height: 0.36, y: 2.25, rotateY: 0.5 } }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    camBox.visible = camLens.visible = false;
+    scene.add(model);
+  });
 
   // ---- staff picks endcap (the Picker, in the world)
   box(1.0, 1.5, 0.4, capM, 2.2, 0.75, -0.55);
