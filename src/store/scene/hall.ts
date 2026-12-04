@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
+import { loadProp } from '../engine/props';
 import { canvasTexture, coverTexture, fittedLabelTexture, px } from '../engine/textures';
 import { ceilingTexture, repeatOf, trofferTexture } from '../engine/surfaces';
 import { sfx } from '../engine/sfx';
@@ -18,7 +19,10 @@ import { openBox, type Inventory, type StoreItem } from '../data/inventory';
  * you actually played.
  *
  * Coordinates: the door from the sales floor is at z = 0, the hall runs down -z, the stockroom is off
- * to the left (-x).
+ * to the left (-x), the restroom off to the right (+x), past the break room.
+ *
+ * Props are Sam's Meshy models where she's made one (public/models/props), each with a code-built
+ * stand-in that shows until it loads (or if it never does).
  */
 
 /** [x0, x1, z0, z1] on the floor. */
@@ -33,6 +37,8 @@ export type HallHit =
 
 export const HALL = { half: 0.9, len: 10, h: 2.6 };
 const STOCK = { x0: -6.4, x1: -HALL.half, z0: -6.6, z1: -0.6 };
+/** The restroom, off the right of the hall; its door swings in when you come close. */
+const LOO = { x0: HALL.half, x1: 3.4, z0: -8.7, z1: -5.4, door0: -7.45, door1: -6.55 };
 /** The stockroom doorway: an opening in the hall's left wall. */
 const DOOR = { z0: -2.95, z1: -1.75, top: 2.1 };
 /** Just inside the door from the sales floor, facing down the hall (yaw 0 = facing -z). */
@@ -43,10 +49,8 @@ export const HALL_FROM_EXIT = { x: 0, z: -9.2, yaw: Math.PI };
 export const HALL_EXIT_Z = -HALL.len + 0.45;
 
 export interface HallStage extends Stage {
-  /** Where you can stand: inside any of these (less your radius). */
-  walkable: Rect[];
-  /** Everything you'd walk into. */
-  obstacles: Rect[];
+  /** Would a body of radius r standing at (x, z) be inside a wall or a prop? */
+  blocked(x: number, z: number, r: number): boolean;
   hit(ray: THREE.Raycaster): HallHit;
   /** The motion sensors: lights come on where you're standing. */
   sense(x: number, z: number): void;
@@ -89,6 +93,36 @@ export function buildHall(opts: HallOptions): HallStage {
   const note = (label: string, ...lines: string[]): HallHit => ({ kind: 'note', label, lines });
   const colorFor = (genre: string) => inventory.aisles.find((a) => a.genre === genre)?.color ?? 0xc9b79c;
 
+  // Sam's models: each loaded once per visit, then cloned (shared geometry) wherever it's used
+  let alive = true;
+  const models = new Map<string, Promise<THREE.Group | null>>();
+  const model = (name: string) => {
+    let pr = models.get(name);
+    if (!pr) {
+      // fitted to a unit box, base on the floor, so every use just scales it to its own size
+      pr = loadProp(`${import.meta.env.BASE_URL}models/props/${name}.glb`, { fit: { min: [-0.5, 0, -0.5], max: [0.5, 1, 0.5] } });
+      models.set(name, pr);
+    }
+    return pr;
+  };
+  /** A model stretched to w x h x d with its base at (x, y, z), front (+z) turned by ry. The stand-in shows until it lands. */
+  const prop = (name: string, x: number, y: number, z: number, w: number, h: number, d: number, ry = 0, standIn?: THREE.Object3D, parent: THREE.Object3D = scene) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = ry;
+    parent.add(g);
+    if (standIn) g.add(standIn);
+    void model(name).then((m) => {
+      if (!m || !alive) return;
+      const wrap = new THREE.Group();
+      wrap.scale.set(w, h, d);
+      wrap.add(m.clone());
+      g.add(wrap);
+      if (standIn) standIn.visible = false;
+    });
+    return g;
+  };
+
   // ---- surfaces
   // painted cinder block: two staggered courses per tile, 0.8 m wide x 0.4 m tall
   const blockTex = canvasTexture(32, 16, (g, w, h) => {
@@ -127,9 +161,16 @@ export function buildHall(opts: HallOptions): HallStage {
   plane(hw * 2, L, lam(0xffffff, { map: repeatOf(vctTex, (hw * 2) / 0.6, L / 0.6) }), 0, 0, -L / 2).rotation.x = -Math.PI / 2;
   const hallCeil = plane(hw * 2, L, lam(0xffffff, { map: ceilingTexture(hw * 2, L) }), 0, H, -L / 2);
   hallCeil.rotation.x = Math.PI / 2;
-  // right wall (break room, restroom, time clock), whole length
-  plane(L, H, wallM(L, H), hw, H / 2, -L / 2, -Math.PI / 2);
-  box(0.02, 0.1, L, baseM, hw - 0.01, 0.05, -L / 2);
+  // right wall (time clock, break room), open at the restroom door
+  const rightSeg = (z0: number, z1: number) => {
+    const len = z0 - z1;
+    plane(len, H, wallM(len, H), hw, H / 2, (z0 + z1) / 2, -Math.PI / 2);
+    box(0.02, 0.1, len, baseM, hw - 0.01, 0.05, (z0 + z1) / 2);
+  };
+  rightSeg(0, LOO.door1);
+  rightSeg(LOO.door0, -L);
+  const looW = LOO.door1 - LOO.door0;
+  plane(looW, H - DOOR.top, wallM(looW, H - DOOR.top), hw, (H + DOOR.top) / 2, (LOO.door0 + LOO.door1) / 2, -Math.PI / 2);
   // left wall: open where the stockroom door is
   const leftSeg = (z0: number, z1: number) => {
     const len = z0 - z1;
@@ -203,8 +244,19 @@ export function buildHall(opts: HallOptions): HallStage {
   tag.rotation.z = 0.06;
   breakDoor.add(tag);
   click(breakDoor, note('Break room', "(intercom) Break room's being redone.", "(intercom) Don't ask by who."));
-  // the restroom
-  const loo = slab(hw - 0.03, -7.0, -Math.PI / 2, 0.9);
+  // the restroom: a door on a hinge at its far edge, swinging in (+x) when you come close
+  const looHinge = new THREE.Group();
+  looHinge.position.set(hw + 0.02, 0, LOO.door1);
+  scene.add(looHinge);
+  const loo = slab(0, 0, -Math.PI / 2, 0.9);
+  loo.removeFromParent();
+  looHinge.add(loo);
+  loo.position.set(0, 0, -looW / 2);
+  box(0.12, DOOR.top, 0.05, jambM, hw, DOOR.top / 2, LOO.door1 + 0.025);
+  box(0.12, DOOR.top, 0.05, jambM, hw, DOOR.top / 2, LOO.door0 - 0.025);
+  box(0.12, 0.06, looW + 0.1, jambM, hw, DOOR.top + 0.03, (LOO.door0 + LOO.door1) / 2);
+  let looOpen = 0;
+  let looTarget = 0;
   signOn(loo, 'RESTROOM', 1.62, '#5b8cff', '#f2eedd', 0.4);
   const ooo = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.3), new THREE.MeshLambertMaterial({ map: canvasTexture(52, 60, (g, w, h) => {
     px(g, '#f4f4ee', 0, 0, w, h);
@@ -221,7 +273,7 @@ export function buildHall(opts: HallOptions): HallStage {
   ooo.position.set(0, 1.3, 0.055);
   ooo.rotation.z = -0.05;
   loo.add(ooo);
-  click(loo, note('Restroom', '(intercom) Out of order.', '(intercom) Like most of your library.'));
+  click(loo, note('Restroom', "(intercom) It's not out of order.", "(intercom) The sign's for Bob."));
 
   // the EMERGENCY EXIT: push bar, alarm warning, and the sign that's the only light back here
   const exitDoor = slab(0, -L + 0.03, 0, 1.0, 2.1);
@@ -315,13 +367,20 @@ export function buildHall(opts: HallOptions): HallStage {
 
   // ---- corkboard (left wall, past the stockroom)
   const grade = inventory.total ? dustGrade(inventory).grade : '-';
+  // the board is Sam's model; the notes are pinned on top, live
+  const corkStand = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.2, 0.84),
+    lam(0xffffff, {
+      map: canvasTexture(60, 42, (g, w, h) => {
+        px(g, '#6a4a2a', 0, 0, w, h);
+        px(g, '#b88a5a', 2, 2, w - 4, h - 4);
+      }),
+    }),
+  );
+  corkStand.position.set(0, 0.42, 0.02);
+  const corkboard = prop('corkboard', -hw + 0.02, 1.08, -7.9, 1.2, 0.84, 0.03, Math.PI / 2, corkStand);
   const corkTex = canvasTexture(120, 80, (g, w, h) => {
-    px(g, '#b88a5a', 0, 0, w, h);
-    for (let i = 0; i < 160; i++) px(g, rnd() > 0.5 ? '#a87a4a' : '#c49a6a', Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1);
-    px(g, '#6a4a2a', 0, 0, w, 3);
-    px(g, '#6a4a2a', 0, h - 3, w, 3);
-    px(g, '#6a4a2a', 0, 0, 3, h);
-    px(g, '#6a4a2a', w - 3, 0, 3, h);
+    g.clearRect(0, 0, w, h);
     const slip = (x: number, y: number, ww: number, hh: number, bg: string, lines: string[], size = 6) => {
       px(g, 'rgba(0,0,0,.3)', x + 1, y + 1, ww, hh);
       px(g, bg, x, y, ww, hh);
@@ -335,8 +394,18 @@ export function buildHall(opts: HallOptions): HallStage {
     slip(63, 9, 50, 26, '#ffd866', ['DUST GRADE', 'THIS MONTH:', `   ${grade}`]);
     slip(10, 42, 100, 30, '#ef5dff', ['STAFF: DO NOT OPEN THE', 'EMERGENCY EXIT. -MGMT', "(it's fine -B)"]);
   });
-  const cork = plane(1.2, 0.8, lam(0xffffff, { map: corkTex }), -hw + 0.015, 1.5, -7.9, Math.PI / 2);
-  click(cork, note('Corkboard', `(intercom) Dust grade's a ${grade} this month.`, "(intercom) Ignore Bob's note. Don't ignore mine."));
+  const notes = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 0.72), lam(0xffffff, { map: corkTex, transparent: true, alphaTest: 0.3 }));
+  notes.position.set(0, 0.42, 0.04);
+  corkboard.add(notes);
+  click(corkboard, note('Corkboard', `(intercom) Dust grade's a ${grade} this month.`, "(intercom) Ignore Bob's note. Don't ignore mine."));
+
+  // ---- the other notice board: staff notices nobody reads
+  const bbStand = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.72), lam(0xb88a5a));
+  bbStand.position.set(0, 0.36, 0.03);
+  click(
+    prop('bulletinboard', hw - 0.035, 1.05, -5.3, 1.1, 0.72, 0.05, -Math.PI / 2, bbStand),
+    note('Staff notices', "(intercom) Staff notices. Nobody's read them since we opened.", "(intercom) There's a birthday card for a Gary. We don't have a Gary."),
+  );
 
   // ---- mop bucket and the wet-floor sign that's been up since 2019
   const yellowM = lam(0xe8c440);
@@ -375,40 +444,44 @@ export function buildHall(opts: HallOptions): HallStage {
   block(0.5, -8.5, 0.34, 0.3);
   click(sign, note('Wet floor sign', "(intercom) It's not wet.", "(intercom) It's been up since 2019. It's load-bearing now."));
 
-  // ---- stockroom: metal shelving with the sealed cartons, one per 10 unopened games
+  // ---- stockroom shelving: Sam's 3-bay steel units and a wire rack. Carton spots come from the
+  // models' own board heights (as fractions of their height), so boxes sit on real shelves.
   const steelM = lam(0x7a8088);
   const postM = lam(0x4a4f55);
-  const LEVELS = [0.12, 0.62, 1.12, 1.62, 2.02];
-  type Slot = { x: number; y: number; z: number; ry: number; w: number };
-  const shelfUnit = (cx: number, cz: number, w: number, d: number, ry: number) => {
-    const g = new THREE.Group();
-    g.position.set(cx, 0, cz);
-    g.rotation.y = ry;
-    scene.add(g);
-    [-1, 1].forEach((sx) => [-1, 1].forEach((sz) => box(0.04, 2.06, 0.04, postM, (sx * (w - 0.04)) / 2, 1.03, (sz * (d - 0.04)) / 2, 0, g)));
-    LEVELS.forEach((y) => box(w, 0.03, d, steelM, 0, y, 0, 0, g));
-    // the cross brace on the back
-    const brace = box(0.02, Math.hypot(w, 2), 0.02, postM, 0, 1.03, -d / 2 + 0.02, 0, g);
-    brace.rotation.z = Math.atan2(w, 2);
-    // carton spots on the four lower shelves, three to a shelf
+  type Slot = { x: number; y: number; z: number; ry: number; w: number; d: number; room: number };
+  type Shelving = { aspect: [number, number, number]; levels: number[]; bays: number };
+  const STEEL: Shelving = { aspect: [1.9, 1.84, 0.38], levels: [0.025, 0.165, 0.325, 0.5, 0.67, 0.838], bays: 3 };
+  const WIRE: Shelving = { aspect: [1.29, 1.88, 0.48], levels: [0.1, 0.388, 0.7], bays: 1 };
+  const shelving = (kind: Shelving, name: string, cx: number, cz: number, w: number, ry: number) => {
+    const [aw, ah, ad] = kind.aspect;
+    const h = (w * ah) / aw;
+    const d = (w * ad) / aw;
+    // stand-in: corner posts and boards at the model's heights
+    const stand = new THREE.Group();
+    [-1, 1].forEach((sx) => [-1, 1].forEach((sz) => box(0.04, h, 0.04, postM, (sx * (w - 0.04)) / 2, h / 2, (sz * (d - 0.04)) / 2, 0, stand)));
+    [...kind.levels, 0.99].forEach((f) => box(w, 0.03, d, steelM, 0, f * h, 0, 0, stand));
+    prop(name, cx, 0, cz, w, h, d, ry, stand);
     const slots: Slot[] = [];
-    const n = Math.max(2, Math.floor(w / 0.66));
     const cos = Math.cos(ry);
     const sin = Math.sin(ry);
-    for (let l = 0; l < 4; l++)
-      for (let i = 0; i < n; i++) {
-        const lx = -w / 2 + (w / n) * (i + 0.5);
-        slots.push({ x: cx + lx * cos, z: cz - lx * sin, y: LEVELS[l] + 0.015, ry, w: w / n - 0.08 });
+    const bw = w / kind.bays;
+    kind.levels.forEach((f, li) => {
+      const room = ((kind.levels[li + 1] ?? 0.99) - f) * h - 0.04;
+      for (let i = 0; i < kind.bays; i++) {
+        const lx = -w / 2 + bw * (i + 0.5);
+        slots.push({ x: cx + lx * cos, z: cz - lx * sin, y: f * h + 0.02, ry, w: bw - 0.08, d: d - 0.04, room });
       }
+    });
     const hx = (Math.abs(cos) * w + Math.abs(sin) * d) / 2;
     const hz = (Math.abs(sin) * w + Math.abs(cos) * d) / 2;
     obstacles.push([cx - hx, cx + hx, cz - hz, cz + hz]);
     return slots;
   };
-  const back = shelfUnit(-4.45, STOCK.z0 + 0.34, 2.7, 0.6, 0);
-  const side = shelfUnit(STOCK.x0 + 0.34, -3.3, 2.7, 0.6, Math.PI / 2);
+  const back = shelving(STEEL, 'shelf-steel', -4.85, STOCK.z0 + 0.25, 2.3, 0);
+  const side = shelving(STEEL, 'shelf-steel', STOCK.x0 + 0.25, -3.4, 2.3, Math.PI / 2);
+  const wire = shelving(WIRE, 'shelf-wire', -3.1, STOCK.z0 + 0.26, 0.95, 0);
   // eye level first, then down, then up
-  const order = (s: Slot[]) => [...s].sort((a, b) => Math.abs(a.y - 1.13) - Math.abs(b.y - 1.13) || a.x - b.x || a.z - b.z);
+  const order = (sl: Slot[]) => [...sl].sort((a, b) => Math.abs(a.y - 1.0) - Math.abs(b.y - 1.0) || a.x - b.x || a.z - b.z);
   const slots = [...order(back), ...order(side)];
 
   const sealedItems = inventory.shelved.filter((i) => !i.played && !i.extra);
@@ -429,17 +502,15 @@ export function buildHall(opts: HallOptions): HallStage {
       lines.slice(1).forEach((l, i) => g.fillText(l, w / 2, 25 + i * 8));
     });
   const carton = (s: Slot, lines: string[], dark = false, marker?: string) => {
-    const w = Math.min(s.w, 0.5 + rnd() * 0.12);
-    const h = 0.3 + rnd() * 0.12;
-    const d = 0.42;
-    const g = new THREE.Group();
-    g.position.set(s.x, s.y + h / 2, s.z);
-    g.rotation.y = s.ry + (rnd() - 0.5) * 0.12;
-    scene.add(g);
-    box(w, h, d, dark ? cartonDark : cartonM, 0, 0, 0, 0, g);
-    box(w + 0.004, 0.012, 0.07, tapeM, 0, h / 2 + 0.002, 0, 0, g);
-    const lab = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(0.42, w * 0.9), 0.26), new THREE.MeshLambertMaterial({ map: cartonLabel(lines, marker), transparent: true, alphaTest: 0.3 }));
-    lab.position.set(0, 0, d / 2 + 0.002);
+    const w = Math.min(s.w, 0.46 + rnd() * 0.1);
+    const h = Math.min(s.room - 0.02, 0.26 + rnd() * 0.06);
+    const d = Math.min(s.d, 0.38);
+    const stand = new THREE.Group();
+    box(w, h, d, dark ? cartonDark : cartonM, 0, h / 2, 0, 0, stand);
+    box(w + 0.004, 0.012, 0.07, tapeM, 0, h + 0.002, 0, 0, stand);
+    const g = prop('box', s.x, s.y, s.z, w, h, d, s.ry + (rnd() - 0.5) * 0.12, stand);
+    const lab = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(0.42, w * 0.9), Math.min(0.26, h * 0.9)), new THREE.MeshLambertMaterial({ map: cartonLabel(lines, marker), transparent: true, alphaTest: 0.3 }));
+    lab.position.set(0, h / 2, d / 2 + 0.006);
     g.add(lab);
     return g;
   };
@@ -470,6 +541,12 @@ export function buildHall(opts: HallOptions): HallStage {
     if (rnd() < 0.5) carton(s, junk[j++ % junk.length], true, '#3a2a1a');
   });
   if (!sealedCount) carton(slots[0], ['NOTHING', 'SEALED', 'NICE'], true, '#3a6a3a');
+  carton(wire[0], ['HOLIDAY', 'DECOR'], true, '#3a2a1a');
+  const ob = wire[1];
+  prop('box-open', ob.x, ob.y, ob.z, 0.5, 0.36, 0.42, 0.2);
+  // more clutter on the floor: an open box by the cage
+  prop('box-open', -2.95, 0, -4.15, 0.55, 0.4, 0.55, 0.5, box(0.55, 0.4, 0.55, cartonM, 0, 0.2, 0));
+  block(-2.95, -4.15, 0.6, 0.6);
 
   // ---- the cage: the games you hid
   const meshTex = canvasTexture(16, 16, (g, w, h) => {
@@ -506,21 +583,21 @@ export function buildHall(opts: HallOptions): HallStage {
   box(0.05, 0.05, 0.012, metalM, -gateW / 2 + 0.06, 1.065, 0.03, 0, gate);
   obstacles.push([cage.x0 - 0.02, cage.x1, cage.z0, cage.z1 + 0.02]);
   const hidden = inventory.stockroom.filter((i) => !i.extra);
-  // a low shelf inside, the hidden games face out on it
-  const inner = shelfUnit((cage.x0 + cage.x1) / 2, cage.z0 + 0.3, cw - 0.3, 0.45, 0);
+  // a wire rack inside, the hidden games face out on it
+  const inner = shelving(WIRE, 'shelf-wire', (cage.x0 + cage.x1) / 2, cage.z0 + 0.3, 1.2, 0);
   obstacles.pop(); // inside the cage already
-  void inner;
   const caseGeo = new THREE.BoxGeometry(0.17, 0.24, 0.04);
-  hidden.slice(0, 16).forEach((item, i) => {
+  hidden.slice(0, 12).forEach((item, i) => {
     const row = Math.floor(i / 4);
     const col = i % 4;
-    const per = (cw - 0.5) / 4;
+    const per = 1.0 / 4;
+    const lvl = inner[[1, 2, 0][row % 3]];
     const m = add(
       caseGeo,
       [lam(0x1b1c22), lam(0x1b1c22), lam(0x1b1c22), lam(0x1b1c22), lam(0xffffff, { map: coverTexture(item, colorFor(item.genre), 40, 60) }), lam(0x1b1c22)],
-      cage.x0 + 0.25 + per * (col + 0.5),
-      LEVELS[[2, 1, 3, 0][row]] + 0.135,
-      cage.z0 + 0.36,
+      (cage.x0 + cage.x1) / 2 - 0.5 + per * (col + 0.5),
+      lvl.y + 0.13,
+      cage.z0 + 0.38,
     );
     m.rotation.x = -0.12;
     click(m, { kind: 'item', item });
@@ -615,9 +692,142 @@ export function buildHall(opts: HallOptions): HallStage {
   const woodM = lam(0xa8845a);
   [-0.5, 0, 0.5].forEach((x) => box(0.1, 0.1, 1.0, woodM, x, 0.05, 0, 0, pallet));
   [-0.42, 0, 0.42].forEach((z) => box(1.2, 0.03, 0.12, woodM, 0, 0.115, z, 0, pallet));
-  [0, 1, 2].forEach((k) => box(1.05 - k * 0.04, 0.02, 0.85, k % 2 ? cartonDark : cartonM, (rnd() - 0.5) * 0.06, 0.14 + k * 0.022, 0, (rnd() - 0.5) * 0.1, pallet));
-  box(0.55, 0.36, 0.42, cartonM, 0.18, 0.39, 0.05, 0.2, pallet);
+  prop('box-stack', 0, 0.13, 0, 1.1, 0.84, 1.0, 0.1, box(1.0, 0.7, 0.9, cartonM, 0, 0.35, 0), pallet);
+  // a spare gondola shelf nobody's found a place for
+  const spare = prop('shelf-retail', -4.3, 0, STOCK.z1 - 0.3, 0.95, 1.37, 0.42, Math.PI, box(0.95, 1.37, 0.42, lam(0xe8e6de), 0, 0.685, 0));
+  const spareTag = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.1), new THREE.MeshLambertMaterial({ map: fittedLabelTexture('SPARE: AISLE 7', 96, 24, '#ffd866', '#1b1c22', 14) }));
+  spareTag.position.set(0, 1.0, 0.24);
+  spare.add(spareTag);
+  block(-4.3, STOCK.z1 - 0.3, 1.0, 0.48);
+  click(spare, note('Spare shelf', "(intercom) Spare shelf. For aisle 7.", "(intercom) We don't have an aisle 7."));
   block(-3.9, -3.0, 1.25, 1.05);
+
+  // ---- the restroom: one stall, one sink, a mirror that doesn't, and graffiti that's about you
+  {
+    const RW = LOO.x1 - LOO.x0;
+    const RD = LOO.z1 - LOO.z0;
+    const rcx = (LOO.x0 + LOO.x1) / 2;
+    const rcz = (LOO.z0 + LOO.z1) / 2;
+    // small square floor tile, grey grout
+    const floorTex = canvasTexture(16, 16, (g) => {
+      px(g, '#9a9a94', 0, 0, 16, 16);
+      for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) px(g, rnd() > 0.85 ? '#d8d6cc' : '#e8e6dc', i * 4, k * 4, 3, 3);
+    });
+    plane(RW, RD, lam(0xffffff, { map: repeatOf(floorTex, RW / 0.4, RD / 0.4) }), rcx, 0.001, rcz).rotation.x = -Math.PI / 2;
+    plane(RW, RD, lam(0xffffff, { map: ceilingTexture(RW, RD) }), rcx, H, rcz).rotation.x = Math.PI / 2;
+    // walls: block above, glazed mint tile below (1.2 m), the 90s colour every restroom got
+    const tileTex = canvasTexture(16, 16, (g) => {
+      px(g, '#e8f0ec', 0, 0, 16, 16);
+      for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) px(g, rnd() > 0.9 ? '#8fc7b6' : '#9fd3c2', i * 8, k * 8, 7, 7);
+    });
+    const TILE = 1.2;
+    const looWall = (len: number, x: number, z: number, ry: number) => {
+      plane(len, H, wallM(len, H), x, H / 2, z, ry);
+      const n = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)).multiplyScalar(0.006);
+      plane(len, TILE, lam(0xffffff, { map: repeatOf(tileTex, len / 0.3, TILE / 0.3) }), x + n.x, TILE / 2, z + n.z, ry);
+      box(len, 0.03, 0.03, lam(0x6fb3a0), x + n.x * 2, TILE, z + n.z * 2, ry); // bullnose cap
+    };
+    looWall(RW, rcx, LOO.z1, Math.PI); // sink wall
+    looWall(RW, rcx, LOO.z0, 0); // back wall, behind the stall
+    looWall(RD, LOO.x1, rcz, -Math.PI / 2); // far wall
+    // the hall side, open at the door
+    const hs = (z0: number, z1: number) => looWall(z0 - z1, LOO.x0, (z0 + z1) / 2, Math.PI / 2);
+    hs(LOO.z1, LOO.door1);
+    hs(LOO.door0, LOO.z0);
+    plane(looW, H - DOOR.top, wallM(looW, H - DOOR.top), LOO.x0 + 0.001, (H + DOOR.top) / 2, (LOO.door0 + LOO.door1) / 2, Math.PI / 2);
+
+    // sink on the right as you come in, with Sam's sink model; the mirror over it
+    const sinkStand = new THREE.Group();
+    box(0.56, 0.16, 0.42, lam(0xeeeeea), 0, 0.46, 0, 0, sinkStand);
+    prop('sink', 1.75, 0.32, LOO.z1 - 0.21, 0.58, 0.54, 0.4, Math.PI, sinkStand);
+    block(1.75, LOO.z1 - 0.21, 0.6, 0.42);
+    // the mirror: reflections are off (for performance)
+    box(0.62, 0.82, 0.03, lam(0x9aa0a6), 1.75, 1.55, LOO.z1 - 0.02);
+    const mirror = plane(0.56, 0.76, new THREE.MeshBasicMaterial({ color: 0x5e6f76 }), 1.75, 1.55, LOO.z1 - 0.037, Math.PI);
+    const sticky = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.16, 0.14),
+      new THREE.MeshLambertMaterial({
+        map: canvasTexture(40, 36, (g, w, h) => {
+          px(g, '#ffd866', 0, 0, w, h);
+          g.fillStyle = '#1b1c22';
+          g.font = 'bold 6px monospace';
+          ['REFLECTIONS', 'DISABLED FOR', 'PERFORMANCE.', '  -MGMT'].forEach((l, i) => g.fillText(l, 2, 8 + i * 7));
+        }),
+      }),
+    );
+    sticky.position.set(1.95, 1.3, LOO.z1 - 0.041);
+    sticky.rotation.set(0, Math.PI, 0.08);
+    scene.add(sticky);
+    click(mirror, note('Mirror', "(intercom) Mirror's been like that since the last patch.", "(intercom) Trust me, you look fine. Probably."));
+    // paper towels next to it
+    prop('papertowel', 2.35, 1.1, LOO.z1 - 0.1, 0.32, 0.27, 0.2, Math.PI, box(0.3, 0.3, 0.18, lam(0xd8d2c0), 0, 0.15, 0));
+    // a little bin under the towels
+    const can = add(new THREE.CylinderGeometry(0.16, 0.14, 0.42, 10), lam(0x8a8f96), 2.35, 0.21, LOO.z1 - 0.22);
+    void can;
+    block(2.35, LOO.z1 - 0.22, 0.34, 0.34);
+
+    // the stall, in the back corner: partitions up off the floor, the door hanging open
+    const stall = { x0: 2.25, x1: LOO.x1, z0: LOO.z0, z1: -7.35 };
+    const partM = lam(0xc8b48a);
+    const sw = stall.x1 - stall.x0;
+    const sd = stall.z1 - stall.z0;
+    box(sw, 1.75, 0.03, partM, (stall.x0 + stall.x1) / 2, 0.3 + 1.75 / 2, stall.z1); // side panel
+    box(0.03, 1.75, 0.5, partM, stall.x0, 0.3 + 1.75 / 2, stall.z0 + 0.25); // pilaster
+    box(0.04, 1.95, 0.04, lam(0x9a9ca4), stall.x0, 1.95 / 2, stall.z1); // corner post
+    const stallDoor = new THREE.Group();
+    stallDoor.position.set(stall.x0, 0, stall.z1 - 0.02);
+    stallDoor.rotation.y = 1.9; // hanging open, out into the room
+    scene.add(stallDoor);
+    box(0.03, 1.7, sd - 0.55, partM, 0, 0.3 + 0.85, -(sd - 0.55) / 2, 0, stallDoor);
+    obstacles.push([stall.x0 - 0.03, stall.x1, stall.z1 - 0.03, stall.z1 + 0.03]);
+    obstacles.push([stall.x0 - 0.03, stall.x0 + 0.03, stall.z0, stall.z0 + 0.5]);
+    obstacles.push([stall.x0 - 0.78, stall.x0 + 0.02, stall.z1 - 0.05, stall.z1 + 0.3]); // the open door
+    // the toilet against the far wall, the roll holder beside it
+    prop('toilet', LOO.x1 - 0.38, 0, (stall.z0 + 0.5 + stall.z1) / 2 - 0.05, 0.42, 0.76, 0.74, -Math.PI / 2, box(0.42, 0.76, 0.6, lam(0xeeeeea), 0, 0.38, 0));
+    block(LOO.x1 - 0.38, (stall.z0 + 0.5 + stall.z1) / 2 - 0.05, 0.74, 0.46);
+    prop('tpholder', LOO.x1 - 0.42, 0.62, stall.z0 + 0.09, 0.42, 0.36, 0.14, 0, box(0.4, 0.34, 0.12, lam(0x8a8f96), 0, 0.17, 0));
+    // graffiti on the inside of the side panel: your stats in four colours of marker
+    const top = [...inventory.shelved].filter((i) => !i.extra).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
+    const dustiest = inventory.total ? dustGrade(inventory).dustiest[0] : undefined;
+    const tags: Array<[string, string, number, number, number]> = [
+      ['B WAS HERE', '#1b1c22', 10, 16, -0.08],
+      [`${sealedCount} SEALED. 0 REGRETS`, '#c2321e', 22, 36, 0.04],
+      ...(top ? ([[`${top.title.toUpperCase().slice(0, 16)} ${Math.round(top.playtimeMinutes / 60)}H 4EVA`, '#2b3e7a', 8, 58, -0.03]] as Array<[string, string, number, number, number]>) : []),
+      [`DUST GRADE: ${grade}`, '#3a7a3a', 40, 80, 0.06],
+      ...(dustiest ? ([[`${dustiest.title.split(':')[0].toUpperCase().slice(0, 14)} MISSES U`, '#7a3a6a', 14, 100, -0.05]] as Array<[string, string, number, number, number]>) : []),
+      ['who reads this', '#1b1c22', 70, 118, 0.1],
+      ['SAM + YOGURT', '#c2321e', 18, 136, -0.06],
+    ];
+    const graffiti = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.05, 1.2),
+      new THREE.MeshLambertMaterial({
+        transparent: true,
+        alphaTest: 0.3,
+        map: canvasTexture(150, 170, (g) => {
+          g.clearRect(0, 0, 150, 170);
+          tags.forEach(([text, col, x, y, rot]) => {
+            g.save();
+            g.translate(x, y);
+            g.rotate(rot);
+            g.fillStyle = col;
+            g.font = 'bold 9px monospace';
+            g.fillText(text, 0, 0);
+            g.restore();
+          });
+          g.strokeStyle = '#1b1c22';
+          g.strokeRect(100, 140, 14, 14);
+          g.beginPath();
+          g.moveTo(100, 140);
+          g.lineTo(114, 154);
+          g.stroke();
+        }),
+      }),
+    );
+    graffiti.position.set((stall.x0 + stall.x1) / 2, 1.2, stall.z1 - 0.02);
+    graffiti.rotation.y = Math.PI;
+    scene.add(graffiti);
+    click(graffiti, note('Stall graffiti', "(intercom) Don't read the stall.", "(intercom) It's mostly about you."));
+  }
 
   // ---- lights: one motion sensor per stretch; everything starts dark
   const offM = new THREE.MeshBasicMaterial({ map: trofferTexture(true), color: 0x4a4d4a }); // a dead lens, not a hole
@@ -646,6 +856,7 @@ export function buildHall(opts: HallOptions): HallStage {
   zone([-hw, hw, -3.4, 0], [[0, -1.7]], 5, [0.5, -0.4]);
   zone([-hw, hw, -6.8, -3.4], [[0, -5.1]], 5, [0.5, -3.6]);
   zone([-hw, hw, -L, -6.8], [[0, -8.5]], 5, [0.5, -7.0]);
+  zone([LOO.x0, LOO.x1, LOO.z0, LOO.z1], [[2.15, -7.0]], 4.5, [1.25, -6.0]);
   zone([STOCK.x0, STOCK.x1, STOCK.z0, STOCK.z1], [
     [-4.6, -2.0],
     [-2.6, -4.5],
@@ -677,18 +888,25 @@ export function buildHall(opts: HallOptions): HallStage {
     if ((o as THREE.Light).isLight) o.layers.enable(HI_RES_LAYER);
   });
 
-  const walkable: Rect[] = [
+  const rooms: Rect[] = [
     [-hw, hw, -L, 0],
     [STOCK.x0, STOCK.x1, STOCK.z0, STOCK.z1],
-    [STOCK.x1 - 0.3, -hw + 0.3, DOOR.z0, DOOR.z1], // through the doorway
+    [LOO.x0, LOO.x1, LOO.z0, LOO.z1],
   ];
+  // the doorways: narrow strips through the wall, counted without your radius along their length
+  const stockDoor: Rect = [STOCK.x1 - 0.3, -hw + 0.3, DOOR.z0, DOOR.z1];
+  const looDoor: Rect = [hw - 0.3, LOO.x0 + 0.3, LOO.door0, LOO.door1];
   let clockTick = 0;
 
   return {
     scene,
     camera: new THREE.PerspectiveCamera(), // the backroom drives its own camera
-    walkable,
-    obstacles,
+    blocked(x, z, r) {
+      const within = ([a, b, c, d]: Rect, rx: number, rz: number) => x > a + rx && x < b - rx && z > c + rz && z < d - rz;
+      const inside = rooms.some((rc) => within(rc, r, r)) || within(stockDoor, 0, r) || (looOpen > 0.6 && within(looDoor, 0, r));
+      if (!inside) return true;
+      return obstacles.some(([a, b, c, d]) => x > a - r && x < b + r && z > c - r && z < d + r);
+    },
     hit(ray) {
       // the first solid thing you're pointing at: walls and shelves block, the cage wire doesn't
       for (const h of ray.intersectObjects(scene.children, true)) {
@@ -705,12 +923,18 @@ export function buildHall(opts: HallOptions): HallStage {
       return null;
     },
     sense(x, z) {
+      // the restroom door swings in when you come up to it (and stays open)
+      if (Math.hypot(x - hw, z - (LOO.door0 + LOO.door1) / 2) < 1.1) looTarget = 1;
       zones.forEach((zn) => {
         const [a, b, c, d] = zn.rect;
         if (x >= a - 0.3 && x <= b + 0.3 && z >= c - 0.3 && z <= d + 0.3) trigger(zn);
       });
     },
     update(dt) {
+      if (looOpen !== looTarget) {
+        looOpen = Math.min(looTarget, looOpen + dt * (opts.reduce ? 10 : 1.6));
+        looHinge.rotation.y = -looOpen * 1.45;
+      }
       if ((clockTick -= dt) <= 0) {
         clockTick = 15;
         drawClock();
@@ -736,6 +960,7 @@ export function buildHall(opts: HallOptions): HallStage {
       hemi.intensity += (k * 0.5 - hemi.intensity) * Math.min(1, dt * 4);
     },
     dispose() {
+      alive = false;
       disposeScene(scene);
     },
   };

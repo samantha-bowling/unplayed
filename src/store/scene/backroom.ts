@@ -316,15 +316,7 @@ export function createBackroom(deps: BackroomDeps) {
     if (visit && Math.hypot(x - sam.position.x, z - sam.position.z) < 0.45) return true;
     return stage.obstacles.some(([a, b, c, d]) => x > a - R && x < b + R && z > c - R && z < d + R);
   };
-  const hallBlocked = (x: number, z: number) => {
-    if (!hall) return true;
-    const inside = hall.walkable.some(([a, b, c, d]) => x > a + R && x < b - R && z > c + R && z < d - R);
-    // the doorway strip is narrow on purpose: count it without the radius along its length
-    const door = hall.walkable[2];
-    const inDoor = x > door[0] && x < door[1] && z > door[2] + R && z < door[3] - R;
-    if (!inside && !inDoor) return true;
-    return hall.obstacles.some(([a, b, c, d]) => x > a - R && x < b + R && z > c - R && z < d + R);
-  };
+  const hallBlocked = (x: number, z: number) => !hall || hall.blocked(x, z, R);
   const fwd = new THREE.Vector3();
   const right = new THREE.Vector3();
 
