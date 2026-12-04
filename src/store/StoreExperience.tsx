@@ -717,6 +717,30 @@ function GameCanvas({
     };
   }, [place, apiRef]);
 
+  // zoom: mouse wheel, trackpad pinch (arrives as a ctrl+wheel), or + / - keys
+  useEffect(() => {
+    const c = canvasRef.current;
+    if (!c || place !== 'inside') return;
+    const wheel = (e: WheelEvent) => {
+      if (latest.current.inputBlocked) return;
+      e.preventDefault(); // keep a pinch from zooming the page
+      const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      apiRef.current?.zoom(-px * (e.ctrlKey ? 0.01 : 0.0015));
+    };
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (latest.current.inputBlocked || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable))) return;
+      if (e.key === '+' || e.key === '=') apiRef.current?.zoom(0.25);
+      else if (e.key === '-' || e.key === '_') apiRef.current?.zoom(-0.25);
+    };
+    c.addEventListener('wheel', wheel, { passive: false });
+    window.addEventListener('keydown', key);
+    return () => {
+      c.removeEventListener('wheel', wheel);
+      window.removeEventListener('keydown', key);
+    };
+  }, [place, apiRef]);
+
   // pointer: drag to look, click to pick up
   const drag = useRef<{ x: number; y: number; lx: number; ly: number; moved: number } | null>(null);
   const ndc = (e: React.PointerEvent) => {
@@ -772,7 +796,7 @@ function GameCanvas({
       <canvas
         ref={canvasRef}
         tabIndex={0}
-        aria-label="Unplayed store, first person. Drag to look, W A S D to walk, click a game box to pick it up."
+        aria-label="Unplayed store, first person. Drag to look, W A S D to walk, scroll to zoom, click a game box to pick it up."
         className={`block h-full w-full touch-none outline-none [image-rendering:pixelated] ${hover ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -850,7 +874,7 @@ function GameCanvas({
             ))}
           </div>
           <p className="hidden font-mono text-[10px] uppercase text-white/60 md:block">
-            {closed ? 'Closed · walk around · flip the switch by the door or press Esc to reopen' : 'Drag to look · WASD to walk · click a box'}
+            {closed ? 'Closed · walk around · flip the switch by the door or press Esc to reopen' : 'Drag to look · WASD to walk · scroll to zoom · click a box'}
           </p>
           <div className={`pointer-events-auto flex gap-2 ${closed ? 'invisible' : ''}`}>
             <button onClick={() => onPanel('ask')} className="border-2 border-black bg-unplayed-pink px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
