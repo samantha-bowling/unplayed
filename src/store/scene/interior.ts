@@ -623,10 +623,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   dress(PROP_URL.gumball, -3.1, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // the arcade corner
   dress(PROP_URL.watercooler, -2.45, -D + 0.35, 1.25, 0, [0.5, 0.45]); // next to the gumball machine, under the poster
   dress(PROP_URL.hightop, -5.15, -D + 2.0, 1.05, 0, [0.8, 0.8]); // in front of the arcade cabinets
-  // a TV hung from the ceiling in the front corner behind the counter, over the Overdue board and
-  // clear of the neon, angled at the floor: same loop as the cart
+  // a TV hung from the ceiling in the back corner behind the counter, angled at the floor: same
+  // loop as the cart. The neon is nudged toward the front so the two don't overlap.
   loadProp(PROP_URL.crt, {
-    place: { at: [5.4, -0.75], height: 1.0, y: H - 1.0, rotateY: -1.95 },
+    place: { at: [5.55, -4.15], height: 1.0, y: H - 1.0, rotateY: -1.37 },
     screens: [{ center: [0, 0.49, 0.495], size: [0.6, 0.44], texture: tvScreen }],
   }).then((model) => {
     if (!model) return;
@@ -671,7 +671,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   });
   // the UNPLAYED neon behind SAM: bare magenta tube held off the wall on standoffs (engine/neon)
   const neonSign = new THREE.Group();
-  neonSign.position.set(W / 2 - 0.1, 2.45, -2.6);
+  neonSign.position.set(W / 2 - 0.1, 2.45, -2.45);
   neonSign.rotation.y = -Math.PI / 2;
   scene.add(neonSign);
   const neonGlass = new THREE.Mesh(
@@ -683,7 +683,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   standoffs(neonSign, [-1.1, -0.37, 0.37, 1.1], -0.2, 0.07, lam(0x2a2430));
   // close to the wall, so the tube washes the paint behind it pink
   const neonL = new THREE.PointLight(0xef5dff, 3.5, 4);
-  neonL.position.set(5.55, 2.45, -2.6);
+  neonL.position.set(5.55, 2.45, -2.45);
   scene.add(neonL);
   // ---- overdue board behind the counter: games you started and haven't come back to
   const late = opts.overdue ?? [];
@@ -740,8 +740,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       boardTex.needsUpdate = true;
     });
   });
-  box(0.35, 0.28, 0.3, lam(0x2a2a2a), 5.75, 2.4, -4.4);
-  add(new THREE.PlaneGeometry(0.26, 0.19), glow(0x5f7a73), 5.59, 2.4, -4.4, -Math.PI / 2);
+  // security camera up in the front corner, watching the counter
+  box(0.35, 0.28, 0.3, lam(0x2a2a2a), 5.75, 2.45, -0.5);
+  add(new THREE.PlaneGeometry(0.26, 0.19), glow(0x5f7a73), 5.59, 2.45, -0.5, -Math.PI / 2);
 
   // ---- staff picks endcap (the Picker, in the world)
   box(1.0, 1.5, 0.4, capM, 2.2, 0.75, -0.55);
