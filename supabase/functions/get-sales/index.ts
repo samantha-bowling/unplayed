@@ -4,7 +4,8 @@
 // - Owned, non-hidden games only.
 // - Prices are US (cc=us). game_prices is keyed by app_id only, so one region is cached.
 // - Prices checked in the last 12 hours are reused from game_prices; the rest are
-//   fetched from Steam in batches of 100 app ids, then cached.
+//   fetched from Steam (IStoreBrowseService/GetItems via shared/steam-capsules.ts,
+//   100 app ids per call), which also caches them.
 // - If the time or request budget runs out, returns what it has with complete=false.
 //
 // Response:
@@ -12,6 +13,7 @@
 //   initial_price_cents, final_price_cents }] }  sorted by discount, biggest first.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { requireUser } from "../shared/auth.ts";
+import { CAPSULE_BATCH, fetchLibraryCapsules, saveLibraryCapsules } from "../shared/steam-capsules.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -20,7 +22,6 @@ const corsHeaders = {
 };
 
 const CACHE_HOURS = 12;
-const STEAM_BATCH = 100;          // app ids per Steam request
 const MAX_STEAM_REQUESTS = 40;    // up to 4,000 uncached games per call
 const STEAM_DELAY_MS = 300;       // stays well under Steam's ~200 requests / 5 min
 const TIME_BUDGET_MS = 25_000;    // stop fetching and return partial results after this
@@ -106,13 +107,15 @@ Deno.serve(async (req) => {
       for (const row of data ?? []) prices.set(row.app_id, row as PriceRow);
     }
 
-    // 3. Fetch the rest from Steam, within the time and request budget.
+    // 3. Fetch the rest from Steam, within the time and request budget. Same lookup
+    //    as enrichment (IStoreBrowseService/GetItems, US prices), which also saves
+    //    the prices to game_prices and the list price to games.price_cents.
     const stale = appIds.filter((id) => !prices.has(id));
-    const fetched: PriceRow[] = [];
+    let fetched = 0;
     let requests = 0;
     let complete = true;
 
-    for (const ids of chunk(stale, STEAM_BATCH)) {
+    for (const ids of chunk(stale, CAPSULE_BATCH)) {
       if (requests >= MAX_STEAM_REQUESTS || Date.now() - started > TIME_BUDGET_MS) {
         complete = false;
         break;
@@ -120,51 +123,35 @@ Deno.serve(async (req) => {
       if (requests > 0) await sleep(STEAM_DELAY_MS);
       requests++;
 
-      const url = `https://store.steampowered.com/api/appdetails?appids=${ids.join(",")}` +
-        `&filters=price_overview&cc=us`;
-      let payload: Record<string, any>;
-      try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-        if (res.status === 429) { complete = false; break; } // rate limited: return partial
-        if (!res.ok) { complete = false; continue; }
-        payload = await res.json();
-      } catch (err) {
-        console.error("[get-sales] Steam request failed:", (err as Error).message);
+      const lookup = await fetchLibraryCapsules(ids);
+      if (!lookup.ok) {
+        console.error("[get-sales] Steam request failed:", lookup.error);
         complete = false;
+        if (lookup.rateLimited) break; // rate limited: return partial
         continue;
       }
 
-      const now = new Date().toISOString();
-      for (const id of ids) {
-        const entry = payload?.[String(id)];
-        if (!entry?.success) continue; // delisted or unknown: not cached, not a sale
-        const po = entry.data && !Array.isArray(entry.data) ? entry.data.price_overview : undefined;
-        // No price_overview = free or not currently sold: cache as a zero price, never a sale.
-        const row: PriceRow = {
-          app_id: id,
-          currency: po?.currency ?? "USD",
-          discount_percent: po ? Number(po.discount_percent) || 0 : 0,
-          initial_price_cents: po ? Number(po.initial) || 0 : 0,
-          final_price_cents: po ? Number(po.final) || 0 : 0,
-          last_checked: now,
-        };
-        fetched.push(row);
-        prices.set(id, row);
-      }
-    }
+      // 4. Cache what was fetched. A caching failure doesn't fail the request.
+      await saveLibraryCapsules(supabase, lookup.capsules);
 
-    // 4. Cache what was fetched. A caching failure doesn't fail the request.
-    for (const rows of chunk(fetched, 500)) {
-      const { error } = await supabase.from("game_prices").upsert(rows, { onConflict: "app_id" });
-      if (error) {
-        console.error("[get-sales] caching prices failed:", error.message);
-        break;
+      const now = new Date().toISOString();
+      for (const [id, item] of lookup.capsules) {
+        if (!item.price) continue; // unknown app: not cached, not a sale
+        fetched++;
+        prices.set(id, {
+          app_id: id,
+          currency: item.price.status === "not_sold" ? null : "USD",
+          discount_percent: item.price.discountPercent,
+          initial_price_cents: item.price.initialCents,
+          final_price_cents: item.price.finalCents,
+          last_checked: now,
+        });
       }
     }
 
     // 5. Sales: discounted games only, biggest discount first.
     const sales = [...prices.values()]
-      .filter((p) => (p.discount_percent ?? 0) > 0 && (p.currency ?? "USD") === "USD")
+      .filter((p) => (p.discount_percent ?? 0) > 0 && p.currency === "USD" && p.final_price_cents != null)
       .map((p) => ({
         app_id: p.app_id,
         discount_percent: p.discount_percent ?? 0,
@@ -175,7 +162,7 @@ Deno.serve(async (req) => {
 
     console.log(
       `[get-sales] user=${caller.userId} owned=${appIds.length} cached=${appIds.length - stale.length} ` +
-        `fetched=${fetched.length} requests=${requests} complete=${complete} sales=${sales.length}`,
+        `fetched=${fetched} requests=${requests} complete=${complete} sales=${sales.length}`,
     );
 
     return json({ checked_at: new Date().toISOString(), currency: "USD", complete, sales });
