@@ -862,14 +862,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   drawKiosk(true);
   loadProp(PROP_URL.kiosk, {
     place: { at: [KIOSK.x, KIOSK.z], height: 1.4, rotateY: Math.PI },
-    screens: [{ center: [-0.172, 1.594, 0.2], size: [0.42, 0.29], texture: kioskScreen }],
+    screens: [{ center: [-0.172, 1.594, 0.2], size: [0.42, 0.29], texture: kioskScreen, decal: 0.12 }],
   }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
     scene.add(model);
     clickables.push({ obj: model, hit: { kind: 'kiosk' } });
     // where to lean in to: the glass's centre and the way it faces
-    const glass = model.getObjectByName('screen');
+    const glass = model.getObjectByName('screen-anchor') ?? model.getObjectByName('screen');
     if (glass) {
       model.updateMatrixWorld(true);
       glass.getWorldPosition(kioskGlass.at);
@@ -926,7 +926,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   drawTv(0, false);
   loadProp(PROP_URL.tvcart, {
     place: { at: [TV.x, TV.z], height: 1.55 },
-    screens: [{ center: [0, 1.58, 0.255], size: [0.66, 0.44], texture: tvScreen }],
+    screens: [{ center: [0, 1.58, 0.255], size: [0.715, 0.48], texture: tvScreen, decal: 0.14 }],
   }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
@@ -1052,7 +1052,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   screenTicks.push(() => drawCorner());
   loadProp(PROP_URL.crt, {
     place: { at: [-5.45, -0.6], height: 1.0, y: H - 1.0, rotateY: 2.1 },
-    screens: [{ center: [0, 0.49, 0.495], size: [0.6, 0.44], texture: cornerTv }],
+    screens: [{ center: [0, 0.49, 0.495], size: [0.6, 0.44], texture: cornerTv, decal: 0.14 }],
   }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
@@ -1418,8 +1418,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // The code-built cabinets stand in until (or if) a model doesn't load.
   // screen angles measured off the models (proptools/screenplane.mjs): an area-weighted normal of the glass
   const CABINETS = [
-    { x: -5.2, color: 0xa3f7bf, title: 'MALL RATS 2000', url: PROP_URL.arcade2, marquee: { center: [0, 1.785, 0.152], size: [0.56, 0.19] }, screen: { center: [0, 1.291, 0.038], size: [0.42, 0.3], tilt: -0.5 } },
-    { x: -4.2, color: 0xef5dff, title: 'TURBO DUST', url: PROP_URL.arcade1, marquee: { center: [0, 1.78, 0.225], size: [0.61, 0.17] }, screen: { center: [0, 1.286, 0.09], size: [0.44, 0.32], tilt: -0.37 } },
+    { x: -5.2, color: 0xa3f7bf, title: 'MALL RATS 2000', url: PROP_URL.arcade2, marquee: { center: [0, 1.785, 0.152], size: [0.56, 0.19] }, screen: { center: [0, 1.291, 0.038], size: [0.485, 0.345], tilt: -0.5 } },
+    { x: -4.2, color: 0xef5dff, title: 'TURBO DUST', url: PROP_URL.arcade1, marquee: { center: [0, 1.78, 0.225], size: [0.61, 0.17] }, screen: { center: [0, 1.286, 0.09], size: [0.49, 0.355], tilt: -0.37 } },
   ] as const;
   CABINETS.forEach((cab, k) => {
     const { x, color: c, title } = cab;
@@ -1487,7 +1487,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       place: { at: [x, -D + 0.55], height: 1.8 },
       screens: [
         { center: [...cab.marquee.center], size: [...cab.marquee.size], texture: marqueeTex, scanlines: false },
-        { center: [...cab.screen.center], size: [...cab.screen.size], texture: attract, tilt: cab.screen.tilt },
+        { center: [...cab.screen.center], size: [...cab.screen.size], texture: attract, tilt: cab.screen.tilt, decal: 0.12 },
       ],
     }).then((model) => {
       if (!model) return;

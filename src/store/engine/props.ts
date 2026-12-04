@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
 import { HI_RES_LAYER, hiResUniforms } from './pixelRenderer';
 import { applyPS1Material } from './ps1Material';
 import { assetUrl } from './assets';
@@ -45,6 +46,12 @@ export interface PropScreen {
   tilt?: number;
   /** CRT scanlines; off for backlit signs like arcade marquees. */
   scanlines?: boolean;
+  /**
+   * Project the screen onto the model's own surface (a decal) instead of floating a flat plane in
+   * front of it: it follows the glass's bulge and tilt, so no baked glass shows round the edges.
+   * The value is how deep the projector reaches, front to back, in model units.
+   */
+  decal?: number;
 }
 
 export interface PropOptions {
@@ -93,6 +100,55 @@ gl_FragColor.rgb *= 1.0 - 0.45 * pow(max(e.x, e.y), 4.0);`,
   return mat;
 }
 
+/**
+ * A screen as a decal: a box projector at the screen's centre, facing out of the glass, clips the
+ * model's own triangles and lays the texture across them. Built in world space, then moved into the
+ * holder's space so it travels with the prop. Nudged a few millimetres out along the projector so the
+ * PS1 vertex snap on the model can't poke through it. Null if the projector hits nothing.
+ */
+function screenDecal(model: THREE.Object3D, holder: THREE.Object3D, s: PropScreen, mat: THREE.Material): THREE.Mesh | null {
+  holder.updateMatrixWorld(true);
+  const at = model.localToWorld(new THREE.Vector3(...s.center));
+  const q = model.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(s.tilt ?? 0, 0, 0)));
+  const scale = model.getWorldScale(new THREE.Vector3());
+  const size = new THREE.Vector3(s.size[0] * scale.x, s.size[1] * scale.y, (s.decal ?? 0.1) * scale.z);
+  const orientation = new THREE.Euler().setFromQuaternion(q);
+  const out = new THREE.Vector3(0, 0, 1).applyQuaternion(q).multiplyScalar(0.004);
+  const parts: THREE.BufferGeometry[] = [];
+  model.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || m.name === 'screen') return;
+    const g = new DecalGeometry(m, at, orientation, size);
+    if (g.getAttribute('position')?.count) parts.push(g);
+    else g.dispose();
+  });
+  if (!parts.length) return null;
+  // one mesh: concatenate the pieces (a cabinet is usually a single mesh anyway)
+  const geo = parts.length === 1 ? parts[0] : mergeTriangles(parts);
+  geo.translate(out.x, out.y, out.z);
+  geo.applyMatrix4(new THREE.Matrix4().copy(holder.matrixWorld).invert());
+  const decal = new THREE.Mesh(geo, mat);
+  decal.name = 'screen';
+  decal.layers.set(HI_RES_LAYER);
+  return decal;
+}
+
+/** Non-indexed position/normal/uv soups (what DecalGeometry makes), joined end to end. */
+function mergeTriangles(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const join = (name: string, size: number) => {
+    const arrays = parts.map((g) => g.getAttribute(name).array as Float32Array);
+    const out = new Float32Array(arrays.reduce((n, a) => n + a.length, 0));
+    arrays.reduce((o, a) => (out.set(a, o), o + a.length), 0);
+    return new THREE.BufferAttribute(out, size);
+  };
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', join('position', 3));
+  g.setAttribute('normal', join('normal', 3));
+  g.setAttribute('uv', join('uv', 2));
+  parts.forEach((p) => p.dispose());
+  return g;
+}
+
 export function loadProp(url: string, opts: PropOptions): Promise<THREE.Group | null> {
   return new Promise((resolve) => {
     loader.load(
@@ -136,7 +192,20 @@ export function loadProp(url: string, opts: PropOptions): Promise<THREE.Group | 
         }
 
         (opts.screens ?? []).forEach((s) => {
-          const glass = new THREE.Mesh(new THREE.PlaneGeometry(s.size[0], s.size[1]), crtScreenMaterial(s.texture, s.scanlines ?? true));
+          const mat = crtScreenMaterial(s.texture, s.scanlines ?? true);
+          if (s.decal) {
+            const decal = screenDecal(model, holder, s, mat);
+            if (decal) {
+              // an empty marker where the flat screen would have been: callers aim cameras at it
+              const anchor = new THREE.Object3D();
+              anchor.name = 'screen-anchor';
+              anchor.position.set(...s.center);
+              anchor.rotation.x = s.tilt ?? 0;
+              model.add(anchor);
+              return holder.add(decal);
+            }
+          }
+          const glass = new THREE.Mesh(new THREE.PlaneGeometry(s.size[0], s.size[1]), mat);
           glass.position.set(...s.center);
           glass.rotation.x = s.tilt ?? 0;
           glass.name = 'screen';
