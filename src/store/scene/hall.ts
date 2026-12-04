@@ -211,10 +211,31 @@ export function buildHall(opts: HallOptions): HallStage {
   box(SW, 0.1, 0.02, baseM, scx, 0.05, STOCK.z1 - 0.01);
   box(0.02, 0.1, SD, baseM, STOCK.x0 + 0.01, 0.05, scz);
   // door frame round the opening (the door itself was taken off years ago)
-  const jambM = lam(0x6a7078);
-  box(0.14, DOOR.top, 0.06, jambM, -hw, DOOR.top / 2, DOOR.z1 + 0.03);
-  box(0.14, DOOR.top, 0.06, jambM, -hw, DOOR.top / 2, DOOR.z0 - 0.03);
-  box(0.14, 0.06, doorW + 0.12, jambM, -hw, DOOR.top + 0.03, (DOOR.z0 + DOOR.z1) / 2);
+  /**
+   * A hollow-metal door frame round an opening w x h: two jambs and a head that wrap the wall (deeper
+   * than the door, so the door sits in it), a stop bead inside, and a flat casing lip on the face.
+   * Built facing +z in `parent`'s space, the wall plane at z = wallZ. Sam's door models come without
+   * one (they swing), so every door gets this.
+   */
+  const frameM = lam(0x5d646c);
+  const doorFrame = (parent: THREE.Object3D, w: number, h: number, wallZ = 0) => {
+    const F = 0.065; // face width
+    const D = 0.16; // depth through the wall
+    const z = wallZ + 0.03; // stands a little proud on the room side
+    [-1, 1].forEach((s) => {
+      box(F, h + F, D, frameM, s * (w / 2 + F / 2), (h + F) / 2, z, 0, parent);
+      box(0.02, h, 0.03, frameM, s * (w / 2 - 0.01), h / 2, wallZ - 0.01, 0, parent); // stop
+      box(0.025, h + F + 0.025, 0.012, frameM, s * (w / 2 + F + 0.0125), (h + F + 0.025) / 2, z + D / 2 - 0.006, 0, parent); // casing lip
+    });
+    box(w + F * 2, F, D, frameM, 0, h + F / 2, z, 0, parent);
+    box(w, 0.02, 0.03, frameM, 0, h - 0.01, wallZ - 0.01, 0, parent);
+    box(w + F * 2 + 0.05, 0.025, 0.012, frameM, 0, h + F + 0.0125, z + D / 2 - 0.006, 0, parent);
+  };
+  const stockFrame = new THREE.Group();
+  stockFrame.position.set(-hw, 0, (DOOR.z0 + DOOR.z1) / 2);
+  stockFrame.rotation.y = Math.PI / 2; // faces into the hall
+  scene.add(stockFrame);
+  doorFrame(stockFrame, doorW, DOOR.top);
   const stockSign = new THREE.MeshBasicMaterial({ map: fittedLabelTexture('STOCKROOM', 96, 20, '#1b1c22', '#f2eedd', 13) });
   plane(0.62, 0.13, stockSign, -hw + 0.015, DOOR.top + 0.2, (DOOR.z0 + DOOR.z1) / 2, Math.PI / 2);
 
@@ -222,15 +243,12 @@ export function buildHall(opts: HallOptions): HallStage {
   const doorM = lam(0x55615f);
   const metalM = lam(0xb9bdc2);
   /** A door in its frame: Sam's door model (standard, employee or emergency), a code slab until it loads. */
-  const slab = (x: number, z: number, ry: number, w = 0.95, h = 2.08, model = 'door-standard') => {
+  const slab = (x: number, z: number, ry: number, w = 0.95, h = 2.08, model = 'door-standard', framed = true) => {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = ry;
     scene.add(g);
-    // the frame: two jambs and a head (open in the middle, so the door's own face shows)
-    box(0.05, h + 0.06, 0.05, jambM, -(w + 0.05) / 2, (h + 0.06) / 2, 0.01, 0, g);
-    box(0.05, h + 0.06, 0.05, jambM, (w + 0.05) / 2, (h + 0.06) / 2, 0.01, 0, g);
-    box(w + 0.1, 0.06, 0.05, jambM, 0, h + 0.03, 0.01, 0, g);
+    if (framed) doorFrame(g, w, h, -0.03); // the wall is 3 cm behind the door group
     const stand = new THREE.Group();
     box(w, h, 0.05, doorM, 0, h / 2, 0.02, 0, stand);
     box(0.05, 0.12, 0.05, metalM, w / 2 - 0.12, 1.0, 0.06, 0, stand); // lever
@@ -262,13 +280,15 @@ export function buildHall(opts: HallOptions): HallStage {
   const looHinge = new THREE.Group();
   looHinge.position.set(hw + 0.02, 0, LOO.door1);
   scene.add(looHinge);
-  const loo = slab(0, 0, -Math.PI / 2, 0.9);
+  const loo = slab(0, 0, -Math.PI / 2, 0.9, 2.08, 'door-standard', false); // swings: its frame stays put
   loo.removeFromParent();
   looHinge.add(loo);
   loo.position.set(0, 0, -looW / 2);
-  box(0.12, DOOR.top, 0.05, jambM, hw, DOOR.top / 2, LOO.door1 + 0.025);
-  box(0.12, DOOR.top, 0.05, jambM, hw, DOOR.top / 2, LOO.door0 - 0.025);
-  box(0.12, 0.06, looW + 0.1, jambM, hw, DOOR.top + 0.03, (LOO.door0 + LOO.door1) / 2);
+  const looFrame = new THREE.Group();
+  looFrame.position.set(hw, 0, (LOO.door0 + LOO.door1) / 2);
+  looFrame.rotation.y = -Math.PI / 2; // faces into the hall
+  scene.add(looFrame);
+  doorFrame(looFrame, looW, 2.08);
   let looOpen = 0;
   let looTarget = 0;
   signOn(loo, 'RESTROOM', 1.62, '#5b8cff', '#f2eedd', 0.4);

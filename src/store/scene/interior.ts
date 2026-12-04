@@ -1501,6 +1501,19 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // ---- back wall: stockroom, arcade corner, the store pet
   // hinged on its left edge so it can open a crack onto the dark behind it (the Backlog)
   add(new THREE.PlaneGeometry(0.96, 2.08), new THREE.MeshBasicMaterial({ color: 0x050706 }), 4.3, 1.04, -D + 0.104);
+  // its frame: hollow-metal jambs and head wrapping the wall, with a stop and a casing lip
+  {
+    const frameM = lam(0x5d646c);
+    const F = 0.065;
+    const dz = 0.16;
+    const cz = -D + 0.13;
+    [-1, 1].forEach((s) => {
+      box(F, 2.1 + F, dz, frameM, 4.3 + s * (0.5 + F / 2), (2.1 + F) / 2, cz);
+      box(0.025, 2.1 + F + 0.025, 0.012, frameM, 4.3 + s * (0.5 + F + 0.0125), (2.1 + F + 0.025) / 2, cz + dz / 2 - 0.006);
+    });
+    box(1.0 + F * 2, F, dz, frameM, 4.3, 2.1 + F / 2, cz);
+    box(1.0 + F * 2 + 0.05, 0.025, 0.012, frameM, 4.3, 2.1 + F + 0.0125, cz + dz / 2 - 0.006);
+  }
   const doorHinge = new THREE.Group();
   doorHinge.position.set(3.8, 0, -D + 0.15);
   scene.add(doorHinge);
