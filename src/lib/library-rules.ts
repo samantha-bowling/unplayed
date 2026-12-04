@@ -32,3 +32,6 @@ export const isCounted = (game: CountableGame | null | undefined): boolean =>
  */
 export const UNPLAYED_OR_FILTER = `playtime_minutes.is.null,playtime_minutes.lt.${UNPLAYED_UNDER_MINUTES}`;
 export const NOT_HIDDEN_OR_FILTER = 'hidden.is.null,hidden.eq.false';
+
+/** Longest note a game can have. The database enforces the same limit (user_games_notes_length). */
+export const NOTE_MAX_LENGTH = 2000;
