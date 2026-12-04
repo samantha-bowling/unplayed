@@ -52,6 +52,8 @@ export interface PropScreen {
    * The value is how deep the projector reaches, front to back, in model units.
    */
   decal?: number;
+  /** Round the screen's corners to match the glass (model units); CRT glass is never square. */
+  corner?: number;
 }
 
 export interface PropOptions {
@@ -70,22 +72,28 @@ export interface PropOptions {
 const loader = new GLTFLoader();
 
 /** Unlit, full-res CRT glass: scanlines, a soft edge vignette, hidden behind anything in the low-res scene. */
-export function crtScreenMaterial(map: THREE.Texture, scanlines = true) {
+export function crtScreenMaterial(map: THREE.Texture, scanlines = true, corner: [number, number] = [0, 0]) {
   map.magFilter = THREE.NearestFilter;
   map.minFilter = THREE.NearestFilter;
   map.generateMipmaps = false;
   map.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshBasicMaterial({ map, toneMapped: false });
+  const uCorner = { value: new THREE.Vector2(...corner) };
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, hiResUniforms);
+    Object.assign(shader.uniforms, hiResUniforms, { uCorner });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vCrtUv;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCrtUv = uv;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vCrtUv;\nuniform sampler2D uSceneDepth;\nuniform vec2 uScreen;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vCrtUv;\nuniform sampler2D uSceneDepth;\nuniform vec2 uScreen;\nuniform vec2 uCorner;')
       .replace(
         '#include <clipping_planes_fragment>',
-        '#include <clipping_planes_fragment>\nif (gl_FragCoord.z > texture2D(uSceneDepth, gl_FragCoord.xy / uScreen).r + 0.00002) discard;',
+        `#include <clipping_planes_fragment>
+if (gl_FragCoord.z > texture2D(uSceneDepth, gl_FragCoord.xy / uScreen).r + 0.00002) discard;
+if (uCorner.x > 0.0) {
+  vec2 k = (abs(vCrtUv - 0.5) * 2.0 - (1.0 - uCorner)) / uCorner;
+  if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;
+}`,
       )
       .replace(
         '#include <dithering_fragment>',
@@ -192,7 +200,9 @@ export function loadProp(url: string, opts: PropOptions): Promise<THREE.Group | 
         }
 
         (opts.screens ?? []).forEach((s) => {
-          const mat = crtScreenMaterial(s.texture, s.scanlines ?? true);
+          // corner radius as a fraction of the half-width and half-height
+          const corner: [number, number] = s.corner ? [(2 * s.corner) / s.size[0], (2 * s.corner) / s.size[1]] : [0, 0];
+          const mat = crtScreenMaterial(s.texture, s.scanlines ?? true, corner);
           if (s.decal) {
             const decal = screenDecal(model, holder, s, mat);
             if (decal) {

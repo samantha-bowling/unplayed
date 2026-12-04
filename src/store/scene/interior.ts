@@ -317,12 +317,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const WIN = { x0: 1.6, y0: 0.3, y1: 2.7 };
   const winW = W / 2 - 0.1 - WIN.x0;
   const winX = WIN.x0 + winW / 2;
+  // the doorway matches the storefront's door outside: 1.9 m of glass in a frame 2.08 wide, 2.77 tall
+  const DOORWAY = { half: 1.04, top: 2.77 };
   [-1, 1].forEach((s) => {
-    wall(WIN.x0 - 1.25, H, 0.2, s * (1.25 + (WIN.x0 - 1.25) / 2), H / 2, 0.1); // pillar beside the door
+    wall(WIN.x0 - DOORWAY.half, H, 0.2, s * (DOORWAY.half + (WIN.x0 - DOORWAY.half) / 2), H / 2, 0.1); // pillar beside the door
     wall(winW + 0.1, WIN.y0, 0.2, s * winX, WIN.y0 / 2, 0.1); // sill
     wall(winW + 0.1, H - WIN.y1, 0.2, s * winX, (H + WIN.y1) / 2, 0.1); // header
   });
-  wall(2.5, 0.9, 0.2, 0, H - 0.45, 0.1);
+  wall(DOORWAY.half * 2, H - DOORWAY.top, 0.2, 0, (H + DOORWAY.top) / 2, 0.1); // over the door
   panel(W - 0.2, 0, -D + 0.105, 0);
   panel(D, -W / 2 + 0.105, -D / 2, Math.PI / 2);
   panel(D, W / 2 - 0.105, -D / 2, -Math.PI / 2);
@@ -357,11 +359,24 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     box(0.06, WIN.y1 - WIN.y0, 0.08, frameM, s * (WIN.x0 + 0.03), (WIN.y0 + WIN.y1) / 2, -0.02);
     box(0.06, WIN.y1 - WIN.y0, 0.08, frameM, s * winX, (WIN.y0 + WIN.y1) / 2, -0.02); // mullion
   });
-  // the glass door, from inside: two panes, a centre stile, chrome push bars
-  const doorGlass = add(new THREE.PlaneGeometry(2.3, 2.55), glassM, 0, 1.3, 0.02, Math.PI);
-  box(0.05, 2.55, 0.06, frameM, 0, 1.3, 0.0);
-  box(2.4, 0.08, 0.08, frameM, 0, 2.62, 0.0);
-  [-0.45, 0.45].forEach((x) => box(0.5, 0.04, 0.05, lam(0xd7d9de), x, 1.05, -0.06));
+  // the glass door, from inside, lined up with the storefront: a frame (jambs, header, threshold) and two
+  // leaves, each with stiles, a top rail, a kick plate and a chrome push bar on standoffs
+  const doorGlass = add(new THREE.PlaneGeometry(1.9, 2.6), glassM, 0, 1.3, 0.03, Math.PI);
+  const jambD = 0.16;
+  [-1, 1].forEach((s) => box(0.12, DOORWAY.top, jambD, frameM, s * 0.98, DOORWAY.top / 2, 0.06)); // jambs, flush with the pillars
+  box(2.08, 0.14, jambD, frameM, 0, DOORWAY.top - 0.07, 0.06); // header
+  box(1.9, 0.02, 0.2, lam(0x8a8894), 0, 0.01, 0.06); // threshold
+  const chromeM = lam(0xd7d9de);
+  const kickM = lam(0x9a9ca4);
+  [-1, 1].forEach((s) => {
+    const cx = s * 0.47; // leaf centre
+    box(0.05, 2.58, 0.05, frameM, s * 0.025, 1.3, 0.015); // meeting stile
+    box(0.05, 2.58, 0.05, frameM, s * 0.895, 1.3, 0.015); // hinge stile
+    box(0.92, 0.07, 0.05, frameM, cx, 2.565, 0.015); // top rail
+    box(0.92, 0.22, 0.05, kickM, cx, 0.12, 0.012); // kick plate
+    box(0.62, 0.04, 0.04, chromeM, cx, 1.05, -0.07); // push bar
+    [-0.26, 0.26].forEach((dx) => box(0.03, 0.03, 0.07, chromeM, cx + dx, 1.05, -0.03)); // its standoffs
+  });
   const posterBack = lam(0xd8d4c8);
   [-5.4, -4.4, 4.4, 5.4].forEach((x) => add(new THREE.PlaneGeometry(0.75, 1.05), posterBack, x, 1.35, -0.015, Math.PI));
   const vinyl = (text: string, color: string, x: number) =>
@@ -425,24 +440,43 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // ---- clickable things
   const clickables: Array<{ obj: THREE.Object3D; hit: Exclude<InteriorHit, null> }> = [];
 
-  // ---- posters: the player's most-played games, from their own Steam art (invented posters fill any gaps)
+  // ---- posters, by wall: the New Arrivals wall (left) gets your newest releases, the back wall your
+  // oldest, and SAM's wall (right, behind the counter) your most-played. Each gets a little plate:
+  // the year, how long it's been, or the hours. Invented posters fill any gaps.
   const sideZ = (f: number) => -6.2 + f * (-(D - 1.5) + 6.2); // 0 = by the shelves, 1 = near the back wall
-  const POSTER_SPOTS: Array<[number, number, number, number]> = [
-    [-W / 2 + 0.12, 1.85, sideZ(0), Math.PI / 2],
-    [-W / 2 + 0.12, 1.85, sideZ(1), Math.PI / 2],
-    [W / 2 - 0.12, 1.85, sideZ(0.15), -Math.PI / 2],
-    [W / 2 - 0.12, 1.85, sideZ(0.95), -Math.PI / 2],
-    [-2.2, 1.95, -D + 0.12, 0],
-    [-W / 2 + 0.12, 1.85, sideZ(0.5), Math.PI / 2],
+  const dated = inventory.shelved.filter((i) => !i.extra && i.releaseDate && (i.capsuleUrl || i.coverUrl));
+  const byDate = [...dated].sort((a, b) => (a.releaseDate! < b.releaseDate! ? -1 : 1));
+  const taken = new Set<number>();
+  const take = (list: StoreItem[], n: number) => {
+    const out: StoreItem[] = [];
+    for (const i of list) {
+      if (out.length >= n) break;
+      if (taken.has(i.appId)) continue;
+      taken.add(i.appId);
+      out.push(i);
+    }
+    return out;
+  };
+  const mostPlayed = take(opts.posters.filter((i) => i.playtimeMinutes > 0), 2);
+  const newest = take([...byDate].reverse(), 3);
+  const oldest = take(byDate, 2);
+  const yearOf = (i: StoreItem) => i.releaseDate!.slice(0, 4);
+  type PosterSpot = { at: [number, number, number, number]; item?: StoreItem; plate: (i: StoreItem) => string; tint: string };
+  const POSTER_SPOTS: PosterSpot[] = [
+    ...[sideZ(0), sideZ(0.5), sideZ(1)].map((z, i) => ({ at: [-W / 2 + 0.12, 1.85, z, Math.PI / 2] as [number, number, number, number], item: newest[i], plate: (it: StoreItem) => `NEW · ${yearOf(it)}`, tint: '#a3f7bf' })),
+    ...[-2.4, -1.4].map((x, i) => ({ at: [x, 1.95, -D + 0.12, 0] as [number, number, number, number], item: oldest[i], plate: (it: StoreItem) => `CLASSIC · ${yearOf(it)}`, tint: '#ffd866' })),
+    ...[sideZ(0.15), sideZ(0.95)].map((z, i) => ({ at: [W / 2 - 0.12, 1.85, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
   ];
   const fallbackPosters = inventedPosters();
-  POSTER_SPOTS.forEach(([x, y, z, ry], i) => {
-    const item = opts.posters[i];
+  POSTER_SPOTS.forEach(({ at: [x, y, z, ry], item, plate, tint }, i) => {
     const frame = box(0.8, 1.1, 0.03, lam(0x1b1c22), x - Math.sin(ry) * 0.01, y, z - Math.cos(ry) * 0.01, ry);
     frame.renderOrder = 0;
     const map = item ? coverTexture(item, colorFor(item.genre), 48, 72) : fallbackPosters[i % fallbackPosters.length];
     const m = add(new THREE.PlaneGeometry(0.7, 1.04), lam(0xffffff, { map }), x + Math.sin(ry) * 0.01, y, z + Math.cos(ry) * 0.01, ry);
-    if (item) clickables.push({ obj: m, hit: { kind: 'item', item } });
+    if (!item) return;
+    clickables.push({ obj: m, hit: { kind: 'item', item } });
+    // the plate under the frame says why it's on this wall
+    sign(plate(item), 0.7, 0.12, tint, '#0b0c0b', x + Math.sin(ry) * 0.02, y - 0.66, z + Math.cos(ry) * 0.02, ry, 22);
   });
 
 
@@ -519,6 +553,60 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         const m = box(0.17, 0.24, 0.04, [side, side, side, side, face, side], cx, 1.5 - r * 0.5 + 0.135, Z0 + 0.12);
         m.rotation.x = -0.1;
         clickables.push({ obj: m, hit: { kind: 'item', item } });
+      });
+    });
+
+    // the back end (facing the back wall): a printed aisle placard per side, so it isn't a blank slab
+    sides.forEach(([aisle, s]) => {
+      const dustiest = [...aisle.items].filter((i) => !i.extra).sort((p, q) => (q.dustScore ?? 0) - (p.dustScore ?? 0))[0];
+      const c = hex(aisle.color);
+      const tex = canvasTexture(72, 96, (g, w, h) => {
+        px(g, '#f2eedd', 0, 0, w, h);
+        px(g, c, 0, 0, w, 18);
+        g.fillStyle = '#0b0c0b';
+        g.font = 'bold 9px monospace';
+        g.textAlign = 'center';
+        g.fillText(aisle.genre.toUpperCase().slice(0, 12), w / 2, 12);
+        g.font = 'bold 22px monospace';
+        g.fillText(String(aisle.items.length), w / 2, 46);
+        g.font = '7px monospace';
+        g.fillText('TITLES', w / 2, 56);
+        if (dustiest) {
+          px(g, '#1b1c22', 6, 64, w - 12, 1);
+          g.fillText('DUSTIEST', w / 2, 74);
+          g.font = 'bold 7px monospace';
+          g.fillText(dustiest.title.toUpperCase().slice(0, 14), w / 2, 84);
+        }
+      });
+      const cx = b ? x + s * 0.22 : x;
+      add(new THREE.PlaneGeometry(0.36, 0.48), lam(0xffffff, { map: tex }), cx, 1.35, Z0 - L - 0.064, Math.PI);
+    });
+    // overstock on top: a couple of taped cartons per gondola, the aisle's name scrawled on the side
+    const cartonM = lam(0xb08d5e);
+    const tapeM = lam(0xd8c9a0);
+    [0.25 + rnd() * 0.2, 0.6 + rnd() * 0.25].forEach((f, n) => {
+      const cz = Z0 - L * f;
+      const w = 0.5 + rnd() * 0.25;
+      const h = 0.22 + rnd() * 0.12;
+      const d = 0.34 + rnd() * 0.1;
+      const carton = box(w, h, d, cartonM, x + (rnd() - 0.5) * 0.12, 2.1 + h / 2, cz);
+      carton.rotation.y = Math.PI / 2 + (rnd() - 0.5) * 0.25;
+      const tape = box(w + 0.004, 0.012, 0.06, tapeM, 0, h / 2 + 0.002, 0);
+      tape.removeFromParent();
+      carton.add(tape);
+      const label = (sides[n % sides.length] ?? sides[0])[0].genre.toUpperCase();
+      const lt = canvasTexture(64, 16, (g, lw, lh) => {
+        g.clearRect(0, 0, lw, lh);
+        g.fillStyle = '#2a2a2a';
+        g.font = 'bold 10px monospace';
+        g.textAlign = 'center';
+        g.fillText(label.slice(0, 9), lw / 2, 12);
+      });
+      [1, -1].forEach((side) => {
+        const tag = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(0.4, w * 0.8), 0.1), new THREE.MeshLambertMaterial({ map: lt, transparent: true, alphaTest: 0.4 }));
+        tag.position.set(0, 0, side * (d / 2 + 0.002));
+        tag.rotation.y = side > 0 ? 0 : Math.PI;
+        carton.add(tag);
       });
     });
 
@@ -862,7 +950,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   drawKiosk(true);
   loadProp(PROP_URL.kiosk, {
     place: { at: [KIOSK.x, KIOSK.z], height: 1.4, rotateY: Math.PI },
-    screens: [{ center: [-0.172, 1.594, 0.2], size: [0.42, 0.29], texture: kioskScreen, decal: 0.12 }],
+    screens: [{ center: [-0.169, 1.594, 0.2], size: [0.525, 0.368], texture: kioskScreen, corner: 0.012, decal: 0.12 }],
   }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
@@ -1228,14 +1316,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // security camera on the header above the front windows, in the right-hand corner, watching the POS.
   // Sam's model: lens toward -x, wall plate facing +x (the cable hangs off the back). The plate goes flat-ish
   // on the header (inner face z = 0, above the glass at WIN.y1); the body is swung ~20deg toward the register.
-  const CAM = { x: 5.3, y: WIN.y1 + 0.04, plate: 0.17 }; // plate: origin-to-plate distance at this scale
+  const CAM = { x: 5.62, y: WIN.y1 + 0.05, h: 0.27, plate: 0.17 * (0.27 / 0.36) }; // tucked into the corner; plate: origin-to-plate distance at this scale
   const POS_AT = { x: 3.95, z: -3.95 };
   const camYaw = Math.atan2(POS_AT.z - -0.2, CAM.x - POS_AT.x); // model +x (plate) -> (cos, -sin), lens -> (-cos, sin)
   const plateN = { x: Math.cos(camYaw), z: -Math.sin(camYaw) };
   const camAt: [number, number] = [CAM.x - plateN.x * (CAM.plate - 0.01), -0.01 - plateN.z * (CAM.plate - 0.01)];
   const camBox = box(0.3, 0.22, 0.34, lam(0x2a2a2a), CAM.x, CAM.y + 0.22, -0.2);
   const camLens = add(new THREE.PlaneGeometry(0.2, 0.15), glow(0x5f7a73), CAM.x, CAM.y + 0.22, -0.375, Math.PI);
-  loadProp(PROP_URL.camera, { place: { at: camAt, height: 0.36, y: CAM.y, rotateY: camYaw } }).then((model) => {
+  loadProp(PROP_URL.camera, { place: { at: camAt, height: CAM.h, y: CAM.y, rotateY: camYaw } }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
     camBox.visible = camLens.visible = false;
@@ -1418,8 +1506,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // The code-built cabinets stand in until (or if) a model doesn't load.
   // screen angles measured off the models (proptools/screenplane.mjs): an area-weighted normal of the glass
   const CABINETS = [
-    { x: -5.2, color: 0xa3f7bf, title: 'MALL RATS 2000', url: PROP_URL.arcade2, marquee: { center: [0, 1.785, 0.152], size: [0.56, 0.19] }, screen: { center: [0, 1.291, 0.038], size: [0.485, 0.345], tilt: -0.5 } },
-    { x: -4.2, color: 0xef5dff, title: 'TURBO DUST', url: PROP_URL.arcade1, marquee: { center: [0, 1.78, 0.225], size: [0.61, 0.17] }, screen: { center: [0, 1.286, 0.09], size: [0.49, 0.355], tilt: -0.37 } },
+    { x: -5.2, color: 0xa3f7bf, title: 'MALL RATS 2000', url: PROP_URL.arcade2, marquee: { center: [0, 1.785, 0.152], size: [0.56, 0.19] }, screen: { center: [0, 1.291, 0.038], size: [0.5, 0.375], tilt: -0.5, corner: 0.022 } },
+    { x: -4.2, color: 0xef5dff, title: 'TURBO DUST', url: PROP_URL.arcade1, marquee: { center: [0, 1.78, 0.225], size: [0.61, 0.17] }, screen: { center: [0, 1.2627, 0.099], size: [0.548, 0.408], tilt: -0.37, corner: 0.028 } },
   ] as const;
   CABINETS.forEach((cab, k) => {
     const { x, color: c, title } = cab;
@@ -1487,7 +1575,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       place: { at: [x, -D + 0.55], height: 1.8 },
       screens: [
         { center: [...cab.marquee.center], size: [...cab.marquee.size], texture: marqueeTex, scanlines: false },
-        { center: [...cab.screen.center], size: [...cab.screen.size], texture: attract, tilt: cab.screen.tilt, decal: 0.12 },
+        { center: [...cab.screen.center], size: [...cab.screen.size], texture: attract, tilt: cab.screen.tilt, corner: cab.screen.corner, decal: 0.12 },
       ],
     }).then((model) => {
       if (!model) return;
@@ -1765,6 +1853,31 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const ARRIVE_LINES = ["(from the counter) Yeah, that one. Don't make it weird.", '(from the counter) Found it? Due date: whenever.', "(from the counter) Enjoy. Or don't. Whatever."];
   const aisleNumber = (slot: Slot) => inventory.aisles.findIndex((a) => a.genre === slot.item.genre) + 1;
 
+  /**
+   * The route for a far ask: out to the walkway in front of the gondolas, across, then down the aisle
+   * to a couple of steps from the box. Every stop is kept out of the walk-blocking boxes (the outer
+   * aisles run past the New Arrivals rack and the counter), or the player lands inside one and can't move.
+   */
+  const walkPath = (slot: Slot, from: THREE.Vector3): THREE.Vector3[] => {
+    const WALK_Z = -4.5;
+    const ax = Math.max(-5.45, Math.min(5.45, slot.aisleX + slot.side * 0.35));
+    // on the walkway: slide toward the middle of the store until clear
+    let lx = ax;
+    for (let i = 0; i < 40 && blocked(lx, WALK_Z); i++) lx -= Math.sign(ax) * 0.05;
+    // at the box: step further down the aisle until clear
+    let ez = Math.min(WALK_Z, slot.pos.z + 1.6);
+    for (let i = 0; i < 40 && blocked(ax, ez); i++) ez -= 0.05;
+    const end = blocked(ax, ez) ? new THREE.Vector3(lx, EYE, ez) : new THREE.Vector3(ax, EYE, ez);
+    let fx = from.x;
+    for (let i = 0; i < 40 && blocked(fx, WALK_Z); i++) fx -= Math.sign(fx || 1) * 0.05;
+    const path = [from];
+    if (fx !== from.x) path.push(new THREE.Vector3(fx, EYE, from.z));
+    path.push(new THREE.Vector3(fx, EYE, WALK_Z), new THREE.Vector3(lx, EYE, WALK_Z));
+    if (lx !== end.x) path.push(new THREE.Vector3(lx, EYE, ez));
+    path.push(end);
+    return path.filter((p, i) => i === 0 || p.distanceToSquared(path[i - 1]) > 1e-6);
+  };
+
   const askFor = (item: StoreItem): AskResult => {
     if (item.hidden) {
       say([`${item.title}? That's in the stockroom.`, "You hid it. Employees only. I'm not going back there."]);
@@ -1793,15 +1906,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     // She stays behind the counter and points; the player gets walked there.
     // Route along the open walkway in front of the gondolas (z -4.5): straight out of whatever aisle
     // or spot you're in, across, then down the right aisle to a couple of steps from the box.
-    const from = pos.clone().setY(EYE);
-    const WALK_Z = -4.5;
-    const ax = Math.max(-5.45, Math.min(5.45, slot.aisleX + slot.side * 0.35));
-    const path = [
-      from,
-      new THREE.Vector3(from.x, EYE, WALK_Z),
-      new THREE.Vector3(ax, EYE, WALK_Z),
-      new THREE.Vector3(ax, EYE, Math.min(WALK_Z, slot.pos.z + 1.6)),
-    ];
+    const path = walkPath(slot, pos.clone().setY(EYE));
     ask = { slot, kind: 'far', path, seg: 0, u: 0, done: false, follow: true, wait: 1.2 };
     point(new THREE.Vector3(slot.aisleX, 1.7, -5.2));
     clerk.react('dismiss');
@@ -2036,8 +2141,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         const nz = Math.max(-(D - 0.6), Math.min(-0.4, tPos.z + move.z));
         const ox = tPos.x;
         const oz = tPos.z;
-        if (!blocked(nx, oz)) tPos.x = nx;
-        if (!blocked(tPos.x, nz)) tPos.z = nz;
+        // already inside a blocked box (a scripted move put you there): let any step out
+        const stuck = blocked(tPos.x, tPos.z);
+        if (stuck || !blocked(nx, oz)) tPos.x = nx;
+        if (stuck || !blocked(tPos.x, nz)) tPos.z = nz;
         tLook.x += tPos.x - ox;
         tLook.z += tPos.z - oz;
       }
