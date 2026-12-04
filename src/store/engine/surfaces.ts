@@ -39,7 +39,10 @@ export function carpetTexture(roomW: number, roomD: number) {
       const y = Math.floor(rnd() * h);
       g.fillStyle = conf[i % conf.length];
       const kind = i % 3;
-      if (kind === 0) g.fillRect(x, y, 2, 1), g.fillRect((x + 2) % w, y + 1, 2, 1); // squiggle
+      if (kind === 0) {
+        g.fillRect(x, y, 2, 1); // squiggle
+        g.fillRect((x + 2) % w, y + 1, 2, 1);
+      }
       else if (kind === 1) g.fillRect(x, y, 1, 3); // dash
       else g.fillRect(x, y, 2, 2); // dot
     }

@@ -17,7 +17,7 @@ export const hiResUniforms = {
 };
 
 /** Put an object (and its children) on the full-resolution layer only. */
-export function useHiResLayer(root: THREE.Object3D) {
+export function setHiResLayer(root: THREE.Object3D) {
   root.traverse((o) => o.layers.set(HI_RES_LAYER));
 }
 export interface Stage {
@@ -177,8 +177,9 @@ export function disposeScene(scene: THREE.Object3D) {
       Object.values(mat).forEach((v) => {
         if (v instanceof THREE.Texture) textures.add(v);
       });
-      (mat as THREE.ShaderMaterial).uniforms &&
-        Object.values((mat as THREE.ShaderMaterial).uniforms).forEach((u) => {
+      const uniforms = (mat as THREE.ShaderMaterial).uniforms;
+      if (uniforms)
+        Object.values(uniforms).forEach((u) => {
           if (u.value instanceof THREE.Texture) textures.add(u.value);
         });
       mat.dispose();
