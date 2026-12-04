@@ -239,3 +239,82 @@ export function counterTopTexture() {
     4,
   );
 }
+
+/** A fitted tablecloth skirt: soft vertical folds, darker hem. */
+export function tableSkirtTexture(base: string, fold: string) {
+  return canvasTexture(32, 16, (g, w, h) => {
+    px(g, base, 0, 0, w, h);
+    for (let x = 1; x < w; x += 5) px(g, fold, x, 1, 1, h - 3);
+    px(g, fold, 0, h - 2, w, 2);
+    px(g, 'rgba(255,255,255,.18)', 0, 0, w, 1);
+  });
+}
+
+/** A hand-lettered cardboard sign: marker text, a strip of tape on top. */
+export function cardboardSignTexture(lines: string[], w = 128, h = 40, ink = '#2a1c12') {
+  const rnd = seeded(lines.join('').length * 13);
+  return canvasTexture(w, h, (g) => {
+    px(g, '#c9a46a', 0, 0, w, h);
+    speckle(g, rnd, w, h, ['#bf9a60', '#d2ae76'], 90);
+    px(g, '#a8844e', 0, h - 2, w, 2);
+    px(g, 'rgba(255,255,255,.55)', w / 2 - 9, 0, 18, 4);
+    g.fillStyle = ink;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const size = Math.floor((h - 8) / lines.length) - 1;
+    g.font = `bold ${size}px monospace`;
+    lines.forEach((l, i) => g.fillText(l, w / 2, 6 + (i + 0.5) * ((h - 8) / lines.length)));
+  });
+}
+
+/** Bargain bin front: red-painted plywood with a stencilled message. */
+export function bargainBinTexture() {
+  const rnd = seeded(2001);
+  return canvasTexture(64, 36, (g, w, h) => {
+    px(g, '#c8342b', 0, 0, w, h);
+    for (let y = 0; y < h; y += 2) px(g, rnd() > 0.5 ? '#bd2f27' : '#d23a30', 0, y, w, 1); // brush strokes
+    px(g, '#8f241e', 0, h - 4, w, 4);
+    px(g, '#e4574c', 0, 0, w, 2);
+    g.fillStyle = '#f6f3ea';
+    g.textAlign = 'center';
+    g.font = 'bold 9px monospace';
+    g.fillText('EVERYTHING', w / 2, 14);
+    g.fillText('MUST GO', w / 2, 25);
+    for (let i = 0; i < 10; i++) px(g, '#c8342b', Math.floor(rnd() * w), 7 + Math.floor(rnd() * 20), 1, 1); // stencil gaps
+  });
+}
+
+/** Arcade cabinet side art: dark laminate with a bold stripe in the cabinet colour. */
+export function arcadeSideTexture(color: string) {
+  return canvasTexture(28, 64, (g, w, h) => {
+    px(g, '#1b1c22', 0, 0, w, h);
+    g.fillStyle = color;
+    for (let y = 0; y < h; y++) g.fillRect(Math.floor(4 + y * 0.25), y, 6, 1); // diagonal stripe
+    g.fillStyle = '#f6f3ea';
+    for (let y = 0; y < h; y += 2) g.fillRect(Math.floor(12 + y * 0.25), y, 1, 1);
+    px(g, '#0b0c0b', 0, h - 6, w, 6); // kick
+    px(g, '#3a3f4a', 0, 0, 1, h);
+    px(g, '#3a3f4a', w - 1, 0, 1, h);
+  });
+}
+
+/** A lit arcade marquee with an invented title. */
+export function marqueeTexture(title: string, color: string) {
+  return canvasTexture(80, 22, (g, w, h) => {
+    px(g, '#120f18', 0, 0, w, h);
+    px(g, color, 1, 1, w - 2, 2);
+    px(g, color, 1, h - 3, w - 2, 2);
+    let size = 12;
+    g.font = `bold ${size}px monospace`;
+    while (size > 6 && g.measureText(title).width > w - 6) {
+      size -= 1;
+      g.font = `bold ${size}px monospace`;
+    }
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#f6f3ea';
+    g.fillText(title, w / 2 + 1, h / 2 + 1);
+    g.fillStyle = color;
+    g.fillText(title, w / 2, h / 2);
+  });
+}

@@ -3,6 +3,11 @@ import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer'
 import { canvasTexture, coverTexture, fittedLabelTexture, hex, labelTexture, px } from '../engine/textures';
 import {
   aisleSignTexture,
+  arcadeSideTexture,
+  bargainBinTexture,
+  cardboardSignTexture,
+  marqueeTexture,
+  tableSkirtTexture,
   carpetTexture,
   ceilingTexture,
   counterFrontTexture,
@@ -285,7 +290,33 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     }
     box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 + 0.03);
     box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - L - 0.03);
+    // aisle colour on both end caps: a kick band and a top band per side, so each gondola says what it holds
+    sides.forEach(([aisle, s]) => {
+      const cm = lam(aisle.color);
+      const half = b ? 0.45 : 0.9;
+      const cx = b ? x + s * 0.23 : x;
+      [Z0 + 0.065, Z0 - L - 0.065].forEach((z) => {
+        box(half, 0.14, 0.012, cm, cx, 0.09, z);
+        box(half, 0.06, 0.012, cm, cx, 2.1, z);
+      });
+    });
     block(x, zc, 0.95, L + 0.1);
+    // end-cap display facing the door: each aisle's three most-played games, face out
+    const ledgeM = lam(0xffffff, { map: shelfLam });
+    [0.5, 1.0, 1.5].forEach((y) => box(0.88, 0.025, 0.16, ledgeM, x, y, Z0 + 0.14));
+    block(x, Z0 + 0.14, 0.95, 0.22);
+    sides.forEach(([aisle, s]) => {
+      const ranked = aisle.items.filter((i) => i.played).sort((p, q) => q.playtimeMinutes - p.playtimeMinutes);
+      const top = (ranked.length ? ranked : aisle.items).slice(0, 3);
+      const cx = b ? x + s * 0.22 : x;
+      top.forEach((item, r) => {
+        const side = lam(aisle.color);
+        const face = lam(0xffffff, { map: coverTexture(item, aisle.color) });
+        const m = box(0.17, 0.24, 0.04, [side, side, side, side, face, side], cx, 1.5 - r * 0.5 + 0.135, Z0 + 0.12);
+        m.rotation.x = -0.1;
+        clickables.push({ obj: m, hit: { kind: 'item', item } });
+      });
+    });
 
     sides.forEach(([aisle, s], j) => {
       const lay = layouts[j];
@@ -478,7 +509,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   add(new THREE.PlaneGeometry(0.4, 0.2), new THREE.MeshBasicMaterial({ map: card }), 2.2, 0.7, -0.77, Math.PI);
 
   // ---- bargain bin: owned games on sale right now (get-sales), decorative until that loads
-  const binBody = box(1.2, 0.65, 0.8, lam(0xd7392f), -3.4, 0.33, -3.4);
+  // red-painted plywood, stencilled on the side that faces the door
+  const binRed = lam(0xc8342b);
+  const binBody = box(1.2, 0.65, 0.8, [binRed, binRed, binRed, binRed, lam(0xffffff, { map: bargainBinTexture() }), binRed], -3.4, 0.33, -3.4);
   clickables.push({ obj: binBody, hit: { kind: 'bargain' } });
   block(-3.4, -3.4, 1.3, 0.9);
   const bin = new THREE.Group();
@@ -563,7 +596,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // ---- Open Box: opened, then put down within the hour. Like new.
   const ob = opts.openBox ?? [];
   if (ob.length) {
-    const table = box(1.3, 0.7, 0.7, lam(0x2d313a), 0.6, 0.35, -3.4);
+    // a skirted merch table with a hand-lettered sign
+    const table = box(1.3, 0.7, 0.7, lam(0xffffff, { map: repeatOf(tableSkirtTexture('#2a8f80', '#1f6e63'), 3, 1) }), 0.6, 0.35, -3.4);
     box(1.34, 0.04, 0.74, lam(0xa3f7bf), 0.6, 0.72, -3.4);
     box(1.2, 0.22, 0.3, lam(0x3a3f4a), 0.6, 0.85, -3.55); // riser for the back row
     clickables.push({ obj: table, hit: { kind: 'openbox' } });
@@ -571,7 +605,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     box(0.05, 0.9, 0.05, lam(0x3b3848), 0.6, 1.2, -3.72);
     add(
       new THREE.PlaneGeometry(1.1, 0.3),
-      new THREE.MeshBasicMaterial({ map: fittedLabelTexture('OPEN BOX · LIKE NEW', 128, 34, '#a3f7bf', '#0b0c0b', 16) }),
+      new THREE.MeshBasicMaterial({ map: cardboardSignTexture(['OPEN BOX', 'LIKE NEW!']) }),
       0.6,
       1.62,
       -3.69,
@@ -601,10 +635,13 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   clickables.push({ obj: stockDoor, hit: { kind: 'stockroom' } });
   sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.2, 0, 16);
   if (inventory.stockroom.length) sign(`STOCKROOM: ${inventory.stockroom.length}`, 0.7, 0.14, '#ffd866', '#0b0c0b', 4.3, 1.42, -D + 0.2, 0, 14);
-  ([[-5.2, 0xa3f7bf], [-4.2, 0xef5dff]] as const).forEach(([x, c]) => {
-    box(0.8, 1.8, 0.7, lam(0x1b1c22), x, 0.9, -D + 0.8);
+  ([[-5.2, 0xa3f7bf, 'MALL RATS 2000'], [-4.2, 0xef5dff, 'TURBO DUST']] as const).forEach(([x, c, title]) => {
+    const body = lam(0x1b1c22);
+    const art = lam(0xffffff, { map: arcadeSideTexture(hex(c)) });
+    box(0.8, 1.8, 0.7, [art, art, body, body, body, body], x, 0.9, -D + 0.8);
     box(0.62, 0.48, 0.02, glow(c), x, 1.35, -D + 1.16);
-    box(0.8, 0.22, 0.72, glow(c), x, 1.92, -D + 0.8);
+    const lit = glow(c);
+    box(0.8, 0.22, 0.72, [lit, lit, lit, lit, new THREE.MeshBasicMaterial({ map: marqueeTexture(title, hex(c)) }), lit], x, 1.92, -D + 0.8);
     block(x, -D + 0.8, 0.9, 0.8);
     const l = new THREE.PointLight(c, 2, 3);
     l.position.set(x, 1.4, -D + 1.6);
