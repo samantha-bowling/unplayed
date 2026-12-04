@@ -1511,6 +1511,15 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   stockDoor.updateWorldMatrix(true, false);
   stockDoor.attach(sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.2, 0, 16));
   if (inventory.stockroom.length) stockDoor.attach(sign(`STOCKROOM: ${inventory.stockroom.length}`, 0.7, 0.14, '#ffd866', '#0b0c0b', 4.3, 1.42, -D + 0.2, 0, 14));
+  // Sam's door model (its own EMPLOYEES ONLY sign printed on); the code slab stays as the click target
+  const ourSign = stockDoor.children[0];
+  loadProp(`${import.meta.env.BASE_URL}models/props/door-employee.glb`, { fit: { min: [0, 0, -0.045], max: [1.0, 2.1, 0.045] } }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    doorHinge.add(model);
+    (stockDoor.material as THREE.Material).visible = false;
+    if (ourSign) ourSign.visible = false;
+  });
   const highScores: { title: string; rows: Array<{ name: string; score: string }> } = { title: 'HIGH SCORES', rows: [] };
   // Arcade cabinets: Sam's models with live marquees (invented titles) and attract-mode screens.
   // The code-built cabinets stand in until (or if) a model doesn't load.

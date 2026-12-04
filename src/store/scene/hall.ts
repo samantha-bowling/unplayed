@@ -106,7 +106,7 @@ export function buildHall(opts: HallOptions): HallStage {
     return pr;
   };
   /** A model stretched to w x h x d with its base at (x, y, z), front (+z) turned by ry. The stand-in shows until it lands. */
-  const prop = (name: string, x: number, y: number, z: number, w: number, h: number, d: number, ry = 0, standIn?: THREE.Object3D, parent: THREE.Object3D = scene) => {
+  const prop = (name: string, x: number, y: number, z: number, w: number, h: number, d: number, ry = 0, standIn?: THREE.Object3D, parent: THREE.Object3D = scene, unlit = false) => {
     const g = new THREE.Group();
     g.position.set(x, y, z);
     g.rotation.y = ry;
@@ -117,6 +117,13 @@ export function buildHall(opts: HallOptions): HallStage {
       const wrap = new THREE.Group();
       wrap.scale.set(w, h, d);
       wrap.add(m.clone());
+      // a lit sign: its own glow, untouched by the room's light (its materials are its own: one use)
+      if (unlit)
+        wrap.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          const old = mesh.material as THREE.MeshLambertMaterial | undefined;
+          if (mesh.isMesh && old) mesh.material = new THREE.MeshBasicMaterial({ map: old.map, side: THREE.DoubleSide });
+        });
       g.add(wrap);
       if (standIn) standIn.visible = false;
     });
@@ -214,15 +221,22 @@ export function buildHall(opts: HallOptions): HallStage {
   // ---- doors
   const doorM = lam(0x55615f);
   const metalM = lam(0xb9bdc2);
-  const slab = (x: number, z: number, ry: number, w = 0.95, h = 2.08) => {
+  /** A door in its frame: Sam's door model (standard, employee or emergency), a code slab until it loads. */
+  const slab = (x: number, z: number, ry: number, w = 0.95, h = 2.08, model = 'door-standard') => {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = ry;
     scene.add(g);
-    box(w + 0.1, h + 0.06, 0.04, jambM, 0, (h + 0.06) / 2, 0, 0, g);
-    box(w, h, 0.05, doorM, 0, h / 2, 0.02, 0, g);
-    box(0.05, 0.12, 0.05, metalM, w / 2 - 0.12, 1.0, 0.06, 0, g); // lever
-    box(0.12, 0.03, 0.05, metalM, w / 2 - 0.17, 1.04, 0.08, 0, g);
+    // the frame: two jambs and a head (open in the middle, so the door's own face shows)
+    box(0.05, h + 0.06, 0.05, jambM, -(w + 0.05) / 2, (h + 0.06) / 2, 0.01, 0, g);
+    box(0.05, h + 0.06, 0.05, jambM, (w + 0.05) / 2, (h + 0.06) / 2, 0.01, 0, g);
+    box(w + 0.1, 0.06, 0.05, jambM, 0, h + 0.03, 0.01, 0, g);
+    const stand = new THREE.Group();
+    box(w, h, 0.05, doorM, 0, h / 2, 0.02, 0, stand);
+    box(0.05, 0.12, 0.05, metalM, w / 2 - 0.12, 1.0, 0.06, 0, stand); // lever
+    box(0.12, 0.03, 0.05, metalM, w / 2 - 0.17, 1.04, 0.08, 0, stand);
+    prop(model, 0, 0, 0.012, w, h, 0.066, 0, stand, g);
+    g.userData.stand = stand;
     return g;
   };
   const signOn = (g: THREE.Group, text: string, y: number, bg = '#f2eedd', fg = '#1b1c22', w = 0.5) => {
@@ -276,10 +290,27 @@ export function buildHall(opts: HallOptions): HallStage {
   click(loo, note('Restroom', "(intercom) It's not out of order.", "(intercom) The sign's for Bob."));
 
   // the EMERGENCY EXIT: push bar, alarm warning, and the sign that's the only light back here
-  const exitDoor = slab(0, -L + 0.03, 0, 1.0, 2.1);
-  box(0.82, 0.07, 0.07, metalM, 0, 1.0, 0.09, 0, exitDoor); // push bar
-  box(0.06, 0.1, 0.06, metalM, -0.38, 1.0, 0.06, 0, exitDoor);
-  box(0.06, 0.1, 0.06, metalM, 0.38, 1.0, 0.06, 0, exitDoor);
+  const exitDoor = slab(0, -L + 0.03, 0, 1.0, 2.1, 'door-emergency');
+  const exitStand = exitDoor.userData.stand as THREE.Group;
+  box(0.82, 0.07, 0.07, metalM, 0, 1.0, 0.09, 0, exitStand); // push bar
+  box(0.06, 0.1, 0.06, metalM, -0.38, 1.0, 0.06, 0, exitStand);
+  box(0.06, 0.1, 0.06, metalM, 0.38, 1.0, 0.06, 0, exitStand);
+  // the door says the alarm will sound; Bob's note says otherwise
+  const wont = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.13, 0.1),
+    new THREE.MeshLambertMaterial({
+      map: canvasTexture(32, 24, (g, w, h) => {
+        px(g, '#ffd866', 0, 0, w, h);
+        g.fillStyle = '#1b1c22';
+        g.font = 'bold 6px monospace';
+        g.fillText("(it won't)", 2, 10);
+        g.fillText('    -B', 2, 19);
+      }),
+    }),
+  );
+  wont.position.set(0.27, 0.84, 0.07);
+  wont.rotation.z = -0.12;
+  exitDoor.add(wont);
   const warn = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.2), new THREE.MeshLambertMaterial({ map: canvasTexture(92, 40, (g, w, h) => {
     px(g, '#c2321e', 0, 0, w, h);
     px(g, '#f4f4ee', 3, 3, w - 6, h - 6);
@@ -293,19 +324,23 @@ export function buildHall(opts: HallOptions): HallStage {
     g.fillText('(it won’t)', w / 2, 35);
   }) }));
   warn.position.set(0, 1.4, 0.055);
-  exitDoor.add(warn);
+  exitStand.add(warn);
   click(exitDoor, { kind: 'emergency-exit' });
   const exitSignTex = canvasTexture(48, 16, (g, w, h) => {
-    px(g, '#1b0c0b', 0, 0, w, h);
-    g.fillStyle = '#ff3c38';
+    px(g, '#0b1b0e', 0, 0, w, h);
+    g.fillStyle = '#46ff8a';
     g.font = 'bold 12px monospace';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('EXIT', w / 2, h / 2 + 1);
   });
-  box(0.42, 0.16, 0.08, lam(0xe8e6de), 0, 2.33, -L + 0.06);
-  plane(0.38, 0.13, new THREE.MeshBasicMaterial({ map: exitSignTex }), 0, 2.33, -L + 0.101);
-  const exitGlow = new THREE.PointLight(0xff3c38, 2.2, 4.5, 1.6);
+  const signStand = new THREE.Group();
+  box(0.42, 0.16, 0.08, lam(0xe8e6de), 0, 0.08, 0, 0, signStand);
+  const signFace = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.13), new THREE.MeshBasicMaterial({ map: exitSignTex }));
+  signFace.position.set(0, 0.08, 0.041);
+  signStand.add(signFace);
+  prop('exitsign', 0, 2.25, -L + 0.04, 0.46, 0.19, 0.07, 0, signStand, scene, true);
+  const exitGlow = new THREE.PointLight(0x46ff8a, 2.0, 4.5, 1.6); // the sign's green
   exitGlow.position.set(0, 2.1, -L + 0.5);
   scene.add(exitGlow);
 
@@ -725,7 +760,7 @@ export function buildHall(opts: HallOptions): HallStage {
       plane(len, H, wallM(len, H), x, H / 2, z, ry);
       const n = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)).multiplyScalar(0.006);
       plane(len, TILE, lam(0xffffff, { map: repeatOf(tileTex, len / 0.3, TILE / 0.3) }), x + n.x, TILE / 2, z + n.z, ry);
-      box(len, 0.03, 0.03, lam(0x6fb3a0), x + n.x * 2, TILE, z + n.z * 2, ry); // bullnose cap
+      box(len, 0.03, 0.03, lam(0x6fb3a0), x + n.x * 3.5, TILE, z + n.z * 3.5, ry); // bullnose cap (clear of the wall's far side)
     };
     looWall(RW, rcx, LOO.z1, Math.PI); // sink wall
     looWall(RW, rcx, LOO.z0, 0); // back wall, behind the stall
@@ -785,6 +820,7 @@ export function buildHall(opts: HallOptions): HallStage {
     // the toilet against the far wall, the roll holder beside it
     prop('toilet', LOO.x1 - 0.38, 0, (stall.z0 + 0.5 + stall.z1) / 2 - 0.05, 0.42, 0.76, 0.74, -Math.PI / 2, box(0.42, 0.76, 0.6, lam(0xeeeeea), 0, 0.38, 0));
     block(LOO.x1 - 0.38, (stall.z0 + 0.5 + stall.z1) / 2 - 0.05, 0.74, 0.46);
+    prop('seatcover', LOO.x1 - 0.045, 1.05, (stall.z0 + 0.5 + stall.z1) / 2 - 0.05, 0.38, 0.38, 0.08, -Math.PI / 2, box(0.38, 0.36, 0.06, lam(0xeeeeea), 0, 0.18, 0));
     prop('tpholder', LOO.x1 - 0.42, 0.62, stall.z0 + 0.09, 0.42, 0.36, 0.14, 0, box(0.4, 0.34, 0.12, lam(0x8a8f96), 0, 0.17, 0));
     // graffiti on the inside of the side panel: your stats in four colours of marker
     const top = [...inventory.shelved].filter((i) => !i.extra).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
