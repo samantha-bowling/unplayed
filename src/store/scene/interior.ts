@@ -201,6 +201,7 @@ const PROP_URL = {
   kiosk: `${import.meta.env.BASE_URL}models/props/kiosk.glb`,
   tvcart: `${import.meta.env.BASE_URL}models/props/tvcart.glb`,
   ficus: `${import.meta.env.BASE_URL}models/props/ficus.glb`,
+  monstera: `${import.meta.env.BASE_URL}models/props/monstera.glb`,
   returncart: `${import.meta.env.BASE_URL}models/props/returncart.glb`,
   indoorreturn: `${import.meta.env.BASE_URL}models/props/indoorreturn.glb`,
   baskets: `${import.meta.env.BASE_URL}models/props/baskets.glb`,
@@ -761,16 +762,27 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   scene.add(tvGlow);
 
   // ---- set dressing: decoration only (no click), each with its footprint blocked
-  const dress = (url: string, x: number, z: number, height: number, rotateY: number, foot: [number, number] | null, onLoad?: (m: THREE.Object3D) => void) => {
+  const dress = (
+    url: string,
+    x: number,
+    z: number,
+    height: number,
+    rotateY: number,
+    foot: [number, number] | null,
+    onLoad?: (m: THREE.Object3D) => void,
+    look: { tint?: number; dither?: boolean } = {},
+  ) => {
     if (foot) block(x, z, foot[0], foot[1]);
-    loadProp(url, { place: { at: [x, z], height, rotateY } }).then((model) => {
+    loadProp(url, { place: { at: [x, z], height, rotateY }, ...look }).then((model) => {
       if (!model) return;
       if (!alive) return disposeScene(model);
       scene.add(model);
       onLoad?.(model);
     });
   };
-  dress(PROP_URL.ficus, -5.45, -0.45, 1.6, 0.7, [0.7, 0.6], (m) => egg(m, 'ficus')); // front-left corner
+  // front-left corner: Sam's monstera, wide and low, its long side along the front wall
+  // (full brightness, no dither: dark leaves in a dim corner otherwise read as one green smudge)
+  dress(PROP_URL.monstera, -5.15, -0.8, 1.1, 0.12, [1.4, 0.8], (m) => egg(m, 'ficus'), { tint: 0xffffff, dither: false });
   dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
   // flush to the wall under the Slay the Spire poster; its RETURNS sign is on the end facing the counter, so leave a gap to read it
   dress(PROP_URL.returncart, W / 2 - 0.35, -6.0, 1.05, -Math.PI / 2, [0.5, 0.9]);
