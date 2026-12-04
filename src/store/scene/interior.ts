@@ -1290,12 +1290,78 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   let ask: Ask | null = null;
 
   let samYaw = SAM_FACING;
+  // ---- SAM's rounds: every minute or two she leaves the counter, does one small thing somewhere
+  // up front, and wanders back. Routes go out through the gap at the counter's front end.
+  type Round = { path: Array<[number, number]>; face: number; clip: ClerkClip; lines: string[] };
+  const OUT: Array<[number, number]> = [[4.9, -0.75], [3.2, -0.95]];
+  const ROUNDS: Round[] = [
+    { path: [...OUT, [2.75, -1.3]], face: 0, clip: 'thoughtful', lines: ['Fixing Staff Picks.', 'Nobody reads these.'] },
+    { path: [...OUT, [1.0, -1.1], [0.3, -0.95]], face: 0, clip: 'look-away', lines: ["Just checking it's still out there."] },
+    { path: [...OUT, [0.0, -1.3], [-1.9, -1.15]], face: 0, clip: 'sigh', lines: ['Somebody returned something. Weird.'] },
+    { path: [...OUT, [0.0, -1.6], [-3.3, -1.45]], face: 0, clip: 'shake-annoyed', lines: ['Rebooting the kiosk. Percussively.'] },
+    { path: [...OUT, [1.6, -2.3], [0.6, -2.65]], face: Math.PI, clip: 'dismiss', lines: ['Open box. Opened, closed, ignored.'] },
+    { path: [...OUT, [3.05, -2.0], [3.05, -4.7], [4.95, -4.7], [4.85, -5.95]], face: Math.PI / 2, clip: 'thoughtful', lines: ['Reshelving. Allegedly.'] },
+  ];
+  type Wander = { round: Round; pts: THREE.Vector3[]; i: number; stage: 'out' | 'there' | 'back'; wait: number; reacted: boolean };
+  let wander: Wander | null = null;
+  let nextRound = 30 + Math.random() * 30;
   const resetSam = () => {
     sam.position.copy(SAM_HOME);
     samYaw = SAM_FACING;
+    wander = null;
+    clerk.setMode('counter');
     clerk.pointAt(null);
   };
   resetSam();
+  const startRound = () => {
+    const round = ROUNDS[Math.floor(Math.random() * ROUNDS.length)];
+    wander = { round, pts: round.path.map(([x, z]) => new THREE.Vector3(x, 0, z)), i: 0, stage: 'out', wait: 0, reacted: false };
+    clerk.setMode('walk');
+  };
+  /** Walk her toward pts[i]; true when she gets there. */
+  const stepSam = (target: THREE.Vector3, dt: number) => {
+    const d = target.clone().sub(sam.position).setY(0);
+    const len = d.length();
+    const step = clerk.walkSpeed * dt;
+    if (len <= step) {
+      sam.position.set(target.x, 0, target.z);
+      return true;
+    }
+    sam.position.addScaledVector(d, step / len);
+    samYaw = Math.atan2(d.x, d.z);
+    return false;
+  };
+  const updateWander = (dt: number) => {
+    if (!wander) {
+      // only when nothing's going on: no ask in progress, the real model in, and you're not at the counter
+      const atCounter = pos.x > 1.8 && pos.z > -4.6;
+      if (!reduce && !ask && clerk.loaded && !atCounter && (nextRound -= dt) <= 0) startRound();
+      return;
+    }
+    const w = wander;
+    if (w.stage === 'out' && stepSam(w.pts[w.i], dt) && ++w.i >= w.pts.length) {
+      w.stage = 'there';
+      w.wait = 4 + Math.random() * 3;
+      clerk.setMode('stand');
+      samYaw = w.round.face;
+    } else if (w.stage === 'there') {
+      w.wait -= dt;
+      if (!w.reacted && w.wait < 3.4) {
+        w.reacted = true;
+        clerk.react(w.round.clip);
+        if (pos.distanceTo(sam.position) < 7 && Math.random() < 0.5) say(w.round.lines);
+      }
+      if (w.wait <= 0) {
+        w.stage = 'back';
+        w.pts = [...w.pts.slice(0, -1).reverse(), SAM_HOME.clone()];
+        w.i = 0;
+        clerk.setMode('walk');
+      }
+    } else if (w.stage === 'back' && stepSam(w.pts[w.i], dt) && ++w.i >= w.pts.length) {
+      resetSam();
+      nextRound = 50 + Math.random() * 60;
+    }
+  };
 
   /** She turns partway toward it (she's not getting up) and aims her arm. */
   const point = (target: THREE.Vector3) => {
@@ -1521,7 +1587,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         arrow.position.set(featuredPos.x, featuredPos.y + 0.38 + pulse * 0.06, featuredPos.z);
         arrow.rotation.y = t * 3;
       }
-      sam.rotation.y += (samYaw - sam.rotation.y) * Math.min(1, dt * 5);
+      updateWander(dt);
+      // turn the short way round
+      const dYaw = Math.atan2(Math.sin(samYaw - sam.rotation.y), Math.cos(samYaw - sam.rotation.y));
+      sam.rotation.y += dYaw * Math.min(1, dt * (wander ? 8 : 5));
       clerk.update(dt, t);
 
       // free walking
