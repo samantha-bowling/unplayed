@@ -94,7 +94,7 @@ const SteamLoginButton = ({
       >
         <div className="absolute inset-0 bg-gradient-to-r from-unplayed-mint/10 to-unplayed-pink/10 opacity-0 group-hover:opacity-100 rounded transition-opacity"></div>
         <img
-          src="/lovable-uploads/0b70a4e5-f3cb-44e0-bb0b-bf29ee038fa3.png"
+          src="/v1/lovable-uploads/0b70a4e5-f3cb-44e0-bb0b-bf29ee038fa3.png"
           alt="Link your Steam account (not affiliated with Valve Corp.)"
           className={`${fullWidth ? 'max-w-[200px]' : 'max-w-[160px]'} h-auto relative z-10`}
         />

@@ -1,32 +1,15 @@
-import { supabase } from '@/integrations/supabase/client';
+import { museumFunction } from '@/museum/fake-supabase';
 
 /**
- * Generic helper for calling Supabase Edge Functions with auth.
+ * Unplayed v1 time capsule: edge functions aren't called; each one answers from
+ * the capsule (see museumFunction).
  */
 export async function callSupabaseFunction<T = any>(
   name: string,
-  payload: Record<string, any>,
-  method: 'POST' | 'GET' = 'POST'
+  _payload: Record<string, any>,
+  _method: 'POST' | 'GET' = 'POST'
 ): Promise<T> {
-  const { data: { session }, error } = await supabase.auth.getSession();
-
-  if (error || !session?.access_token) {
-    throw new Error('Unauthorized: No Supabase session found');
-  }
-
-  const res = await fetch(`https://gwmygthanyycveyqqspr.functions.supabase.co/${name}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${session.access_token}`,
-    },
-    body: method === 'POST' ? JSON.stringify(payload) : undefined,
-  });
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.error || `Function ${name} failed: ${res.status}`);
-  }
-
-  return res.json();
+  const { data, error } = museumFunction(name);
+  if (error) throw new Error(error.message);
+  return data as T;
 }

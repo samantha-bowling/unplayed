@@ -72,7 +72,7 @@ class AppErrorBoundaryInner extends React.Component<BoundaryProps, BoundaryState
               Reload
             </button>
             <a
-              href="/"
+              href="/v1/"
               className="px-4 py-2 rounded-md border border-unplayed-mint/40 text-unplayed-mint hover:bg-unplayed-mint/10"
             >
               Go home

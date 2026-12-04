@@ -7,7 +7,9 @@ import { DemoModeProvider } from './context/DemoModeContext';
 import { FullScreenModeProvider } from './context/FullScreenModeContext';
 import { AudioPlayerProvider } from './context/AudioPlayerContext';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter } from 'react-router-dom';
+// Time capsule: hash URLs (/v1/#/library), so v1's pages never clash with the live site's.
+import { HashRouter as BrowserRouter } from 'react-router-dom';
+import MuseumBanner from '@/museum/MuseumBanner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster as Sonner } from '@/components/ui/sonner';
 import AppErrorBoundary from '@/components/AppErrorBoundary';
@@ -27,6 +29,7 @@ createRoot(document.getElementById("root")!).render(
     <TooltipProvider>
       <Sonner />
       <BrowserRouter>
+        <MuseumBanner />
         {/* Outermost inside the router (it needs the route), so a crash in any
             provider shows the error card instead of a blank page. */}
         <AppErrorBoundary>
