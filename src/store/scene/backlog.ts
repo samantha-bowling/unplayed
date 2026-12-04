@@ -8,7 +8,7 @@ import type { Inventory, StoreItem } from '../data/inventory';
 
 /**
  * The Backlog: the stockroom behind EMPLOYEES ONLY, built out of the player's unopened games.
- * MOCKUP: one room (one acquisition year), day or night, laid out from a seed. The full version
+ * MOCKUP: one room (one release year), day or night, laid out from a seed. The full version
  * strings rooms together oldest-deepest and remembers visits.
  *
  * Its motif is the store's own, not anyone else's: the same teal walls, pink stripe, wood wainscot,
@@ -22,7 +22,7 @@ import type { Inventory, StoreItem } from '../data/inventory';
 export interface BacklogOptions {
   inventory: Inventory;
   mood: 'day' | 'night';
-  /** Which acquisition year this room holds; defaults to the year with the most unopened games. */
+  /** Which release year this room holds; defaults to the year with the most unopened games. */
   year?: string;
   seed?: number;
 }
@@ -35,7 +35,9 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
   const all = [...opts.inventory.shelved, ...opts.inventory.stockroom].filter((i) => !i.extra);
   const byYear = new Map<string, StoreItem[]>();
   all.forEach((i) => {
-    const y = i.acquiredAt?.slice(0, 4);
+    // rooms are release years: acquisition_date is the import time (randomised by the old importer),
+    // so it can't place a game in the year it was bought
+    const y = i.releaseDate?.slice(0, 4);
     if (y) byYear.set(y, [...(byYear.get(y) ?? []), i]);
   });
   const year =
@@ -254,17 +256,17 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
 
   // ---- notes taped to the wall: the year's real numbers. Day: SAM being SAM. Night: the room being sure.
   const unopenedCents = sealed.reduce((t, i) => t + (i.priceCents ?? 0), 0);
-  const oldest = [...sealed].filter((i) => i.acquiredAt).sort((a, b) => a.acquiredAt!.localeCompare(b.acquiredAt!))[0];
-  const days = oldest ? Math.floor((Date.now() - new Date(oldest.acquiredAt!).getTime()) / 86_400_000) : 0;
+  const oldest = [...sealed].filter((i) => i.releaseDate).sort((a, b) => a.releaseDate!.localeCompare(b.releaseDate!))[0];
+  const days = oldest ? Math.floor((Date.now() - new Date(oldest.releaseDate!).getTime()) / 86_400_000) : 0;
   const dayNotes = [
     [`${year}:`, 'THE YEAR OF', 'THE BUNDLE'],
-    [`${bought.length} CAME IN.`, `${sealed.length} NEVER`, 'LEFT.'],
+    [`${bought.length} FROM ${year}.`, `${sealed.length} NEVER`, 'OPENED.'],
     ['IF FOUND', 'PLEASE PLAY'],
     ['DO NOT STACK', 'MORE THAN 6', '(WE DID)'],
     [`$${Math.round(unopenedCents / 100)} OF`, 'SHRINKWRAP', '-SAM'],
   ];
   const nightNotes = [
-    oldest ? ['you bought', oldest.title.slice(0, 14).toLowerCase(), `${days} days ago`] : ['it waited'],
+    oldest ? [oldest.title.slice(0, 14).toLowerCase(), 'came out', `${days} days ago`] : ['it waited'],
     [`${sealed.length} of them`, 'are still', 'waiting'],
     ["it's quieter", 'back here'],
     ['the exit is', 'where you', 'left it'],

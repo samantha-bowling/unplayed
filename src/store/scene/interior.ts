@@ -26,6 +26,10 @@ import { loadCover } from '../engine/shelfArt';
 import { phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
+import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
+import { gradeCardTexture } from '../engine/gradeCard';
+import { sfx } from '../engine/sfx';
+import type { DustGrade } from '../lib/dustGrade';
 import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { loadProp } from '../engine/props';
 import { ShelfArt } from '../engine/shelfArt';
@@ -49,6 +53,8 @@ export type InteriorHit =
   | { kind: 'openbox' }
   | { kind: 'kiosk' }
   | { kind: 'pos' }
+  | { kind: 'grade' }
+  | { kind: 'lights' }
   | { kind: 'egg'; egg: EggId }
   | null;
 
@@ -70,6 +76,8 @@ export interface InteriorOptions {
   overdue?: StoreItem[];
   /** Played under an hour: the Open Box table. */
   openBox?: StoreItem[];
+  /** The library's dust grade, for the inspection card by the door. */
+  dustGrade?: DustGrade;
   onSay?: (lines: string[]) => void;
   onView?: (view: ViewName | 'ask') => void;
 }
@@ -89,6 +97,12 @@ export interface InteriorStage extends Stage {
   setBargains(deals: Array<{ item: StoreItem; discountPercent: number }>): void;
   /** Play an easter egg's in-world bit (a flicker, a sway, a channel change). */
   poke(egg: EggId): PokeResult;
+  /** HIGH SCORES rows for the Turbo Dust cabinet's attract loop (the leaderboard, or your own hours). */
+  setHighScores(title: string, rows: Array<{ name: string; score: string }>): void;
+  /** Closing time: lights out, SAM's gone home, and the unplayed titles drift through the dark aisles. */
+  setClosed(closed: boolean): void;
+  /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
+  lean(target: 'kiosk' | null): void;
 }
 
 interface Slot {
@@ -371,23 +385,29 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // fluorescent troffers set into the grid; one tube at the back is on its way out
   const trofferOn = new THREE.MeshBasicMaterial({ map: trofferTexture(), fog: false });
   const trofferDim = new THREE.MeshBasicMaterial({ map: trofferTexture(true) });
+  const trofferOff = new THREE.MeshBasicMaterial({ color: 0x2a2a30 });
   let flicker: THREE.Mesh | null = null;
+  const troffers: THREE.Mesh[] = [];
   for (let z = -2; z > -D + 1; z -= 3.5)
     for (let x = -3.5; x <= 3.5; x += 3.5) {
       const t = add(new THREE.PlaneGeometry(1.2, 0.6), trofferOn, x, H - 0.005, z);
       t.rotation.x = Math.PI / 2;
+      troffers.push(t);
       if (x === 3.5 && z === -9) flicker = t;
     }
   // flat fill plus pools of light under the front and middle troffers; the back falls off
-  scene.add(new THREE.AmbientLight(0xd6cfc2, 0.85));
-  scene.add(new THREE.HemisphereLight(0xf4f1e2, 0x1f2340, 0.55));
+  const amb = new THREE.AmbientLight(0xd6cfc2, 0.85);
+  const hemi = new THREE.HemisphereLight(0xf4f1e2, 0x1f2340, 0.55);
+  scene.add(amb, hemi);
   const top = new THREE.DirectionalLight(0xf4f1e2, 0.75);
   top.position.set(2, 10, 3);
   scene.add(top);
+  const ceilingLights: THREE.PointLight[] = [];
   for (const [x, z] of [[-3.5, -2], [0, -2], [3.5, -2], [-3.5, -5.5], [0, -5.5], [3.5, -5.5], [0, -9]]) {
     const l = new THREE.PointLight(0xf6f2e4, 5, 7, 1.5);
     l.position.set(x, H - 0.35, z);
     scene.add(l);
+    ceilingLights.push(l);
   }
   let flickerT = 2;
 
@@ -605,6 +625,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   ];
   block(3.9, -2.6, 0.9, 3.1);
   block(4.95, -2.4, 2.2, 3.6); // behind the counter is staff only
+  const staffOnly = blocks[blocks.length - 1]; // ...except for SAM, whose walk grid leaves it out
   // Sam's counter model replaces the code-built one once it loads; the boxes stay as click and
   // walk proxies (hidden, still hit by the raycaster) and as the stand-in if the file is missing
   let alive = true;
@@ -620,6 +641,145 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // things that tick: live CRT screens on the props
   const screenTicks: Array<(t: number) => void> = [];
   let signPokes = 0;
+  // ---- closing time: the names of everything still sealed, drifting through the aisles in the dark
+  let closed = false;
+  const unlitColors = new Map<THREE.MeshBasicMaterial, THREE.Color>();
+  const drift = new THREE.Group();
+  scene.add(drift);
+  type Ghost = { s: THREE.Sprite; age: number; life: number; v: THREE.Vector3 };
+  const ghosts: Ghost[] = [];
+  const sealedTitles = opts.inventory.shelved.filter((i) => !i.played && !i.extra).map((i) => i.title);
+  const ghostColors = ['#a3f7bf', '#ef5dff', '#ffd866', '#9fc8d8'];
+  const placeGhost = (g: Ghost) => {
+    // anywhere in the store but right in your face
+    do g.s.position.set((Math.random() - 0.5) * 10, 0.5 + Math.random() * 2, -0.8 - Math.random() * (D - 2));
+    while (g.s.position.distanceTo(pos) < 3);
+    g.v.set((Math.random() - 0.5) * 0.12, 0.04 + Math.random() * 0.08, (Math.random() - 0.5) * 0.12);
+    g.age = 0;
+    g.life = 7 + Math.random() * 6;
+  };
+  const makeGhost = (title: string, i: number) => {
+    const color = ghostColors[i % ghostColors.length];
+    const text = title.length > 28 ? title.slice(0, 27) + '…' : title;
+    const tex = canvasTexture(256, 32, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      g.font = '22px monospace';
+      g.textAlign = 'center';
+      g.shadowColor = color;
+      g.shadowBlur = 8;
+      g.fillStyle = color;
+      g.fillText(text.toUpperCase(), w / 2, 23);
+    });
+    tex.magFilter = THREE.LinearFilter;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+    s.scale.set(1.6, 0.2, 1);
+    s.layers.set(HI_RES_LAYER);
+    const ghost: Ghost = { s, age: 0, life: 1, v: new THREE.Vector3() };
+    placeGhost(ghost);
+    ghost.age = Math.random() * ghost.life; // start mid-drift, not all at once
+    drift.add(s);
+    ghosts.push(ghost);
+  };
+  const setClosed = (on: boolean) => {
+    if (on === closed) return;
+    closed = on;
+    amb.intensity = on ? 0.1 : 0.85;
+    hemi.intensity = on ? 0.06 : 0.55;
+    // unlit materials (signs, the ceiling, posters) don't care about the lights, so dim them by hand;
+    // neon (transparent, no depth write) stays on, like it would
+    scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (!m || Array.isArray(m) || !(m instanceof THREE.MeshBasicMaterial) || (m.transparent && !m.depthWrite) || o.name === 'screen') return;
+      if (on) {
+        if (!unlitColors.has(m)) unlitColors.set(m, m.color.clone());
+        m.color.copy(unlitColors.get(m)!).multiplyScalar(0.22);
+      } else if (unlitColors.has(m)) m.color.copy(unlitColors.get(m)!);
+    });
+    top.intensity = on ? 0.05 : 0.75;
+    ceilingLights.forEach((l) => (l.visible = !on));
+    troffers.forEach((t) => (t.material = on ? trofferOff : trofferOn));
+    // the exit sign of it all: one tube by the door stays on, dim
+    if (on && troffers[1]) troffers[1].material = trofferDim;
+    if (on) {
+      // a fresh 24 every time you close up
+      ghosts.splice(0).forEach((g) => {
+        g.s.material.map?.dispose();
+        g.s.material.dispose();
+        drift.remove(g.s);
+      });
+      [...sealedTitles].sort(() => Math.random() - 0.5).slice(0, 24).forEach(makeGhost);
+    }
+    drift.visible = on;
+    samLeaves(on);
+  };
+  // ---- SAM clocks out through the front door when you close up, and comes back in when you reopen
+  const DOOR_IN: Pt = [0, -0.45];
+  type Trip = { pts: THREE.Vector3[]; i: number; done: () => void };
+  let trip: Trip | null = null;
+  let samGone = false;
+  const walkSam = (to: Pt, done: () => void) => {
+    const route = samNav().path([sam.position.x, sam.position.z], to);
+    if (!route) return done();
+    trip = { pts: route.slice(1).map(([x, z]) => new THREE.Vector3(x, 0, z)), i: 0, done };
+    clerk.setMode('walk');
+  };
+  const goneFromView = () => {
+    samGone = true;
+    sam.visible = false;
+    sam.position.set(0, -50, 0); // out of the room, so clicks in the dark don't find her
+  };
+  const samLeaves = (leaving: boolean) => {
+    wander = null;
+    clerk.pointAt(null);
+    // reduced motion, or the stand-in: no walk, she's just gone (or back)
+    if (reduce || !clerk.loaded) {
+      trip = null;
+      if (leaving) goneFromView();
+      else {
+        sam.visible = true;
+        samGone = false;
+        resetSam();
+      }
+      return;
+    }
+    if (leaving) {
+      walkSam(DOOR_IN, () => {
+        sfx.bell();
+        goneFromView();
+      });
+    } else if (samGone) {
+      // back in through the door, bell and all, and over to the counter
+      samGone = false;
+      sam.position.set(DOOR_IN[0], 0, DOOR_IN[1]);
+      sam.visible = true;
+      sfx.bell();
+      walkSam([SAM_HOME.x, SAM_HOME.z], resetSam);
+    } else {
+      // reopened before she got out: she turns round and goes back
+      walkSam([SAM_HOME.x, SAM_HOME.z], resetSam);
+    }
+  };
+  const updateTrip = (dt: number) => {
+    if (!trip) return;
+    const t = trip;
+    if (stepSam(t.pts[t.i], dt) && ++t.i >= t.pts.length) {
+      trip = null;
+      t.done();
+    }
+  };
+  const updateGhosts = (dt: number) => {
+    if (!closed) return;
+    ghosts.forEach((g) => {
+      g.age += dt;
+      if (g.age > g.life) placeGhost(g);
+      g.s.position.addScaledVector(g.v, dt);
+      const k = g.age / g.life;
+      // and fade out of the way as you walk up to one
+      const near = Math.min(1, Math.max(0, (g.s.position.distanceTo(pos) - 1.2) / 1.5));
+      (g.s.material as THREE.SpriteMaterial).opacity = (reduce ? 0.7 : Math.min(1, k * 4, (1 - k) * 4)) * 0.85 * near;
+    });
+  };
+  let leanFrom: { p: THREE.Vector3; t: THREE.Vector3 } | null = null;
   /** Short one-off animations (easter eggs): each runs until it returns false. */
   const anims: Array<(dt: number) => boolean> = [];
   const eggs = new Map<EggId, THREE.Object3D>();
@@ -650,13 +810,28 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       return true;
     });
   };
+  // the dust inspection card, framed on the pillar left of the door, facing in
+  if (opts.dustGrade) {
+    // hung by someone in a hurry: a little low, a little left, a few degrees off
+    const frame = box(0.32, 0.42, 0.03, lam(0x3b3848), -1.44, 1.42, -0.03);
+    frame.rotation.z = -0.07;
+    const gradeCard = add(new THREE.PlaneGeometry(0.28, 0.373), new THREE.MeshBasicMaterial({ map: gradeCardTexture(opts.dustGrade), color: 0xe8e4d8 }), -1.44, 1.42, -0.05, Math.PI);
+    gradeCard.rotation.z = 0.07;
+    clickables.push({ obj: gradeCard, hit: { kind: 'grade' } });
+  }
+  // the light switch, on the pillar right of the door: closing time (the store's zen mode)
+  const plate = box(0.09, 0.14, 0.015, lam(0xe8e2d0), 1.43, 1.25, -0.01);
+  const toggle = box(0.025, 0.045, 0.02, lam(0xf6f3ea), 1.43, 1.265, -0.025);
+  clickables.push({ obj: plate, hit: { kind: 'lights' } }, { obj: toggle, hit: { kind: 'lights' } });
   egg(doorGlass, 'door');
   egg(openSign, 'open-sign');
   windowPanes.forEach((p) => clickables.push({ obj: p, hit: { kind: 'egg', egg: 'window' } }));
 
-  // ---- catalog kiosk: the Picker, library-style (opens the terminal). Against the front wall
+  // ---- catalog kiosk: click it and you lean in to its screen, then the full-screen catalog takes over (ui/Catalog). Against the front wall
   // between the ficus and the returns drop, facing into the store: it needs an outlet.
   const KIOSK = { x: -3.3, z: -0.5 };
+  // the kiosk faces into the store (-z); until the model says otherwise, its glass is about here
+  const kioskGlass = { at: new THREE.Vector3(KIOSK.x + 0.13, 1.17, KIOSK.z - 0.16), normal: new THREE.Vector3(0, 0, -1) };
   block(KIOSK.x, KIOSK.z, 0.95, 0.95);
   const kioskScreen = canvasTexture(128, 96, () => {});
   const drawKiosk = (cursor: boolean) => {
@@ -682,6 +857,13 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     if (!alive) return disposeScene(model);
     scene.add(model);
     clickables.push({ obj: model, hit: { kind: 'kiosk' } });
+    // where to lean in to: the glass's centre and the way it faces
+    const glass = model.getObjectByName('screen');
+    if (glass) {
+      model.updateMatrixWorld(true);
+      glass.getWorldPosition(kioskGlass.at);
+      kioskGlass.normal.set(0, 0, 1).applyQuaternion(glass.getWorldQuaternion(new THREE.Quaternion()));
+    }
     let last = -1;
     screenTicks.push((t) => {
       const on = Math.floor(t * 2) % 2 === 0;
@@ -786,7 +968,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
   // flush to the wall under the Slay the Spire poster; its RETURNS sign is on the end facing the counter, so leave a gap to read it
   dress(PROP_URL.returncart, W / 2 - 0.35, -6.0, 1.05, -Math.PI / 2, [0.5, 0.9]);
-  dress(PROP_URL.baskets, 1.75, -0.35, 0.45, 0.25, [0.5, 0.4], (m) => egg(m, 'baskets')); // by the door, between it and Staff Picks
+  dress(PROP_URL.baskets, 1.3, -0.35, 0.45, 0.25, [0.5, 0.4], (m) => egg(m, 'baskets')); // by the door, between it and Staff Picks
   dress(PROP_URL.hightop, -3.1, -D + 0.55, 1.05, 0, [0.8, 0.8]); // beside the arcade cabinets
   dress(PROP_URL.watercooler, -2.45, -D + 0.35, 1.25, 0, [0.5, 0.45]); // under the poster
   dress(PROP_URL.gumball, -1.8, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // the other side of the water cooler
@@ -990,7 +1172,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   });
 
   // ---- staff picks endcap (the Picker, in the world), against the front wall by the counter
-  const SP = 2.75;
+  // far enough from the counter's front end that SAM fits between them on her way out
+  const SP = 2.3;
   box(1.0, 1.5, 0.4, capM, SP, 0.75, -0.55);
   block(SP, -0.55, 1.1, 0.5);
   sign('STAFF PICKS', 1.0, 0.24, '#ef5dff', '#0b0c0b', SP, 1.68, -0.76, Math.PI, 18);
@@ -1002,14 +1185,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const m = box(0.24, 0.34, 0.05, [side, side, side, side, side, face], SP + 0.3 - i * 0.3, 1.1, -0.78);
     if (item) clickables.push({ obj: m, hit: { kind: 'item', item } });
   });
-  const card = canvasTexture(40, 20, (g) => {
-    px(g, '#f6f3ea', 0, 0, 40, 20);
+  // the picks are the old Hidden Gems: critics loved them, nobody here opened them
+  const card = canvasTexture(56, 24, (g) => {
+    px(g, '#f6f3ea', 0, 0, 56, 24);
     g.fillStyle = '#1b1c22';
     g.font = '6px monospace';
-    g.fillText('"its fine i', 2, 8);
-    g.fillText(' guess" -SAM', 2, 16);
+    g.fillText('"critics loved', 2, 8);
+    g.fillText(' these. you', 2, 15);
+    g.fillText(' didnt open em" -S', 2, 22);
   });
-  add(new THREE.PlaneGeometry(0.4, 0.2), new THREE.MeshBasicMaterial({ map: card }), SP, 0.7, -0.77, Math.PI);
+  add(new THREE.PlaneGeometry(0.46, 0.2), new THREE.MeshBasicMaterial({ map: card }), SP, 0.7, -0.77, Math.PI);
 
   // ---- bargain bin: owned games on sale right now (get-sales), decorative until that loads.
   // Against the back wall beside the TV; red-painted plywood, stencilled on the side facing the door.
@@ -1148,6 +1333,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   clickables.push({ obj: stockDoor, hit: { kind: 'stockroom' } });
   sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.2, 0, 16);
   if (inventory.stockroom.length) sign(`STOCKROOM: ${inventory.stockroom.length}`, 0.7, 0.14, '#ffd866', '#0b0c0b', 4.3, 1.42, -D + 0.2, 0, 14);
+  const highScores: { title: string; rows: Array<{ name: string; score: string }> } = { title: 'HIGH SCORES', rows: [] };
   // Arcade cabinets: Sam's models with live marquees (invented titles) and attract-mode screens.
   // The code-built cabinets stand in until (or if) a model doesn't load.
   // screen angles measured off the models (proptools/screenplane.mjs): an area-weighted normal of the glass
@@ -1176,6 +1362,23 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const drawAttract = (t: number) => {
       const g = (attract.image as HTMLCanvasElement).getContext('2d')!;
       px(g, '#07060d', 0, 0, 96, 72);
+      // TURBO DUST spends a third of its loop on the HIGH SCORES table, like a real attract mode
+      if (k === 1 && highScores.rows.length && t % 15 > 10) {
+        g.fillStyle = hex(c);
+        g.font = 'bold 8px monospace';
+        g.textAlign = 'center';
+        g.fillText(highScores.title, 48, 11);
+        g.font = '7px monospace';
+        highScores.rows.slice(0, 5).forEach((r, i) => {
+          g.fillStyle = i === 0 ? '#ffd866' : '#f6f3ea';
+          g.textAlign = 'left';
+          g.fillText(`${i + 1} ${r.name.toUpperCase().slice(0, 9)}`, 6, 24 + i * 10);
+          g.textAlign = 'right';
+          g.fillText(r.score, 90, 24 + i * 10);
+        });
+        attract.needsUpdate = true;
+        return;
+      }
       for (let i = 0; i < 18; i++) px(g, '#2a2650', (i * 37 + Math.floor(t * 20)) % 96, (i * 23) % 40, 1, 1); // stars
       g.fillStyle = hex(c);
       g.font = 'bold 10px monospace';
@@ -1304,16 +1507,26 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   let samYaw = SAM_FACING;
   // ---- SAM's rounds: every minute or two she leaves the counter, does one small thing somewhere
   // up front, and wanders back. Routes go out through the gap at the counter's front end.
-  type Round = { path: Array<[number, number]>; face: number; clip: ClerkClip; lines: string[] };
-  const OUT: Array<[number, number]> = [[4.9, -0.75], [3.2, -0.95]];
+  type Round = { at: Pt; face: number; clip: ClerkClip; lines: string[] };
   const ROUNDS: Round[] = [
-    { path: [...OUT, [2.75, -1.3]], face: 0, clip: 'thoughtful', lines: ['Fixing Staff Picks.', 'Nobody reads these.'] },
-    { path: [...OUT, [1.0, -1.1], [0.3, -0.95]], face: 0, clip: 'look-away', lines: ["Just checking it's still out there."] },
-    { path: [...OUT, [0.0, -1.3], [-1.9, -1.15]], face: 0, clip: 'sigh', lines: ['Somebody returned something. Weird.'] },
-    { path: [...OUT, [0.0, -1.6], [-3.3, -1.45]], face: 0, clip: 'shake-annoyed', lines: ['Rebooting the kiosk. Percussively.'] },
-    { path: [...OUT, [1.6, -2.3], [0.6, -2.65]], face: Math.PI, clip: 'dismiss', lines: ['Open box. Opened, closed, ignored.'] },
-    { path: [...OUT, [3.05, -2.0], [3.05, -4.7], [4.95, -4.7], [4.85, -5.95]], face: Math.PI / 2, clip: 'thoughtful', lines: ['Reshelving. Allegedly.'] },
+    { at: [SP, -1.3], face: 0, clip: 'thoughtful', lines: ['Fixing Staff Picks.', 'Nobody reads these.'] },
+    { at: [0.3, -1.0], face: 0, clip: 'look-away', lines: ["Just checking it's still out there."] },
+    { at: [-1.9, -1.2], face: 0, clip: 'sigh', lines: ['Somebody returned something. Weird.'] },
+    { at: [-3.3, -1.5], face: 0, clip: 'shake-annoyed', lines: ['Rebooting the kiosk. Percussively.'] },
+    { at: [0.6, -2.6], face: Math.PI, clip: 'dismiss', lines: ['Open box. Opened, closed, ignored.'] },
+    { at: [4.85, -6.0], face: Math.PI / 2, clip: 'thoughtful', lines: ['Reshelving. Allegedly.'] },
   ];
+  // Her walk grid: every blocker in the store (not the staff-only zone, that's hers) plus the counter's
+  // real footprint, grown by her half-width. Built on her first round, once every prop has registered.
+  const SAM_RADIUS = 0.26;
+  let nav: NavGrid | null = null;
+  const samNav = () =>
+    (nav ??= createNavGrid(
+      [-W / 2, W / 2, -D, 0],
+      [...blocks.filter((b) => b !== staffOnly), [3.45, 4.35, -4.45, -1.05], [3.9, 5.85, -4.45, -3.55]],
+      SAM_RADIUS,
+    ));
+  const pathLength = (pts: Pt[]) => pts.reduce((t, p, i) => (i ? t + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
   type Wander = { round: Round; pts: THREE.Vector3[]; i: number; stage: 'out' | 'there' | 'back'; wait: number; reacted: boolean };
   let wander: Wander | null = null;
   let nextRound = 30 + Math.random() * 30;
@@ -1327,7 +1540,13 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   resetSam();
   const startRound = () => {
     const round = ROUNDS[Math.floor(Math.random() * ROUNDS.length)];
-    wander = { round, pts: round.path.map(([x, z]) => new THREE.Vector3(x, 0, z)), i: 0, stage: 'out', wait: 0, reacted: false };
+    const route = samNav().path([sam.position.x, sam.position.z], round.at);
+    // no way there, or the only way is a trek round the back of the store: skip it this time
+    if (!route || pathLength(route) > 16) {
+      nextRound = 10;
+      return;
+    }
+    wander = { round, pts: route.slice(1).map(([x, z]) => new THREE.Vector3(x, 0, z)), i: 0, stage: 'out', wait: 0, reacted: false };
     clerk.setMode('walk');
   };
   /** Walk her toward pts[i]; true when she gets there. */
@@ -1364,8 +1583,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         if (pos.distanceTo(sam.position) < 7 && Math.random() < 0.5) say(w.round.lines);
       }
       if (w.wait <= 0) {
+        const route = samNav().path([sam.position.x, sam.position.z], [SAM_HOME.x, SAM_HOME.z]);
         w.stage = 'back';
-        w.pts = [...w.pts.slice(0, -1).reverse(), SAM_HOME.clone()];
+        w.pts = [...(route ?? []).slice(1).map(([x, z]) => new THREE.Vector3(x, 0, z)), SAM_HOME.clone()];
         w.i = 0;
         clerk.setMode('walk');
       }
@@ -1505,6 +1725,24 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     react: (clip: ClerkClip) => clerk.react(clip),
     setBargains,
     setView,
+    setClosed,
+    setHighScores(title, rows) {
+      highScores.title = title;
+      highScores.rows = rows;
+    },
+    lean(target) {
+      if (target === 'kiosk') {
+        if (!leanFrom) leanFrom = { p: tPos.clone(), t: tLook.clone() };
+        ask = null;
+        yawOff = pitchOff = 0;
+        tPos.copy(kioskGlass.at).addScaledVector(kioskGlass.normal, 0.42).setY(kioskGlass.at.y + 0.04);
+        tLook.copy(kioskGlass.at);
+      } else if (leanFrom) {
+        tPos.copy(leanFrom.p);
+        tLook.copy(leanFrom.t);
+        leanFrom = null;
+      }
+    },
     poke(id: EggId): PokeResult {
       const obj = eggs.get(id);
       if (id === 'ficus' && obj) wobble(obj, 'sway', 1.2);
@@ -1551,7 +1789,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       for (let i = anims.length - 1; i >= 0; i--) if (!anims[i](dt)) anims.splice(i, 1);
       screenTicks.forEach((tick) => tick(t));
       // the dying tube: mostly on, then a stutter every few seconds
-      if (flicker && !reduce && (flickerT -= dt) <= 0) {
+      if (flicker && !closed && !reduce && (flickerT -= dt) <= 0) {
         const wasOn = flicker.material === trofferOn;
         flicker.material = wasOn ? trofferDim : trofferOn;
         flickerT = wasOn ? 0.04 + Math.random() * 0.1 : Math.random() < 0.6 ? 0.05 + Math.random() * 0.12 : 3 + Math.random() * 6;
@@ -1599,7 +1837,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         arrow.position.set(featuredPos.x, featuredPos.y + 0.38 + pulse * 0.06, featuredPos.z);
         arrow.rotation.y = t * 3;
       }
-      updateWander(dt);
+      updateGhosts(dt);
+      updateTrip(dt);
+      if (!closed && !trip) updateWander(dt);
       // turn the short way round
       const dYaw = Math.atan2(Math.sin(samYaw - sam.rotation.y), Math.cos(samYaw - sam.rotation.y));
       sam.rotation.y += dYaw * Math.min(1, dt * (wander ? 8 : 5));

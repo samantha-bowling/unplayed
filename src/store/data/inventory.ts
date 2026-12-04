@@ -35,7 +35,7 @@ export interface StoreItem {
   headerUrl: string | null;
   releaseDate: string | null;
   lastPlayed: string | null;
-  /** When it landed in the library (user_games.acquisition_date). */
+  /** user_games.acquisition_date: the import time (randomised by the old importer), NOT the purchase date. Don't date anything by it. */
   acquiredAt: string | null;
   /** Steam's current list price, in cents (games.price_cents). Not what the player paid. */
   priceCents: number | null;

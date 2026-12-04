@@ -3,6 +3,8 @@ import type { Inventory, StoreItem } from '../data/inventory';
 import { pickForMe, searchStock } from '../lib/picker';
 import { CoverArt } from './BoxBack';
 import { lifetimeReceipt } from '../lib/receipt';
+import { fitsMood, moodIds } from '../lib/picker';
+import type { DustGrade } from '../lib/dustGrade';
 import { sfx } from '../engine/sfx';
 import { prefersReducedMotion } from '../engine/timeOfDay';
 
@@ -64,6 +66,8 @@ export function Terminal({
 }) {
   const [pick, setPick] = useState<StoreItem | null>(null);
   const [seen, setSeen] = useState<Set<number>>(new Set());
+  const [mood, setMood] = useState<string | null>(null);
+  const [moodMiss, setMoodMiss] = useState(false);
   const [deck, setDeck] = useState<StoreItem[]>([]);
   const [phase, setPhase] = useState<'idle' | 'spin' | 'landed'>('idle');
   const [scramble, setScramble] = useState('');
@@ -77,8 +81,9 @@ export function Terminal({
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
 
   const roll = () => {
-    const next = pickForMe(inventory, seen);
+    const next = pickForMe(inventory, seen, Math.random, mood);
     if (!next) return;
+    setMoodMiss(!!mood && !fitsMood(next, mood));
     setSeen((s) => new Set(s).add(next.appId));
     setPick(next);
     if (prefersReducedMotion()) {
@@ -146,7 +151,23 @@ export function Terminal({
       {phase === 'idle' && (
         <div className="mt-4">
           <p>&gt; WHAT ARE YOU IN THE MOOD FOR?</p>
-          <p className="text-base opacity-70">&gt; DOESN'T MATTER. I'LL PICK.</p>
+          <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Mood">
+            {[{ id: null, name: 'ANYTHING' }, ...moodIds].map((m) => (
+              <button
+                key={m.name}
+                role="radio"
+                aria-checked={mood === m.id}
+                onClick={() => {
+                  setMood(m.id);
+                  sfx.blip();
+                }}
+                className={`border px-1.5 text-base leading-tight ${mood === m.id ? 'border-unplayed-mint bg-unplayed-mint text-[#0b1a12]' : 'border-unplayed-mint/40 hover:border-unplayed-mint'}`}
+              >
+                {m.name}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-base opacity-70">&gt; {mood ? "FINE. I'LL LOOK." : "DOESN'T MATTER. I'LL PICK."}</p>
           <button autoFocus onClick={roll} className={`${crtButton} mt-3`} disabled={!inventory.shelved.length}>
             &gt; PICK FOR ME
           </button>
@@ -155,27 +176,32 @@ export function Terminal({
       {phase !== 'idle' && (
         <div className="mt-3">
           <p className="text-base opacity-70" aria-live="polite">
-            {phase === 'spin' ? `> SEARCHING THE SHELVES... ${scramble}` : '> TONIGHT YOU ARE RENTING:'}
+            {phase === 'spin' ? `> SEARCHING THE SHELVES... ${scramble}` : moodMiss ? '> NOTHING FIT THAT MOOD. TRY THIS:' : '> TONIGHT YOU ARE RENTING:'}
           </p>
           {deck.length > 0 && (
             <div ref={viewport} className="relative mt-2 h-[112px] overflow-hidden border border-unplayed-mint/40 bg-black/40" aria-hidden="true">
               <div ref={strip} className="absolute left-0 top-[6px] flex will-change-transform" style={{ gap: CARD_GAP }}>
                 {deck.map((item, i) => {
+                  // Every card spins past as the same sealed case: no art, no colour, nothing to guess from.
+                  // Only the one under the needle turns over when it lands.
                   const lit = phase === 'landed' && i === LAND;
                   return (
-                    <div
-                      key={i}
-                      className="relative shrink-0 overflow-hidden border border-black transition-[filter,transform] duration-500"
-                      style={{
-                        width: CARD_W,
-                        height: 96,
-                        filter: lit ? 'none' : 'blur(2.5px) brightness(0.45) saturate(0.3) contrast(1.2)',
-                        transform: lit ? 'scale(1.08)' : 'none',
-                        background: hex(colorOf(item)),
-                      }}
-                    >
-                      <CoverArt item={item} color={colorOf(item)} className="h-full w-full" />
-                      {!lit && <span className="absolute inset-0 grid place-items-center text-4xl text-unplayed-mint/80">?</span>}
+                    <div key={i} className="relative shrink-0 [perspective:400px]" style={{ width: CARD_W, height: 96 }}>
+                      <div
+                        className="absolute inset-0 transition-transform duration-500 [transform-style:preserve-3d]"
+                        style={{ transform: lit ? 'rotateY(180deg) scale(1.08)' : 'none' }}
+                      >
+                        <div className="absolute inset-0 grid place-items-center border border-black bg-[#24212c] [backface-visibility:hidden]">
+                          <div className="absolute inset-x-1 top-1 h-2 bg-[#3a3644]" />
+                          <div className="absolute inset-x-1 bottom-1 h-2 bg-[#3a3644]" />
+                          <span className="text-4xl text-unplayed-mint/70">?</span>
+                        </div>
+                        {lit && (
+                          <div className="absolute inset-0 overflow-hidden border border-black [backface-visibility:hidden] [transform:rotateY(180deg)]" style={{ background: hex(colorOf(item)) }}>
+                            <CoverArt item={item} color={colorOf(item)} className="h-full w-full" />
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -365,6 +391,54 @@ export function Receipt({ inventory, onClose }: { inventory: Inventory; onClose:
           <div className="mx-auto mt-2 h-8 w-48 bg-[repeating-linear-gradient(90deg,#26232c_0_2px,transparent_2px_3px,#26232c_3px_4px,transparent_4px_7px,#26232c_7px_10px,transparent_10px_11px)]" aria-hidden="true" />
         </>
       )}
+    </div>
+  );
+}
+
+const GRADE_INK: Record<DustGrade['grade'], string> = { A: '#1d4f9a', B: '#2a8f5a', C: '#c08a14', D: '#c0601a', F: '#b8263a' };
+
+/** The inspection report behind the grade card: what it's cut from and the five dustiest titles. */
+export function DustReport({ grade, onShowMe, onClose }: { grade: DustGrade; onShowMe: (item: StoreItem) => void; onClose: () => void }) {
+  const worst = Math.max(1, ...grade.dustiest.map((i) => i.dustScore ?? 0));
+  return (
+    <div role="dialog" aria-label="Dust inspection report" className="pointer-events-auto relative w-[min(92vw,380px)] border-2 border-black bg-[#f4f0e2] p-4 font-mono text-[12px] text-[#1b1c22] shadow-[6px_6px_0_#000]">
+      <button onClick={onClose} className="absolute right-2 top-1 px-1 hover:text-unplayed-red" aria-label="Close the report">
+        ✕
+      </button>
+      <div className="flex items-center gap-3 border-b-2 border-black pb-2">
+        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-full border-4 font-vt text-5xl leading-none" style={{ borderColor: GRADE_INK[grade.grade], color: GRADE_INK[grade.grade] }}>
+          {grade.grade}
+        </div>
+        <div>
+          <div className="text-[10px] uppercase opacity-70">County of Unplayed · Dept. of Dust</div>
+          <div className="font-vt text-2xl uppercase leading-none">Inspection report</div>
+        </div>
+      </div>
+      <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5">
+        <dt>Average dust per title</dt>
+        <dd className="text-right">{Math.round(grade.average)}</dd>
+        <dt>Total dust (your Dust Score)</dt>
+        <dd className="text-right">{grade.total.toLocaleString()}</dd>
+        <dt>Titles inspected</dt>
+        <dd className="text-right">{grade.titles}</dd>
+        <dt>Never opened</dt>
+        <dd className="text-right">{grade.sealed}</dd>
+      </dl>
+      <div className="mt-1 text-[10px] opacity-70">Grades on the average: A ≤10 · B ≤20 · C ≤35 · D ≤50 · F above.</div>
+      <div className="mt-3 text-[10px] font-bold uppercase">Violations: dustiest titles</div>
+      <ul className="mt-1">
+        {grade.dustiest.map((item) => (
+          <li key={item.key}>
+            <button onClick={() => onShowMe(item)} className="flex w-full items-center gap-2 py-0.5 text-left hover:bg-black/10">
+              <span className="min-w-0 flex-1 truncate">{item.title}</span>
+              <span className="h-2 w-20 shrink-0 bg-black/10">
+                <span className="block h-full" style={{ width: `${((item.dustScore ?? 0) / worst) * 100}%`, background: GRADE_INK[grade.grade] }} />
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 border-t border-dashed border-black/40 pt-2 text-[11px]">Play any of these to raise your grade. Click one and SAM shows you where it is.</div>
     </div>
   );
 }

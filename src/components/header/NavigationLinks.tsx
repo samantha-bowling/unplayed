@@ -1,6 +1,7 @@
 
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { isDesktop, isStoreEnabled, setHomeView } from '@/store';
 
 const NavigationLinks = () => {
   const { user } = useAuth();
@@ -16,7 +17,24 @@ const NavigationLinks = () => {
         </>
       )}
       <NavLink href="/leaderboard" label="Leaderboard" />
+      {user && isStoreEnabled() && isDesktop() && <StoreLink />}
     </>
+  );
+};
+
+/** Back to the store (desktop): makes it home again for this browser. */
+const StoreLink = () => {
+  const navigate = useNavigate();
+  return (
+    <button
+      onClick={() => {
+        setHomeView('store');
+        navigate('/');
+      }}
+      className="font-vt text-lg uppercase leading-none text-unplayed-mint transition-colors duration-200 hover:text-unplayed-pink"
+    >
+      ▶ The store
+    </button>
   );
 };
 

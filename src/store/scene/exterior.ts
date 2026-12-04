@@ -4,6 +4,8 @@ import { canvasTexture, labelTexture, px } from '../engine/textures';
 import { phaseFor, prefersReducedMotion, type Phase } from '../engine/timeOfDay';
 import { neonOpenTexture, neonWordTexture } from '../engine/neon';
 import { loadProp } from '../engine/props';
+import { gradeCardTexture } from '../engine/gradeCard';
+import type { DustGrade } from '../lib/dustGrade';
 import { assetUrl } from '../engine/assets';
 import {
   asphaltTexture,
@@ -31,6 +33,8 @@ const LOT_TINT: Record<Phase, number> = { night: 0x7a7898, dawn: 0xc8c0cc, day: 
  * glow follow the player's clock unless a phase is forced.
  */
 export interface ExteriorOptions {
+  /** The library's dust grade: the inspection card goes on the pillar left of the door. */
+  dustGrade?: DustGrade;
   phase?: Phase | 'auto';
   onPhase?: (phase: Phase, auto: boolean) => void;
   /** Fires once the walk to the door finishes. */
@@ -40,6 +44,7 @@ export interface ExteriorOptions {
 export interface ExteriorStage extends Stage {
   enter(): void;
   setPhase(phase: Phase | 'auto'): void;
+  setDustGrade(grade: DustGrade | undefined): void;
   /** Hit-test at normalized device coords. */
   hit(ndc: THREE.Vector2): 'door' | null;
 }
@@ -244,6 +249,18 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     ['HOURS', 'MON-SUN', 'WHENEVER', '', 'NO LATE', 'FEES*', '*LIES'].forEach((l, i) => g.fillText(l, 3, 7 + i * 5));
   });
   add(new THREE.PlaneGeometry(0.32, 0.4), new THREE.MeshBasicMaterial({ map: hrs }), 1.25, 1.3, 0.06);
+  // the dust inspection grade, posted where the health department would put it (once the library's in)
+  const gradeM = new THREE.MeshBasicMaterial();
+  const gradeCard = add(new THREE.PlaneGeometry(0.3, 0.4), gradeM, -1.3, 1.27, 0.06);
+  gradeCard.rotation.z = 0.06; // taped up crooked, not quite centred on the pillar
+  const setDustGrade = (g: DustGrade | undefined) => {
+    gradeCard.visible = !!g;
+    if (!g) return;
+    gradeM.map?.dispose();
+    gradeM.map = gradeCardTexture(g);
+    gradeM.needsUpdate = true;
+  };
+  setDustGrade(opts.dustGrade);
 
   // glass door
   const doorMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -427,6 +444,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     enter() {
       entering = true;
     },
+    setDustGrade,
     setPhase(k) {
       forced = k;
       current = '';
