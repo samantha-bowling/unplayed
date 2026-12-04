@@ -10,7 +10,15 @@
 //   Steam's cache-buster, so the URL changes when the art does.
 // games.tags: up to 20 tag names, highest weight first ("Horror", "Roguelike"...).
 //   GetItems returns tag ids; names come from IStoreService/GetTagList (cached).
-// games.library_capsule_checked_at: when both were last fetched from Steam.
+// Prices (US dollars, context country_code US):
+//   - is_free                      -> list 0, today 0
+//   - best_purchase_option         -> list = original_price_in_cents (set when on sale)
+//                                     or final_price_in_cents; today = final; discount
+//   - neither (unlisted / not sold) -> unknown: list and today null
+//   Saved to game_prices (one row per app) and games.price_cents (list price), so
+//   library value, dust and the sales feed all read the same US list price.
+// games.library_capsule_checked_at: when all of the above were last fetched.
+//   Re-checked every 30 days by the enrichment job's top-up.
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 
 const GET_ITEMS_URL = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/";
@@ -19,7 +27,36 @@ const ASSET_BASE = "https://shared.akamai.steamstatic.com/store_item_assets/";
 export const CAPSULE_BATCH = 100; // app ids per GetItems call
 const TAG_COUNT = 20;
 
-export type StoreItemData = { capsule: string | null; tags: string[] | null };
+export type UsPrice = {
+  status: "free" | "priced" | "not_sold";
+  initialCents: number | null; // list price
+  finalCents: number | null; // today's price
+  discountPercent: number;
+};
+
+/** price undefined = Steam doesn't know the app: leave stored prices alone. */
+export type StoreItemData = { capsule: string | null; tags: string[] | null; price?: UsPrice };
+
+const cents = (v: unknown): number | null => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+};
+
+function usPrice(item: any): UsPrice {
+  if (item?.is_free === true) return { status: "free", initialCents: 0, finalCents: 0, discountPercent: 0 };
+  const option = item?.best_purchase_option;
+  const final = cents(option?.final_price_in_cents);
+  if (option && final != null) {
+    const original = cents(option.original_price_in_cents);
+    return {
+      status: "priced",
+      initialCents: original ?? final,
+      finalCents: final,
+      discountPercent: Math.max(0, Math.min(100, Number(option.discount_pct) || 0)),
+    };
+  }
+  return { status: "not_sold", initialCents: null, finalCents: null, discountPercent: 0 };
+}
 
 export type CapsuleLookup =
   | { ok: true; capsules: Map<number, StoreItemData> } // nulls = Steam answered, has none
@@ -92,7 +129,11 @@ export async function fetchLibraryCapsules(appIds: number[]): Promise<CapsuleLoo
     for (const item of items) {
       const appId = Number(item?.id ?? item?.appid);
       if (!capsules.has(appId) || item?.success !== 1) continue;
-      capsules.set(appId, { capsule: capsuleUrl(appId, item?.assets), tags: tagList(item?.tags, names) });
+      capsules.set(appId, {
+        capsule: capsuleUrl(appId, item?.assets),
+        tags: tagList(item?.tags, names),
+        price: usPrice(item),
+      });
     }
     return { ok: true, capsules };
   } catch (err) {
@@ -100,7 +141,7 @@ export async function fetchLibraryCapsules(appIds: number[]): Promise<CapsuleLoo
   }
 }
 
-/** Saves box art, tags and the time they were checked. Returns how many rows failed. */
+/** Saves box art, tags, US prices and the time they were checked. Returns how many rows failed. */
 export async function saveLibraryCapsules(
   supabase: SupabaseClient,
   capsules: Map<number, StoreItemData>,
@@ -113,7 +154,14 @@ export async function saveLibraryCapsules(
       entries.slice(i, i + 10).map(([id, data]) =>
         supabase
           .from("games")
-          .update({ library_capsule: data.capsule, tags: data.tags, library_capsule_checked_at: checkedAt })
+          .update({
+            library_capsule: data.capsule,
+            tags: data.tags,
+            library_capsule_checked_at: checkedAt,
+            // List price in US cents (null = not sold / unknown). A change here
+            // rescores everyone's dust for the game (database trigger).
+            ...(data.price ? { price_cents: data.price.initialCents } : {}),
+          })
           .eq("id", id)
       ),
     );
@@ -122,6 +170,25 @@ export async function saveLibraryCapsules(
         failed++;
         console.error("[steam-capsules] save failed:", r.error.message);
       }
+    }
+  }
+
+  // One price row per app, shared with the sales feed (get-sales).
+  const priceRows = entries
+    .filter(([, data]) => data.price)
+    .map(([id, data]) => ({
+      app_id: id,
+      currency: data.price!.status === "not_sold" ? null : "USD",
+      initial_price_cents: data.price!.initialCents,
+      final_price_cents: data.price!.finalCents,
+      discount_percent: data.price!.discountPercent,
+      last_checked: checkedAt,
+    }));
+  for (let i = 0; i < priceRows.length; i += 500) {
+    const { error } = await supabase.from("game_prices").upsert(priceRows.slice(i, i + 500), { onConflict: "app_id" });
+    if (error) {
+      failed += Math.min(500, priceRows.length - i);
+      console.error("[steam-capsules] price save failed:", error.message);
     }
   }
   return failed;

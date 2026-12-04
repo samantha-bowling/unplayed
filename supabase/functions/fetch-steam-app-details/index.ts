@@ -195,17 +195,22 @@ function adjustDelayTime(success: boolean) {
 }
 
 const CAPSULE_TOP_UP = 200; // games per enrichment run (2 Steam calls)
+const STORE_DATA_MAX_AGE_DAYS = 30; // box art, tags and prices are re-checked monthly
 
 /**
- * Each enrichment run also checks box art for up to CAPSULE_TOP_UP games that were
- * never checked: newly imported games (ahead of their turn in the queue) and games
- * whose enrichment failed. Best-effort; returns what it did.
+ * Each enrichment run also refreshes Steam store data (box art, tags, US prices) for
+ * up to CAPSULE_TOP_UP games: never checked first (newly imported games, ahead of
+ * their turn in the queue; games whose enrichment failed), then any not checked in
+ * the last 30 days. Best-effort; returns what it did.
  */
 async function topUpLibraryCapsules(): Promise<{ checked: number } | { error: string }> {
+  // Never checked first (nulls first), then the oldest checks past 30 days.
+  const staleBefore = new Date(Date.now() - STORE_DATA_MAX_AGE_DAYS * 86_400_000).toISOString();
   const { data, error } = await supabase
     .from("games")
     .select("id")
-    .is("library_capsule_checked_at", null)
+    .or(`library_capsule_checked_at.is.null,library_capsule_checked_at.lt.${staleBefore}`)
+    .order("library_capsule_checked_at", { ascending: true, nullsFirst: true })
     .order("id", { ascending: true })
     .limit(CAPSULE_TOP_UP);
   if (error) {
@@ -240,6 +245,7 @@ async function backfillLibraryCapsules(limit: number): Promise<Response> {
   let checked = 0;
   let found = 0;
   let withTags = 0;
+  let priced = 0;
   let failedSaves = 0;
   let stoppedBecause: string | null = null;
 
@@ -259,6 +265,7 @@ async function backfillLibraryCapsules(limit: number): Promise<Response> {
     for (const item of lookup.capsules.values()) {
       if (item.capsule) found++;
       if (item.tags) withTags++;
+      if (item.price && item.price.status !== "not_sold") priced++;
     }
   }
 
@@ -268,9 +275,9 @@ async function backfillLibraryCapsules(limit: number): Promise<Response> {
     .is("library_capsule_checked_at", null);
 
   console.log(
-    `[capsules] backfill checked=${checked} found=${found} withTags=${withTags} failedSaves=${failedSaves} remaining=${remaining} stopped=${stoppedBecause}`,
+    `[capsules] backfill checked=${checked} found=${found} withTags=${withTags} priced=${priced} failedSaves=${failedSaves} remaining=${remaining} stopped=${stoppedBecause}`,
   );
-  return json({ checked, found, withTags, failedSaves, remaining, stoppedBecause });
+  return json({ checked, found, withTags, priced, failedSaves, remaining, stoppedBecause });
 }
 
 serve(async (req) => {
