@@ -51,8 +51,11 @@ const SteamAuthHandler = () => {
 
     const onLinked = () => {
       queryClient.invalidateQueries({ queryKey: ['profile'] });
-      toast.success('Steam account linked successfully!');
-      navigate('/library', { replace: true });
+      toast.success('Steam account linked successfully!', {
+        description: 'Import your library from the home page to see your numbers.',
+      });
+      // Home has the import button; Library is empty until the first import.
+      navigate('/', { replace: true });
     };
 
     // A result passed in the URL (old steam-auth links redirect here).
@@ -95,7 +98,9 @@ const SteamAuthHandler = () => {
       });
       if (fnError || !data?.status) {
         console.error('[SteamAuth] finish failed:', fnError);
-        setError(errorFor('server_error'));
+        // 401: the Unplayed session expired while the user was on Steam.
+        const httpStatus = (fnError as { context?: { status?: number } } | null)?.context?.status;
+        setError(errorFor(httpStatus === 401 ? 'signed_out' : 'server_error'));
       } else if (data.status === 'linked') {
         onLinked();
       } else {

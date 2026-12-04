@@ -136,38 +136,33 @@ export async function updateExistingGamesPlaytime(
   }
 
   try {
-    // Create a map of game updates
-    const gameUpdates = existingGames.map(game => ({
-      user_id: userId,
-      game_id: game.appid,
-      playtime_minutes: game.playtime_forever || 0,
-      last_played_date: game.rtime_last_played ? 
+    // One database call per 2,000 games (apply_steam_playtime), instead of one
+    // request per game. Playtime only goes up: Steam's lifetime total never
+    // decreases, so a lower value is stale data, and a game marked played in the
+    // app keeps its mark. Games seen again stop counting as removed. Unchanged
+    // rows aren't rewritten.
+    const rows = existingGames.map(game => ({
+      game_id: Number(game.appid),
+      playtime_minutes: Math.max(0, Math.round(Number(game.playtime_forever) || 0)),
+      last_played_date: game.rtime_last_played ?
         new Date(game.rtime_last_played * 1000).toISOString() : null,
     }));
 
-    // Update user_games with only playtime data, preserving everything else
-    for (const update of gameUpdates) {
-      const { error } = await supabase
-        .from('user_games')
-        .update({
-          playtime_minutes: update.playtime_minutes,
-          last_played_date: update.last_played_date,
-          // Back in the Steam library (e.g. a license restored): count it again.
-          removed_at: null,
-        })
-        .eq('user_id', userId)
-        .eq('game_id', update.game_id);
-
+    for (let i = 0; i < rows.length; i += 2000) {
+      const chunk = rows.slice(i, i + 2000);
+      const { data, error } = await supabase.rpc('apply_steam_playtime', {
+        p_user_id: userId,
+        p_rows: chunk,
+      });
       if (error) {
-        result.errors.push(`Failed to update game ${update.game_id}: ${error.message}`);
+        result.errors.push(`Failed to update games ${i + 1}-${i + chunk.length}: ${error.message}`);
       } else {
-        result.existingGamesUpdated++;
+        result.existingGamesUpdated += Number(data) || 0;
       }
-      
-      result.totalProcessed++;
+      result.totalProcessed += chunk.length;
     }
 
-    console.log(`✅ Updated ${result.existingGamesUpdated} existing games`);
+    console.log(`✅ Updated ${result.existingGamesUpdated} changed games of ${rows.length} existing`);
 
   } catch (error) {
     const errorMsg = `Error updating existing games: ${getErrorMessage(error)}`;
@@ -184,16 +179,22 @@ export async function updateExistingGamesPlaytime(
  * state, but left out of every number; a later import that sees them again
  * clears the mark (updateExistingGamesPlaytime).
  *
- * Safety: if Steam returned far fewer games than we have, the response is more
- * likely incomplete than a mass refund, so nothing is marked.
+ * activeGameIds: games on file that aren't already marked removed. (Counting the
+ * already-removed ones made the safety check below trip forever after one big
+ * shrink.)
+ *
+ * Safety: if Steam returned far fewer games than are active on file, the response
+ * is more likely incomplete than a mass refund, so nothing is marked. (Linking a
+ * different Steam account marks the old library removed up front, in steam-auth,
+ * so it never hits this check.)
  */
 export async function markRemovedGames(
   supabase: any,
   userId: string,
-  knownGameIds: Iterable<number>,
+  activeGameIds: Iterable<number>,
   steamGameIds: Set<number>
 ): Promise<{ removed: number; skippedReason: string | null }> {
-  const known = [...knownGameIds];
+  const known = [...activeGameIds];
   const gone = known.filter(id => !steamGameIds.has(id));
   if (gone.length === 0) return { removed: 0, skippedReason: null };
 

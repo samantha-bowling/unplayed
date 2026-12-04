@@ -263,9 +263,10 @@ async function backfillLibraryCapsules(limit: number): Promise<Response> {
     failedSaves += await saveLibraryCapsules(supabase, lookup.capsules);
     checked += lookup.capsules.size;
     for (const item of lookup.capsules.values()) {
+      if (!item.known) continue;
       if (item.capsule) found++;
       if (item.tags) withTags++;
-      if (item.price && item.price.status !== "not_sold") priced++;
+      if (item.price.status !== "not_sold") priced++;
     }
   }
 
@@ -339,19 +340,19 @@ serve(async (req) => {
       
       // Fetch from Steam Store API
       const storeUrl = `https://store.steampowered.com/api/appdetails?appids=${appId}&cc=us&l=english`;
-      const response = await fetch(storeUrl);
+      const response = await fetch(storeUrl, { signal: AbortSignal.timeout(15_000) }); // a hung call can't stall the batch
       
       if (!response.ok) {
         const errorText = await response.text();
         console.error(`Error fetching details for app ${appId}:`, response.status, errorText);
         return new Response(
-          JSON.stringify({ error: "Steam API error", details: errorText }),
+          JSON.stringify({ error: "Steam API error", status: response.status }),
           { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
       
-      const data = await response.json();
-      const details = data[appId];
+      const data = await response.json().catch(() => null);
+      const details = data && typeof data === "object" ? data[appId] : null;
       
       if (!details || !details.success) {
         console.log(`No valid details returned for app ${appId}`);
@@ -498,7 +499,7 @@ serve(async (req) => {
             
             // Fetch from Steam Store API
             const storeUrl = `https://store.steampowered.com/api/appdetails?appids=${appId}&cc=us&l=english`;
-            const response = await fetch(storeUrl);
+            const response = await fetch(storeUrl, { signal: AbortSignal.timeout(15_000) }); // a hung call can't stall the batch
             
             if (!response.ok) {
               console.error(`Error fetching details for app ${appId}:`, response.status);
@@ -524,7 +525,23 @@ serve(async (req) => {
               continue;
             }
             
-            const data = await response.json();
+            const data = await response.json().catch(() => null);
+            if (!data || typeof data !== "object") {
+              // Steam answers a plain "null" when it's throttling appdetails: back
+              // off and put the game back in the queue instead of stranding it.
+              console.log(`Empty reply for app ${appId}; treating as rate limited`);
+              currentDelayMs = adjustDelayTime(false);
+              results.failed++;
+              await supabase
+                .from("steam_app_queue")
+                .update({
+                  status: "pending",
+                  attempts: await incrementAttempts(appId),
+                  last_attempt: new Date().toISOString()
+                })
+                .eq("app_id", appId);
+              continue;
+            }
             const details = data[appId];
             
             // Successfully received response, adjust delay time

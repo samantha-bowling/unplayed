@@ -11,6 +11,7 @@ import { useUserMetrics } from '@/hooks/use-user-metrics';
 import GenreGalaxy from '@/components/GenreGalaxy';
 import HiddenGems from '@/components/HiddenGems';
 import { safePercent } from '@/utils/safe-percent';
+import { isPlayedMinutes, isUnplayedMinutes, UNPLAYED_UNDER_MINUTES } from '@/lib/library-rules';
 
 // Enhanced playtime tier definitions with heat map text colors
 const PLAYTIME_TIERS = [
@@ -95,10 +96,8 @@ const LibraryOverview = () => {
     const completionRate = totalGames > 0 ? Math.round((playedGames / totalGames) * 100) : 0;
 
     // Get most played games (top 3) - use libraryGames for detailed data
-    const playedGamesList = libraryGames.filter(game => {
-      const playtime = game.userGame?.playtime_minutes || 0;
-      return playtime > 0;
-    });
+    // Played = 30+ minutes (src/lib/library-rules.ts), so no game is in two tiers.
+    const playedGamesList = libraryGames.filter(game => isPlayedMinutes(game.userGame?.playtime_minutes));
     
     const mostPlayedGames = playedGamesList
       .sort((a, b) => (b.userGame?.playtime_minutes || 0) - (a.userGame?.playtime_minutes || 0))
@@ -119,13 +118,16 @@ const LibraryOverview = () => {
     // Add unplayed games as a special case (they don't fit in the hour-based tiers)
     const unplayedTier = {
       name: "Unplayed",
-      range: "0h",
+      range: `<${UNPLAYED_UNDER_MINUTES}m`,
       min: 0,
       max: 0,
       color: "bg-gray-600",
       textColor: "text-gray-400", // Cool gray for unplayed
       description: "Games sitting in your library, waiting patiently",
-      count: unplayedGames
+      // Counted from the same live list as the other tiers, so the bars add up.
+      count: libraryGames.length > 0
+        ? libraryGames.filter(game => isUnplayedMinutes(game.userGame?.playtime_minutes)).length
+        : unplayedGames
     };
 
     // Categorize played games into tiers
@@ -247,7 +249,7 @@ const LibraryOverview = () => {
                   </div>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p>Percentage of owned games with any recorded playtime ({stats.playedGames} of {stats.totalGames})</p>
+                  <p>Percentage of owned games played for {UNPLAYED_UNDER_MINUTES} minutes or more ({stats.playedGames} of {stats.totalGames})</p>
                 </TooltipContent>
               </Tooltip>
             </CardContent>

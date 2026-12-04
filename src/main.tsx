@@ -27,17 +27,19 @@ createRoot(document.getElementById("root")!).render(
     <TooltipProvider>
       <Sonner />
       <BrowserRouter>
-        <AuthProvider>
-          <DemoModeProvider>
-            <FullScreenModeProvider>
-              <AudioPlayerProvider>
-                <AppErrorBoundary>
+        {/* Outermost inside the router (it needs the route), so a crash in any
+            provider shows the error card instead of a blank page. */}
+        <AppErrorBoundary>
+          <AuthProvider>
+            <DemoModeProvider>
+              <FullScreenModeProvider>
+                <AudioPlayerProvider>
                   <App />
-                </AppErrorBoundary>
-              </AudioPlayerProvider>
-            </FullScreenModeProvider>
-          </DemoModeProvider>
-        </AuthProvider>
+                </AudioPlayerProvider>
+              </FullScreenModeProvider>
+            </DemoModeProvider>
+          </AuthProvider>
+        </AppErrorBoundary>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

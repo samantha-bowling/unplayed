@@ -304,7 +304,7 @@ const LeaderboardPage = () => {
                         
                         return (
                           <TableRow 
-                            key={entry.user_id}
+                            key={entry.id}
                             className={isCurrentUser ? "bg-unplayed-amber/10" : ""}
                           >
                             <TableCell className="font-medium py-3 px-2 w-24 text-center">

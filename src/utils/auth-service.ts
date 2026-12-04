@@ -296,10 +296,8 @@ export const sanitizeRedirectUrl = (url: string | null): string => {
   if (!url) return defaultRedirect;
   
   try {
-    // If it's a relative URL (starts with /) it's safe
-    if (url.startsWith('/')) return url;
-    
-    // For absolute URLs, check if it's on the same origin
+    // Resolve against our origin: "//other.host" and "/\\other.host" are
+    // other sites even though they start with a slash.
     const urlObj = new URL(url, window.location.origin);
     if (urlObj.origin === window.location.origin) {
       return urlObj.pathname + urlObj.search + urlObj.hash;

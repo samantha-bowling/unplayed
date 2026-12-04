@@ -11,16 +11,19 @@ export type LeaderboardEntry = {
   is_anonymous: boolean;
   dust_score: number;
   clean_score: number;
-  total_games: number;
-  played_games: number;
-  unplayed_games: number;
   library_value_cents: number | null;
   ranking: number | null;
+  clean_ranking: number | null;
   previous_ranking: number | null;
   rank_change: number | null;
   snapshot_date: string;
-  user_id: string;
+  /** Null for anonymous players other than you (see the leaderboard_entries view). */
+  user_id: string | null;
 };
+
+// The leaderboard reads the leaderboard_entries view, not the table: same rows,
+// but anonymous players' user ids are hidden so they can't be looked up.
+const LEADERBOARD_VIEW = 'leaderboard_entries' as const;
 
 type LeaderboardType = 'dust' | 'clean';
 
@@ -60,42 +63,14 @@ export const useLeaderboardData = (type: LeaderboardType) => {
     queryKey: ['leaderboard-last-updated'],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from('leaderboard_snapshots')
+        .from(LEADERBOARD_VIEW)
         .select('snapshot_date')
         .order('snapshot_date', { ascending: false })
         .limit(1)
-        .single();
+        .maybeSingle();
       
       if (error) throw error;
-      return data.snapshot_date;
-    },
-    staleTime: 60 * 1000, // 1 min stale
-    gcTime: 5 * 60 * 1000 // 5 min in cache
-  });
-
-  // Query for previous snapshot date (for calculating rank changes)
-  const previousSnapshotQuery = useQuery({
-    queryKey: ['leaderboard-previous-snapshot', lastUpdatedQuery.data],
-    enabled: !!lastUpdatedQuery.data,
-    queryFn: async () => {
-      const currentDate = lastUpdatedQuery.data;
-      if (!currentDate) return null;
-      
-      const { data, error } = await supabase
-        .from('leaderboard_snapshots')
-        .select('snapshot_date')
-        .lt('snapshot_date', currentDate)
-        .order('snapshot_date', { ascending: false })
-        .limit(1)
-        .single();
-      
-      if (error) {
-        // It's possible there is no previous snapshot yet
-        devLog('No previous snapshot found');
-        return null;
-      }
-      
-      return data.snapshot_date;
+      return (data?.snapshot_date as string | undefined) ?? null;
     },
     staleTime: 60 * 1000, // 1 min stale
     gcTime: 5 * 60 * 1000 // 5 min in cache
@@ -106,7 +81,9 @@ export const useLeaderboardData = (type: LeaderboardType) => {
     return null;
   };
 
-  const orderByColumn = type === 'dust' ? 'dust_score' : 'clean_score';
+  // ranking / clean_ranking are the stored positions: score high to low, ties in a
+  // stable order. Sorting by them keeps pages consistent with the saved ranks.
+  const orderByColumn = type === 'dust' ? 'ranking' : 'clean_ranking';
 
   // Query for total count
   const countQuery = useQuery({
@@ -115,8 +92,8 @@ export const useLeaderboardData = (type: LeaderboardType) => {
       if (!lastUpdatedQuery.data) return 0;
       
       const { count, error } = await supabase
-        .from('leaderboard_snapshots')
-        .select('*', { count: 'exact', head: true })
+        .from(LEADERBOARD_VIEW)
+        .select('id', { count: 'exact', head: true })
         .eq('snapshot_date', lastUpdatedQuery.data);
       
       if (error) throw error;
@@ -133,8 +110,8 @@ export const useLeaderboardData = (type: LeaderboardType) => {
     timeframeFilter: string | null
   ): Promise<LeaderboardQueryResult> => {
     let query = supabase
-      .from('leaderboard_snapshots')
-      .select('id, username, is_anonymous, dust_score, clean_score, ranking, previous_ranking, rank_change, snapshot_date, user_id, total_games');
+      .from(LEADERBOARD_VIEW)
+      .select('id, username, is_anonymous, dust_score, clean_score, ranking, clean_ranking, previous_ranking, rank_change, snapshot_date, user_id, library_value_cents');
     
     // For all-time leaderboard, get the most recent snapshot for each user
     if (!timeframeFilter) {
@@ -143,7 +120,6 @@ export const useLeaderboardData = (type: LeaderboardType) => {
         query = query.eq('snapshot_date', lastUpdatedQuery.data);
       }
     } else {
-      // Apply timeframe filter if needed (though we default to 'all')
       query = query.gte('snapshot_date', timeframeFilter);
     }
     
@@ -151,55 +127,18 @@ export const useLeaderboardData = (type: LeaderboardType) => {
     const from = (pageNumber - 1) * pageSize;
     const to = from + pageSize - 1;
     
-    // Order by the appropriate score column and apply pagination
     const { data, error } = await query
-      .order(orderByColumn, { ascending: false })
-      .order('user_id', { ascending: true }) // Tie-breaker for stable pagination
+      .order(orderByColumn, { ascending: true, nullsFirst: false })
+      .order('id', { ascending: true }) // Tie-breaker for stable pagination
       .range(from, to);
     
     if (error) throw error;
     
-    const results = data || [];
+    // previous_ranking and rank_change are saved with each snapshot by the nightly
+    // job, so no per-row lookups are needed.
+    const results = (data || []) as LeaderboardEntry[];
     const totalCount = countQuery.data || 0;
     const hasMore = (pageNumber * pageSize) < totalCount;
-    
-    // If we have a previous snapshot, fetch rank information to calculate changes
-    if (previousSnapshotQuery.data) {
-      const previousDate = previousSnapshotQuery.data;
-      
-      // For each user in our results, get their previous ranking
-      for (const entry of results) {
-        try {
-          const { data: previousData } = await supabase
-            .from('leaderboard_snapshots')
-            .select('ranking')
-            .eq('user_id', entry.user_id)
-            .eq('snapshot_date', previousDate)
-            .single();
-          
-          if (previousData && entry.ranking !== null) {
-            // Store previous ranking
-            entry.previous_ranking = previousData.ranking;
-            // Calculate rank change (positive means improved, negative means dropped)
-            entry.rank_change = previousData.ranking !== null ? 
-                previousData.ranking - entry.ranking : null;
-          } else {
-            entry.previous_ranking = null;
-            entry.rank_change = null;
-          }
-        } catch (error) {
-          // User might not have existed in the previous snapshot
-          entry.previous_ranking = null;
-          entry.rank_change = null;
-        }
-      }
-    } else {
-      // No previous snapshot data available, set rank changes to null
-      for (const entry of results) {
-        entry.previous_ranking = null;
-        entry.rank_change = null;
-      }
-    }
     
     return {
       data: results as LeaderboardEntry[],
@@ -301,11 +240,6 @@ export const useLeaderboardData = (type: LeaderboardType) => {
       date: lastUpdatedQuery.data,
       isLoading: lastUpdatedQuery.isLoading,
       error: lastUpdatedQuery.error
-    },
-    previousSnapshot: {
-      date: previousSnapshotQuery.data,
-      isLoading: previousSnapshotQuery.isLoading,
-      error: previousSnapshotQuery.error
     },
     pagination: {
       hasMore: queryResult.data?.hasMore || false,

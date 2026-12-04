@@ -76,7 +76,7 @@ const HiddenGems = () => {
                   </div>
                   <span className="text-gray-500">•</span>
                   <span className="text-gray-400">
-                    {game.playtime === 0 ? 'Unplayed' : `${game.playtime}m played`}
+                    {!game.playtime ? 'Unplayed' : isUnplayedMinutes(game.playtime) ? `Unplayed (${game.playtime}m)` : `${game.playtime}m played`}
                   </span>
                 </div>
               </div>

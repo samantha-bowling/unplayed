@@ -17,7 +17,7 @@ const LeaderboardSettingsModal: React.FC<LeaderboardSettingsModalProps> = ({
   open,
   onOpenChange,
 }) => {
-  const { profile, updateProfile, isUpdating } = useProfile();
+  const { profile, updateProfileAsync, isUpdating } = useProfile();
   
   const [selectedVisibility, setSelectedVisibility] = useState(
     profile?.leaderboard_visibility || 'off'
@@ -39,7 +39,7 @@ const LeaderboardSettingsModal: React.FC<LeaderboardSettingsModalProps> = ({
 
   const handleSave = async () => {
     try {
-      await updateProfile({ leaderboard_visibility: selectedVisibility });
+      await updateProfileAsync({ leaderboard_visibility: selectedVisibility });
       toast("Settings saved", {
         description: "Your leaderboard visibility preference has been updated.",
       });

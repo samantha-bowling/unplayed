@@ -106,6 +106,8 @@ async function runCalculationChain(userId: string, authToken: string) {
   return results;
 }
 
+const IMPORT_COOLDOWN_SECONDS = 60;
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, {
@@ -217,6 +219,31 @@ serve(async (req) => {
     
     const userId = userData.id;
     console.log(`✅ Found user ${userId} with Steam ID ${steamId}`);
+
+    // One import per user per IMPORT_COOLDOWN_SECONDS. Claimed atomically, so
+    // repeated or parallel calls can't burn the Steam key's daily quota or pile
+    // up background work.
+    const cooldownCutoff = new Date(Date.now() - IMPORT_COOLDOWN_SECONDS * 1000).toISOString();
+    const { data: claim, error: claimError } = await supabase
+      .from("users")
+      .update({ last_import_at: new Date().toISOString() })
+      .eq("id", userId)
+      .or(`last_import_at.is.null,last_import_at.lt.${cooldownCutoff}`)
+      .select("id");
+    if (claimError) {
+      console.error("Import cooldown claim failed (allowing):", claimError.message);
+    } else if ((claim?.length ?? 0) === 0) {
+      return new Response(JSON.stringify({
+        error: "You just started an import. Give it a minute, then try again.",
+      }), {
+        status: 429,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "application/json",
+          "Retry-After": String(IMPORT_COOLDOWN_SECONDS),
+        }
+      });
+    }
     
     // Get Steam API key
     const STEAM_API_KEY = Deno.env.get("STEAM_API_KEY");
@@ -252,11 +279,13 @@ serve(async (req) => {
       }
       
     } catch (error) {
-      console.error("Steam API error:", error);
+      // Steam request URLs carry the API key, and some runtimes put the URL in
+      // fetch error text: scrub it from logs, and never send error text back.
+      const errorText = getErrorMessage(error).replace(/key=[^&\s)"']+/gi, "key=[redacted]");
+      console.error("Steam API error:", errorText);
       let errorMessage = "Failed to fetch Steam library";
       let helpText = "";
       
-      const errorText = getErrorMessage(error);
       if (errorText.includes('rate limit')) {
         errorMessage = "Steam API rate limit reached";
         helpText = "Please wait a few minutes before trying to import again.";
@@ -273,8 +302,7 @@ serve(async (req) => {
       
       return new Response(JSON.stringify({
         error: errorMessage,
-        helpText: helpText,
-        details: errorText
+        helpText: helpText
       }), {
         status: 502,
         headers: {
@@ -307,11 +335,11 @@ serve(async (req) => {
     
     // Get existing user games. Paged: a single request stops at 1,000 rows, which
     // made games past the first 1,000 look new on every import.
-    const existingUserGames: { game_id: number }[] = [];
+    const existingUserGames: { game_id: number; removed_at: string | null }[] = [];
     for (let from = 0; ; from += 1000) {
       const { data: page, error: existingError } = await supabase
         .from('user_games')
-        .select('game_id')
+        .select('game_id, removed_at')
         .eq('user_id', userId)
         .order('id', { ascending: true })
         .range(from, from + 999);
@@ -325,6 +353,11 @@ serve(async (req) => {
     }
     
     const existingGameIds = new Set(existingUserGames.map(ug => Number(ug.game_id)));
+    // Games on file that still count (not already marked removed): the removal
+    // check compares Steam's list against these only.
+    const activeGameIds = new Set(
+      existingUserGames.filter(ug => ug.removed_at == null).map(ug => Number(ug.game_id))
+    );
     console.log(`📚 User already has ${existingGameIds.size} games imported`);
     
     // Separate new games from existing games
@@ -404,7 +437,7 @@ serve(async (req) => {
           const removal = await markRemovedGames(
             supabase,
             userId,
-            existingGameIds,
+            activeGameIds,
             new Set(steamGames.map((g: any) => Number(g.appid)))
           );
           if (removal.skippedReason) {
@@ -522,10 +555,9 @@ serve(async (req) => {
       });
     }
   } catch (err) {
-    console.error("Unexpected error:", err);
+    console.error("Unexpected error:", getErrorMessage(err).replace(/key=[^&\s)"']+/gi, "key=[redacted]"));
     return new Response(JSON.stringify({
       error: "Unexpected error occurred",
-      details: getErrorMessage(err),
       status: "error"
     }), {
       status: 500,
