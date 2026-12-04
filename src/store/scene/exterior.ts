@@ -19,6 +19,7 @@ const BASE = import.meta.env.BASE_URL;
 const PROPS = {
   trash: `${BASE}models/props/outdoortrash.glb`,
   dropbox: `${BASE}models/props/returnboxoutside.glb`,
+  news: `${BASE}models/props/newspaper.glb`,
 };
 /** Sam's window posters (AI-made), shrunk and sun-faded offline so the detail smears out. */
 const WINDOW_POSTERS = [1, 2, 4, 3].map((n) => `${BASE}textures/posters/poster${n}.png`);
@@ -294,6 +295,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     });
   prop(PROPS.dropbox, DROP.x, DROP.z, 1.25, 0, () => dropStandIn.forEach((m) => (m.visible = false)));
   prop(PROPS.trash, -1.6, 2.45, 0.95, 0.4);
+  prop(PROPS.news, -4.4, 2.55, 1.05, 0.04); // Sam's row of newspaper boxes at the curb, facing the lot
   // a payphone on the left pilaster: back plate, housing, handset, the blue PHONE topper
   const steel = lam(0x9a9ca6);
   box(0.5, 1.1, 0.05, steel, -6.6, 1.45, 0.27);
