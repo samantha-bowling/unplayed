@@ -164,7 +164,7 @@ const DustScorePerGame: React.FC<DustScorePerGameProps> = ({
                       <HelpCircle className="h-4 w-4 text-gray-500 cursor-help" />
                     </TooltipTrigger>
                     <TooltipContent>
-                      <p>Percentage of games in your library that have been played</p>
+                      <p>Percentage of games in your library played for 30 minutes or more</p>
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>

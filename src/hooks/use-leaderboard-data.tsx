@@ -208,15 +208,26 @@ export const useLeaderboardData = (type: LeaderboardType) => {
     devLog('Timeframe changes ignored for all-time leaderboard');
   };
 
-  // Find user rank in the current data. Use the global rank (page offset +
-  // index + 1), matching how LeaderboardPage computes the displayed rank.
+  // Your own rank on the latest board, whether or not you're on the page shown.
+  const rankColumn = type === 'dust' ? 'ranking' : 'clean_ranking';
+  const ownRankQuery = useQuery({
+    queryKey: ['leaderboard-own-rank', type, user?.id, lastUpdatedQuery.data],
+    queryFn: async () => {
+      if (!user || !lastUpdatedQuery.data) return null;
+      const { data, error } = await supabase
+        .from(LEADERBOARD_VIEW)
+        .select('ranking, clean_ranking')
+        .eq('user_id', user.id)
+        .eq('snapshot_date', lastUpdatedQuery.data)
+        .maybeSingle();
+      if (error) throw error;
+      return (data?.[rankColumn] as number | null | undefined) ?? null;
+    },
+    enabled: !!user && !!lastUpdatedQuery.data,
+    staleTime: 60 * 1000,
+  });
+  const userRank = ownRankQuery.data ?? null;
   const leaderboardEntries = queryResult.data?.data || [];
-  const userIndex = user && leaderboardEntries.length > 0 
-    ? leaderboardEntries.findIndex(entry => entry.user_id === user.id) 
-    : -1;
-  const userRank = userIndex >= 0
-    ? (pagination.page - 1) * pagination.pageSize + userIndex + 1
-    : null;
 
   // Update total items when query data changes
   useEffect(() => {
