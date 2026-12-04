@@ -90,6 +90,8 @@ export interface InteriorStage extends Stage {
   setBargains(deals: Array<{ item: StoreItem; discountPercent: number }>): void;
   /** Play an easter egg's in-world bit (a flicker, a sway, a channel change). */
   poke(egg: EggId): PokeResult;
+  /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
+  lean(target: 'kiosk' | null): void;
 }
 
 interface Slot {
@@ -622,6 +624,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // things that tick: live CRT screens on the props
   const screenTicks: Array<(t: number) => void> = [];
   let signPokes = 0;
+  let leanFrom: { p: THREE.Vector3; t: THREE.Vector3 } | null = null;
   /** Short one-off animations (easter eggs): each runs until it returns false. */
   const anims: Array<(dt: number) => boolean> = [];
   const eggs = new Map<EggId, THREE.Object3D>();
@@ -656,9 +659,11 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   egg(openSign, 'open-sign');
   windowPanes.forEach((p) => clickables.push({ obj: p, hit: { kind: 'egg', egg: 'window' } }));
 
-  // ---- catalog kiosk: the Picker, library-style (opens the terminal). Against the front wall
+  // ---- catalog kiosk: click it and you lean in to its screen, then the full-screen catalog takes over (ui/Catalog). Against the front wall
   // between the ficus and the returns drop, facing into the store: it needs an outlet.
   const KIOSK = { x: -3.3, z: -0.5 };
+  // the kiosk faces into the store (-z); until the model says otherwise, its glass is about here
+  const kioskGlass = { at: new THREE.Vector3(KIOSK.x + 0.13, 1.17, KIOSK.z - 0.16), normal: new THREE.Vector3(0, 0, -1) };
   block(KIOSK.x, KIOSK.z, 0.95, 0.95);
   const kioskScreen = canvasTexture(128, 96, () => {});
   const drawKiosk = (cursor: boolean) => {
@@ -684,6 +689,13 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     if (!alive) return disposeScene(model);
     scene.add(model);
     clickables.push({ obj: model, hit: { kind: 'kiosk' } });
+    // where to lean in to: the glass's centre and the way it faces
+    const glass = model.getObjectByName('screen');
+    if (glass) {
+      model.updateMatrixWorld(true);
+      glass.getWorldPosition(kioskGlass.at);
+      kioskGlass.normal.set(0, 0, 1).applyQuaternion(glass.getWorldQuaternion(new THREE.Quaternion()));
+    }
     let last = -1;
     screenTicks.push((t) => {
       const on = Math.floor(t * 2) % 2 === 0;
@@ -1525,6 +1537,19 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     react: (clip: ClerkClip) => clerk.react(clip),
     setBargains,
     setView,
+    lean(target) {
+      if (target === 'kiosk') {
+        if (!leanFrom) leanFrom = { p: tPos.clone(), t: tLook.clone() };
+        ask = null;
+        yawOff = pitchOff = 0;
+        tPos.copy(kioskGlass.at).addScaledVector(kioskGlass.normal, 0.42).setY(kioskGlass.at.y + 0.04);
+        tLook.copy(kioskGlass.at);
+      } else if (leanFrom) {
+        tPos.copy(leanFrom.p);
+        tLook.copy(leanFrom.t);
+        leanFrom = null;
+      }
+    },
     poke(id: EggId): PokeResult {
       const obj = eggs.get(id);
       if (id === 'ficus' && obj) wobble(obj, 'sway', 1.2);

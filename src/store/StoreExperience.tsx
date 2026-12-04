@@ -14,6 +14,8 @@ import { staffPicks } from './lib/picker';
 import { setSfxMuted, sfx } from './engine/sfx';
 import { BoxBack } from './ui/BoxBack';
 import { AskSam, GameList, Receipt, Terminal } from './ui/panels';
+import { Catalog } from './ui/Catalog';
+import { prefersReducedMotion } from './engine/timeOfDay';
 import { SpeechBubble } from './ui/SpeechBubble';
 import { StoreLite } from './ui/StoreLite';
 import { createStoreRadio, radioStartsMuted, STORE_TRACKS, type RadioTrack, type StoreRadio } from './engine/storeRadio';
@@ -43,7 +45,7 @@ const EGG_LABELS: Record<EggId, string> = {
   camera: 'Security camera',
   baskets: 'Baskets',
 };
-type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt';
+type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -175,10 +177,13 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         api.current?.react('dismiss');
         say(["Computer picks. I don't."]);
       } else if (hit.kind === 'kiosk') {
+        // lean in, then the catalog takes over the whole window
         setHeld(null);
-        setPanel('terminal');
+        setPanel('none');
+        api.current?.lean('kiosk');
         api.current?.react('look-away');
-        say(['The kiosk knows everything you own. Creepy, right?']);
+        sfx.channel();
+        window.setTimeout(() => setPanel('catalog'), prefersReducedMotion() ? 0 : 650);
       } else if (hit.kind === 'stockroom') {
         setHeld(null);
         const n = inventory.stockroom.length;
@@ -247,7 +252,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      setPanel('none');
+      // the kiosk catalog uses Escape to go back a screen, and logs itself off
+      setPanel((p) => (p === 'catalog' ? p : 'none'));
       setHeld((h) => {
         if (h) api.current?.spotlight(null);
         return null;
@@ -278,7 +284,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onSay={say}
           onHit={onHit}
           apiRef={api}
-          inputBlocked={panel === 'ask'}
+          inputBlocked={panel === 'ask' || panel === 'catalog'}
           onPanel={setPanel}
           sales={sales}
           status={status}
@@ -319,6 +325,25 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
       {/* panels */}
       <div className="pointer-events-none fixed inset-x-0 bottom-16 flex flex-col items-center gap-3 px-3 sm:items-end sm:pr-6">
+        {panel === 'catalog' && (
+          <Catalog
+            inventory={inventory}
+            onCheckout={(item) => {
+              api.current?.lean(null);
+              doCheckout(item);
+            }}
+            onShowMe={(item) => {
+              api.current?.lean(null);
+              setPanel('none');
+              showMe(item);
+            }}
+            onClose={() => {
+              api.current?.lean(null);
+              setPanel('none');
+              say(['Find anything? No? Cool.']);
+            }}
+          />
+        )}
         {panel === 'receipt' && <Receipt inventory={inventory} onClose={() => setPanel('none')} />}
         {panel === 'terminal' && <Terminal inventory={inventory} onCheckout={doCheckout} onShowMe={showMe} onClose={() => setPanel('none')} />}
         {panel === 'ask' && (
