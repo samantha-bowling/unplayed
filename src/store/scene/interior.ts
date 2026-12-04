@@ -26,6 +26,7 @@ import { loadCover } from '../engine/shelfArt';
 import { phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
+import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
 import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { loadProp } from '../engine/props';
 import { ShelfArt } from '../engine/shelfArt';
@@ -605,6 +606,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   ];
   block(3.9, -2.6, 0.9, 3.1);
   block(4.95, -2.4, 2.2, 3.6); // behind the counter is staff only
+  const staffOnly = blocks[blocks.length - 1]; // ...except for SAM, whose walk grid leaves it out
   // Sam's counter model replaces the code-built one once it loads; the boxes stay as click and
   // walk proxies (hidden, still hit by the raycaster) and as the stand-in if the file is missing
   let alive = true;
@@ -786,7 +788,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
   // flush to the wall under the Slay the Spire poster; its RETURNS sign is on the end facing the counter, so leave a gap to read it
   dress(PROP_URL.returncart, W / 2 - 0.35, -6.0, 1.05, -Math.PI / 2, [0.5, 0.9]);
-  dress(PROP_URL.baskets, 1.75, -0.35, 0.45, 0.25, [0.5, 0.4], (m) => egg(m, 'baskets')); // by the door, between it and Staff Picks
+  dress(PROP_URL.baskets, 1.3, -0.35, 0.45, 0.25, [0.5, 0.4], (m) => egg(m, 'baskets')); // by the door, between it and Staff Picks
   dress(PROP_URL.hightop, -3.1, -D + 0.55, 1.05, 0, [0.8, 0.8]); // beside the arcade cabinets
   dress(PROP_URL.watercooler, -2.45, -D + 0.35, 1.25, 0, [0.5, 0.45]); // under the poster
   dress(PROP_URL.gumball, -1.8, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // the other side of the water cooler
@@ -990,7 +992,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   });
 
   // ---- staff picks endcap (the Picker, in the world), against the front wall by the counter
-  const SP = 2.75;
+  // far enough from the counter's front end that SAM fits between them on her way out
+  const SP = 2.3;
   box(1.0, 1.5, 0.4, capM, SP, 0.75, -0.55);
   block(SP, -0.55, 1.1, 0.5);
   sign('STAFF PICKS', 1.0, 0.24, '#ef5dff', '#0b0c0b', SP, 1.68, -0.76, Math.PI, 18);
@@ -1304,16 +1307,26 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   let samYaw = SAM_FACING;
   // ---- SAM's rounds: every minute or two she leaves the counter, does one small thing somewhere
   // up front, and wanders back. Routes go out through the gap at the counter's front end.
-  type Round = { path: Array<[number, number]>; face: number; clip: ClerkClip; lines: string[] };
-  const OUT: Array<[number, number]> = [[4.9, -0.75], [3.2, -0.95]];
+  type Round = { at: Pt; face: number; clip: ClerkClip; lines: string[] };
   const ROUNDS: Round[] = [
-    { path: [...OUT, [2.75, -1.3]], face: 0, clip: 'thoughtful', lines: ['Fixing Staff Picks.', 'Nobody reads these.'] },
-    { path: [...OUT, [1.0, -1.1], [0.3, -0.95]], face: 0, clip: 'look-away', lines: ["Just checking it's still out there."] },
-    { path: [...OUT, [0.0, -1.3], [-1.9, -1.15]], face: 0, clip: 'sigh', lines: ['Somebody returned something. Weird.'] },
-    { path: [...OUT, [0.0, -1.6], [-3.3, -1.45]], face: 0, clip: 'shake-annoyed', lines: ['Rebooting the kiosk. Percussively.'] },
-    { path: [...OUT, [1.6, -2.3], [0.6, -2.65]], face: Math.PI, clip: 'dismiss', lines: ['Open box. Opened, closed, ignored.'] },
-    { path: [...OUT, [3.05, -2.0], [3.05, -4.7], [4.95, -4.7], [4.85, -5.95]], face: Math.PI / 2, clip: 'thoughtful', lines: ['Reshelving. Allegedly.'] },
+    { at: [SP, -1.3], face: 0, clip: 'thoughtful', lines: ['Fixing Staff Picks.', 'Nobody reads these.'] },
+    { at: [0.3, -1.0], face: 0, clip: 'look-away', lines: ["Just checking it's still out there."] },
+    { at: [-1.9, -1.2], face: 0, clip: 'sigh', lines: ['Somebody returned something. Weird.'] },
+    { at: [-3.3, -1.5], face: 0, clip: 'shake-annoyed', lines: ['Rebooting the kiosk. Percussively.'] },
+    { at: [0.6, -2.6], face: Math.PI, clip: 'dismiss', lines: ['Open box. Opened, closed, ignored.'] },
+    { at: [4.85, -6.0], face: Math.PI / 2, clip: 'thoughtful', lines: ['Reshelving. Allegedly.'] },
   ];
+  // Her walk grid: every blocker in the store (not the staff-only zone, that's hers) plus the counter's
+  // real footprint, grown by her half-width. Built on her first round, once every prop has registered.
+  const SAM_RADIUS = 0.26;
+  let nav: NavGrid | null = null;
+  const samNav = () =>
+    (nav ??= createNavGrid(
+      [-W / 2, W / 2, -D, 0],
+      [...blocks.filter((b) => b !== staffOnly), [3.45, 4.35, -4.45, -1.05], [3.9, 5.85, -4.45, -3.55]],
+      SAM_RADIUS,
+    ));
+  const pathLength = (pts: Pt[]) => pts.reduce((t, p, i) => (i ? t + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
   type Wander = { round: Round; pts: THREE.Vector3[]; i: number; stage: 'out' | 'there' | 'back'; wait: number; reacted: boolean };
   let wander: Wander | null = null;
   let nextRound = 30 + Math.random() * 30;
@@ -1327,7 +1340,13 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   resetSam();
   const startRound = () => {
     const round = ROUNDS[Math.floor(Math.random() * ROUNDS.length)];
-    wander = { round, pts: round.path.map(([x, z]) => new THREE.Vector3(x, 0, z)), i: 0, stage: 'out', wait: 0, reacted: false };
+    const route = samNav().path([sam.position.x, sam.position.z], round.at);
+    // no way there, or the only way is a trek round the back of the store: skip it this time
+    if (!route || pathLength(route) > 16) {
+      nextRound = 10;
+      return;
+    }
+    wander = { round, pts: route.slice(1).map(([x, z]) => new THREE.Vector3(x, 0, z)), i: 0, stage: 'out', wait: 0, reacted: false };
     clerk.setMode('walk');
   };
   /** Walk her toward pts[i]; true when she gets there. */
@@ -1364,8 +1383,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         if (pos.distanceTo(sam.position) < 7 && Math.random() < 0.5) say(w.round.lines);
       }
       if (w.wait <= 0) {
+        const route = samNav().path([sam.position.x, sam.position.z], [SAM_HOME.x, SAM_HOME.z]);
         w.stage = 'back';
-        w.pts = [...w.pts.slice(0, -1).reverse(), SAM_HOME.clone()];
+        w.pts = [...(route ?? []).slice(1).map(([x, z]) => new THREE.Vector3(x, 0, z)), SAM_HOME.clone()];
         w.i = 0;
         clerk.setMode('walk');
       }
