@@ -108,7 +108,7 @@ export function buildHall(opts: HallOptions): HallStage {
     return pr;
   };
   /** A model stretched to w x h x d with its base at (x, y, z), front (+z) turned by ry. The stand-in shows until it lands. */
-  const prop = (name: string, x: number, y: number, z: number, w: number, h: number, d: number, ry = 0, standIn?: THREE.Object3D, parent: THREE.Object3D = scene, unlit = false) => {
+  const prop = (name: string, x: number, y: number, z: number, w: number, h: number, d: number, ry = 0, standIn?: THREE.Object3D, parent: THREE.Object3D = scene, unlit = false, paint?: number) => {
     const g = new THREE.Group();
     g.position.set(x, y, z);
     g.rotation.y = ry;
@@ -125,6 +125,17 @@ export function buildHall(opts: HallOptions): HallStage {
           const mesh = o as THREE.Mesh;
           const old = mesh.material as THREE.MeshLambertMaterial | undefined;
           if (mesh.isMesh && old) mesh.material = new THREE.MeshBasicMaterial({ map: old.map, side: THREE.DoubleSide });
+        });
+      // a model that came without a texture: give this use its own colour
+      if (paint !== undefined)
+        wrap.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          const old = mesh.material as THREE.MeshLambertMaterial | undefined;
+          if (mesh.isMesh && old) {
+            const mat = old.clone();
+            mat.color.setHex(paint);
+            mesh.material = mat;
+          }
         });
       g.add(wrap);
       if (standIn) standIn.visible = false;
@@ -277,13 +288,14 @@ export function buildHall(opts: HallOptions): HallStage {
   const swings: Swing[] = [];
   const rightDoor = (z0: number, z1: number) => {
     const w = z1 - z0;
+    // the door model's handle is on its right, which faces +z here, so it hinges on the z0 edge
     const hinge = new THREE.Group();
-    hinge.position.set(hw + 0.02, 0, z1);
+    hinge.position.set(hw + 0.02, 0, z0);
     scene.add(hinge);
     const door = slab(0, 0, -Math.PI / 2, w, 2.08, 'door-standard', false);
     door.removeFromParent();
     hinge.add(door);
-    door.position.set(0, 0, -w / 2);
+    door.position.set(0, 0, w / 2);
     const fr = new THREE.Group();
     fr.position.set(hw, 0, (z0 + z1) / 2);
     fr.rotation.y = -Math.PI / 2; // faces into the hall
@@ -734,6 +746,11 @@ export function buildHall(opts: HallOptions): HallStage {
   const cutter = box(0.15, 0.03, 0.04, lam(0xe8c440), -1.33, 0.64, STOCK.z1 - 0.15, 0.3);
   click(cutter, note('Box cutter', "(intercom) That's not my box cutter.", "(intercom) It's nobody's. It's been there since the grand opening."));
 
+  // ---- Sam's mop and bucket, parked against the wall between the doorway and the cage
+  const mop = prop('mop', STOCK.x1 - 0.42, 0, -3.95, 0.74, 1.5, 0.77, -Math.PI / 2, box(0.5, 0.4, 0.4, lam(0xe8c440), 0, 0.2, 0));
+  block(STOCK.x1 - 0.42, -3.95, 0.8, 0.78);
+  click(mop, note('Mop', "(intercom) That's Bob's mop.", "(intercom) He's never used it. He just likes knowing where it is."));
+
   // ---- hand truck, leaning by the door; a pallet in the middle
   const truck = new THREE.Group();
   truck.position.set(STOCK.x0 + 0.5, 0, STOCK.z1 - 0.35);
@@ -941,17 +958,16 @@ export function buildHall(opts: HallOptions): HallStage {
     onTop('toaster', 3.38, 0.3, 0.2, 0.19, Math.PI / 2, ['Toaster', "(intercom) That's Bob's toaster. Don't ask what he toasts."]);
 
     // the fridge: built here (Sam's models are static, and it's never opening anyway)
+    // Sam's fridge (it came untextured, so it's painted appliance off-white here), never opening
+    const FW = 0.72;
+    const FH = 1.5;
+    const FD = 0.7;
     const fx = 4.24;
-    const fz = BREAK.z0 + 0.36;
-    const fridge = new THREE.Group();
-    fridge.position.set(fx, 0, fz);
-    scene.add(fridge);
-    const fridgeM = lam(0xe9e6dc);
-    box(0.7, 1.75, 0.66, fridgeM, 0, 0.875, 0, 0, fridge);
-    box(0.68, 0.012, 0.02, lam(0x9a9890), 0, 1.3, 0.335, 0, fridge); // freezer seam
-    box(0.03, 0.3, 0.04, lam(0xb9bdc2), -0.28, 1.5, 0.35, 0, fridge); // handles
-    box(0.03, 0.5, 0.04, lam(0xb9bdc2), -0.28, 0.95, 0.35, 0, fridge);
-    block(fx, fz, 0.72, 0.68);
+    const fz = BREAK.z0 + FD / 2 + 0.02;
+    const fridgeStand = new THREE.Group();
+    box(FW, FH, FD, lam(0xe9e6dc), 0, FH / 2, 0, 0, fridgeStand);
+    const fridge = prop('fridge', fx, 0, fz, FW, FH, FD, 0, fridgeStand, scene, false, 0xf4f0e2);
+    block(fx, fz, FW + 0.02, FD + 0.02);
     const oldestSealed = [...inventory.shelved]
       .filter((i) => !i.played && !i.extra && i.releaseDate)
       .sort((a, b) => (a.releaseDate! < b.releaseDate! ? -1 : 1))[0];
@@ -975,8 +991,8 @@ export function buildHall(opts: HallOptions): HallStage {
       st(38, 78, '#a3f7bf', recent[0] ? ['LAST PLAYED', recent[0].title.split(':')[0].toUpperCase().slice(0, 11), shortDate(recent[0].lastPlayed!)] : ['NOBODY', 'PLAYS', 'ANYTHING'], -0.07);
       st(20, 120, '#f2eedd', ['LABEL YOUR', 'FOOD.', '-MGMT'], 0.03);
     });
-    const stickies = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.37), new THREE.MeshLambertMaterial({ map: stickyTex, transparent: true, alphaTest: 0.3 }));
-    stickies.position.set(0.02, 0.9, 0.334);
+    const stickies = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 1.28), new THREE.MeshLambertMaterial({ map: stickyTex, transparent: true, alphaTest: 0.3 }));
+    stickies.position.set(0.02, FH / 2 + 0.02, FD / 2 + 0.008);
     fridge.add(stickies);
     click(fridge, note('Fridge', "(intercom) Don't open the fridge.", "(intercom) It's been unplugged since 2019. Bob files things in it."));
 
@@ -1184,7 +1200,7 @@ export function buildHall(opts: HallOptions): HallStage {
       swings.forEach((sw) => {
         if (sw.open === sw.target) return;
         sw.open = Math.min(sw.target, sw.open + dt * (opts.reduce ? 10 : 1.6));
-        sw.hinge.rotation.y = -sw.open * 1.45;
+        sw.hinge.rotation.y = sw.open * 1.45; // swings in, away from the hall
       });
       if ((clockTick -= dt) <= 0) {
         clockTick = 15;
