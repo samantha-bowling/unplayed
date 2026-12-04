@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { disposeScene, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, coverTexture, px } from '../engine/textures';
+import { aisleSignTexture, carpetTexture, laminateTexture, pegboardTexture, repeatOf, wainscotTexture, wallPaintTexture } from '../engine/surfaces';
 import { loadCover } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
 import type { Inventory, StoreItem } from '../data/inventory';
@@ -10,9 +11,13 @@ import type { Inventory, StoreItem } from '../data/inventory';
  * MOCKUP: one room (one acquisition year), day or night, laid out from a seed. The full version
  * strings rooms together oldest-deepest and remembers visits.
  *
- * Day is playful: bright tubes, SAM's cardboard signs, jokey notes, towers you could knock over.
- * Night is the same room gone quiet: tubes dying, fog by dust, boxes turned to the wall, notes
- * that know exactly how long it's been.
+ * Its motif is the store's own, not anyone else's: the same teal walls, pink stripe, wood wainscot,
+ * confetti carpet and pegboard gondolas, gone on too long. Aisles signed with years instead of
+ * genres, a wall of return slots where games came back and never got reshelved, shrink-wrapped pallets.
+ *
+ * Day is playful: the store at its tidiest, SAM's cardboard signs, jokey notes, crooked towers.
+ * Night is the same room gone quiet: tubes dying, colour draining, boxes turned to face the pegboard,
+ * notes that know exactly how long it's been.
  */
 export interface BacklogOptions {
   inventory: Inventory;
@@ -40,7 +45,7 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
   const stock = sealed.length ? sealed : all.filter((i) => !i.played).slice(0, 24);
 
   const scene = new THREE.Scene();
-  const fogCol = night ? 0x14140c : 0xe8dca0;
+  const fogCol = night ? 0x0c1412 : 0x9fb8b0;
   scene.background = new THREE.Color(fogCol);
   scene.fog = night ? new THREE.Fog(fogCol, 2, 13) : new THREE.Fog(fogCol, 9, 22);
   const lam = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
@@ -54,66 +59,53 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
   const box = (w: number, h: number, d: number, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0) =>
     add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, ry);
 
-  // ---- surfaces: mono-yellow wallpaper with water stains, damp carpet, low acoustic tile
-  const wallTex = canvasTexture(64, 64, (g, w, h) => {
-    px(g, '#c9b56a', 0, 0, w, h);
-    for (let x = 0; x < w; x += 8) {
-      px(g, '#bfa95e', x, 0, 1, h);
-      for (let y = 0; y < h; y += 8) px(g, '#d2bf74', x + 3, y + ((x / 8) % 2) * 4, 2, 2);
-    }
-    // one faint water stain, running down from the ceiling
-    const sx = Math.floor(rnd() * 50);
-    for (let k = 0; k < 18; k++) px(g, '#b8a25a', sx + Math.floor(rnd() * 8), Math.floor(rnd() * 14), 1, 1 + Math.floor(rnd() * 3));
-  });
-  wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
-  wallTex.repeat.set(4, 1.2);
-  const carpetTex = canvasTexture(64, 64, (g, w, h) => {
-    px(g, '#a8996a', 0, 0, w, h);
-    for (let i = 0; i < 900; i++) px(g, ['#9e8f60', '#b2a374', '#958658'][Math.floor(rnd() * 3)], Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1);
-    for (let i = 0; i < 4; i++) px(g, '#8a7c50', Math.floor(rnd() * 56), Math.floor(rnd() * 56), 6 + Math.floor(rnd() * 6), 4); // damp patches
-  });
-  carpetTex.wrapS = carpetTex.wrapT = THREE.RepeatWrapping;
-  carpetTex.repeat.set(4, 5);
+  // ---- surfaces: the store's own. Night drains them toward grey-green.
+  const tint = (day: number, nite: number) => (night ? nite : day);
+  const floor = add(new THREE.PlaneGeometry(ROOM.w, ROOM.d), lam(tint(0xffffff, 0x8a9a8a), { map: carpetTexture(ROOM.w, ROOM.d) }), 0, 0, -ROOM.d / 2);
+  floor.rotation.x = -Math.PI / 2;
   const ceilTex = canvasTexture(32, 32, (g, w, h) => {
-    px(g, '#d8cfa8', 0, 0, w, h);
-    for (let i = 0; i < 160; i++) px(g, '#c8bf98', Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1);
-    px(g, '#b4ab86', 0, 0, w, 1);
-    px(g, '#b4ab86', 0, 0, 1, h);
+    px(g, '#d0cbb8', 0, 0, w, h);
+    for (let i = 0; i < 160; i++) px(g, '#c2bda8', Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1);
+    px(g, '#a8a290', 0, 0, w, 1);
+    px(g, '#a8a290', 0, 0, 1, h);
   });
   ceilTex.wrapS = ceilTex.wrapT = THREE.RepeatWrapping;
   ceilTex.repeat.set(ROOM.w / 0.6, ROOM.d / 0.6);
-
-  const wallM = lam(night ? 0x8a8a6a : 0xffffff, { map: wallTex });
-  const floor = add(new THREE.PlaneGeometry(ROOM.w, ROOM.d), lam(night ? 0x7a7a60 : 0xffffff, { map: carpetTex }), 0, 0, -ROOM.d / 2);
-  floor.rotation.x = -Math.PI / 2;
-  const ceil = add(new THREE.PlaneGeometry(ROOM.w, ROOM.d), lam(night ? 0x6a6a58 : 0xffffff, { map: ceilTex }), 0, ROOM.h, -ROOM.d / 2);
+  const ceil = add(new THREE.PlaneGeometry(ROOM.w, ROOM.d), lam(tint(0xffffff, 0x6a6e60), { map: ceilTex }), 0, ROOM.h, -ROOM.d / 2);
   ceil.rotation.x = Math.PI / 2;
+  const paint = wallPaintTexture();
+  const wains = wainscotTexture();
+  const stripeM = lam(tint(0xef5dff, 0x6a4a6a));
+  const WAINSCOT = 0.95;
 
-  // walls with doorways: one behind you (the way back), one ahead and one to the right into the next rooms
+  // a wall: teal paint over a pink stripe over wood wainscot, optionally with a doorway
+  const wallSeg = (len: number, cx: number, cz: number, ry: number) => {
+    const up = add(new THREE.PlaneGeometry(len, ROOM.h - WAINSCOT - 0.06), lam(tint(0xffffff, 0x7a8a80), { map: repeatOf(paint, len / 1.2, (ROOM.h - WAINSCOT) / 1.2) }), cx, WAINSCOT + 0.06 + (ROOM.h - WAINSCOT - 0.06) / 2, cz, ry);
+    add(new THREE.PlaneGeometry(len, 0.06), stripeM, cx, WAINSCOT + 0.03, cz, ry);
+    add(new THREE.PlaneGeometry(len, WAINSCOT), lam(tint(0xffffff, 0x7a7468), { map: repeatOf(wains, len / 0.4, 1) }), cx, WAINSCOT / 2, cz, ry);
+    return up;
+  };
   const wall = (w: number, x: number, z: number, ry: number, gapAt?: number, gapW = 1.3) => {
-    if (gapAt === undefined) return add(new THREE.PlaneGeometry(w, ROOM.h), wallM, x, ROOM.h / 2, z, ry);
+    const dir = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry));
+    if (gapAt === undefined) return wallSeg(w, x, z, ry);
     const left = w / 2 + gapAt - gapW / 2;
     const right = w / 2 - gapAt - gapW / 2;
-    const dir = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry));
-    add(new THREE.PlaneGeometry(left, ROOM.h), wallM, x + dir.x * (-w / 2 + left / 2), ROOM.h / 2, z + dir.z * (-w / 2 + left / 2), ry);
-    add(new THREE.PlaneGeometry(right, ROOM.h), wallM, x + dir.x * (w / 2 - right / 2), ROOM.h / 2, z + dir.z * (w / 2 - right / 2), ry);
-    add(new THREE.PlaneGeometry(gapW, ROOM.h - 2.1), wallM, x + dir.x * gapAt, 2.1 + (ROOM.h - 2.1) / 2, z + dir.z * gapAt, ry);
-    // the dark beyond the doorway: a short corridor that fades out
-    const beyond = add(new THREE.PlaneGeometry(gapW, 2.1), new THREE.MeshBasicMaterial({ color: night ? 0x050503 : 0x9c8c54 }), 0, 1.05, 0, ry);
+    wallSeg(left, x + dir.x * (-w / 2 + left / 2), z + dir.z * (-w / 2 + left / 2), ry);
+    wallSeg(right, x + dir.x * (w / 2 - right / 2), z + dir.z * (w / 2 - right / 2), ry);
+    add(new THREE.PlaneGeometry(gapW, ROOM.h - 2.1), lam(tint(0xffffff, 0x7a8a80), { map: paint }), x + dir.x * gapAt, 2.1 + (ROOM.h - 2.1) / 2, z + dir.z * gapAt, ry);
+    // through the doorway: more of the same, darker, then nothing
+    const beyond = add(new THREE.PlaneGeometry(gapW, 2.1), new THREE.MeshBasicMaterial({ color: night ? 0x040606 : 0x2b4a47 }), 0, 1.05, 0, ry);
     beyond.position.set(x + dir.x * gapAt + Math.sin(ry) * -2.5, 1.05, z + dir.z * gapAt + Math.cos(ry) * -2.5);
     return null;
   };
-  wall(ROOM.d, -ROOM.w / 2, -ROOM.d / 2, Math.PI / 2); // left
+  wall(ROOM.d, -ROOM.w / 2, -ROOM.d / 2, Math.PI / 2); // left: the wall of return slots
   wall(ROOM.d, ROOM.w / 2, -ROOM.d / 2, -Math.PI / 2, 1.8); // right, with a doorway
   wall(ROOM.w, 0, -ROOM.d, 0, -1.2); // far, with a doorway
   wall(ROOM.w, 0, 0, Math.PI); // behind you
-  const base = lam(night ? 0x4a4632 : 0x8a7a48);
-  box(ROOM.w, 0.1, 0.02, base, 0, 0.05, -ROOM.d + 0.01);
-  box(0.02, 0.1, ROOM.d, base, -ROOM.w / 2 + 0.01, 0.05, -ROOM.d / 2);
 
   // ---- lights: a grid of troffers. Day: all on. Night: most dead, one flickering, one pool in the middle.
-  const tubeOn = new THREE.MeshBasicMaterial({ color: night ? 0xd8e8c8 : 0xfffbe8, fog: false });
-  const tubeOff = new THREE.MeshBasicMaterial({ color: night ? 0x2a2a22 : 0xb8b090 });
+  const tubeOn = new THREE.MeshBasicMaterial({ color: night ? 0xd8f0e0 : 0xfffbf0, fog: false });
+  const tubeOff = new THREE.MeshBasicMaterial({ color: night ? 0x222a26 : 0xb8b4a0 });
   const troffers: THREE.Mesh[] = [];
   for (let x = -3; x <= 3; x += 3)
     for (let z = -1.8; z >= -ROOM.d + 1; z -= 3) {
@@ -121,18 +113,18 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
       t.rotation.x = Math.PI / 2;
       troffers.push(t);
     }
-  scene.add(new THREE.AmbientLight(night ? 0x5a6248 : 0xfff2cc, night ? 0.8 : 1.25));
+  scene.add(new THREE.AmbientLight(night ? 0x5a6a60 : 0xfff6e8, night ? 0.8 : 1.3));
   const flickers: THREE.Mesh[] = [];
   let pool: THREE.PointLight | null = null;
   if (night) {
     troffers.forEach((t, i) => (t.material = i === 4 ? tubeOn : rnd() < 0.75 ? tubeOff : tubeOn));
     flickers.push(troffers[7] ?? troffers[0]);
-    pool = new THREE.PointLight(0xe8f4d0, 14, 6, 1.4);
+    pool = new THREE.PointLight(0xdff4e8, 14, 6, 1.4);
     pool.position.set(troffers[4].position.x, ROOM.h - 0.3, troffers[4].position.z);
     scene.add(pool);
   } else {
     [-4.5, -8].forEach((z) => {
-      const l = new THREE.PointLight(0xfff0c8, 6, 9);
+      const l = new THREE.PointLight(0xfff4e0, 6, 9);
       l.position.set(0, ROOM.h - 0.3, z);
       scene.add(l);
     });
@@ -169,35 +161,73 @@ export function buildBacklog(opts: BacklogOptions): Stage & { year: string } {
   const cartonM = lam(night ? 0x6a6048 : 0xffffff, { map: cartonTex });
   const carton = (x: number, y: number, z: number, ry: number) => box(0.5, 0.36, 0.4, cartonM, x, y + 0.18, z, ry);
 
-  // warehouse racks along the left wall, boxes face out; at night a few turned to the wall, a few blank
-  const rackM = lam(night ? 0x3a3a40 : 0x5a6a8a);
-  const shelfM = lam(night ? 0x6a6050 : 0xb8a878);
+  // the store's gondolas, two rows running off toward the far wall, this year's boxes face out on both
+  // sides. Night: half the facings empty, some boxes turned to face the pegboard, some covers gone.
+  const peg = pegboardTexture();
+  const lamTex = laminateTexture();
   let k = 0;
-  for (let r = 0; r < 3; r++) {
-    const z0 = -2 - r * 3;
-    [-0.95, 0.95].forEach((dz) => box(0.06, 2.2, 0.06, rackM, -ROOM.w / 2 + 0.55, 1.1, z0 + dz));
-    [-0.95, 0.95].forEach((dz) => box(0.06, 2.2, 0.06, rackM, -ROOM.w / 2 + 0.05, 1.1, z0 + dz));
-    for (let s = 0; s < 4; s++) {
-      const y = 0.15 + s * 0.55;
-      box(0.55, 0.03, 2, shelfM, -ROOM.w / 2 + 0.3, y, z0);
-      for (let b = 0; b < 9; b++) {
-        if (rnd() < 0.18) {
-          if (rnd() < 0.5) carton(-ROOM.w / 2 + 0.3, y + 0.015, z0 - 0.8 + b * 0.2, rnd() * 0.2);
-          b += 2;
-          continue;
-        }
-        const item = stock[k++ % stock.length];
-        const wallward = night && rnd() < 0.3;
-        gameBox(item, -ROOM.w / 2 + 0.45, y + 0.015, z0 - 0.85 + b * 0.2, Math.PI / 2 + (rnd() - 0.5) * 0.1, wallward, night && rnd() < 0.2);
+  [-2.7, 1.9].forEach((gx) => {
+    const L = 2.4;
+    for (let seg = 0; seg < 2; seg++) {
+      const zc = -2.6 - seg * (L + 0.5) - L / 2;
+      box(0.5, 1.9, L, lam(tint(0xffffff, 0x8a8a80), { map: repeatOf(peg, L / 0.5, 1.9 / 0.5) }), gx, 0.95, zc);
+      box(0.92, 1.95, 0.06, lam(tint(0x5d5a68, 0x3a3a40)), gx, 0.975, zc + L / 2 + 0.03);
+      for (let sh = 0; sh < 5; sh++) {
+        const y = 0.2 + sh * 0.36;
+        box(0.9, 0.03, L, lam(tint(0xffffff, 0x8a8a80), { map: repeatOf(lamTex, 1, L / 0.6) }), gx, y, zc);
+        [-1, 1].forEach((side) => {
+          for (let b = 0; b < 11; b++) {
+            if (night ? rnd() < 0.45 : rnd() < 0.1) continue;
+            const item = stock[k++ % stock.length];
+            const bz = zc - L / 2 + 0.12 + b * 0.21;
+            const wallward = night && rnd() < 0.3;
+            gameBox(item, gx + side * 0.4, y + 0.015, bz, side > 0 ? Math.PI / 2 : -Math.PI / 2, wallward, night && rnd() < 0.2);
+          }
+        });
       }
     }
+    // a hanging aisle sign, in the store's style, with a year where the genre goes
+    const SZ = -2.6 - 2.4 - 0.25; // over the gap between the two runs, so it reads from the doorway
+    const sign = add(new THREE.PlaneGeometry(1.1, 0.4), new THREE.MeshBasicMaterial({ map: aisleSignTexture(`AISLE ${year}`, night ? '#5a5060' : '#ffd866'), color: night ? 0x8a8a8a : 0xffffff }), gx, 2.2, SZ);
+    sign.rotation.z = night ? 0.12 : 0;
+    [-0.42, 0.42].forEach((dx) => box(0.012, ROOM.h - 2.4, 0.012, lam(0x8a8794), gx + dx, (2.4 + ROOM.h) / 2, SZ));
+  });
+
+  // the return-slot wall: brushed-steel drops set into the left wall, every one of them full.
+  // What came back piles up under each slot; nobody reshelved it.
+  const steel = lam(tint(0xb8bcc4, 0x5a5e64));
+  for (let r = 0; r < 4; r++) {
+    const z = -1.9 - r * 2.3;
+    box(0.04, 0.34, 0.62, steel, -ROOM.w / 2 + 0.02, 1.15, z);
+    box(0.05, 0.07, 0.48, lam(0x0b0b0b), -ROOM.w / 2 + 0.03, 1.2, z);
+    const label = canvasTexture(32, 8, (g, w, h) => {
+      px(g, night ? '#5a5a3a' : '#ffd866', 0, 0, w, h);
+      g.fillStyle = '#1b1c22';
+      g.font = 'bold 7px monospace';
+      g.fillText('RETURNS', 2, 7);
+    });
+    add(new THREE.PlaneGeometry(0.36, 0.09), lam(0xffffff, { map: label }), -ROOM.w / 2 + 0.05, 1.42, z, Math.PI / 2);
+    const pile = night ? 2 + Math.floor(rnd() * 3) : 4 + Math.floor(rnd() * 6);
+    for (let i = 0; i < pile; i++) {
+      const m = gameBox(stock[k++ % stock.length], -ROOM.w / 2 + 0.25 + rnd() * 0.3, 0, z + (rnd() - 0.5) * 0.6, rnd() * Math.PI, false, night && rnd() < 0.3, 1.5);
+      m.rotation.x = -Math.PI / 2;
+      m.position.y = 0.03 + i * (night ? 0.062 : 0.04);
+    }
   }
+
+  // a shrink-wrapped pallet of the year's boxes, waiting since delivery
+  const palletX = -0.9;
+  const palletZ = -ROOM.d + 1.1;
+  box(1.1, 0.12, 1.0, lam(tint(0x9a7a52, 0x4a3e30)), palletX, 0.06, palletZ);
+  for (let i = 0; i < 3; i++) for (let c = 0; c < 2; c++) carton(palletX - 0.26 + c * 0.52, 0.12 + i * 0.36, palletZ, 0);
+  box(1.12, 1.12, 0.84, new THREE.MeshLambertMaterial({ color: night ? 0x9aa8a4 : 0xe8f0f4, transparent: true, opacity: night ? 0.18 : 0.32, depthWrite: false }), palletX, 0.12 + 0.56, palletZ);
+
   // towers on the floor: cartons stacked 1-3 high with the year's boxes leaning on them, face out,
   // and a flat stack beside. Day: crooked, one fallen. Night: squared up, too neat.
-  const towers = 4 + Math.floor(rnd() * 3);
+  const towers = 3 + Math.floor(rnd() * 2);
   for (let t = 0; t < towers; t++) {
-    const tx = -1.6 + rnd() * 4.6;
-    const tz = -3.2 - rnd() * 6;
+    const tx = -1.6 + rnd() * 2.4;
+    const tz = night ? -5.2 - rnd() * 4 : -3.4 - rnd() * 5.6;
     const ry = night ? 0 : (rnd() - 0.5) * 0.5;
     // at night the pool of light in the middle is kept clear for the one box that stands in it
     if (night && Math.hypot(tx - troffers[4].position.x, tz - troffers[4].position.z) < 1.6) continue;

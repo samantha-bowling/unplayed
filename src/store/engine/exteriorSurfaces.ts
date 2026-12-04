@@ -166,28 +166,95 @@ export function storefrontGlassTexture(phase: Phase, kind: 'shelves' | 'counter'
         }
       });
     }
-    // the reflection: sky colour washing down from the top, plus two glare bands
-    const sky = { night: '#1a1730', dawn: '#d8b4c0', day: '#a8d8f0', dusk: '#8a5070' }[phase];
-    const strength = { night: 0.12, dawn: 0.38, day: 0.55, dusk: 0.3 }[phase];
-    const grad = g.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, sky);
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.globalAlpha = strength;
-    g.fillStyle = grad;
-    g.fillRect(0, 0, W, H);
-    g.globalAlpha = strength * 0.7;
-    g.fillStyle = '#ffffff';
-    [0.2, 0.62].forEach((f, i) => {
-      g.beginPath();
-      const x0 = W * f;
-      const bw = i ? 10 : 18;
-      g.moveTo(x0, 0);
-      g.lineTo(x0 + bw, 0);
-      g.lineTo(x0 + bw - H * 0.5, H);
-      g.lineTo(x0 - H * 0.5, H);
-      g.closePath();
-      g.fill();
-    });
-    g.globalAlpha = 1;
+    glassReflection(g, W, H, phase);
+  });
+}
+
+/** Sky colour washing down the glass from the top, plus two glare bands; strong by day, faint at night. */
+function glassReflection(g: CanvasRenderingContext2D, W: number, H: number, phase: Phase) {
+  // the reflection: sky colour washing down from the top, plus two glare bands
+  const sky = { night: '#1a1730', dawn: '#d8b4c0', day: '#a8d8f0', dusk: '#8a5070' }[phase];
+  const strength = { night: 0.12, dawn: 0.38, day: 0.55, dusk: 0.3 }[phase];
+  const grad = g.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, sky);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.globalAlpha = strength;
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+  g.globalAlpha = strength * 0.7;
+  g.fillStyle = '#ffffff';
+  [0.2, 0.62].forEach((f, i) => {
+    g.beginPath();
+    const x0 = W * f;
+    const bw = i ? 10 : 18;
+    g.moveTo(x0, 0);
+    g.lineTo(x0 + bw, 0);
+    g.lineTo(x0 + bw - H * 0.5, H);
+    g.lineTo(x0 - H * 0.5, H);
+    g.closePath();
+    g.fill();
+  });
+  g.globalAlpha = 1;
+}
+
+/**
+ * The neighbours, open for business (day; the laundromat from dawn): a coin laundry with its rows of
+ * washers and dryers, or a pawn shop with guitars on the wall and a glass counter. Same glass treatment.
+ */
+export function neighbourGlassTexture(phase: Phase, kind: 'laundry' | 'pawn') {
+  const rnd = seeded(kind === 'laundry' ? 41 : 43);
+  const W = 192;
+  const H = 66;
+  return canvasTexture(W, H, (g) => {
+    if (kind === 'laundry') {
+      px(g, '#c8ccc4', 0, 0, W, 12); // ceiling
+      for (let x = 10; x < W; x += 36) px(g, '#f4f8ff', x, 3, 18, 3);
+      px(g, '#d8dcd2', 0, 12, W, 30); // tiled back wall
+      for (let x = 0; x < W; x += 6) px(g, '#c8ccc2', x, 12, 1, 30);
+      // dryers stacked along the back, washers in front
+      for (let x = 4; x < W - 12; x += 15) {
+        px(g, '#eceee8', x, 14, 13, 13);
+        px(g, '#3a4048', x + 3, 17, 7, 7);
+        px(g, '#7ab0c8', x + 4, 18, 5, 5);
+      }
+      px(g, '#9a968c', 0, 42, W, H - 42); // floor
+      for (let x = 2; x < W - 14; x += 17) {
+        px(g, '#f4f4f0', x, 34, 15, 18);
+        px(g, '#2a3038', x + 4, 39, 8, 8);
+        px(g, rnd() > 0.5 ? '#5ac8fa' : '#9ad0e0', x + 5, 40, 6, 6);
+        px(g, '#c8c8c0', x, 34, 15, 2);
+      }
+      px(g, '#ff9f43', W - 20, 20, 14, 30); // soap vending machine
+      px(g, '#f6f3ea', W - 18, 23, 10, 6);
+      px(g, '#d86a2a', 30, 55, 6, 8); // orange plastic chairs
+      px(g, '#d86a2a', 40, 55, 6, 8);
+    } else {
+      px(g, '#3a2a2a', 0, 0, W, 10);
+      for (let x = 14; x < W; x += 44) px(g, '#f4ecd8', x, 3, 16, 3);
+      px(g, '#5a2430', 0, 10, W, 34); // maroon back wall
+      // guitars on hooks
+      for (let x = 8; x < W * 0.55; x += 14) {
+        const c = ['#c87a3a', '#2a2a2a', '#b8263a', '#e8d8b0'][Math.floor(rnd() * 4)];
+        px(g, '#1b1c22', x + 3, 12, 2, 14);
+        px(g, c, x, 25, 8, 10);
+        px(g, c, x + 1, 22, 6, 4);
+      }
+      // stacked TVs and a 'WE BUY GOLD' card
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+        px(g, '#2a2a30', W * 0.62 + c * 14, 16 + r * 12, 12, 10);
+        px(g, rnd() > 0.5 ? '#6a8aa0' : '#3a4a58', W * 0.62 + c * 14 + 2, 18 + r * 12, 8, 6);
+      }
+      px(g, '#ffd866', W * 0.86, 14, 22, 12);
+      g.fillStyle = '#5a1420';
+      g.font = 'bold 5px monospace';
+      g.fillText('WE BUY', W * 0.86 + 2, 19);
+      g.fillText('GOLD', W * 0.86 + 4, 25);
+      px(g, '#4a3a34', 0, 44, W, H - 44); // floor
+      // the glass counter, gold glinting inside
+      px(g, '#9ab8c0', 10, 40, W - 20, 14);
+      px(g, '#6a8890', 10, 40, W - 20, 2);
+      for (let i = 0; i < 40; i++) px(g, rnd() > 0.4 ? '#ffd866' : '#f6f3ea', 12 + Math.floor(rnd() * (W - 24)), 44 + Math.floor(rnd() * 8), 1, 1);
+    }
+    glassReflection(g, W, H, phase);
   });
 }

@@ -1138,9 +1138,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   if (inventory.stockroom.length) sign(`STOCKROOM: ${inventory.stockroom.length}`, 0.7, 0.14, '#ffd866', '#0b0c0b', 4.3, 1.42, -D + 0.2, 0, 14);
   // Arcade cabinets: Sam's models with live marquees (invented titles) and attract-mode screens.
   // The code-built cabinets stand in until (or if) a model doesn't load.
+  // screen angles measured off the models (proptools/screenplane.mjs): an area-weighted normal of the glass
   const CABINETS = [
-    { x: -5.2, color: 0xa3f7bf, title: 'MALL RATS 2000', url: PROP_URL.arcade2, marquee: { center: [0, 1.785, 0.152], size: [0.56, 0.19] }, screen: { center: [0, 1.285, 0.05], size: [0.42, 0.3], tilt: -0.27 } },
-    { x: -4.2, color: 0xef5dff, title: 'TURBO DUST', url: PROP_URL.arcade1, marquee: { center: [0, 1.78, 0.225], size: [0.61, 0.17] }, screen: { center: [0, 1.27, 0.115], size: [0.44, 0.32], tilt: -0.165 } },
+    { x: -5.2, color: 0xa3f7bf, title: 'MALL RATS 2000', url: PROP_URL.arcade2, marquee: { center: [0, 1.785, 0.152], size: [0.56, 0.19] }, screen: { center: [0, 1.291, 0.038], size: [0.42, 0.3], tilt: -0.5 } },
+    { x: -4.2, color: 0xef5dff, title: 'TURBO DUST', url: PROP_URL.arcade1, marquee: { center: [0, 1.78, 0.225], size: [0.61, 0.17] }, screen: { center: [0, 1.286, 0.09], size: [0.44, 0.32], tilt: -0.37 } },
   ] as const;
   CABINETS.forEach((cab, k) => {
     const { x, color: c, title } = cab;
