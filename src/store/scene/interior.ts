@@ -61,6 +61,10 @@ export type InteriorHit =
   | { kind: 'photo' }
   | { kind: 'egg'; egg: EggId }
   | { kind: 'backlog-exit' }
+  // back of house (scene/hall): the door out to the sales floor, the emergency exit, and things with a line
+  | { kind: 'hall-door' }
+  | { kind: 'emergency-exit' }
+  | { kind: 'note'; label: string; lines: string[] }
   | null;
 
 /** Little things to poke at in the front of the store. */
@@ -113,8 +117,12 @@ export interface InteriorStage extends Stage {
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
   lean(target: 'kiosk' | 'photo' | null): void;
   /** Through EMPLOYEES ONLY into the Backlog (Bob's room), or back out to the sales floor. */
+  /** In through EMPLOYEES ONLY, to the hall. */
   enterBacklog(): void;
+  /** Back out to the sales floor from anywhere behind EMPLOYEES ONLY. */
   leaveBacklog(): void;
+  /** The doors back there: the emergency exit (hall to Backlog), the Backlog's EXIT (back to the hall). */
+  door(which: 'emergency-exit' | 'backlog-exit'): void;
   readonly inBacklog: boolean;
 }
 
@@ -311,7 +319,11 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const wall = (w: number, h: number, d: number, x: number, y: number, z: number) => box(w, h, d, lam(0xffffff, { map: repeatOf(paint, Math.max(w, d) / 2, h / 2) }), x, y, z);
   const WAIN = 0.98;
   const panel = (len: number, x: number, z: number, ry: number) => add(new THREE.PlaneGeometry(len, WAIN), lam(0xffffff, { map: repeatOf(wainscot, len / 0.6, 1) }), x, WAIN / 2, z, ry);
-  wall(W, H, 0.2, 0, H / 2, -D);
+  // the back wall, open where EMPLOYEES ONLY is (x 3.8 to 4.8), so the door swings into a real hallway
+  const EMP = { x0: 3.8, x1: 4.8, top: 2.1 };
+  wall(EMP.x0 + W / 2, H, 0.2, (EMP.x0 - W / 2) / 2, H / 2, -D);
+  wall(W / 2 - EMP.x1, H, 0.2, (EMP.x1 + W / 2) / 2, H / 2, -D);
+  wall(EMP.x1 - EMP.x0, H - EMP.top, 0.2, (EMP.x0 + EMP.x1) / 2, (H + EMP.top) / 2, -D);
   wall(0.2, H, D, -W / 2, H / 2, -D / 2);
   wall(0.2, H, D, W / 2, H / 2, -D / 2);
   // front wall: store windows either side of the door, matching the storefront outside
@@ -327,13 +339,15 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     wall(winW + 0.1, H - WIN.y1, 0.2, s * winX, (H + WIN.y1) / 2, 0.1); // header
   });
   wall(DOORWAY.half * 2, H - DOORWAY.top, 0.2, 0, (H + DOORWAY.top) / 2, 0.1); // over the door
-  panel(W - 0.2, 0, -D + 0.105, 0);
+  panel(EMP.x0 - (-W / 2 + 0.1), (EMP.x0 + (-W / 2 + 0.1)) / 2, -D + 0.105, 0);
+  panel(W / 2 - 0.1 - EMP.x1, (EMP.x1 + W / 2 - 0.1) / 2, -D + 0.105, 0);
   panel(D, -W / 2 + 0.105, -D / 2, Math.PI / 2);
   panel(D, W / 2 - 0.105, -D / 2, -Math.PI / 2);
   // magenta chair rail on top of the panelling
   const stripe = lam(0xef5dff);
   [-W / 2 + 0.11, W / 2 - 0.11].forEach((x) => box(0.02, 0.14, D, stripe, x, 1.05, -D / 2));
-  box(W, 0.14, 0.02, stripe, 0, 1.05, -D + 0.11);
+  box(EMP.x0 + W / 2, 0.14, 0.02, stripe, (EMP.x0 - W / 2) / 2, 1.05, -D + 0.11);
+  box(W / 2 - EMP.x1, 0.14, 0.02, stripe, (EMP.x1 + W / 2) / 2, 1.05, -D + 0.11);
 
   // daylight through the front door follows the player's clock
   // the lot outside, seen through the windows and the door; repainted when the time of day changes
@@ -1492,17 +1506,69 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
 
   // ---- back wall: stockroom, arcade corner, the store pet
   // hinged on its left edge so it can open a crack onto the dark behind it (the Backlog)
-  add(new THREE.PlaneGeometry(0.96, 2.08), new THREE.MeshBasicMaterial({ color: 0x050706 }), 4.3, 1.04, -D + 0.104);
+  // behind it: the start of the back hallway, lights off (the motion sensors are further in), so it
+  // reads as somewhere real when the door swings open, not a painted-black hole
+  {
+    const hx = (EMP.x0 + EMP.x1) / 2;
+    const len = 3.2;
+    const hzc = -D - 0.1 - len / 2;
+    const dark = (c: number) => new THREE.MeshBasicMaterial({ color: c });
+    const blk = canvasTexture(32, 16, (g, w, h) => {
+      px(g, '#3a3c38', 0, 0, w, h);
+      g.fillStyle = '#2c2e2a';
+      g.fillRect(0, 7, w, 1);
+      g.fillRect(0, 15, w, 1);
+      g.fillRect(15, 0, 1, 8);
+      g.fillRect(31, 0, 1, 8);
+      g.fillRect(7, 8, 1, 8);
+      g.fillRect(23, 8, 1, 8);
+    });
+    const hallWall = (l: number, x: number, z: number, ry: number) => add(new THREE.PlaneGeometry(l, H), new THREE.MeshBasicMaterial({ map: repeatOf(blk, l / 0.8, H / 0.4) }), x, H / 2, z, ry);
+    add(new THREE.PlaneGeometry(1.8, len), dark(0x2e2c27), hx, 0.002, hzc).rotation.x = -Math.PI / 2;
+    add(new THREE.PlaneGeometry(1.8, len), dark(0x1e201e), hx, H, hzc).rotation.x = Math.PI / 2;
+    hallWall(len, hx - 0.9, hzc, Math.PI / 2);
+    hallWall(len, hx + 0.9, hzc, -Math.PI / 2);
+    hallWall(1.8, hx, -D - 0.1 - len, 0);
+    // the reveal through the wall's thickness
+    [EMP.x0, EMP.x1].forEach((x, i) => add(new THREE.PlaneGeometry(0.2, EMP.top), dark(0x2a2c28), x, EMP.top / 2, -D, i ? -Math.PI / 2 : Math.PI / 2));
+    // a sliver of the time clock's red at the far end, so it's clearly a place
+    add(new THREE.PlaneGeometry(0.14, 0.05), dark(0x8a1a18), hx + 0.88, 1.53, -D - 1.25, -Math.PI / 2);
+  }
+  // its frame: hollow-metal jambs and head wrapping the wall, with a stop and a casing lip
+  {
+    const frameM = lam(0x5d646c);
+    // snug to the door: a slim face, and deep enough to wrap the whole wall
+    const F = 0.045;
+    const z0 = -D - 0.1;
+    const z1 = -D + 0.16;
+    const dz = z1 - z0;
+    const cz = (z0 + z1) / 2;
+    [-1, 1].forEach((s) => {
+      box(F, 2.1 + F, dz, frameM, 4.3 + s * (0.5 + F / 2), (2.1 + F) / 2, cz);
+      box(0.015, 2.1 + F + 0.015, 0.01, frameM, 4.3 + s * (0.5 + F + 0.0075), (2.1 + F + 0.015) / 2, z1 - 0.005);
+    });
+    box(1.0 + F * 2, F, dz, frameM, 4.3, 2.1 + F / 2, cz);
+    box(1.0 + F * 2 + 0.03, 0.015, 0.01, frameM, 4.3, 2.1 + F + 0.0075, z1 - 0.005);
+  }
   const doorHinge = new THREE.Group();
-  doorHinge.position.set(3.8, 0, -D + 0.15);
+  doorHinge.position.set(3.8, 0, -D + 0.1); // the door sits in the frame, just behind its face
   scene.add(doorHinge);
   const stockDoor = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.1, 0.08), lam(0x5a5f6b));
   stockDoor.position.set(0.5, 1.05, 0);
   doorHinge.add(stockDoor);
   clickables.push({ obj: stockDoor, hit: { kind: 'stockroom' } });
   stockDoor.updateWorldMatrix(true, false);
-  stockDoor.attach(sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.2, 0, 16));
-  if (inventory.stockroom.length) stockDoor.attach(sign(`STOCKROOM: ${inventory.stockroom.length}`, 0.7, 0.14, '#ffd866', '#0b0c0b', 4.3, 1.42, -D + 0.2, 0, 14));
+  stockDoor.attach(sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.15, 0, 16));
+  if (inventory.stockroom.length) stockDoor.attach(sign(`STOCKROOM: ${inventory.stockroom.length}`, 0.7, 0.14, '#ffd866', '#0b0c0b', 4.3, 1.42, -D + 0.15, 0, 14));
+  // Sam's door model (its own EMPLOYEES ONLY sign printed on); the code slab stays as the click target
+  const ourSign = stockDoor.children[0];
+  loadProp(`${import.meta.env.BASE_URL}models/props/door-employee.glb`, { fit: { min: [0, 0, -0.045], max: [1.0, 2.1, 0.045] } }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    doorHinge.add(model);
+    (stockDoor.material as THREE.Material).visible = false;
+    if (ourSign) ourSign.visible = false;
+  });
   const highScores: { title: string; rows: Array<{ name: string; score: string }> } = { title: 'HIGH SCORES', rows: [] };
   // Arcade cabinets: Sam's models with live marquees (invented titles) and attract-mode screens.
   // The code-built cabinets stand in until (or if) a model doesn't load.
@@ -1769,8 +1835,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     }
   };
 
-  // ---- the Backlog, behind EMPLOYEES ONLY (scene/backroom): Bob's room. The store keeps running
-  // underneath; while you're back there this stage hands the renderer the Backlog's scene and camera.
+  // ---- behind EMPLOYEES ONLY (scene/backroom): the hall and stockroom (scene/hall), and past the
+  // emergency exit, the Backlog, Bob's room. The store keeps running underneath; while you're back
+  // there this stage hands the renderer that scene and camera.
   const keys = new Set<string>();
   const backroom = createBackroom({
     inventory,
@@ -1781,6 +1848,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     closed: () => closed,
     reduce,
     onLeave: () => leaveBacklog(),
+    blink: (then) => {
+      opts.onBlink?.();
+      window.setTimeout(() => {
+        if (!alive) return;
+        keys.clear();
+        then();
+        backroom.camera.aspect = camera.aspect;
+        backroom.camera.updateProjectionMatrix();
+      }, 200);
+    },
     returnSam: () => {
       scene.add(sam);
       resetSam();
@@ -1983,6 +2060,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     },
     enterBacklog,
     leaveBacklog,
+    door(which) {
+      if (which === 'emergency-exit') backroom.toBacklog();
+      else backroom.fromBacklog();
+    },
     colorFor,
     react: (clip: ClerkClip) => clerk.react(clip),
     setBargains,

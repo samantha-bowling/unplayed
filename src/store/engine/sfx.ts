@@ -88,6 +88,11 @@ export const sfx = {
     tone(240, 0.5, { type: 'square', gain: 0.02 });
     noise(0.05, { gain: 0.2, freq: 3000, at: 0.02 });
   },
+  /** A fluorescent tube catching: starter ticks, then the hum. */
+  flicker: () => {
+    [0, 0.1, 0.19, 0.42].forEach((at) => noise(0.03, { at, gain: 0.14, freq: 2600, q: 2 }));
+    tone(120, 0.7, { type: 'sawtooth', gain: 0.02, at: 0.45 });
+  },
   /** Knuckles on plate glass. */
   knock: () => [0, 0.16, 0.3].forEach((at) => noise(0.07, { at, gain: 0.35, freq: 900, q: 3 })),
   /** Plastic leaves. */
