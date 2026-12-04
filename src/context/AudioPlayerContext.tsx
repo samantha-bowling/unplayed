@@ -85,11 +85,12 @@ function audioPlayerReducer(state: AudioPlayerState, action: AudioPlayerAction):
       return { ...state, frequencyData: action.payload };
     case 'SET_ERROR':
       return { ...state, status: 'error', errorMessage: action.payload };
-    case 'TOGGLE_REPEAT':
+    case 'TOGGLE_REPEAT': {
       const modes: RepeatMode[] = ['off', 'one', 'all'];
       const currentIndex = modes.indexOf(state.repeatMode);
       const nextMode = modes[(currentIndex + 1) % modes.length];
       return { ...state, repeatMode: nextMode };
+    }
     default:
       return state;
   }

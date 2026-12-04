@@ -41,7 +41,7 @@ export function extractImageHashFromUrl(steamUrl: string): string | null {
   if (!steamUrl || steamUrl === '/placeholder.svg') return null;
   
   // Match pattern: https://media.steampowered.com/steamcommunity/public/images/apps/{appid}/{hash}.jpg
-  const match = steamUrl.match(/\/apps\/\d+\/([^\/]+)\.jpg$/);
+  const match = steamUrl.match(/\/apps\/\d+\/([^/]+)\.jpg$/);
   return match ? match[1] : null;
 }
 

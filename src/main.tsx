@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster as Sonner } from '@/components/ui/sonner';
+import AppErrorBoundary from '@/components/AppErrorBoundary';
 
 // Create a client with stale time to prevent too many re-fetches
 const queryClient = new QueryClient({
@@ -30,7 +31,9 @@ createRoot(document.getElementById("root")!).render(
           <DemoModeProvider>
             <FullScreenModeProvider>
               <AudioPlayerProvider>
-                <App />
+                <AppErrorBoundary>
+                  <App />
+                </AppErrorBoundary>
               </AudioPlayerProvider>
             </FullScreenModeProvider>
           </DemoModeProvider>

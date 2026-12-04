@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/pagination";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, Settings, Crown, Trophy, Info, RotateCcw } from "lucide-react";
-import RankChangeIndicator from "@/components/RankChangeIndicator";
 import LeaderboardSettingsModal from "@/components/LeaderboardSettingsModal";
 import LeaderboardWelcomeModal from "@/components/LeaderboardWelcomeModal";
 import { useProfile } from "@/hooks/use-profile";
