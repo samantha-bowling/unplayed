@@ -1,6 +1,21 @@
 import * as THREE from 'three';
 import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, coverTexture, fittedLabelTexture, hex, labelTexture, px } from '../engine/textures';
+import {
+  aisleSignTexture,
+  carpetTexture,
+  ceilingTexture,
+  counterFrontTexture,
+  counterTopTexture,
+  laminateTexture,
+  pegboardTexture,
+  priceRailTexture,
+  repeatOf,
+  trofferTexture,
+  wainscotTexture,
+  wallPaintTexture,
+  wornPathTexture,
+} from '../engine/surfaces';
 import { loadCover } from '../engine/shelfArt';
 import { DOOR_SKY, phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
@@ -99,7 +114,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const scene = new THREE.Scene();
   const BG = 0x1a1626;
   scene.background = new THREE.Color(BG);
-  scene.fog = new THREE.Fog(BG, 14, 26);
+  scene.fog = new THREE.Fog(BG, 9, 28); // the back of the store falls off a little
 
   const lam = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
   const glow = (color: number) => new THREE.MeshBasicMaterial({ color });
@@ -123,36 +138,68 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const blocks: Array<[number, number, number, number]> = [];
   const block = (cx: number, cz: number, w: number, d: number) => blocks.push([cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2]);
 
-  // ---- room
-  const floorTex = canvasTexture(16, 16, (g) => {
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) px(g, (i + j) % 2 ? '#3d3566' : '#5a5190', i * 8, j * 8, 8, 8);
-  });
-  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
-  floorTex.repeat.set(W, D);
-  add(new THREE.PlaneGeometry(W, D), lam(0xffffff, { map: floorTex }), 0, 0, -D / 2).rotation.x = -Math.PI / 2;
-  add(new THREE.PlaneGeometry(W, D), lam(0x34304a), 0, H, -D / 2).rotation.x = Math.PI / 2;
-  const wallM = lam(0x2f6b66);
-  box(W, H, 0.2, wallM, 0, H / 2, -D);
-  box(0.2, H, D, wallM, -W / 2, H / 2, -D / 2);
-  box(0.2, H, D, wallM, W / 2, H / 2, -D / 2);
+  // ---- room: confetti carpet, drop ceiling, panelled walls (painted textures: engine/surfaces)
+  add(new THREE.PlaneGeometry(W, D), lam(0xffffff, { map: carpetTexture(W, D) }), 0, 0, -D / 2).rotation.x = -Math.PI / 2;
+  // the worn track customers walk: door to counter, and up the middle aisle
+  const wornM = lam(0xffffff, { map: wornPathTexture(), transparent: true, depthWrite: false });
+  const track = (x0: number, z0: number, x1: number, z1: number, w: number) => {
+    const m = add(new THREE.PlaneGeometry(w, Math.hypot(x1 - x0, z1 - z0)), wornM, (x0 + x1) / 2, 0.004, (z0 + z1) / 2);
+    m.rotation.order = 'YXZ';
+    m.rotation.set(-Math.PI / 2, Math.atan2(-(x1 - x0), -(z1 - z0)), 0);
+  };
+  track(0, -0.2, 3.1, -2.6, 1.1);
+  track(-0.1, -0.2, -0.2, -11.5, 1.0);
+
+  const ceiling = add(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ map: ceilingTexture(W, D), color: 0xb0aa9c }), 0, H, -D / 2);
+  ceiling.rotation.x = Math.PI / 2;
+
+  const paint = wallPaintTexture();
+  const wainscot = wainscotTexture();
+  const wall = (w: number, h: number, d: number, x: number, y: number, z: number) => box(w, h, d, lam(0xffffff, { map: repeatOf(paint, Math.max(w, d) / 2, h / 2) }), x, y, z);
+  const WAIN = 0.98;
+  const panel = (len: number, x: number, z: number, ry: number) => add(new THREE.PlaneGeometry(len, WAIN), lam(0xffffff, { map: repeatOf(wainscot, len / 0.6, 1) }), x, WAIN / 2, z, ry);
+  wall(W, H, 0.2, 0, H / 2, -D);
+  wall(0.2, H, D, -W / 2, H / 2, -D / 2);
+  wall(0.2, H, D, W / 2, H / 2, -D / 2);
+  wall(4.75, H, 0.2, -3.65, H / 2, 0.1);
+  wall(4.75, H, 0.2, 3.65, H / 2, 0.1);
+  wall(2.5, 0.9, 0.2, 0, H - 0.45, 0.1);
+  panel(W - 0.2, 0, -D + 0.105, 0);
+  panel(D, -W / 2 + 0.105, -D / 2, Math.PI / 2);
+  panel(D, W / 2 - 0.105, -D / 2, -Math.PI / 2);
+  panel(4.725, -3.6375, -0.005, Math.PI);
+  panel(4.725, 3.6375, -0.005, Math.PI);
+  // magenta chair rail on top of the panelling
   const stripe = lam(0xef5dff);
   [-W / 2 + 0.11, W / 2 - 0.11].forEach((x) => box(0.02, 0.14, D, stripe, x, 1.05, -D / 2));
   box(W, 0.14, 0.02, stripe, 0, 1.05, -D + 0.11);
-  box(4.75, H, 0.2, wallM, -3.65, H / 2, 0.1);
-  box(4.75, H, 0.2, wallM, 3.65, H / 2, 0.1);
-  box(2.5, 0.9, 0.2, wallM, 0, H - 0.45, 0.1);
 
   // daylight through the front door follows the player's clock
   const doorSky = add(new THREE.PlaneGeometry(3, 2.6), new THREE.MeshBasicMaterial({ color: DOOR_SKY[phaseFor()], fog: false }), 0, 1.3, 0.6, Math.PI);
   const skyClock = window.setInterval(() => doorSky.material.color.setHex(DOOR_SKY[phaseFor()]), 60_000);
 
-  const panel = glow(0xe8f4ff);
-  for (let z = -2; z > -D + 1; z -= 3.5) for (let x = -3.5; x <= 3.5; x += 3.5) box(1.2, 0.05, 0.45, panel, x, H - 0.03, z);
-  scene.add(new THREE.AmbientLight(0xa8a2d0, 1.35));
-  scene.add(new THREE.HemisphereLight(0xf2f6ff, 0x3d3566, 0.7));
-  const top = new THREE.DirectionalLight(0xf2f6ff, 1.3);
+  // fluorescent troffers set into the grid; one tube at the back is on its way out
+  const trofferOn = new THREE.MeshBasicMaterial({ map: trofferTexture(), fog: false });
+  const trofferDim = new THREE.MeshBasicMaterial({ map: trofferTexture(true) });
+  let flicker: THREE.Mesh | null = null;
+  for (let z = -2; z > -D + 1; z -= 3.5)
+    for (let x = -3.5; x <= 3.5; x += 3.5) {
+      const t = add(new THREE.PlaneGeometry(1.2, 0.6), trofferOn, x, H - 0.005, z);
+      t.rotation.x = Math.PI / 2;
+      if (x === 3.5 && z === -9) flicker = t;
+    }
+  // flat fill plus pools of light under the front and middle troffers; the back falls off
+  scene.add(new THREE.AmbientLight(0xd6cfc2, 0.85));
+  scene.add(new THREE.HemisphereLight(0xf4f1e2, 0x1f2340, 0.55));
+  const top = new THREE.DirectionalLight(0xf4f1e2, 0.75);
   top.position.set(2, 10, 3);
   scene.add(top);
+  for (const [x, z] of [[-3.5, -2], [0, -2], [3.5, -2], [-3.5, -5.5], [0, -5.5], [3.5, -5.5], [0, -9]]) {
+    const l = new THREE.PointLight(0xf6f2e4, 5, 7, 1.5);
+    l.position.set(x, H - 0.35, z);
+    scene.add(l);
+  }
+  let flickerT = 2;
 
   // ---- clickable things
   const clickables: Array<{ obj: THREE.Object3D; hit: Exclude<InteriorHit, null> }> = [];
@@ -214,9 +261,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const grey = new THREE.Color(0x8a8794);
   let bi = 0;
   let si = 0;
-  const shelfM = lam(0x6b6f7a);
-  const bodyM = lam(0x2d313a);
-  const capM = lam(0x3a3f4a);
+  // gondolas: pegboard backs, laminate shelves with price rails, laminate end caps
+  const peg = pegboardTexture();
+  const shelfLam = laminateTexture();
+  const rail = priceRailTexture();
+  const capM = lam(0xffffff, { map: laminateTexture('#5d5a68') });
+  const chainM = lam(0x8a8794);
 
   pairs.forEach(([a, b], k) => {
     const x = GONDOLA_X[k];
@@ -224,8 +274,15 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const layouts = sides.map(([aisle]) => sideLayout(aisle.items.length));
     const L = Math.max(...layouts.map((l) => l.len));
     const zc = Z0 - L / 2;
-    box(0.5, 2.1, L, bodyM, x, 1.05, zc);
-    for (let s = 0; s < SHELVES; s++) box(0.9, 0.03, L, shelfM, x, 0.2 + s * 0.33, zc);
+    box(0.5, 2.1, L, lam(0xffffff, { map: repeatOf(peg, L / 0.5, 2.1 / 0.5) }), x, 1.05, zc);
+    const shelfM = lam(0xffffff, { map: repeatOf(shelfLam, 1, L / 0.6) });
+    const railM = lam(0xffffff, { map: repeatOf(rail, L / 0.4, 1) });
+    for (let s = 0; s < SHELVES; s++) {
+      const y = 0.2 + s * 0.33;
+      box(0.9, 0.03, L, shelfM, x, y, zc);
+      box(0.006, 0.045, L, railM, x + 0.452, y - 0.005, zc);
+      box(0.006, 0.045, L, railM, x - 0.452, y - 0.005, zc);
+    }
     box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 + 0.03);
     box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - L - 0.03);
     block(x, zc, 0.95, L + 0.1);
@@ -260,13 +317,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         }
         bi++;
       });
-      add(
-        new THREE.PlaneGeometry(0.9, 0.34),
-        new THREE.MeshBasicMaterial({ map: fittedLabelTexture(aisle.genre.toUpperCase(), 96, 36, hex(base.getHex()), '#0b0c0b', 26) }),
-        x + s * 0.46,
-        2.45,
-        Z0 + 0.08,
-      );
+      const sx = x + s * 0.46;
+      add(new THREE.PlaneGeometry(0.9, 0.34), new THREE.MeshBasicMaterial({ map: aisleSignTexture(aisle.genre.toUpperCase(), hex(base.getHex())) }), sx, 2.45, Z0 + 0.08);
+      // hung from the ceiling grid on two chains
+      [-0.36, 0.36].forEach((dx) => box(0.012, H - 2.62, 0.012, chainM, sx + dx, (2.62 + H) / 2, Z0 + 0.07));
     });
   });
   inst.count = bi;
@@ -278,7 +332,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const shelfArt = new ShelfArt(inst, byInstance.filter(Boolean));
 
   // ---- new arrivals wall (left front): newest releases, real box art
-  box(0.3, 2.0, 3.2, bodyM, -5.7, 1.0, -2.7);
+  box(0.3, 2.0, 3.2, lam(0xffffff, { map: repeatOf(peg, 3.2 / 0.5, 2.0 / 0.5) }), -5.7, 1.0, -2.7);
   block(-5.75, -2.7, 0.5, 3.4);
   sign('NEW ARRIVALS', 2.4, 0.4, '#a3f7bf', '#0b0c0b', -5.53, 2.35, -2.7, Math.PI / 2, 26);
   const ARRIVAL_COLORS = [0xef5dff, 0xffd866, 0xa3f7bf, 0x5ac8fa, 0xff9f43, 0x9b8cff, 0xff3c38];
@@ -293,12 +347,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     }
 
   // ---- counter, CRT (the Picker), neon, leaderboard, security cam
-  const ctrM = lam(0x3b2d4f);
-  const topM = lam(0xa3f7bf);
+  // painted laminate on the customer-facing sides (box faces: +x, -x, +y, -y, +z, -z)
+  const ctrM = lam(0x45395a);
+  const runFront = lam(0xffffff, { map: counterFrontTexture(3.0, true) });
+  const returnFront = lam(0xffffff, { map: counterFrontTexture(1.9, false) });
+  const endFront = lam(0xffffff, { map: counterFrontTexture(0.8, false) });
+  const topM = lam(0xffffff, { map: counterTopTexture() });
   const counterParts = [
-    box(0.8, 1.05, 3.0, ctrM, 3.9, 0.525, -2.6),
+    box(0.8, 1.05, 3.0, [ctrM, runFront, ctrM, ctrM, endFront, ctrM], 3.9, 0.525, -2.6),
     box(0.9, 0.06, 3.1, topM, 3.9, 1.08, -2.6),
-    box(1.9, 1.05, 0.8, ctrM, 4.85, 0.525, -4.0),
+    box(1.9, 1.05, 0.8, [ctrM, ctrM, ctrM, ctrM, ctrM, returnFront], 4.85, 0.525, -4.0),
     box(2.0, 0.06, 0.9, topM, 4.85, 1.08, -4.0),
   ];
   block(3.9, -2.6, 0.9, 3.1);
@@ -316,7 +374,19 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const crt = add(new THREE.PlaneGeometry(0.36, 0.28), new THREE.MeshBasicMaterial({ map: crtTex }), 3.67, 1.34, -1.84, -Math.PI / 2 + 0.25);
   const keyboard = box(0.42, 0.03, 0.16, lam(0xd8d2c0), 3.65, 1.12, -2.25, -Math.PI / 2 + 0.25);
   [monitor, crt, keyboard, ...counterParts].forEach((obj) => clickables.push({ obj, hit: { kind: 'counter' } }));
-  box(0.22, 0.12, 0.2, lam(0x2a2a2a), 3.75, 1.17, -3.4);
+  // register, service bell and a candy rack
+  const beige = lam(0xd8d0b8);
+  box(0.28, 0.12, 0.3, beige, 3.78, 1.17, -3.4);
+  box(0.16, 0.08, 0.22, beige, 3.82, 1.27, -3.4, 0).rotation.z = 0.35;
+  add(new THREE.PlaneGeometry(0.12, 0.04), glow(0x2ed3b7), 3.633, 1.2, -3.4, -Math.PI / 2);
+  add(new THREE.CylinderGeometry(0.045, 0.05, 0.035, 8), lam(0xc9a046), 3.62, 1.13, -2.95);
+  add(new THREE.SphereGeometry(0.012, 6, 4), lam(0xc9a046), 3.62, 1.155, -2.95);
+  const candyTex = canvasTexture(16, 14, (g, w) => {
+    px(g, '#2a2a2a', 0, 0, w, 14);
+    const bars = ['#ff3c38', '#ffd866', '#5ac8fa', '#ef5dff', '#ff9f43', '#2ed3b7', '#f6f3ea'];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) px(g, bars[(r * 4 + c * 3) % bars.length], 1 + c * 4, 1 + r * 4 + (c % 2), 3, 3);
+  });
+  box(0.12, 0.24, 0.3, [lam(0x2a2a2a), lam(0xffffff, { map: candyTex }), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a)], 3.6, 1.23, -1.4);
   const neon = canvasTexture(256, 48, (g, w) => {
     px(g, '#120f18', 0, 0, w, 48);
     g.fillStyle = '#ef5dff';
@@ -772,6 +842,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       else keys.delete(code);
     },
     update(dt, t) {
+      // the dying tube: mostly on, then a stutter every few seconds
+      if (flicker && !reduce && (flickerT -= dt) <= 0) {
+        const wasOn = flicker.material === trofferOn;
+        flicker.material = wasOn ? trofferDim : trofferOn;
+        flickerT = wasOn ? 0.04 + Math.random() * 0.1 : Math.random() < 0.6 ? 0.05 + Math.random() * 0.12 : 3 + Math.random() * 6;
+      }
       // walking the player to a far game (after a beat to watch SAM point)
       if (ask && ask.kind === 'far' && !ask.done && ask.path) {
         if (ask.wait !== undefined && ask.wait > 0) {
