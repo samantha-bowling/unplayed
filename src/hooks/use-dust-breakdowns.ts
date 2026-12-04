@@ -61,7 +61,10 @@ export const useDustBreakdowns = () => {
         priceScore: breakdown.price_score,
         genreScore: breakdown.genre_score,
         playtimeFactor: breakdown.playtime_factor,
-        imageUrl: breakdown.image_url || breakdown.header_image,
+        // image_url is often a bare Steam icon hash, not a URL: use the header image
+        // first, and image_url only when it's a full URL.
+        imageUrl: breakdown.header_image
+          || (typeof breakdown.image_url === 'string' && breakdown.image_url.startsWith('http') ? breakdown.image_url : null),
         headerImage: breakdown.header_image,
         releaseDate: breakdown.release_date,
         playtimeMinutes: breakdown.playtime_minutes || 0
