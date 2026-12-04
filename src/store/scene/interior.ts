@@ -92,6 +92,73 @@ interface Slot {
   matrix: THREE.Matrix4;
 }
 
+/** One shelf position: a game (first facing or an extra one) or null for blank stock. Index = col * SHELVES + shelf (0 = floor). */
+type Cell = { item: StoreItem; primary: boolean } | null;
+const MAX_FACINGS = 3;
+/** Shelves from most to least visible: eye level first, the floor shelf last. */
+const SHELF_PRIORITY = [3, 4, 2, 5, 1, 0];
+/** The games you've sunk time into get extra facings, like a store's bestsellers. */
+const facingsFor = (item: StoreItem) => (item.playtimeMinutes >= 1000 ? 3 : item.playtimeMinutes >= 200 ? 2 : 1);
+
+/** Dense (spine-out) sides: packed from the front, top shelf down, as before. */
+function packedPlan(items: StoreItem[], cols: number): Cell[] {
+  const plan: Cell[] = new Array(cols * SHELVES).fill(null);
+  items.forEach((item, n) => {
+    const c = Math.floor(n / SHELVES) * SHELVES + (SHELVES - 1 - (n % SHELVES));
+    if (c < plan.length) plan[c] = { item, primary: true };
+  });
+  return plan;
+}
+
+/**
+ * Face-out sides: the games run the full length of the gondola at eye level, with blank stock between and
+ * above/below, instead of bunching at the front. Most-played games get 2-3 side-by-side facings.
+ */
+function spreadPlan(items: StoreItem[], cols: number): Cell[] {
+  const plan: Cell[] = new Array(cols * SHELVES).fill(null);
+  const cap = cols * SHELVES;
+  const units = items.map((item) => ({ item, k: facingsFor(item) }));
+  let total = units.reduce((t, u) => t + u.k, 0);
+  // too many facings for the shelf: trim the extras, biggest first
+  while (total > cap && units.some((u) => u.k > 1)) {
+    units.reduce((a, b) => (b.k > a.k ? b : a)).k--;
+    total--;
+  }
+  // leave about a quarter of each row blank, so the games read as spread out, not packed
+  let rows = Math.min(SHELVES, Math.max(2, Math.ceil(total / Math.max(1, Math.round(cols * 0.75)))));
+  while (rows < SHELVES && rows * cols < total) rows++;
+  const rowUnits: Array<typeof units> = Array.from({ length: SHELVES }, () => []);
+  const fill = new Array(SHELVES).fill(0);
+  let r = 0;
+  let left = total;
+  units.forEach((u) => {
+    const quota = Math.ceil(left / Math.max(1, rows - r));
+    if (r < rows - 1 && fill[r] > 0 && fill[r] + u.k > quota) {
+      left -= fill[r];
+      r++;
+    }
+    let row = r;
+    // the planned row is full: use the next row in priority order with room
+    while (row < SHELVES && fill[row] + u.k > cols) row++;
+    if (row >= SHELVES) return; // no room anywhere (only past the trim above)
+    rowUnits[row].push(u);
+    fill[row] += u.k;
+  });
+  rowUnits.forEach((list, row) => {
+    if (!list.length) return;
+    const shelf = SHELF_PRIORITY[row];
+    const gaps = cols - fill[row];
+    // spread the gaps evenly before, between and after the games
+    let col = 0;
+    list.forEach((u, i) => {
+      col += Math.floor(((i + 1) * gaps) / (list.length + 1)) - Math.floor((i * gaps) / (list.length + 1));
+      for (let f = 0; f < u.k; f++) plan[(col + f) * SHELVES + shelf] = { item: u.item, primary: f === 0 };
+      col += u.k;
+    });
+  });
+  return plan;
+}
+
 const W = 12;
 const H = 3.2;
 const EYE = 1.6;
@@ -339,8 +406,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const shelfCount = pairs.reduce((s, [a, b]) => s + a.items.length + (b?.items.length ?? 0), 0);
   const boxGeo = new THREE.BoxGeometry(0.17, 0.24, 0.04);
   // own geometry: it carries per-instance art attributes the featured box mustn't share
-  const inst = new THREE.InstancedMesh(boxGeo.clone(), lam(0xffffff), Math.max(1, shelfCount));
-  const stick = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, 0.045, 0.045), glow(0xffd866), Math.max(1, shelfCount));
+  const inst = new THREE.InstancedMesh(boxGeo.clone(), lam(0xffffff), Math.max(1, shelfCount * MAX_FACINGS));
+  const stick = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, 0.045, 0.045), glow(0xffd866), Math.max(1, shelfCount * MAX_FACINGS));
   scene.add(inst, stick);
   const slots = new Map<number, Slot>();
   const byInstance: Slot[] = [];
@@ -414,11 +481,28 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     sides.forEach(([aisle, s], j) => {
       const lay = layouts[j];
       const base = new THREE.Color(aisle.color);
-      aisle.items.slice(0, lay.cap).forEach((item, n) => {
-        const shelf = SHELVES - 1 - (n % SHELVES);
-        const colIdx = Math.floor(n / SHELVES);
-        const bz = Z0 - 0.1 - colIdx * lay.step - (lay.faceOut ? 0 : 0.02);
+      const cols = lay.faceOut ? Math.floor((L - 0.2) / lay.step) + 1 : Math.floor((L - 0.15) / lay.step) + 1;
+      const plan = lay.faceOut ? spreadPlan(aisle.items, cols) : packedPlan(aisle.items.slice(0, lay.cap), cols);
+      const spineRot = new THREE.Matrix4().makeRotationY(s > 0 ? 0 : Math.PI);
+      plan.forEach((cell, c) => {
+        const shelf = c % SHELVES;
+        const colIdx = Math.floor(c / SHELVES);
         const by = 0.2 + shelf * 0.33 + 0.135;
+        if (!cell) {
+          // blank stock: a few plain spines, or now and then a bare gap
+          const cz = Z0 - 0.1 - colIdx * lay.step;
+          const k = lay.faceOut ? (rnd() < 0.2 ? 0 : 2 + Math.floor(rnd() * 3)) : rnd() < 0.25 ? 0 : 1;
+          for (let q = 0; q < k; q++) {
+            const m = spineRot.clone().multiply(tmp.makeRotationZ((rnd() - 0.5) * 0.03));
+            m.setPosition(x + s * 0.36, by, cz + (q - (k - 1) / 2) * 0.046);
+            const cc = new THREE.Color(CASE_COLS[Math.floor(rnd() * CASE_COLS.length)]);
+            if (rnd() < 0.2) cc.copy(base).multiplyScalar(0.4).lerp(new THREE.Color(0x2e2a36), 0.4);
+            blank(m, cc.lerp(grey, rnd() * 0.15));
+          }
+          return;
+        }
+        const { item, primary } = cell;
+        const bz = Z0 - 0.1 - colIdx * lay.step - (lay.faceOut ? 0 : 0.02);
         const bx = x + s * (lay.faceOut ? 0.4 : 0.36);
         const jitter = (rnd() - 0.5) * (lay.faceOut ? 0.06 : 0.02);
         if (lay.faceOut) mtx.makeRotationY(s > 0 ? Math.PI / 2 : -Math.PI / 2);
@@ -432,15 +516,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         if (lay.faceOut) {
           // 1-3 blank copies behind it, a touch darker; more for the games you actually play
           const copies = 1 + (item.played ? 1 : 0) + (rnd() < 0.5 ? 1 : 0);
-          for (let c = 1; c <= copies; c++) {
+          for (let k = 1; k <= copies; k++) {
             const back = mtx.clone();
             back.multiply(tmp.makeRotationZ((rnd() - 0.5) * 0.05));
-            back.setPosition(x + s * (0.4 - c * 0.043), by - 0.004 * c, bz + (rnd() - 0.5) * 0.012);
-            blank(back, col.clone().multiplyScalar(0.62 - c * 0.08));
+            back.setPosition(x + s * (0.4 - k * 0.043), by - 0.004 * k, bz + (rnd() - 0.5) * 0.012);
+            blank(back, col.clone().multiplyScalar(0.62 - k * 0.08));
           }
         }
         const slot: Slot = { item, pos: new THREE.Vector3(bx, by, bz), side: s, aisleX: x + s * 1.3, faceOut: lay.faceOut, instance: bi, matrix: mtx.clone() };
-        slots.set(item.appId, slot);
+        // extra facings click through to the same game; SAM points at the first one
+        if (primary) slots.set(item.appId, slot);
         byInstance[bi] = slot;
         if (item.played) {
           // sticker on the face (face-out) or the spine top (spine-out)
@@ -451,24 +536,6 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         }
         bi++;
       });
-      // empty slots on this side (a short last column, or a side shorter than its gondola): blank spines
-      const cols = lay.faceOut ? Math.floor((L - 0.2) / lay.step) + 1 : Math.floor((L - 0.15) / lay.step) + 1;
-      const used = Math.min(aisle.items.length, lay.cap);
-      const spineRot = new THREE.Matrix4().makeRotationY(s > 0 ? 0 : Math.PI);
-      for (let n = used; n < cols * SHELVES; n++) {
-        const shelf = SHELVES - 1 - (n % SHELVES);
-        const colIdx = Math.floor(n / SHELVES);
-        const cz = Z0 - 0.1 - colIdx * lay.step;
-        const by = 0.2 + shelf * 0.33 + 0.135;
-        const k = lay.faceOut ? (rnd() < 0.2 ? 0 : 2 + Math.floor(rnd() * 3)) : rnd() < 0.25 ? 0 : 1;
-        for (let j = 0; j < k; j++) {
-          const m = spineRot.clone().multiply(tmp.makeRotationZ((rnd() - 0.5) * 0.03));
-          m.setPosition(x + s * 0.36, by, cz + (j - (k - 1) / 2) * 0.046);
-          const c = new THREE.Color(CASE_COLS[Math.floor(rnd() * CASE_COLS.length)]);
-          if (rnd() < 0.2) c.copy(base).multiplyScalar(0.4).lerp(new THREE.Color(0x2e2a36), 0.4);
-          blank(m, c.lerp(grey, rnd() * 0.15));
-        }
-      }
       const sx = x + s * 0.46;
       add(new THREE.PlaneGeometry(0.9, 0.34), new THREE.MeshBasicMaterial({ map: aisleSignTexture(aisle.genre.toUpperCase(), hex(base.getHex())) }), sx, 2.45, Z0 + 0.08);
       // hung from the ceiling grid on two chains
