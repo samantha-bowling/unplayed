@@ -1,0 +1,91 @@
+import type { Inventory } from '../data/inventory';
+import { buildGameDNA, type DNAProfile } from '@/utils/game-dna-utils';
+import type { UserMetrics } from '@/hooks/use-user-metrics';
+import type { GenreStat } from '@/hooks/use-genre-stats';
+import { dustGrade, type DustGrade } from './dustGrade';
+
+export interface Membership {
+  name: string;
+  /** A stable card number, from the account id (or the library, signed out). */
+  number: string;
+  /** Year the account was made, when we know it. */
+  since: string | null;
+  dna: DNAProfile;
+  grade: DustGrade;
+  titles: number;
+  hours: number;
+  topGenre: string | null;
+  /** The public profile link, when the profile is public. */
+  profileUrl: string | null;
+}
+
+/**
+ * The membership card's numbers: the classic site's Library DNA (same builder, buildGameDNA), fed from
+ * the store's own inventory instead of four separate queries, so it works the same signed in or not.
+ * Prices are Steam's current list prices, like the classic site's Bargain Hunter.
+ */
+export function buildMembership(
+  inv: Inventory,
+  who: { id?: string | null; name?: string | null; createdAt?: string | null; publicProfile?: boolean },
+): Membership {
+  const counted = inv.shelved.filter((i) => !i.extra);
+  const played = counted.filter((i) => i.played);
+  const minutes = counted.reduce((t, i) => t + i.playtimeMinutes, 0);
+  const totalDust = counted.reduce((t, i) => t + (i.dustScore ?? 0), 0);
+  const metrics: UserMetrics = {
+    totalGames: counted.length,
+    unplayedGames: counted.length - played.length,
+    playedGames: played.length,
+    totalDustScore: totalDust,
+    averageDustScore: counted.length ? totalDust / counted.length : 0,
+    cleanScore: 0,
+    cleanScoreTier: '',
+    cleanStreak: 0,
+    totalLibraryValueCents: counted.reduce((t, i) => t + (i.priceCents ?? 0), 0),
+    unplayedValueCents: counted.filter((i) => !i.played).reduce((t, i) => t + (i.priceCents ?? 0), 0),
+    totalPlaytimeHours: minutes / 60,
+    recentlyPlayedCount: 0,
+    lastCalculated: '',
+  };
+  const byGenre = new Map<string, number>();
+  counted.forEach((i) => i.genres.forEach((g) => byGenre.set(g, (byGenre.get(g) ?? 0) + 1)));
+  const genreTotal = [...byGenre.values()].reduce((a, b) => a + b, 0) || 1;
+  const genreStats: GenreStat[] = [...byGenre.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([genre_name, game_count]) => ({ id: genre_name, genre_name, game_count, percentage: (game_count / genreTotal) * 100, color_hex: '', last_calculated: '' }));
+  const now = new Date();
+  const ages = counted
+    .map((i) => (i.releaseDate ? now.getFullYear() - new Date(i.releaseDate).getFullYear() : null))
+    .filter((a): a is number => a !== null && a >= 0);
+  const priced = counted.filter((i) => i.priceCents !== null);
+  const dna = buildGameDNA({
+    metrics,
+    genreStats,
+    spendingMetrics: {
+      total_spent_cents: metrics.totalLibraryValueCents,
+      free_games: priced.filter((i) => i.priceCents === 0).length,
+      paid_games: priced.filter((i) => (i.priceCents ?? 0) > 0).length,
+      total_games: counted.length,
+    },
+    gameAgeData: {
+      avgYearsOld: ages.length ? ages.reduce((a, b) => a + b, 0) / ages.length : 0,
+      vintagePct: ages.length ? (ages.filter((a) => a >= 11).length / ages.length) * 100 : 0,
+    },
+  });
+  // a card number that's the same every visit: from the account id, or from what's on the shelves
+  const seedText = who.id ?? counted.map((i) => i.appId).join(',');
+  let h = 2166136261;
+  for (let k = 0; k < seedText.length; k++) h = Math.imul(h ^ seedText.charCodeAt(k), 16777619);
+  const digits = String(Math.abs(h)).padStart(10, '0').slice(0, 10);
+  return {
+    name: who.name?.trim() || 'Player One',
+    number: `${digits.slice(0, 4)} ${digits.slice(4, 8)} ${digits.slice(8)}`,
+    since: who.createdAt ? String(new Date(who.createdAt).getFullYear()) : null,
+    dna,
+    grade: dustGrade(inv),
+    titles: counted.length,
+    hours: Math.round(minutes / 60),
+    topGenre: inv.aisles.find((a) => a.genre !== 'Other')?.genre ?? null,
+    profileUrl: who.publicProfile && who.id ? `${typeof window === 'undefined' ? '' : window.location.origin}/u/${who.id}` : null,
+  };
+}

@@ -55,6 +55,7 @@ export type InteriorHit =
   | { kind: 'pos' }
   | { kind: 'grade' }
   | { kind: 'lights' }
+  | { kind: 'card' }
   | { kind: 'egg'; egg: EggId }
   | null;
 
@@ -1048,6 +1049,34 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     scene.add(model);
     egg(model, 'corner-tv');
   });
+  // a folded tent card on the counter: BECOME A MEMBER, with the card on it (opens your membership card)
+  const tentTex = canvasTexture(64, 44, (g, w, h) => {
+    px(g, '#f6f3ea', 0, 0, w, h);
+    px(g, '#1b1430', 0, 0, w, 12);
+    g.fillStyle = '#a3f7bf';
+    g.font = 'bold 8px monospace';
+    g.textAlign = 'center';
+    g.fillText('MEMBERS', w / 2, 9);
+    // a little card
+    px(g, '#1b1430', 14, 16, 36, 22);
+    px(g, '#ef5dff', 40, 16, 4, 22);
+    px(g, '#ffd866', 45, 16, 3, 22);
+    px(g, '#a3f7bf', 18, 20, 16, 3);
+    px(g, '#f6f3ea', 18, 31, 20, 2);
+  });
+  const tentM = lam(0xffffff, { map: tentTex, side: THREE.DoubleSide });
+  const tent = new THREE.Group();
+  [-1, 1].forEach((sgn) => {
+    const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.14), tentM);
+    leaf.position.set(sgn * 0.022, 0.065, 0);
+    leaf.rotation.set(0, sgn > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
+    leaf.rotation.z = sgn * 0.32;
+    tent.add(leaf);
+  });
+  tent.position.set(3.75, 1.11, -1.85);
+  tent.rotation.y = 0.15;
+  scene.add(tent);
+  clickables.push({ obj: tent, hit: { kind: 'card' } });
   // the counter itself is the click target (the Picker); on top: just the POS and the snack rack
   counterParts.forEach((obj) => clickables.push({ obj, hit: { kind: 'counter' } }));
   // register, service bell and a candy rack
