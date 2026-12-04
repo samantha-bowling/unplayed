@@ -63,7 +63,7 @@ export function wornPathTexture() {
   });
 }
 
-/** Off-white acoustic drop-ceiling tiles on a grid: 8 x 8 tiles of 0.6 m, one water stain. */
+/** Plain off-white drop-ceiling tiles on a grid: 8 x 8 tiles of 0.6 m, one water stain. */
 export function ceilingTexture(roomW: number, roomD: number) {
   const T = 12; // px per tile
   const N = 8;
@@ -71,9 +71,9 @@ export function ceilingTexture(roomW: number, roomD: number) {
   const t = canvasTexture(T * N, T * N, (g) => {
     for (let i = 0; i < N; i++)
       for (let j = 0; j < N; j++) {
-        const tone = 214 + Math.floor(rnd() * 14);
+        // plain tiles: the carpet carries the pattern, so the ceiling stays quiet
+        const tone = 216 + Math.floor(rnd() * 6);
         px(g, `rgb(${tone},${tone - 4},${tone - 16})`, i * T, j * T, T, T);
-        for (let k = 0; k < 10; k++) px(g, k % 3 ? 'rgba(120,110,90,.35)' : 'rgba(255,255,255,.5)', i * T + Math.floor(rnd() * T), j * T + Math.floor(rnd() * T), 1, 1);
       }
     // water stain on one tile
     const sx = 5 * T;
