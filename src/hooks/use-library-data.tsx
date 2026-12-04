@@ -1,10 +1,11 @@
+import { safeStorage } from '@/lib/safe-storage';
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import { fetchAllUserGames } from '@/utils/fetch-all-user-games';
 import { isCounted, isUnplayedMinutes } from '@/lib/library-rules';
-import { refreshSavedNumbers } from '@/lib/refresh-saved-numbers';
+import { invalidateLibraryViews, refreshSavedNumbers } from '@/lib/refresh-saved-numbers';
 
 // Type definitions for our data
 type Game = {
@@ -57,7 +58,7 @@ export function useLibraryData() {
   // Load persisted sort settings from localStorage
   const loadPersistedSettings = () => {
     try {
-      const savedPreferences = localStorage.getItem(STORAGE_KEY);
+      const savedPreferences = safeStorage.get(STORAGE_KEY);
       if (savedPreferences) {
         const parsed = JSON.parse(savedPreferences);
         return {
@@ -91,7 +92,7 @@ export function useLibraryData() {
   // Save sort and view settings to localStorage when they change
   useEffect(() => {
     const preferences = { sortBy, sortDirection, viewMode };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+    safeStorage.set(STORAGE_KEY, JSON.stringify(preferences));
   }, [sortBy, sortDirection, viewMode]);
 
   // Fetch all user games with joined game data
@@ -256,7 +257,7 @@ export function useLibraryData() {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['libraryGames', user?.id] });
+      if (user) void invalidateLibraryViews(queryClient, user.id);
       // Changes the saved numbers too (unplayed count, dust, library value).
       if (user) void refreshSavedNumbers(queryClient, user.id);
     }
@@ -276,7 +277,7 @@ export function useLibraryData() {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['libraryGames', user?.id] });
+      if (user) void invalidateLibraryViews(queryClient, user.id);
       // Changes the saved numbers too (unplayed count, dust, library value).
       if (user) void refreshSavedNumbers(queryClient, user.id);
     }
@@ -296,7 +297,7 @@ export function useLibraryData() {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['libraryGames', user?.id] });
+      if (user) void invalidateLibraryViews(queryClient, user.id);
     }
   });
 

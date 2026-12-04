@@ -1068,6 +1068,24 @@ export type Database = {
       }
     }
     Views: {
+      leaderboard_entries: {
+        Row: {
+          clean_ranking: number | null
+          clean_score: number | null
+          dust_score: number | null
+          id: string | null
+          is_anonymous: boolean | null
+          library_value_cents: number | null
+          previous_ranking: number | null
+          rank_change: number | null
+          ranking: number | null
+          snapshot_date: string | null
+          user_id: string | null
+          username: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       steam_errors_last_24h: {
         Row: {
           endpoint: string | null
@@ -1214,6 +1232,12 @@ export type Database = {
           current_dust_score: number
           game_name: string
           header_image: string
+        }[]
+      }
+      get_public_top_genres: {
+        Args: { p_user_id: string }
+        Returns: {
+          genre_name: string
         }[]
       }
       get_public_top_played_game: {

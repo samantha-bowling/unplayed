@@ -94,7 +94,7 @@ function calcHoarder(metrics: UserMetrics): { score: number; stat: string; desc:
     [0,  "Impressively disciplined"],
   ];
   const desc = tiers.find(([t]) => score >= t)?.[1] ?? tiers[tiers.length - 1][1];
-  const explanation = `${Math.round(unplayedPct)}% unplayed (70% weight) + dust score ${Math.round(dustNorm)}/100 (30% weight). ${unplayedGames} of ${totalGames} games never played.`;
+  const explanation = `${Math.round(unplayedPct)}% unplayed (70% weight) + dust score ${Math.round(dustNorm)}/100 (30% weight). ${unplayedGames} of ${totalGames} games unplayed (under 30 minutes).`;
   return { score, stat, desc, explanation };
 }
 

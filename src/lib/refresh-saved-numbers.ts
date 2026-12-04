@@ -25,7 +25,28 @@ export async function refreshSavedNumbers(queryClient: QueryClient, userId: stri
     devWarn('Refreshing saved numbers failed (non-critical):', err);
   }
 
-  await Promise.all(
-    queryKeys.helpers.phase2Metrics(userId).map(key => queryClient.invalidateQueries({ queryKey: key })),
-  );
+  await Promise.all([
+    ...queryKeys.helpers.phase2Metrics(userId).map(key => queryClient.invalidateQueries({ queryKey: key })),
+    // Profile pages read the saved numbers too.
+    queryClient.invalidateQueries({ queryKey: ['profile-stats', userId] }),
+  ]);
+}
+
+/**
+ * Refreshes every view that lists the user's games after a change to them (hide,
+ * note, import): Library lists and counts, the Home picker and preview, Spend's
+ * top-unplayed list and Library DNA. Prefix keys, so every page/filter variant
+ * is covered. Saved numbers are refreshSavedNumbers' job.
+ */
+export async function invalidateLibraryViews(queryClient: QueryClient, userId: string): Promise<void> {
+  const keys: ReadonlyArray<readonly unknown[]> = [
+    ['paginated-library-games', userId],
+    ['library-games-count', userId],
+    ['libraryGames', userId],
+    queryKeys.unplayedData(userId),
+    queryKeys.topExpensiveUnplayedGames(userId),
+    ['game-dna-extra', userId],
+    queryKeys.detailedDustData(userId),
+  ];
+  await Promise.all(keys.map(queryKey => queryClient.invalidateQueries({ queryKey })));
 }

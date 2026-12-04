@@ -1,4 +1,5 @@
 
+import { safeStorage } from '@/lib/safe-storage';
 import React, { useState } from 'react';
 import { devWarn } from '../lib/dev-log';
 import {
@@ -38,7 +39,7 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({
     if (dontShowAgain) {
       // Store preference in localStorage
       try {
-        localStorage.setItem('unplayed_onboarding_dismissed', 'true');
+        safeStorage.set('unplayed_onboarding_dismissed', 'true');
       } catch (error) {
         devWarn('Failed to save onboarding preference:', error);
       }

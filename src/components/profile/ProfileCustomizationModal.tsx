@@ -1,3 +1,4 @@
+import { safeStorage } from '@/lib/safe-storage';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Settings, Check, Globe, Lock, Info } from 'lucide-react';
@@ -55,7 +56,7 @@ export function ProfileCustomizationModal() {
   // Persist theme to localStorage
   useEffect(() => {
     if (selectedTheme) {
-      localStorage.setItem('profile_theme', selectedTheme);
+      safeStorage.set('profile_theme', selectedTheme);
     }
   }, [selectedTheme]);
 

@@ -1,7 +1,9 @@
 // get-sales: which of the signed-in user's owned games are on sale on Steam right now.
 //
 // - Signed-in users only (requireUser); the public anon key gets 401.
-// - Owned, non-hidden games only.
+// - Owned games only: not hidden, not removed from the Steam library.
+// - Throttled: one Steam check per user per minute (a repeat call in that minute
+//   gets cached prices only).
 // - Prices are US (cc=us). game_prices is keyed by app_id only, so one region is cached.
 // - Prices checked in the last 12 hours are reused from game_prices; the rest are
 //   fetched from Steam (IStoreBrowseService/GetItems via shared/steam-capsules.ts,
@@ -27,6 +29,7 @@ const STEAM_DELAY_MS = 300;       // stays well under Steam's ~200 requests / 5 
 const TIME_BUDGET_MS = 25_000;    // stop fetching and return partial results after this
 const DB_PAGE = 1000;
 const IN_CHUNK = 200;             // ids per .in() filter, keeps URLs short
+const SALES_THROTTLE_MS = 60_000; // one Steam check per user per minute
 
 type PriceRow = {
   app_id: number;
@@ -83,6 +86,7 @@ Deno.serve(async (req) => {
         .select("game_id")
         .eq("user_id", caller.userId)
         .or("hidden.is.null,hidden.eq.false")
+        .is("removed_at", null) // games no longer in the Steam library aren't "yours on sale"
         .order("id", { ascending: true })
         .range(page * DB_PAGE, page * DB_PAGE + DB_PAGE - 1);
       if (error) throw new Error(`user_games: ${error.message}`);
@@ -110,12 +114,45 @@ Deno.serve(async (req) => {
     // 3. Fetch the rest from Steam, within the time and request budget. Same lookup
     //    as enrichment (IStoreBrowseService/GetItems, US prices), which also saves
     //    the prices to game_prices and the list price to games.price_cents.
-    const stale = appIds.filter((id) => !prices.has(id));
+    // Apps checked recently that have no fresh price row are ones Steam doesn't
+    // know (or never answered for): don't ask again on every call.
+    const notPriced = appIds.filter((id) => !prices.has(id));
+    const recentlyChecked = new Set<number>();
+    for (const ids of chunk(notPriced, IN_CHUNK)) {
+      const { data, error } = await supabase
+        .from("games")
+        .select("id")
+        .in("id", ids)
+        .gte("library_capsule_checked_at", cutoff);
+      if (error) throw new Error(`games: ${error.message}`);
+      for (const row of data ?? []) recentlyChecked.add(row.id as number);
+    }
+    const stale = notPriced.filter((id) => !recentlyChecked.has(id));
     let fetched = 0;
     let requests = 0;
     let complete = true;
 
-    for (const ids of chunk(stale, CAPSULE_BATCH)) {
+    // Throttle: at most one Steam check per user per minute. Claimed atomically,
+    // so parallel calls can't each spend the Steam budget. A repeat call inside the
+    // minute returns cached prices only (complete=false if anything was missing).
+    let mayFetch = true;
+    if (stale.length > 0) {
+      const throttleCutoff = new Date(Date.now() - SALES_THROTTLE_MS).toISOString();
+      const claim = await supabase
+        .from("users")
+        .update({ last_sales_check_at: new Date().toISOString() })
+        .eq("id", caller.userId)
+        .or(`last_sales_check_at.is.null,last_sales_check_at.lt.${throttleCutoff}`)
+        .select("id");
+      if (claim.error) {
+        console.error("[get-sales] throttle claim failed (allowing):", claim.error.message);
+      } else if ((claim.data?.length ?? 0) === 0) {
+        mayFetch = false;
+        complete = false;
+      }
+    }
+
+    for (const ids of mayFetch ? chunk(stale, CAPSULE_BATCH) : []) {
       if (requests >= MAX_STEAM_REQUESTS || Date.now() - started > TIME_BUDGET_MS) {
         complete = false;
         break;
@@ -136,7 +173,7 @@ Deno.serve(async (req) => {
 
       const now = new Date().toISOString();
       for (const [id, item] of lookup.capsules) {
-        if (!item.price) continue; // unknown app: not cached, not a sale
+        if (!item.known) continue; // unknown app: not a sale (its checked time is saved)
         fetched++;
         prices.set(id, {
           app_id: id,

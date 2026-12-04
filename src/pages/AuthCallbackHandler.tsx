@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import SteamLoader from '@/components/SteamLoader';
-import { AuthStorage } from '@/utils/auth-service';
+import { AuthStorage, sanitizeRedirectUrl } from '@/utils/auth-service';
 import AuthErrorHandler from '@/components/AuthErrorHandler';
 import { useQueryClient } from '@tanstack/react-query';
 import { devLog } from '../lib/dev-log';
@@ -44,7 +44,8 @@ const AuthCallbackHandler = () => {
         }
         
         // Get redirect destination if specified
-        const redirectTo = AuthStorage.getRedirectPath() || '/';
+        // (Saved by ProtectedRoute before sign-in; only same-site paths are used.)
+        const redirectTo = sanitizeRedirectUrl(AuthStorage.getRedirectPath());
         
         // If user exists, proceed with authentication flow
         if (user) {
@@ -63,7 +64,10 @@ const AuthCallbackHandler = () => {
             // Get the profile data from the React Query cache
             const profileData = queryClient.getQueryData(['profile', user.id]);
             
-            if (profileData && (profileData as any).steam_id) {
+            if (redirectTo !== '/') {
+              // Back to the page that asked them to sign in.
+              navigate(redirectTo, { replace: true });
+            } else if (profileData && (profileData as any).steam_id) {
               // User has Steam linked, go to their library
               navigate('/library');
             } else {

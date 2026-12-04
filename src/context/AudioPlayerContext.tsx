@@ -1,3 +1,4 @@
+import { safeStorage } from '@/lib/safe-storage';
 import React, { createContext, useContext, useReducer, useRef, useEffect, useCallback } from 'react';
 
 // Playlist configuration
@@ -117,10 +118,10 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [state, dispatch] = useReducer(audioPlayerReducer, {
     ...initialState,
     // Load from localStorage
-    volume: parseFloat(localStorage.getItem('audioPlayerVolume') || '0.75'),
-    isExpanded: localStorage.getItem('audioPlayerExpanded') === 'true',
-    currentTrackIndex: parseInt(localStorage.getItem('audioPlayerTrackIndex') || '0', 10),
-    repeatMode: (localStorage.getItem('audioPlayerRepeatMode') as RepeatMode) || 'off',
+    volume: parseFloat(safeStorage.get('audioPlayerVolume') || '0.75'),
+    isExpanded: safeStorage.get('audioPlayerExpanded') === 'true',
+    currentTrackIndex: parseInt(safeStorage.get('audioPlayerTrackIndex') || '0', 10),
+    repeatMode: (safeStorage.get('audioPlayerRepeatMode') as RepeatMode) || 'off',
   });
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -201,7 +202,7 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
 
     // Save to localStorage
-    localStorage.setItem('audioPlayerTrackIndex', state.currentTrackIndex.toString());
+    safeStorage.set('audioPlayerTrackIndex', state.currentTrackIndex.toString());
   }, [state.currentTrackIndex]);
 
   // Lazy initialize AudioContext on first play
@@ -289,17 +290,17 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     if (audioRef.current) {
       audioRef.current.volume = state.volume;
     }
-    localStorage.setItem('audioPlayerVolume', state.volume.toString());
+    safeStorage.set('audioPlayerVolume', state.volume.toString());
   }, [state.volume]);
 
   // Sync expanded state
   useEffect(() => {
-    localStorage.setItem('audioPlayerExpanded', state.isExpanded.toString());
+    safeStorage.set('audioPlayerExpanded', state.isExpanded.toString());
   }, [state.isExpanded]);
 
   // Sync repeat mode
   useEffect(() => {
-    localStorage.setItem('audioPlayerRepeatMode', state.repeatMode);
+    safeStorage.set('audioPlayerRepeatMode', state.repeatMode);
   }, [state.repeatMode]);
 
   // Keyboard shortcuts

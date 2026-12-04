@@ -261,7 +261,7 @@ const DustScorePerGame: React.FC<DustScorePerGameProps> = ({
                       {unplayedPercentage.toFixed(1)}% Unplayed Games
                     </p>
                     <p className="text-xs text-gray-400">
-                      {unplayedGames} games have never been launched
+                      {unplayedGames} games played for under 30 minutes
                     </p>
                   </div>
                 </div>

@@ -70,7 +70,8 @@ export const PROFILE_BADGES: Record<ProfileBadgeType, ProfileBadge> = {
       return {
         label: 'Top Genre',
         value: topGenre?.genre_name || 'None',
-        subtitle: topGenre ? `${topGenre.game_count} games` : undefined,
+        // Visitors get genre names only (counts would reveal library size).
+        subtitle: typeof topGenre?.game_count === 'number' ? `${topGenre.game_count} games` : undefined,
       };
     },
   },
@@ -131,11 +132,11 @@ export const PROFILE_BADGES: Record<ProfileBadgeType, ProfileBadge> = {
     id: 'clean_streak',
     name: 'Clean Streak',
     icon: Flame,
-    description: 'Days since last new game',
+    description: 'Days in a row with a game played',
     format: (metrics) => ({
       label: 'Clean Streak',
-      value: `${metrics?.clean_streak || 0} days`,
-      subtitle: 'No New Games',
+      value: `${metrics?.clean_streak || 0} ${metrics?.clean_streak === 1 ? 'day' : 'days'}`,
+      subtitle: 'Days In A Row Played',
     }),
   },
   library_value: {
@@ -175,11 +176,11 @@ export const PROFILE_BADGES: Record<ProfileBadgeType, ProfileBadge> = {
     id: 'played_games',
     name: 'Played Games',
     icon: Library,
-    description: 'Games with playtime',
+    description: 'Games played for 30 minutes or more',
     format: (metrics) => ({
       label: 'Played Games',
       value: metrics?.played_games?.toLocaleString() || '0',
-      subtitle: 'With Playtime',
+      subtitle: '30+ Minutes Played',
     }),
   },
 };

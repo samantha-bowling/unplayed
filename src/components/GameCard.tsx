@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { getBestGameImage, formatGameTitle } from '@/utils/image-utils';
+import { isUnplayedMinutes } from '@/lib/library-rules';
 
 interface GameCardProps {
   id: string;
@@ -50,7 +51,9 @@ const GameCard: React.FC<GameCardProps> = ({
   
   // Format playtime for display
   const formatPlaytime = (minutes: number | null): string => {
-    if (!minutes || minutes === 0) return "Unplayed";
+    // Under 30 minutes counts as unplayed (src/lib/library-rules.ts).
+    if (!minutes || minutes <= 0) return "Unplayed";
+    if (isUnplayedMinutes(minutes)) return `Unplayed (${minutes}m)`;
     if (minutes < 60) return `${minutes}m`;
     const hours = Math.floor(minutes / 60);
     const remainingMinutes = minutes % 60;

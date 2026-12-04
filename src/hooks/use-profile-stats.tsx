@@ -14,10 +14,11 @@ export type ProfileStats = {
     total_playtime_hours: number;
     recently_played_count: number;
   } | null;
+  /** Owners get counts; visitors get genre names only. */
   genreStats: Array<{
     genre_name: string;
-    game_count: number;
-    percentage: number;
+    game_count?: number;
+    percentage?: number;
   }>;
   dustiestGame: {
     game_name: string;
@@ -41,6 +42,30 @@ export type ProfileStats = {
  * and `get_public_dustiest_game`, which strip financial fields and game counts
  * and only return data when the target profile is public.
  */
+/**
+ * Current leaderboard rank: only from the latest snapshot, so someone who left
+ * the leaderboard (or wasn't in the last run) shows no rank instead of an old one.
+ * Reads the leaderboard_entries view, which hides anonymous players from others.
+ */
+async function fetchCurrentRank(userId: string): Promise<number | null> {
+  const latest = await supabase
+    .from('leaderboard_entries')
+    .select('snapshot_date')
+    .order('snapshot_date', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (latest.error) throw latest.error;
+  if (!latest.data) return null;
+  const row = await supabase
+    .from('leaderboard_entries')
+    .select('ranking')
+    .eq('user_id', userId)
+    .eq('snapshot_date', latest.data.snapshot_date)
+    .maybeSingle();
+  if (row.error) throw row.error;
+  return (row.data?.ranking as number | null | undefined) ?? null;
+}
+
 export function useProfileStats(userId: string | undefined, isOwner: boolean = true) {
   return useQuery({
     queryKey: ['profile-stats', userId, isOwner],
@@ -72,26 +97,20 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
               .from('user_games')
               .select('playtime_minutes, game_id, games(name)')
               .eq('user_id', userId)
+              .is('removed_at', null)
               // Same rules as the visitor RPC: skip hidden games, never pick a null playtime.
               .or('hidden.is.null,hidden.eq.false')
               .order('playtime_minutes', { ascending: false, nullsFirst: false })
               .limit(1)
               .maybeSingle(),
 
-            supabase
-              .from('leaderboard_snapshots')
-              .select('ranking')
-              .eq('user_id', userId)
-              .order('snapshot_date', { ascending: false })
-              .limit(1)
-              .maybeSingle(),
+            fetchCurrentRank(userId),
           ]);
 
         if (metricsResult.error) throw metricsResult.error;
         if (genreStatsResult.error) throw genreStatsResult.error;
         if (dustiestGameResult.error) throw dustiestGameResult.error;
         if (topPlayedGameResult.error) throw topPlayedGameResult.error;
-        if (leaderboardResult.error) throw leaderboardResult.error;
 
         const topPlayedGame = topPlayedGameResult.data
           ? {
@@ -110,7 +129,7 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
               : null;
           })(),
           topPlayedGame,
-          leaderboardRank: leaderboardResult.data?.ranking || null,
+          leaderboardRank: leaderboardResult,
         };
       }
 
@@ -121,12 +140,8 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
         await Promise.all([
           supabase.rpc('get_public_user_metrics', { p_user_id: userId }),
 
-          supabase
-            .from('user_genre_stats')
-            .select('genre_name, game_count, percentage')
-            .eq('user_id', userId)
-            .order('game_count', { ascending: false })
-            .limit(5),
+          // Genre names only, and only for public profiles.
+          supabase.rpc('get_public_top_genres', { p_user_id: userId }),
 
           supabase.rpc('get_public_dustiest_game', { p_user_id: userId }),
 
@@ -134,20 +149,13 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
           // only the most-played non-hidden game, and only for public profiles.
           supabase.rpc('get_public_top_played_game', { p_user_id: userId }),
 
-          supabase
-            .from('leaderboard_snapshots')
-            .select('ranking')
-            .eq('user_id', userId)
-            .order('snapshot_date', { ascending: false })
-            .limit(1)
-            .maybeSingle(),
+          fetchCurrentRank(userId),
         ]);
 
       if (metricsResult.error) throw metricsResult.error;
       if (genreStatsResult.error) throw genreStatsResult.error;
       if (dustiestGameResult.error) throw dustiestGameResult.error;
       if (topPlayedGameResult.error) throw topPlayedGameResult.error;
-      if (leaderboardResult.error) throw leaderboardResult.error;
 
       const safeMetricsRow = Array.isArray(metricsResult.data) ? metricsResult.data[0] : null;
       const metrics = safeMetricsRow
@@ -186,10 +194,10 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
 
       return {
         metrics,
-        genreStats: genreStatsResult.data || [],
+        genreStats: ((genreStatsResult.data as Array<{ genre_name: string }> | null) || []).map((g) => ({ genre_name: g.genre_name })),
         dustiestGame,
         topPlayedGame,
-        leaderboardRank: leaderboardResult.data?.ranking || null,
+        leaderboardRank: leaderboardResult,
       };
     },
     enabled: !!userId,
