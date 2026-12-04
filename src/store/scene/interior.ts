@@ -26,6 +26,7 @@ import { DOOR_SKY, phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
 import { neonWordTexture, standoffs } from '../engine/neon';
+import { loadProp } from '../engine/props';
 import { ShelfArt } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
 
@@ -110,6 +111,11 @@ const VIEWS: Record<ViewName, { p: [number, number, number]; t: [number, number,
 };
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
+
+/** Sam's prop models (public/models/props), pre-optimized; see engine/props.ts. */
+const PROP_URL = {
+  counter: '/models/props/counter.glb',
+};
 
 export function buildInterior(opts: InteriorOptions): InteriorStage {
   const { inventory } = opts;
@@ -393,6 +399,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   ];
   block(3.9, -2.6, 0.9, 3.1);
   block(4.95, -2.4, 2.2, 3.6); // behind the counter is staff only
+  // Sam's counter model replaces the code-built one once it loads; the boxes stay as click and
+  // walk proxies (hidden, still hit by the raycaster) and as the stand-in if the file is missing
+  let alive = true;
+  loadProp(PROP_URL.counter, { fit: { min: [3.45, 0, -4.45], max: [5.85, 1.11, -1.05], swapXZ: true } }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    counterParts.forEach((m) => (m.visible = false));
+    scene.add(model);
+    scene.traverse((o) => (o as THREE.Light).isLight && o.layers.enable(HI_RES_LAYER));
+  });
   const monitor = box(0.5, 0.42, 0.45, lam(0xd8d2c0), 3.9, 1.32, -1.9, -Math.PI / 2 + 0.25);
   const crtTex = canvasTexture(64, 48, (g, w, h) => {
     px(g, '#0b1a12', 0, 0, w, h);
@@ -976,6 +992,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       window.clearInterval(skyClock);
       shelfArt.dispose();
       clerk.dispose();
+      alive = false;
       disposeScene(scene);
     },
   };
