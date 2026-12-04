@@ -1,7 +1,12 @@
+import { useEffect } from 'react';
 import { MUSEUM_EXPORTED_AT } from './fake-supabase';
 
 /** A thin strip across the top: what this page is, and the way back. */
 export default function MuseumBanner() {
+  // Room at the bottom so the strip never covers the footer.
+  useEffect(() => {
+    document.body.style.paddingBottom = '2.5rem';
+  }, []);
   const date = new Date(MUSEUM_EXPORTED_AT).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   return (
     <div
