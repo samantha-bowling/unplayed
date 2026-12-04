@@ -130,7 +130,6 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   add(new THREE.PlaneGeometry(80, 40), lotMat, 0, 0, 10).rotation.x = -Math.PI / 2;
   box(40, 0.18, 3, lam(0xffffff, { map: concreteTexture(40 / 1.5, 2) }), 0, 0.09, 1.5);
   box(40, 0.2, 0.25, lam(0x7a7886), 0, 0.1, 3.1);
-  box(4.2, 0.205, 0.255, lam(0xb8463e), 0, 0.1, 3.1); // red curb by the door: fire lane
   const paint = lam(0xc8c6cf);
   for (let x = -15; x <= 15; x += 3) box(0.12, 0.012, 4.2, paint, x, 0.01, 6.4);
   box(30, 0.012, 0.12, paint, 0, 0.01, 8.5);
