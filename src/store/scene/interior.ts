@@ -30,6 +30,7 @@ import { createBackroom } from './backroom';
 import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
 import { gradeCardTexture } from '../engine/gradeCard';
 import { sfx } from '../engine/sfx';
+import { assetUrl } from '../engine/assets';
 import type { DustGrade } from '../lib/dustGrade';
 import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { loadProp } from '../engine/props';
@@ -57,6 +58,7 @@ export type InteriorHit =
   | { kind: 'grade' }
   | { kind: 'lights' }
   | { kind: 'card' }
+  | { kind: 'photo' }
   | { kind: 'egg'; egg: EggId }
   | { kind: 'backlog-exit' }
   | null;
@@ -107,7 +109,7 @@ export interface InteriorStage extends Stage {
   /** Closing time: lights out, SAM's gone home, and the unplayed titles drift through the dark aisles. */
   setClosed(closed: boolean): void;
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
-  lean(target: 'kiosk' | null): void;
+  lean(target: 'kiosk' | 'photo' | null): void;
   /** Through EMPLOYEES ONLY into the Backlog (Bob's room), or back out to the sales floor. */
   enterBacklog(): void;
   leaveBacklog(): void;
@@ -1153,6 +1155,39 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       g.fillText('...suspicious.', 80, 70);
     }
   });
+  // ---- "Our first location": the v1 site, framed on the wall behind the counter. Click to lean in and look;
+  // SAM offers the way there (/v1/index.html, the exact path: /v1/ alone may route to the live app).
+  const PHOTO = { x: W / 2 - 0.11, y: 1.62, z: -4.3 };
+  const photo = new THREE.Group();
+  photo.position.set(PHOTO.x, PHOTO.y, PHOTO.z);
+  photo.rotation.set(0, -Math.PI / 2, 0.025); // hung a touch crooked, like everything else here
+  scene.add(photo);
+  const photoFrameM = lam(0x3a2a1c);
+  ([[0.86, 0.05, 0, 0.27], [0.86, 0.05, 0, -0.27], [0.05, 0.59, -0.405, 0], [0.05, 0.59, 0.405, 0]] as const).forEach(([w, h, x, y]) => {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), photoFrameM);
+    bar.position.set(x, y, 0.02);
+    photo.add(bar);
+  });
+  const photoMat = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.49), lam(0xf2eedd));
+  photoMat.position.z = 0.004;
+  photo.add(photoMat);
+  const printM = new THREE.MeshBasicMaterial({ color: 0x8a8a8a }); // a grey card until the print loads
+  const print = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.36), printM);
+  print.position.set(0, 0.025, 0.008);
+  photo.add(print);
+  new THREE.TextureLoader().load(assetUrl(`${import.meta.env.BASE_URL}textures/v1-first-location.png`), (t) => {
+    if (!alive) return t.dispose();
+    t.colorSpace = THREE.SRGBColorSpace;
+    printM.map = t;
+    printM.color.set(0xe2ded2); // a little sun-faded
+    printM.needsUpdate = true;
+  });
+  const plaque = sign('OUR FIRST LOCATION', 0.34, 0.045, '#c9a24a', '#1b1c22', 0, 0, 0, 0, 12);
+  photo.add(plaque);
+  plaque.position.set(0, -0.2, 0.01);
+  clickables.push({ obj: photo, hit: { kind: 'photo' } });
+  const photoView = { at: new THREE.Vector3(PHOTO.x - 0.03, PHOTO.y + 0.02, PHOTO.z), normal: new THREE.Vector3(-1, 0, 0) };
+
   const board = add(new THREE.PlaneGeometry(1.2, 1.0), lam(0xffffff, { map: boardTex }), W / 2 - 0.12, 1.6, -0.9, -Math.PI / 2);
   clickables.push({ obj: board, hit: { kind: 'overdue' } });
   // up to 4 pink slips, each with the game's cover, title and how long it's been
@@ -1848,12 +1883,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       highScores.rows = rows;
     },
     lean(target) {
-      if (target === 'kiosk') {
+      if (target) {
+        // up close to the kiosk glass, or to the framed photo behind the counter
+        const v = target === 'kiosk' ? kioskGlass : photoView;
         if (!leanFrom) leanFrom = { p: tPos.clone(), t: tLook.clone() };
         ask = null;
         yawOff = pitchOff = 0;
-        tPos.copy(kioskGlass.at).addScaledVector(kioskGlass.normal, 0.42).setY(kioskGlass.at.y + 0.04);
-        tLook.copy(kioskGlass.at);
+        tPos.copy(v.at).addScaledVector(v.normal, target === 'kiosk' ? 0.42 : 0.72).setY(v.at.y + 0.04);
+        tLook.copy(v.at);
       } else if (leanFrom) {
         tPos.copy(leanFrom.p);
         tLook.copy(leanFrom.t);
