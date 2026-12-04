@@ -6,6 +6,7 @@ import { HelmetProvider } from "react-helmet-async";
 import SteamLoader from "@/components/SteamLoader";
 import { Suspense, lazy } from "react";
 import { UserRole } from "@/utils/auth-utils";
+import { StoreHome, isDesktop, isStoreEnabled, useStoreIsHome } from "@/store";
 
 // Eager-loaded (common entry points)
 import Index from "./pages/Index";
@@ -28,6 +29,16 @@ const AuthCallbackHandler = lazy(() => import("@/pages/AuthCallbackHandler"));
 const SteamAuthHandler = lazy(() => import("@/pages/SteamAuthHandler"));
 const ProtectedRoute = lazy(() => import("@/components/ProtectedRoute"));
 
+/**
+ * "/": on desktop, a signed-in player's home is the store (the classic dashboard is one click away on
+ * the storefront and remembered per browser); phones, signed-out visitors and "Classic view" get Index.
+ */
+const Home = () => {
+  const { user } = useAuth();
+  const storeHome = useStoreIsHome();
+  return user && storeHome ? <StoreHome /> : <Index />;
+};
+
 const App = () => {
   const { status } = useAuth();
 
@@ -49,7 +60,8 @@ const App = () => {
       }>
         <Routes>
           {/* Public routes */}
-          <Route path="/" element={<Index />} />
+          <Route path="/" element={<Home />} />
+          <Route path="/store" element={isStoreEnabled() && isDesktop() ? <StoreHome /> : <Navigate to="/" replace />} />
           <Route path="/auth" element={<AuthPage />} />
           <Route path="/auth/callback" element={<AuthCallbackHandler />} />
           <Route path="/auth/steam-callback" element={<SteamAuthHandler />} />

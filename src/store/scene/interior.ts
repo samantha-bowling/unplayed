@@ -53,6 +53,7 @@ export type InteriorHit =
   | { kind: 'kiosk' }
   | { kind: 'pos' }
   | { kind: 'grade' }
+  | { kind: 'lights' }
   | { kind: 'egg'; egg: EggId }
   | null;
 
@@ -97,6 +98,8 @@ export interface InteriorStage extends Stage {
   poke(egg: EggId): PokeResult;
   /** HIGH SCORES rows for the Turbo Dust cabinet's attract loop (the leaderboard, or your own hours). */
   setHighScores(title: string, rows: Array<{ name: string; score: string }>): void;
+  /** Closing time: lights out, SAM's gone home, and the unplayed titles drift through the dark aisles. */
+  setClosed(closed: boolean): void;
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
   lean(target: 'kiosk' | null): void;
 }
@@ -381,23 +384,29 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // fluorescent troffers set into the grid; one tube at the back is on its way out
   const trofferOn = new THREE.MeshBasicMaterial({ map: trofferTexture(), fog: false });
   const trofferDim = new THREE.MeshBasicMaterial({ map: trofferTexture(true) });
+  const trofferOff = new THREE.MeshBasicMaterial({ color: 0x2a2a30 });
   let flicker: THREE.Mesh | null = null;
+  const troffers: THREE.Mesh[] = [];
   for (let z = -2; z > -D + 1; z -= 3.5)
     for (let x = -3.5; x <= 3.5; x += 3.5) {
       const t = add(new THREE.PlaneGeometry(1.2, 0.6), trofferOn, x, H - 0.005, z);
       t.rotation.x = Math.PI / 2;
+      troffers.push(t);
       if (x === 3.5 && z === -9) flicker = t;
     }
   // flat fill plus pools of light under the front and middle troffers; the back falls off
-  scene.add(new THREE.AmbientLight(0xd6cfc2, 0.85));
-  scene.add(new THREE.HemisphereLight(0xf4f1e2, 0x1f2340, 0.55));
+  const amb = new THREE.AmbientLight(0xd6cfc2, 0.85);
+  const hemi = new THREE.HemisphereLight(0xf4f1e2, 0x1f2340, 0.55);
+  scene.add(amb, hemi);
   const top = new THREE.DirectionalLight(0xf4f1e2, 0.75);
   top.position.set(2, 10, 3);
   scene.add(top);
+  const ceilingLights: THREE.PointLight[] = [];
   for (const [x, z] of [[-3.5, -2], [0, -2], [3.5, -2], [-3.5, -5.5], [0, -5.5], [3.5, -5.5], [0, -9]]) {
     const l = new THREE.PointLight(0xf6f2e4, 5, 7, 1.5);
     l.position.set(x, H - 0.35, z);
     scene.add(l);
+    ceilingLights.push(l);
   }
   let flickerT = 2;
 
@@ -631,6 +640,84 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // things that tick: live CRT screens on the props
   const screenTicks: Array<(t: number) => void> = [];
   let signPokes = 0;
+  // ---- closing time: the names of everything still sealed, drifting through the aisles in the dark
+  let closed = false;
+  const unlitColors = new Map<THREE.MeshBasicMaterial, THREE.Color>();
+  const drift = new THREE.Group();
+  scene.add(drift);
+  type Ghost = { s: THREE.Sprite; age: number; life: number; v: THREE.Vector3 };
+  const ghosts: Ghost[] = [];
+  const sealedTitles = opts.inventory.shelved.filter((i) => !i.played && !i.extra).map((i) => i.title);
+  const ghostColors = ['#a3f7bf', '#ef5dff', '#ffd866', '#9fc8d8'];
+  const placeGhost = (g: Ghost) => {
+    // anywhere in the store but right in your face
+    do g.s.position.set((Math.random() - 0.5) * 10, 0.5 + Math.random() * 2, -0.8 - Math.random() * (D - 2));
+    while (g.s.position.distanceTo(pos) < 3);
+    g.v.set((Math.random() - 0.5) * 0.12, 0.04 + Math.random() * 0.08, (Math.random() - 0.5) * 0.12);
+    g.age = 0;
+    g.life = 7 + Math.random() * 6;
+  };
+  const makeGhost = (title: string, i: number) => {
+    const color = ghostColors[i % ghostColors.length];
+    const text = title.length > 28 ? title.slice(0, 27) + '…' : title;
+    const tex = canvasTexture(256, 32, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      g.font = '22px monospace';
+      g.textAlign = 'center';
+      g.shadowColor = color;
+      g.shadowBlur = 8;
+      g.fillStyle = color;
+      g.fillText(text.toUpperCase(), w / 2, 23);
+    });
+    tex.magFilter = THREE.LinearFilter;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+    s.scale.set(1.6, 0.2, 1);
+    s.layers.set(HI_RES_LAYER);
+    const ghost: Ghost = { s, age: 0, life: 1, v: new THREE.Vector3() };
+    placeGhost(ghost);
+    ghost.age = Math.random() * ghost.life; // start mid-drift, not all at once
+    drift.add(s);
+    ghosts.push(ghost);
+  };
+  const setClosed = (on: boolean) => {
+    if (on === closed) return;
+    closed = on;
+    amb.intensity = on ? 0.1 : 0.85;
+    hemi.intensity = on ? 0.06 : 0.55;
+    // unlit materials (signs, the ceiling, posters) don't care about the lights, so dim them by hand;
+    // neon (transparent, no depth write) stays on, like it would
+    scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (!m || Array.isArray(m) || !(m instanceof THREE.MeshBasicMaterial) || (m.transparent && !m.depthWrite) || o.name === 'screen') return;
+      if (on) {
+        if (!unlitColors.has(m)) unlitColors.set(m, m.color.clone());
+        m.color.copy(unlitColors.get(m)!).multiplyScalar(0.22);
+      } else if (unlitColors.has(m)) m.color.copy(unlitColors.get(m)!);
+    });
+    top.intensity = on ? 0.05 : 0.75;
+    ceilingLights.forEach((l) => (l.visible = !on));
+    troffers.forEach((t) => (t.material = on ? trofferOff : trofferOn));
+    // the exit sign of it all: one tube by the door stays on, dim
+    if (on && troffers[1]) troffers[1].material = trofferDim;
+    sam.visible = !on;
+    if (on) {
+      resetSam();
+      if (!ghosts.length) [...sealedTitles].sort(() => Math.random() - 0.5).slice(0, 24).forEach(makeGhost);
+    }
+    drift.visible = on;
+  };
+  const updateGhosts = (dt: number) => {
+    if (!closed) return;
+    ghosts.forEach((g) => {
+      g.age += dt;
+      if (g.age > g.life) placeGhost(g);
+      g.s.position.addScaledVector(g.v, dt);
+      const k = g.age / g.life;
+      // and fade out of the way as you walk up to one
+      const near = Math.min(1, Math.max(0, (g.s.position.distanceTo(pos) - 1.2) / 1.5));
+      (g.s.material as THREE.SpriteMaterial).opacity = (reduce ? 0.7 : Math.min(1, k * 4, (1 - k) * 4)) * 0.85 * near;
+    });
+  };
   let leanFrom: { p: THREE.Vector3; t: THREE.Vector3 } | null = null;
   /** Short one-off animations (easter eggs): each runs until it returns false. */
   const anims: Array<(dt: number) => boolean> = [];
@@ -664,10 +751,17 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   };
   // the dust inspection card, framed on the pillar left of the door, facing in
   if (opts.dustGrade) {
-    box(0.32, 0.42, 0.03, lam(0x3b3848), -1.425, 1.45, -0.03);
-    const gradeCard = add(new THREE.PlaneGeometry(0.28, 0.373), new THREE.MeshBasicMaterial({ map: gradeCardTexture(opts.dustGrade), color: 0xe8e4d8 }), -1.425, 1.45, -0.05, Math.PI);
+    // hung by someone in a hurry: a little low, a little left, a few degrees off
+    const frame = box(0.32, 0.42, 0.03, lam(0x3b3848), -1.44, 1.42, -0.03);
+    frame.rotation.z = -0.07;
+    const gradeCard = add(new THREE.PlaneGeometry(0.28, 0.373), new THREE.MeshBasicMaterial({ map: gradeCardTexture(opts.dustGrade), color: 0xe8e4d8 }), -1.44, 1.42, -0.05, Math.PI);
+    gradeCard.rotation.z = 0.07;
     clickables.push({ obj: gradeCard, hit: { kind: 'grade' } });
   }
+  // the light switch, on the pillar right of the door: closing time (the store's zen mode)
+  const plate = box(0.09, 0.14, 0.015, lam(0xe8e2d0), 1.43, 1.25, -0.01);
+  const toggle = box(0.025, 0.045, 0.02, lam(0xf6f3ea), 1.43, 1.265, -0.025);
+  clickables.push({ obj: plate, hit: { kind: 'lights' } }, { obj: toggle, hit: { kind: 'lights' } });
   egg(doorGlass, 'door');
   egg(openSign, 'open-sign');
   windowPanes.forEach((p) => clickables.push({ obj: p, hit: { kind: 'egg', egg: 'window' } }));
@@ -1570,6 +1664,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     react: (clip: ClerkClip) => clerk.react(clip),
     setBargains,
     setView,
+    setClosed,
     setHighScores(title, rows) {
       highScores.title = title;
       highScores.rows = rows;
@@ -1633,7 +1728,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       for (let i = anims.length - 1; i >= 0; i--) if (!anims[i](dt)) anims.splice(i, 1);
       screenTicks.forEach((tick) => tick(t));
       // the dying tube: mostly on, then a stutter every few seconds
-      if (flicker && !reduce && (flickerT -= dt) <= 0) {
+      if (flicker && !closed && !reduce && (flickerT -= dt) <= 0) {
         const wasOn = flicker.material === trofferOn;
         flicker.material = wasOn ? trofferDim : trofferOn;
         flickerT = wasOn ? 0.04 + Math.random() * 0.1 : Math.random() < 0.6 ? 0.05 + Math.random() * 0.12 : 3 + Math.random() * 6;
@@ -1681,7 +1776,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         arrow.position.set(featuredPos.x, featuredPos.y + 0.38 + pulse * 0.06, featuredPos.z);
         arrow.rotation.y = t * 3;
       }
-      updateWander(dt);
+      updateGhosts(dt);
+      if (!closed) updateWander(dt);
       // turn the short way round
       const dYaw = Math.atan2(Math.sin(samYaw - sam.rotation.y), Math.cos(samYaw - sam.rotation.y));
       sam.rotation.y += dYaw * Math.min(1, dt * (wander ? 8 : 5));

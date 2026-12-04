@@ -251,7 +251,8 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   add(new THREE.PlaneGeometry(0.32, 0.4), new THREE.MeshBasicMaterial({ map: hrs }), 1.25, 1.3, 0.06);
   // the dust inspection grade, posted where the health department would put it (once the library's in)
   const gradeM = new THREE.MeshBasicMaterial();
-  const gradeCard = add(new THREE.PlaneGeometry(0.3, 0.4), gradeM, -1.28, 1.3, 0.06);
+  const gradeCard = add(new THREE.PlaneGeometry(0.3, 0.4), gradeM, -1.3, 1.27, 0.06);
+  gradeCard.rotation.z = 0.06; // taped up crooked, not quite centred on the pillar
   const setDustGrade = (g: DustGrade | undefined) => {
     gradeCard.visible = !!g;
     if (!g) return;

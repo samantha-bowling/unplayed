@@ -33,6 +33,8 @@ export interface StoreExperienceProps {
   phase?: Phase | 'auto';
   /** Renders a "leave" button when provided. */
   onExit?: () => void;
+  /** As the app's home: a "Classic view" button on the storefront and top bar, back to the old site. */
+  onClassic?: () => void;
   /** Dev preview only: exported library rows and a saved get-sales response, instead of the live ones. */
   fixture?: { rows: UserGame[]; sales?: GetSalesResponse };
 }
@@ -64,7 +66,7 @@ function defaultMode(): 'game' | 'lite' {
  * ask SAM, let the counter computer pick, check a game out (launches it in Steam).
  * Data comes only from useUserGames() via useStoreInventory().
  */
-export default function StoreExperience({ demo = false, mode: forcedMode, startInside = false, phase = 'auto', onExit, fixture }: StoreExperienceProps) {
+export default function StoreExperience({ demo = false, mode: forcedMode, startInside = false, phase = 'auto', onExit, onClassic, fixture }: StoreExperienceProps) {
   const stock = useStoreInventory({ demo, rows: fixture?.rows });
   const { inventory, status, isDemo } = stock;
   // the Turbo Dust cabinet's HIGH SCORES: the real dust leaderboard when it loads, your own hours until then
@@ -121,6 +123,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
   // easter eggs in the front of the store: a sound, a little in-world bit, and a line from SAM
   const pokes = useRef(new Map<EggId, number>());
+  const [closedUp, setClosedUp] = useState(false);
   const enteredAt = useRef(Date.now());
   const poke = useCallback(
     (id: EggId) => {
@@ -238,6 +241,16 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setPanel('openbox');
         api.current?.react('whatever');
         say(['Open box. You tried these for like four minutes.', 'Like new. Give one a real shot.']);
+      } else if (hit.kind === 'lights') {
+        sfx.knock();
+        setClosedUp((c) => {
+          const next = !c;
+          api.current?.setClosed(next);
+          say(next ? ["Closing up. Take your time.", 'Lock up when you leave.'] : ["We're open. Ugh."]);
+          return next;
+        });
+        setPanel('none');
+        setHeld(null);
       } else if (hit.kind === 'grade') {
         setHeld(null);
         setPanel('dust');
@@ -271,6 +284,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      setClosedUp((c) => {
+        if (c) api.current?.setClosed(false);
+        return false;
+      });
       // the kiosk catalog uses Escape to go back a screen, and logs itself off
       setPanel((p) => (p === 'catalog' ? p : 'none'));
       setHeld((h) => {
@@ -305,6 +322,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           apiRef={api}
           inputBlocked={panel === 'ask' || panel === 'catalog'}
           highScores={highScores}
+          closed={closedUp}
+          onClassic={onClassic}
           onPanel={setPanel}
           sales={sales}
           status={status}
@@ -317,7 +336,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       {/* top bar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
         <div className="pointer-events-auto flex items-center gap-2">
-          {onExit && (
+          {onClassic && (
+            <button onClick={onClassic} className="border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
+              ◀ Classic view
+            </button>
+          )}
+          {onExit && !onClassic && (
             <button onClick={onExit} className="border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
               ◀ Leave
             </button>
@@ -467,8 +491,12 @@ function GameCanvas({
   status,
   retry,
   highScores,
+  closed,
+  onClassic,
 }: {
+  onClassic?: () => void;
   highScores: { title: string; rows: Array<{ name: string; score: string }> };
+  closed: boolean;
   inventory: Inventory;
   ready: boolean;
   startInside: boolean;
@@ -627,7 +655,7 @@ function GameCanvas({
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
       const h = apiRef.current.hit(ndc(e));
-      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
     } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
     setHover(label);
   };
@@ -713,6 +741,11 @@ function GameCanvas({
               {ready ? '▶ Go inside' : 'Stocking shelves…'}
             </button>
           )}
+          {onClassic && (
+            <button onClick={onClassic} className="pointer-events-auto font-mono text-xs uppercase text-white/80 underline decoration-dotted underline-offset-4 hover:text-unplayed-mint">
+              or use the classic view
+            </button>
+          )}
         </div>
       )}
 
@@ -730,8 +763,10 @@ function GameCanvas({
               </button>
             ))}
           </div>
-          <p className="hidden font-mono text-[10px] uppercase text-white/60 md:block">Drag to look · WASD to walk · click a box</p>
-          <div className="pointer-events-auto flex gap-2">
+          <p className="hidden font-mono text-[10px] uppercase text-white/60 md:block">
+            {closed ? 'Closed · walk around · flip the switch by the door or press Esc to reopen' : 'Drag to look · WASD to walk · click a box'}
+          </p>
+          <div className={`pointer-events-auto flex gap-2 ${closed ? 'invisible' : ''}`}>
             <button onClick={() => onPanel('ask')} className="border-2 border-black bg-unplayed-pink px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
               Ask SAM
             </button>
