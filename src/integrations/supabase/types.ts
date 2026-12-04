@@ -182,45 +182,6 @@ export type Database = {
           },
         ]
       }
-      game_estimates: {
-        Row: {
-          completionist_hours: number | null
-          confidence: number | null
-          game_id: number
-          hltb_title: string | null
-          last_updated: string | null
-          main_extra_hours: number | null
-          main_hours: number | null
-        }
-        ComputedFields: never
-        Insert: {
-          completionist_hours?: number | null
-          confidence?: number | null
-          game_id: number
-          hltb_title?: string | null
-          last_updated?: string | null
-          main_extra_hours?: number | null
-          main_hours?: number | null
-        }
-        Update: {
-          completionist_hours?: number | null
-          confidence?: number | null
-          game_id?: number
-          hltb_title?: string | null
-          last_updated?: string | null
-          main_extra_hours?: number | null
-          main_hours?: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "game_estimates_game_id_fkey"
-            columns: ["game_id"]
-            isOneToOne: true
-            referencedRelation: "games"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       game_picks: {
         Row: {
           filters: Json | null
@@ -992,6 +953,8 @@ export type Database = {
           background_animation_pack: string
           created_at: string
           id: string
+          last_import_at: string | null
+          last_sales_check_at: string | null
           last_sync: string | null
           last_username_change: string | null
           leaderboard_opted_out_explicitly: boolean | null
@@ -1018,6 +981,8 @@ export type Database = {
           background_animation_pack?: string
           created_at?: string
           id: string
+          last_import_at?: string | null
+          last_sales_check_at?: string | null
           last_sync?: string | null
           last_username_change?: string | null
           leaderboard_opted_out_explicitly?: boolean | null
@@ -1043,6 +1008,8 @@ export type Database = {
           background_animation_pack?: string
           created_at?: string
           id?: string
+          last_import_at?: string | null
+          last_sales_check_at?: string | null
           last_sync?: string | null
           last_username_change?: string | null
           leaderboard_opted_out_explicitly?: boolean | null
@@ -1084,6 +1051,34 @@ export type Database = {
           username: string | null
         }
         ComputedFields: never
+        Insert: {
+          clean_ranking?: number | null
+          clean_score?: number | null
+          dust_score?: number | null
+          id?: string | null
+          is_anonymous?: boolean | null
+          library_value_cents?: number | null
+          previous_ranking?: number | null
+          rank_change?: number | null
+          ranking?: number | null
+          snapshot_date?: string | null
+          user_id?: never
+          username?: string | null
+        }
+        Update: {
+          clean_ranking?: number | null
+          clean_score?: number | null
+          dust_score?: number | null
+          id?: string | null
+          is_anonymous?: boolean | null
+          library_value_cents?: number | null
+          previous_ranking?: number | null
+          rank_change?: number | null
+          ranking?: number | null
+          snapshot_date?: string | null
+          user_id?: never
+          username?: string | null
+        }
         Relationships: []
       }
       steam_errors_last_24h: {
@@ -1167,6 +1162,10 @@ export type Database = {
       }
     }
     Functions: {
+      apply_steam_playtime: {
+        Args: { p_rows: Json; p_user_id: string }
+        Returns: number
+      }
       assign_role: {
         Args: {
           target_role: Database["public"]["Enums"]["app_role"]
@@ -1319,6 +1318,10 @@ export type Database = {
           updated_count: number
         }[]
       }
+      refresh_stale_saved_numbers: {
+        Args: { p_limit?: number; p_max_age?: string }
+        Returns: number
+      }
       refresh_user_dust_breakdowns: {
         Args: { p_user_id: string }
         Returns: Json
@@ -1345,6 +1348,10 @@ export type Database = {
           target_user_id: string
         }
         Returns: undefined
+      }
+      take_leaderboard_snapshot: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       track_user_price_request: {
         Args: { p_app_ids: number[] }
