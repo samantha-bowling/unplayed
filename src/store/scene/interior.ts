@@ -130,6 +130,9 @@ const PROP_URL = {
   watercooler: `${import.meta.env.BASE_URL}models/props/watercooler.glb`,
   arcade1: `${import.meta.env.BASE_URL}models/props/arcade1.glb`,
   arcade2: `${import.meta.env.BASE_URL}models/props/arcade2.glb`,
+  crt: `${import.meta.env.BASE_URL}models/props/crt.glb`,
+  snacks: `${import.meta.env.BASE_URL}models/props/snackdisplay.glb`,
+  hightop: `${import.meta.env.BASE_URL}models/props/table.glb`,
 };
 
 export function buildInterior(opts: InteriorOptions): InteriorStage {
@@ -556,6 +559,26 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   dress(PROP_URL.baskets, 3.1, -0.4, 0.45, 0.25, [0.5, 0.4]); // stacked by the door
   dress(PROP_URL.gumball, -3.1, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // the arcade corner
   dress(PROP_URL.watercooler, -2.45, -D + 0.35, 1.25, 0, [0.5, 0.45]); // next to the gumball machine, under the poster
+  dress(PROP_URL.hightop, -5.15, -D + 2.0, 1.05, 0, [0.8, 0.8]); // in front of the arcade cabinets
+  // snack rack at the end of the counter, facing the floor. Its texture was cut to 128px offline
+  // and it takes extra vertex wobble here, so the generator's nonsense labels read as colour only.
+  block(2.95, -3.85, 0.6, 1.3);
+  loadProp(PROP_URL.snacks, { place: { at: [3.0, -3.85], height: 1.12, rotateY: -Math.PI / 2 }, snapRes: 160, tint: 0xb0a79c }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    scene.add(model);
+  });
+
+  // a TV hung from the ceiling over the walkway into the middle aisle: same attract loop as the cart
+  loadProp(PROP_URL.crt, {
+    place: { at: [-0.2, -4.6], height: 1.0, y: H - 1.0 },
+    screens: [{ center: [0, 0.49, 0.495], size: [0.6, 0.44], texture: tvScreen }],
+  }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    scene.add(model);
+    if (tvHit) clickables.push({ obj: model, hit: tvHit });
+  });
   const monitor = box(0.5, 0.42, 0.45, lam(0xd8d2c0), 3.9, 1.32, -1.9, -Math.PI / 2 + 0.25);
   const crtTex = canvasTexture(64, 48, (g, w, h) => {
     px(g, '#0b1a12', 0, 0, w, h);

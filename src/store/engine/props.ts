@@ -32,6 +32,8 @@ export interface PropPlace {
   height: number;
   /** Turn about Y, in radians (0 = front faces +Z). */
   rotateY?: number;
+  /** Lift the base off the floor, in metres (things hung from the ceiling). */
+  y?: number;
 }
 
 export interface PropScreen {
@@ -116,7 +118,7 @@ export function loadProp(url: string, opts: PropOptions): Promise<THREE.Group | 
           const s = p.height / Math.max(0.001, box.max.y - box.min.y);
           holder.scale.setScalar(s);
           holder.rotation.y = p.rotateY ?? 0;
-          holder.position.set(p.at[0], -box.min.y * s, p.at[1]);
+          holder.position.set(p.at[0], (p.y ?? 0) - box.min.y * s, p.at[1]);
         } else if (opts.fit) {
           const fit = opts.fit;
           if (fit.rotateY) inner.rotation.y = fit.rotateY;
