@@ -28,6 +28,7 @@ import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
 import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
 import { gradeCardTexture } from '../engine/gradeCard';
+import { sfx } from '../engine/sfx';
 import type { DustGrade } from '../lib/dustGrade';
 import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { loadProp } from '../engine/props';
@@ -699,12 +700,72 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     troffers.forEach((t) => (t.material = on ? trofferOff : trofferOn));
     // the exit sign of it all: one tube by the door stays on, dim
     if (on && troffers[1]) troffers[1].material = trofferDim;
-    sam.visible = !on;
     if (on) {
-      resetSam();
-      if (!ghosts.length) [...sealedTitles].sort(() => Math.random() - 0.5).slice(0, 24).forEach(makeGhost);
+      // a fresh 24 every time you close up
+      ghosts.splice(0).forEach((g) => {
+        g.s.material.map?.dispose();
+        g.s.material.dispose();
+        drift.remove(g.s);
+      });
+      [...sealedTitles].sort(() => Math.random() - 0.5).slice(0, 24).forEach(makeGhost);
     }
     drift.visible = on;
+    samLeaves(on);
+  };
+  // ---- SAM clocks out through the front door when you close up, and comes back in when you reopen
+  const DOOR_IN: Pt = [0, -0.45];
+  type Trip = { pts: THREE.Vector3[]; i: number; done: () => void };
+  let trip: Trip | null = null;
+  let samGone = false;
+  const walkSam = (to: Pt, done: () => void) => {
+    const route = samNav().path([sam.position.x, sam.position.z], to);
+    if (!route) return done();
+    trip = { pts: route.slice(1).map(([x, z]) => new THREE.Vector3(x, 0, z)), i: 0, done };
+    clerk.setMode('walk');
+  };
+  const goneFromView = () => {
+    samGone = true;
+    sam.visible = false;
+    sam.position.set(0, -50, 0); // out of the room, so clicks in the dark don't find her
+  };
+  const samLeaves = (leaving: boolean) => {
+    wander = null;
+    clerk.pointAt(null);
+    // reduced motion, or the stand-in: no walk, she's just gone (or back)
+    if (reduce || !clerk.loaded) {
+      trip = null;
+      if (leaving) goneFromView();
+      else {
+        sam.visible = true;
+        samGone = false;
+        resetSam();
+      }
+      return;
+    }
+    if (leaving) {
+      walkSam(DOOR_IN, () => {
+        sfx.bell();
+        goneFromView();
+      });
+    } else if (samGone) {
+      // back in through the door, bell and all, and over to the counter
+      samGone = false;
+      sam.position.set(DOOR_IN[0], 0, DOOR_IN[1]);
+      sam.visible = true;
+      sfx.bell();
+      walkSam([SAM_HOME.x, SAM_HOME.z], resetSam);
+    } else {
+      // reopened before she got out: she turns round and goes back
+      walkSam([SAM_HOME.x, SAM_HOME.z], resetSam);
+    }
+  };
+  const updateTrip = (dt: number) => {
+    if (!trip) return;
+    const t = trip;
+    if (stepSam(t.pts[t.i], dt) && ++t.i >= t.pts.length) {
+      trip = null;
+      t.done();
+    }
   };
   const updateGhosts = (dt: number) => {
     if (!closed) return;
@@ -1777,7 +1838,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         arrow.rotation.y = t * 3;
       }
       updateGhosts(dt);
-      if (!closed) updateWander(dt);
+      updateTrip(dt);
+      if (!closed && !trip) updateWander(dt);
       // turn the short way round
       const dYaw = Math.atan2(Math.sin(samYaw - sam.rotation.y), Math.cos(samYaw - sam.rotation.y));
       sam.rotation.y += dYaw * Math.min(1, dt * (wander ? 8 : 5));
