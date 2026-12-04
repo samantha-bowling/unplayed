@@ -97,6 +97,8 @@ export interface InteriorStage extends Stage {
   spotlight(item: StoreItem | null): void;
   hit(ndc: THREE.Vector2): InteriorHit;
   look(dx: number, dy: number): void;
+  /** Scroll/pinch zoom: positive zooms in. Narrows the field of view; resets on scripted camera moves. */
+  zoom(amount: number): void;
   key(code: string, down: boolean): void;
   colorFor(genre: string): number;
   /** Play one of SAM's reaction clips (no-op on the stand-in). */
@@ -463,9 +465,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const yearOf = (i: StoreItem) => i.releaseDate!.slice(0, 4);
   type PosterSpot = { at: [number, number, number, number]; item?: StoreItem; plate: (i: StoreItem) => string; tint: string };
   const POSTER_SPOTS: PosterSpot[] = [
-    ...[sideZ(0), sideZ(0.5), sideZ(1)].map((z, i) => ({ at: [-W / 2 + 0.12, 1.85, z, Math.PI / 2] as [number, number, number, number], item: newest[i], plate: (it: StoreItem) => `NEW · ${yearOf(it)}`, tint: '#a3f7bf' })),
+    ...[sideZ(0), sideZ(0.5), sideZ(1)].map((z, i) => ({ at: [-W / 2 + 0.12, 1.95, z, Math.PI / 2] as [number, number, number, number], item: newest[i], plate: (it: StoreItem) => `NEW · ${yearOf(it)}`, tint: '#a3f7bf' })),
     ...[-2.4, -1.4].map((x, i) => ({ at: [x, 1.95, -D + 0.12, 0] as [number, number, number, number], item: oldest[i], plate: (it: StoreItem) => `CLASSIC · ${yearOf(it)}`, tint: '#ffd866' })),
-    ...[sideZ(0.15), sideZ(0.95)].map((z, i) => ({ at: [W / 2 - 0.12, 1.85, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
+    ...[sideZ(0.15), sideZ(0.95)].map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
   ];
   const fallbackPosters = inventedPosters();
   POSTER_SPOTS.forEach(({ at: [x, y, z, ry], item, plate, tint }, i) => {
@@ -1662,6 +1664,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
 
   // ---- camera
   const camera = new THREE.PerspectiveCamera(68, 1, 0.05, 40);
+  // zoom: 1 = normal, up to ZOOM_MAX; eased, applied to whichever camera is live
+  const ZOOM_MAX = 1.8;
+  let zoomT = 1;
+  let zoomNow = 1;
   const pos = new THREE.Vector3(...VIEWS.entrance.p);
   const lookAt = new THREE.Vector3(...VIEWS.entrance.t);
   const tPos = pos.clone();
@@ -1835,6 +1841,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
 
   const setView = (k: ViewName) => {
     const v = VIEWS[k];
+    zoomT = 1;
     ask = null;
     resetSam();
     unlight();
@@ -1890,6 +1897,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     }
     resetSam();
     yawOff = pitchOff = 0;
+    zoomT = 1;
     light(slot);
     opts.onView?.('ask');
     // Near = the aisle facing the counter, close to the front: SAM can just point.
@@ -1988,6 +1996,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       highScores.rows = rows;
     },
     lean(target) {
+      zoomT = 1;
       if (target) {
         // up close to the kiosk glass, or to the framed photo behind the counter
         const v = target === 'kiosk' ? kioskGlass : photoView;
@@ -2043,15 +2052,29 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       return h?.kind === 'bob' ? { kind: 'egg', egg: 'bob' } : h;
     },
     look(dx, dy) {
-      if (backroom.active) return backroom.look(dx, dy);
-      yawOff -= dx * 0.004;
-      pitchOff = Math.max(-0.6, Math.min(0.6, pitchOff - dy * 0.003));
+      // finer aim when zoomed in
+      const z = zoomNow;
+      if (backroom.active) return backroom.look(dx / z, dy / z);
+      yawOff -= (dx / z) * 0.004;
+      pitchOff = Math.max(-0.6, Math.min(0.6, pitchOff - (dy / z) * 0.003));
+    },
+    zoom(amount) {
+      zoomT = Math.max(1, Math.min(ZOOM_MAX, zoomT * Math.exp(amount)));
     },
     key(code, down) {
       if (down) keys.add(code);
       else keys.delete(code);
     },
     update(dt, t) {
+      // ease the zoom and set the live camera's field of view
+      if (Math.abs(zoomT - zoomNow) > 1e-3) {
+        zoomNow += (zoomT - zoomNow) * (reduce ? 1 : Math.min(1, dt * 12));
+        if (Math.abs(zoomT - zoomNow) <= 1e-3) zoomNow = zoomT;
+        camera.fov = 68 / zoomNow;
+        camera.updateProjectionMatrix();
+        backroom.camera.fov = 70 / zoomNow;
+        backroom.camera.updateProjectionMatrix();
+      }
       // the stockroom door: swings open a crack when you go through, eases shut behind you
       doorSwing += (doorTarget - doorSwing) * Math.min(1, dt * (doorTarget ? 5 : 2.5));
       doorHinge.rotation.y = doorSwing * 0.9;
