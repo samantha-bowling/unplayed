@@ -58,6 +58,8 @@ const countVisit = (n: number) => {
 };
 const pick = <T>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 const EYE = 1.6;
+/** The model is 2.03 m; next to a 1.83 m vending machine he read as a giant. This makes him 1.83 m too. */
+const BOB_SCALE = 0.9;
 const R = 0.25;
 
 export function createBackroom(deps: BackroomDeps) {
@@ -220,7 +222,7 @@ export function createBackroom(deps: BackroomDeps) {
     bubbles.push({
       s,
       who: holder,
-      h: who === 'sam' ? 2.2 : 2.35,
+      h: who === 'sam' ? 2.2 : 2.15,
       life: 1.8 + text.length * 0.05,
       age: 0,
     });
@@ -242,7 +244,13 @@ export function createBackroom(deps: BackroomDeps) {
   let bobRoom = 0; // which Backlog room he's in
   let youRoom = 0;
   let greeted = true; // said his line since he last turned up
-  const ensureBob = () => (bob ??= createClerk(undefined, { url: BOB_MODEL_URL, idle: 'neutral-idle', standIn: false }));
+  const ensureBob = () => {
+    if (!bob) {
+      bob = createClerk(undefined, { url: BOB_MODEL_URL, idle: 'neutral-idle', standIn: false });
+      bob.holder.scale.setScalar(BOB_SCALE);
+    }
+    return bob;
+  };
   const placeBob = (x: number, z: number, rest: number, look: number) => {
     if (!bob) return;
     bobAt.set(x, z);

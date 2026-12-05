@@ -39,9 +39,9 @@ export type HallHit =
 export const HALL = { half: 0.9, len: 10, h: 2.6 };
 const STOCK = { x0: -6.4, x1: -HALL.half, z0: -6.6, z1: -0.6 };
 /** The break room, off the right of the hall by the way in; its door swings in when you come close. */
-const BREAK = { x0: HALL.half, x1: 4.6, z0: -5.25, z1: -0.6, door0: -4.05, door1: -3.15 };
+const BREAK = { x0: HALL.half, x1: 5.3, z0: -5.25, z1: -0.6, door0: -4.05, door1: -3.15 };
 /** The restroom, off the right of the hall; its door swings in when you come close. */
-const LOO = { x0: HALL.half, x1: 3.4, z0: -8.7, z1: -5.4, door0: -7.45, door1: -6.55 };
+const LOO = { x0: HALL.half, x1: 4.4, z0: -8.7, z1: -5.4, door0: -7.45, door1: -6.55 };
 /** The stockroom doorway: an opening in the hall's left wall. */
 const DOOR = { z0: -2.95, z1: -1.75, top: 2.1 };
 /** Just inside the door from the sales floor, facing down the hall (yaw 0 = facing -z). */
@@ -49,7 +49,7 @@ export const HALL_ENTRY = { x: 0, z: -0.7, yaw: 0 };
 /** Back in through the emergency exit, from the Backlog: by the door, facing up the hall. */
 export const HALL_FROM_EXIT = { x: 0, z: -9.2, yaw: Math.PI };
 /** Where Bob spends his break: by the vending machine, on his phone (x, z, facing). */
-export const HALL_BOB: [number, number, number] = [3.7, -1.3, Math.atan2(2.6 - 3.7, -2.9 + 1.3)];
+export const HALL_BOB: [number, number, number] = [4.45, -1.25, Math.atan2(3.2 - 4.45, -2.9 + 1.25)];
 /** Walk this close to the end wall and you're through the emergency exit. */
 export const HALL_EXIT_Z = -HALL.len + 0.45;
 
@@ -853,7 +853,7 @@ export function buildHall(opts: HallOptions): HallStage {
     block(2.35, LOO.z1 - 0.22, 0.34, 0.34);
 
     // the stall, in the back corner: partitions up off the floor, the door hanging open
-    const stall = { x0: 2.25, x1: LOO.x1, z0: LOO.z0, z1: -7.35 };
+    const stall = { x0: LOO.x1 - 1.15, x1: LOO.x1, z0: LOO.z0, z1: -7.35 };
     const partM = lam(0xc8b48a);
     const sw = stall.x1 - stall.x0;
     const sd = stall.z1 - stall.z0;
@@ -950,24 +950,25 @@ export function buildHall(opts: HallOptions): HallStage {
     // the counter along the back wall (Sam's, with its sink), and what's on it
     const TOP = 0.86; // counter-top height: the top sits at 0.69 of the model, faucet above
     const ccz = BREAK.z0 + 0.33;
-    prop('counter-break', 2.9, 0, ccz, 2.0, TOP / 0.69, 0.66, 0, box(2.0, TOP, 0.62, lam(0xb8b4aa), 0, TOP / 2, 0));
-    block(2.9, ccz, 2.0, 0.66);
+    const CX = 3.6; // counter centre; its sink is at the right-hand end
+    prop('counter-break', CX, 0, ccz, 2.0, TOP / 0.69, 0.66, 0, box(2.0, TOP, 0.62, lam(0xb8b4aa), 0, TOP / 2, 0));
+    block(CX, ccz, 2.0, 0.66);
     const onTop = (name: string, x: number, w: number, h: number, d: number, ry: number, line: [string, string] | null, standColor = 0xdddad0) => {
       const g = prop(name, x, TOP, ccz + 0.04, w, h, d, ry, box(w * 0.9, h, d * 0.9, lam(standColor), 0, h / 2, 0));
       if (line) click(g, note(line[0], line[1]));
       return g;
     };
-    onTop('microwave', 2.2, 0.5, 0.27, 0.34, 0, ['Microwave', '(intercom) Someone microwaved fish in there once. It remembers.']);
-    onTop('coffeemaker', 2.82, 0.28, 0.35, 0.26, 0, ['Coffee maker', "(intercom) It's been on since we opened. Don't touch it."], 0x2a2a2a);
-    onTop('mug1', 3.06, 0.135, 0.1, 0.1, -0.5, null, 0x2a2a2a);
-    onTop('toaster', 3.38, 0.3, 0.2, 0.19, Math.PI / 2, ['Toaster', "(intercom) That's Bob's toaster. Don't ask what he toasts."]);
+    onTop('toaster', CX - 0.82, 0.3, 0.2, 0.19, Math.PI / 2, ['Toaster', "(intercom) That's Bob's toaster. Don't ask what he toasts."]);
+    onTop('microwave', CX - 0.38, 0.5, 0.27, 0.34, 0, ['Microwave', '(intercom) Someone microwaved fish in there once. It remembers.']);
+    onTop('coffeemaker', CX + 0.08, 0.28, 0.35, 0.26, 0, ['Coffee maker', "(intercom) It's been on since we opened. Don't touch it."], 0x2a2a2a);
+    onTop('mug1', CX + 0.3, 0.135, 0.1, 0.1, -0.5, null, 0x2a2a2a);
 
     // the fridge: built here (Sam's models are static, and it's never opening anyway)
     // Sam's fridge (it came untextured, so it's painted appliance off-white here), never opening
     const FW = 0.72;
     const FH = 1.5;
     const FD = 0.7;
-    const fx = 4.24;
+    const fx = BREAK.x1 - FW / 2 - 0.02;
     const fz = BREAK.z0 + FD / 2 + 0.02;
     const fridgeStand = new THREE.Group();
     box(FW, FH, FD, lam(0xe9e6dc), 0, FH / 2, 0, 0, fridgeStand);
@@ -1002,8 +1003,8 @@ export function buildHall(opts: HallOptions): HallStage {
     click(fridge, note('Fridge', "(intercom) Don't open the fridge.", "(intercom) It's been unplugged since 2019. Bob files things in it."));
 
     // trash can by the counter
-    prop('trashcan', 1.35, 0, BREAK.z0 + 0.3, 0.44, 0.7, 0.37, 0, box(0.42, 0.68, 0.36, lam(0xb8b0a0), 0, 0.34, 0));
-    block(1.35, BREAK.z0 + 0.3, 0.46, 0.4);
+    prop('trashcan', 2.05, 0, BREAK.z0 + 0.3, 0.44, 0.7, 0.37, 0, box(0.42, 0.68, 0.36, lam(0xb8b0a0), 0, 0.34, 0));
+    block(2.05, BREAK.z0 + 0.3, 0.46, 0.4);
 
     // the vending machine against the far wall
     const vend = prop('vending', BREAK.x1 - 0.43, 0, -2.4, 0.96, 1.83, 0.84, -Math.PI / 2, box(0.96, 1.83, 0.84, lam(0x3a3f48), 0, 0.915, 0));
@@ -1011,7 +1012,7 @@ export function buildHall(opts: HallOptions): HallStage {
     click(vend, note('Vending machine', '(intercom) It only takes exact change.', '(intercom) Nobody has had exact change since 2004.'));
 
     // the table, three chairs (one left pulled out), fruit nobody eats, a mug nobody washed
-    const tx = 2.45;
+    const tx = 3.1;
     const tz = -2.35;
     prop('table-break', tx, 0, tz, 0.9, 0.74, 0.9, 0, add(new THREE.CylinderGeometry(0.45, 0.45, 0.03, 16), lam(0xf2f2ee), 0, 0.73, 0));
     block(tx, tz, 0.8, 0.8);
@@ -1032,7 +1033,7 @@ export function buildHall(opts: HallOptions): HallStage {
     // Employee of the Month: your most-played game, framed. Click it to pick the game up.
     const best = [...inventory.shelved].filter((i) => !i.extra).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
     const eotm = new THREE.Group();
-    eotm.position.set(3.45, 1.5, BREAK.z1 - 0.02);
+    eotm.position.set(4.3, 1.5, BREAK.z1 - 0.02);
     eotm.rotation.y = Math.PI;
     scene.add(eotm);
     box(0.5, 0.66, 0.03, lam(0xc9a24a), 0, 0, 0, 0, eotm);
@@ -1061,7 +1062,7 @@ export function buildHall(opts: HallOptions): HallStage {
 
     // the schedule board: who played what, your last five play dates
     const board = new THREE.Group();
-    board.position.set(1.95, 1.45, BREAK.z1 - 0.02);
+    board.position.set(2.5, 1.45, BREAK.z1 - 0.02);
     board.rotation.y = Math.PI;
     scene.add(board);
     box(1.2, 0.8, 0.025, lam(0xa9a9a9), 0, 0, 0, 0, board);
@@ -1121,10 +1122,10 @@ export function buildHall(opts: HallOptions): HallStage {
   zone([-hw, hw, -3.4, 0], [[0, -1.7]], 5, [0.5, -0.4]);
   zone([-hw, hw, -6.8, -3.4], [[0, -5.1]], 5, [0.5, -3.6]);
   zone([-hw, hw, -L, -6.8], [[0, -8.5]], 5, [0.5, -7.0]);
-  zone([LOO.x0, LOO.x1, LOO.z0, LOO.z1], [[2.15, -7.0]], 4.5, [1.25, -6.0]);
+  zone([LOO.x0, LOO.x1, LOO.z0, LOO.z1], [[(LOO.x0 + LOO.x1) / 2, -7.0]], 4.5, [1.25, -6.0]);
   zone([BREAK.x0, BREAK.x1, BREAK.z0, BREAK.z1], [
-    [2.2, -2.9],
-    [3.8, -2.9],
+    [2.4, -2.9],
+    [4.3, -2.9],
   ], 5, [1.3, -3.0]);
   zone([STOCK.x0, STOCK.x1, STOCK.z0, STOCK.z1], [
     [-4.6, -2.0],
