@@ -1,0 +1,502 @@
+import * as THREE from 'three';
+import { loadProp } from '../engine/props';
+import { canvasTexture, px } from '../engine/textures';
+import { sfx } from '../engine/sfx';
+import { buildMembership } from '../lib/membership';
+import { galaxy, wormSegments } from '../lib/libraryStats';
+import type { Inventory } from '../data/inventory';
+
+/**
+ * The classic site's charts, grown up and left in the Backlog: the rainbow genre inchworm, inching
+ * along the top of a gondola in a different room each visit; DUSTRADAMUS, the fortune machine, whose
+ * six dials are your Library DNA; and a coin-op viewer by a window that shouldn't be there, which
+ * shows your library as a night sky (the Genre Galaxy; the store draws the view).
+ */
+
+export type ToyHit = { kind: 'note'; label: string; lines: string[] } | { kind: 'telescope' } | { kind: 'front-exit' };
+export interface Toy {
+  obj: THREE.Object3D;
+  hit: ToyHit;
+  /** Runs when it's clicked (before the hit is handled). */
+  act?: () => void;
+}
+
+/** [x0, x1, z0, z1] on the floor, room 0 coordinates. */
+type Rect = [number, number, number, number];
+
+export interface ToyOptions {
+  inventory: Inventory;
+  rooms: THREE.Group[];
+  roomDepth: number;
+  /** 0..1 how faded room i is */
+  fade: (ri: number) => number;
+  /** Desaturate a colour toward dust by f. */
+  dusty: (hex: number, f: number) => number;
+  rnd: () => number;
+  obstacles: Rect[];
+  /** The inchworm's lane: down the line of doorways, x, from z0 (front) to z1 (back), world z. */
+  lane: { x: number; z0: number; z1: number };
+}
+
+/** The intercom barely reaches back here. */
+const faint = (s: string) => `(intercom, faintly) ${s}`;
+
+export function addBacklogToys(o: ToyOptions) {
+  const { rooms, rnd } = o;
+  const N = rooms.length;
+  const toys: Toy[] = [];
+  const ticks: Array<(dt: number, t: number) => void> = [];
+  let alive = true;
+  const lam = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
+  const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  };
+  const block = (ri: number, r: Rect) => o.obstacles.push([r[0], r[1], r[2] - ri * o.roomDepth, r[3] - ri * o.roomDepth]);
+  /** Sam's model in place of the stand-in when it lands: scaled evenly to height h (its own proportions), centred, base on the floor, front +z turned by `turn`. */
+  const model = (name: string, holder: THREE.Object3D, standIn: THREE.Object3D, h: number, turn = 0, onLand?: () => void) => {
+    void loadProp(`${import.meta.env.BASE_URL}models/props/${name}.glb`, { place: { at: [0, 0], height: h, rotateY: turn } }).then((m) => {
+      if (!m || !alive) return;
+      const c = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
+      m.position.x -= c.x;
+      m.position.z -= c.z;
+      holder.add(m);
+      standIn.visible = false;
+      onLand?.();
+    });
+  };
+
+  const exitPoint = new THREE.Vector2(0, 1e6);
+  // which room the machine's in
+  // a different room, and a different spot on its right-hand wall, every visit
+  const fortuneRoom = Math.floor(rnd() * N);
+  const fortuneZ = [-5.2, -3.9, -9.6][Math.floor(rnd() * 3)];
+
+  // ---- the inchworm: one segment per genre (biggest behind the head), in the aisle colours, dustier
+  // toward the tail and the deeper it goes. It inches along the floor down the line of doorways,
+  // room to room, to the back and home again, starting somewhere new each visit. You can't walk
+  // through it.
+  {
+    const segs = wormSegments(o.inventory, 0.2, 0.1);
+    if (segs.length) {
+      const scene = rooms[0].parent!;
+      const track = new THREE.Group();
+      track.position.x = o.lane.x;
+      scene.add(track);
+      const parts: Array<{ m: THREE.Object3D; r: number; mat: THREE.MeshLambertMaterial; color: number; k: number }> = [];
+      const headR = segs[0].r * 1.12;
+      const head = new THREE.Group();
+      const headMat = lam(segs[0].color);
+      const headBall = mesh(new THREE.IcosahedronGeometry(headR, 1), headMat, head);
+      [-1, 1].forEach((s) => {
+        mesh(new THREE.BoxGeometry(headR * 0.36, headR * 0.1, 0.02), lam(0x111111), head, s * headR * 0.38, headR * 0.15, headR * 0.93);
+        const stalk = mesh(new THREE.CylinderGeometry(0.008, 0.008, headR * 0.9, 5), lam(0x111111), head, s * headR * 0.35, headR * 1.25, 0);
+        stalk.rotation.z = -s * 0.35;
+        mesh(new THREE.IcosahedronGeometry(headR * 0.16, 0), lam(s < 0 ? 0xffd866 : 0xa3f7bf), head, s * headR * 0.52, headR * 1.7, 0);
+      });
+      track.add(head);
+      parts.push({ m: head, r: headR, mat: headMat, color: segs[0].color, k: 0 });
+      toys.push({ obj: headBall, hit: { kind: 'note', label: 'The inchworm', lines: [faint("Oh, the inchworm. It's measuring the rooms."), faint(`It's ${segs.length} genres long. It's been back there longer than Bob.`)] } });
+      segs.forEach((sg, i) => {
+        const mat = lam(sg.color);
+        const ball = mesh(new THREE.IcosahedronGeometry(sg.r, 1), mat, track);
+        parts.push({ m: ball, r: sg.r, mat, color: sg.color, k: (i + 1) / segs.length });
+        toys.push({
+          obj: ball,
+          hit: {
+            kind: 'note',
+            label: `Inchworm: ${sg.genre}`,
+            lines: [faint(`${sg.genre}: ${sg.games} game${sg.games === 1 ? '' : 's'}, ${sg.sealed} sealed, ${sg.hours} hour${sg.hours === 1 ? '' : 's'}.`)],
+          },
+        });
+      });
+      // its footprint, moved with it, so you walk round it
+      const body: Rect = [0, 0, 0, 0];
+      o.obstacles.push(body);
+      // the gait: the body bunches into an arch (the tail catches up), then stretches out (the head
+      // reaches ahead): a step of 35% of its length a cycle. p runs along the lane, 0 at the front.
+      const L0 = parts.reduce((t, p) => t + p.r * 1.5, 0);
+      const span = o.lane.z0 - o.lane.z1;
+      const STEP = 0.35;
+      let dir = rnd() < 0.5 ? 1 : -1; // 1: deeper
+      let anchor = dir > 0 ? rnd() * (span - L0 * 1.5) : L0 * 1.5 + rnd() * (span - L0 * 1.5);
+      let c = rnd();
+      let lastRoom = -1;
+      const place = () => {
+        const s = (1 - Math.cos(c * Math.PI * 2)) / 2;
+        const tail = c < 0.5 ? anchor + dir * L0 * STEP * s : anchor + dir * L0 * STEP;
+        const headP = c < 0.5 ? anchor + dir * L0 : tail + dir * L0 * (1 - STEP * s);
+        const n = parts.length;
+        parts.forEach((p, i) => {
+          const u = n > 1 ? i / (n - 1) : 0; // 0 head .. 1 tail
+          const along = headP + (tail - headP) * u;
+          p.m.position.set(0, p.r + Math.sin(Math.PI * u) * s * 0.26, o.lane.z0 - along);
+        });
+        head.rotation.y = dir > 0 ? Math.PI : 0;
+        const z0 = o.lane.z0 - Math.max(tail, headP);
+        const z1 = o.lane.z0 - Math.min(tail, headP);
+        body[0] = o.lane.x - 0.28;
+        body[1] = o.lane.x + 0.28;
+        body[2] = z0 - 0.25;
+        body[3] = z1 + 0.25;
+        // dustier the deeper it goes
+        const room = Math.max(0, Math.min(N - 1, Math.floor(-(z0 + z1) / 2 / o.roomDepth)));
+        if (room !== lastRoom) {
+          lastRoom = room;
+          const f = o.fade(room);
+          parts.forEach((p) => p.mat.color.setHex(o.dusty(p.color, Math.min(0.6, f * 0.2 + p.k * 0.35))));
+        }
+      };
+      place();
+      ticks.push((dt) => {
+        c += dt * 0.32;
+        if (c >= 1) {
+          c -= 1;
+          anchor += dir * L0 * STEP;
+          const headNext = anchor + dir * L0 * (1 + STEP);
+          // the end of the line (the front door, or the back room): turn round, head where the tail was
+          if (headNext > span || headNext < 0) {
+            anchor = anchor + dir * L0;
+            dir = -dir;
+          }
+        }
+        place();
+      });
+    }
+  }
+
+  // ---- DUSTRADAMUS: a fortune machine against the right-hand wall. Six dials, one per Library DNA
+  // dimension; drop a coin and they spin up to your scores, the ball lights, and it reads you.
+  {
+    const dna = buildMembership(o.inventory, {}).dna;
+    const room = rooms[fortuneRoom];
+    const holder = new THREE.Group();
+    holder.position.set(3.95, 0, fortuneZ);
+    holder.rotation.y = -Math.PI / 2; // facing into the room
+    room.add(holder);
+    block(fortuneRoom, [3.4, 4.5, fortuneZ - 0.55, fortuneZ + 0.55]);
+    const standIn = new THREE.Group();
+    holder.add(standIn);
+    const wood = lam(0x6a1f2a);
+    mesh(new THREE.BoxGeometry(0.78, 1.0, 0.6), wood, standIn, 0, 0.5, 0);
+    mesh(new THREE.BoxGeometry(0.78, 0.9, 0.6), lam(0x2a1630, { transparent: true, opacity: 0.55 }), standIn, 0, 1.45, 0);
+    mesh(new THREE.BoxGeometry(0.84, 0.12, 0.66), wood, standIn, 0, 1.96, 0);
+    mesh(new THREE.BoxGeometry(0.84, 0.06, 0.66), lam(0xc9a24a), standIn, 0, 1.0, 0);
+    // the reader inside: a hooded bust, no face to speak of
+    mesh(new THREE.BoxGeometry(0.34, 0.3, 0.2), lam(0x3a2a5a), standIn, 0, 1.2, -0.08);
+    mesh(new THREE.IcosahedronGeometry(0.11, 1), lam(0x3a2a5a), standIn, 0, 1.45, -0.08);
+    const ball = mesh(new THREE.IcosahedronGeometry(0.075, 2), new THREE.MeshBasicMaterial({ color: 0x3a6a5a }), holder, 0, 1.14, 0.16);
+    // Sam's cabinet has its own reader and crystal ball; ours is only the stand-in's
+    model('fortuneteller', holder, standIn, 1.95, 0, () => (ball.visible = false));
+    const glow = new THREE.PointLight(0xa3f7bf, 0, 1.6);
+    glow.position.set(0, 1.2, 0.3);
+    holder.add(glow);
+    // marquee
+    const marquee = mesh(
+      new THREE.PlaneGeometry(0.7, 0.11),
+      new THREE.MeshBasicMaterial({
+        map: canvasTexture(140, 22, (g, w, h) => {
+          px(g, '#ffd866', 0, 0, w, h);
+          g.fillStyle = '#1b1c22';
+          g.font = 'bold 12px monospace';
+          g.textAlign = 'center';
+          g.fillText('DUSTRADAMUS', w / 2, 15);
+        }),
+      }),
+      holder,
+      0,
+      2.1,
+      0.2,
+    );
+    void marquee;
+    mesh(new THREE.BoxGeometry(0.74, 0.14, 0.04), lam(0x1b1c22), holder, 0, 2.1, 0.17);
+    // the dials: drawn fresh while they spin
+    let shown = dna.dimensions.map(() => 0);
+    const DW = 150;
+    const DH = 96;
+    const dialCanvas = canvasTexture(DW, DH, () => {});
+    const drawDials = () => {
+      const g = (dialCanvas.image as HTMLCanvasElement).getContext('2d')!;
+      px(g, '#2a1218', 0, 0, DW, DH);
+      dna.dimensions.slice(0, 6).forEach((d, i) => {
+        const cx = 25 + (i % 3) * 50;
+        const cy = 26 + Math.floor(i / 3) * 44;
+        g.fillStyle = '#0b0c0b';
+        g.beginPath();
+        g.arc(cx, cy, 16, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#ffd866';
+        g.beginPath();
+        g.moveTo(cx, cy);
+        g.arc(cx, cy, 14, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * shown[i]) / 100);
+        g.fill();
+        g.fillStyle = '#f2eedd';
+        g.font = 'bold 7px monospace';
+        g.textAlign = 'center';
+        g.fillText(d.label.toUpperCase().slice(0, 9), cx, cy + 25);
+      });
+      dialCanvas.needsUpdate = true;
+    };
+    drawDials();
+    mesh(new THREE.PlaneGeometry(0.5, 0.32), lam(0xffffff, { map: dialCanvas }), holder, 0, 0.46, 0.53);
+    // the card it prints, in the slot
+    const card = mesh(
+      new THREE.PlaneGeometry(0.16, 0.1),
+      lam(0xffffff, {
+        map: canvasTexture(64, 40, (g, w, h) => {
+          px(g, '#f2eedd', 0, 0, w, h);
+          g.fillStyle = '#1b1c22';
+          g.font = 'bold 6px monospace';
+          g.fillText('YOU ARE', 4, 10);
+          g.font = 'bold 7px monospace';
+          dna.archetype.toUpperCase().split(' ').reduce<string[]>((ls, wd) => {
+            const last = ls[ls.length - 1];
+            if (last && (last + ' ' + wd).length <= 12) ls[ls.length - 1] = last + ' ' + wd;
+            else ls.push(wd);
+            return ls;
+          }, []).slice(0, 3).forEach((l, i) => g.fillText(l, 4, 20 + i * 8));
+        }),
+      }),
+      holder,
+      0.2,
+      0.8,
+      0.54,
+    );
+    card.visible = false;
+    let spin = -1; // seconds since the coin, -1 = idle
+    const target = dna.dimensions.map((d) => d.score);
+    const top = [...dna.dimensions].sort((a, b) => b.score - a.score)[0];
+    ticks.push((dt) => {
+      if (spin < 0) return;
+      spin += dt;
+      const k = Math.min(1, spin / 1.8);
+      shown = target.map((v, i) => v * Math.min(1, Math.max(0, k * 1.4 - i * 0.08)));
+      drawDials();
+      glow.intensity = Math.min(1.6, spin) * (1 + Math.sin(spin * 9) * 0.15);
+      (ball.material as THREE.MeshBasicMaterial).color.setHex(spin > 0.4 ? 0xa3f7bf : 0x3a6a5a);
+      if (spin > 2.0 && !card.visible) {
+        card.visible = true;
+        sfx.knock();
+      }
+      if (spin > 9) {
+        spin = -1;
+        glow.intensity = 0;
+        (ball.material as THREE.MeshBasicMaterial).color.setHex(0x3a6a5a);
+      }
+    });
+    const read: ToyHit = {
+      kind: 'note',
+      label: 'DUSTRADAMUS',
+      lines: [
+        faint('Oh no. Not the machine.'),
+        `DUSTRADAMUS SEES YOUR SHELF. YOU ARE ${dna.archetype.toUpperCase()}.`,
+        `${dna.archetypeDescription} Strongest sign: ${top?.label.toLowerCase() ?? 'none'}.`,
+      ],
+    };
+    const coin: Toy = {
+      obj: holder,
+      hit: read,
+      act: () => {
+        if (spin >= 0 && spin < 2.2) return;
+        spin = 0;
+        card.visible = false;
+        sfx.flicker();
+      },
+    };
+    toys.push(coin);
+  }
+
+  // ---- the planetarium: past the last year, a short dark passage into a round room under a dome.
+  // The dome is your library as a night sky (the Genre Galaxy: a star per game, a constellation per
+  // genre, played games bright by hours), the coin-op viewer stands in the middle for a closer look,
+  // and the door on the far side says EXIT. It lets you out at the front of the store.
+  const PR = 4.2; // the room's radius
+  const WALL_H = 2.2;
+  const PASSAGE = 0.9;
+  const backZ = -N * o.roomDepth; // the last room's far wall
+  const doorX = o.lane.x;
+  const edgeAt = Math.sqrt(PR * PR - doorX * doorX); // how far the circle's edge is from its centre, in line with the doorway
+  const centre = new THREE.Vector3(0, 0, backZ - PASSAGE - edgeAt);
+  const extraDepth = PASSAGE + edgeAt + PR + 0.1;
+  const dome = new THREE.Group();
+  rooms[0].parent!.add(dome);
+  const dark = (c: number) => new THREE.MeshBasicMaterial({ color: c, fog: false });
+  {
+    // the passage: dark walls and ceiling, a floor that carries on
+    const pz = backZ - PASSAGE / 2;
+    const floorP = mesh(new THREE.PlaneGeometry(1.3, PASSAGE + 0.4), dark(0x15142a), dome, doorX, 0.002, pz - 0.2);
+    floorP.rotation.x = -Math.PI / 2;
+    [-1, 1].forEach((sd) => {
+      const w = mesh(new THREE.PlaneGeometry(PASSAGE + 0.3, 2.1), dark(0x1b1a33), dome, doorX + sd * 0.65, 1.05, pz - 0.15);
+      w.rotation.y = -sd * Math.PI / 2;
+      o.obstacles.push([doorX + sd * 0.65 - (sd > 0 ? 0 : 0.3), doorX + sd * 0.65 + (sd > 0 ? 0.3 : 0), backZ - PASSAGE - 0.3, backZ]);
+    });
+    const ceilP = mesh(new THREE.PlaneGeometry(1.3, PASSAGE + 0.3), dark(0x0e0d1e), dome, doorX, 2.1, pz - 0.15);
+    ceilP.rotation.x = Math.PI / 2;
+    // the last room's far wall is solid either side of the doorway
+    o.obstacles.push([-5, doorX - 0.6, backZ - 0.06, backZ + 0.06], [doorX + 0.6, 5, backZ - 0.06, backZ + 0.06]);
+
+    // the round room: a carpeted floor, a low wall with the store's pink stripe, then the dome
+    const floor = mesh(new THREE.CircleGeometry(PR, 40), dark(0x1d1a36), dome, centre.x, 0.003, centre.z);
+    floor.rotation.x = -Math.PI / 2;
+    const gapAt = Math.atan2(doorX, edgeAt);
+    const gapHalf = Math.asin(0.68 / PR);
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(PR, PR, WALL_H, 48, 1, true, gapAt + gapHalf, Math.PI * 2 - gapHalf * 2), new THREE.MeshBasicMaterial({ color: 0x232042, side: THREE.BackSide, fog: false }));
+    wall.position.set(centre.x, WALL_H / 2, centre.z);
+    dome.add(wall);
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(PR - 0.01, PR - 0.01, 0.06, 48, 1, true, gapAt + gapHalf, Math.PI * 2 - gapHalf * 2), new THREE.MeshBasicMaterial({ color: 0x7a2a8a, side: THREE.BackSide, fog: false }));
+    stripe.position.set(centre.x, 0.95, centre.z);
+    dome.add(stripe);
+    // above the passage's mouth, the wall carries on (a lintel)
+    const lintel = mesh(new THREE.PlaneGeometry(1.36, WALL_H - 2.1), dark(0x232042), dome, doorX, 2.15, backZ - PASSAGE);
+    lintel.rotation.y = Math.PI;
+    // the curve, as walls you can't walk through
+    for (let i = 0; i < 40; i++) {
+      const t = (i / 40) * Math.PI * 2;
+      if (Math.abs(Math.atan2(Math.sin(t - gapAt), Math.cos(t - gapAt))) < gapHalf + 0.05) continue;
+      const x = centre.x + Math.sin(t) * (PR + 0.25);
+      const z = centre.z + Math.cos(t) * (PR + 0.25);
+      o.obstacles.push([x - 0.45, x + 0.45, z - 0.45, z + 0.45]);
+    }
+
+    // the sky: the galaxy, mapped onto the dome from the zenith out
+    const sky = galaxy(o.inventory);
+    const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+    const W = 1024;
+    const H = 256;
+    const skyTex = canvasTexture(W, H, (g, w, h) => {
+      const grad = g.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#070612');
+      grad.addColorStop(1, '#1a1636');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 900; i++) px(g, rnd() > 0.85 ? '#5a5a8a' : '#2e2c52', Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1);
+      const maxR = Math.max(0.01, ...sky.stars.map((st) => Math.hypot(st.x, st.y)));
+      const at = (x: number, y: number) => {
+        const r = Math.hypot(x, y) / maxR; // 0 zenith .. 1 near the horizon
+        const th = (Math.atan2(y, x) / (Math.PI * 2) + 1) % 1;
+        return [th * w, (0.08 + r * 0.8) * h] as const;
+      };
+      sky.constellations.forEach((cn) => {
+        const mine = sky.stars.filter((st) => st.item.genre === cn.genre).sort((a, b) => b.bright - a.bright).slice(0, 6);
+        g.strokeStyle = hex(cn.color) + '66';
+        g.lineWidth = 1;
+        g.beginPath();
+        mine.forEach((st, i) => {
+          const [x, y] = at(st.x, st.y);
+          if (i) g.lineTo(x, y);
+          else g.moveTo(x, y);
+        });
+        g.stroke();
+        const [lx, ly] = at(cn.x, cn.y);
+        g.fillStyle = hex(cn.color);
+        g.font = 'bold 9px monospace';
+        g.textAlign = 'center';
+        g.fillText(cn.genre.toUpperCase(), lx, Math.max(10, ly - 10));
+      });
+      sky.stars.forEach((st) => {
+        const [x, y] = at(st.x, st.y);
+        const r = 1 + Math.round(st.bright * 3);
+        g.globalAlpha = 0.35 + st.bright * 0.65;
+        g.fillStyle = hex(st.color);
+        g.fillRect(Math.round(x - r / 2), Math.round(y - r / 2), r, r);
+        if (st.bright > 0.6) {
+          g.globalAlpha = 0.25;
+          g.fillRect(Math.round(x - r), Math.round(y - r), r * 2, r * 2);
+        }
+      });
+      g.globalAlpha = 1;
+    });
+    // seen from inside, so mirrored, or the writing reads backwards
+    skyTex.wrapS = THREE.RepeatWrapping;
+    skyTex.repeat.x = -1;
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(PR, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false }));
+    sphere.scale.y = 0.55;
+    sphere.position.set(centre.x, WALL_H, centre.z);
+    dome.add(sphere);
+    toys.push({ obj: sphere, hit: { kind: 'note', label: 'The dome', lines: [faint("That's your library up there."), faint(`${sky.stars.length} stars. The bright ones you've played.`)] } });
+
+    // the viewer, in the middle, aimed at the far side of the sky
+    const holder = new THREE.Group();
+    holder.position.set(centre.x + 0.6, 0, centre.z + 0.4);
+    holder.rotation.y = Math.PI;
+    dome.add(holder);
+    o.obstacles.push([holder.position.x - 0.32, holder.position.x + 0.32, holder.position.z - 0.32, holder.position.z + 0.32]);
+    const standIn = new THREE.Group();
+    holder.add(standIn);
+    const steel = lam(0x5a6a7a);
+    mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.06, 10), steel, standIn, 0, 0.03, 0);
+    mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.05, 8), steel, standIn, 0, 0.55, 0);
+    const headG = new THREE.Group();
+    headG.position.set(0, 1.18, 0);
+    headG.rotation.x = 0.18;
+    standIn.add(headG);
+    mesh(new THREE.BoxGeometry(0.36, 0.2, 0.3), lam(0x7ab8ff), headG);
+    mesh(new THREE.BoxGeometry(0.12, 0.14, 0.08), lam(0xffd866), standIn, 0, 0.9, -0.06);
+    model('towerviewer', holder, standIn, 1.45, Math.PI); // its eyepieces are its front: toward you
+    // a little light on it, or it's a silhouette
+    const spot = new THREE.PointLight(0xc8c8ff, 2.2, 3.2);
+    spot.position.set(holder.position.x, 2.4, holder.position.z + 0.6);
+    dome.add(spot);
+    toys.push({ obj: holder, hit: { kind: 'telescope' } });
+
+    // EXIT, on the far side: a fire door in the curve. Click it or walk into it.
+    const exitAt = gapAt + Math.PI;
+    const ex = centre.x + Math.sin(exitAt) * (PR - 0.04);
+    const ez = centre.z + Math.cos(exitAt) * (PR - 0.04);
+    const door = new THREE.Group();
+    door.position.set(ex, 0, ez);
+    door.rotation.y = exitAt + Math.PI; // facing the middle
+    dome.add(door);
+    const doorStand = new THREE.Group();
+    door.add(doorStand);
+    mesh(new THREE.BoxGeometry(1.0, 2.1, 0.06), new THREE.MeshBasicMaterial({ color: 0x4a5060, fog: false }), doorStand, 0, 1.05, 0);
+    mesh(new THREE.BoxGeometry(0.8, 0.06, 0.06), new THREE.MeshBasicMaterial({ color: 0xb9bfc7, fog: false }), doorStand, 0, 1.0, 0.06);
+    mesh(new THREE.BoxGeometry(1.16, 2.2, 0.04), new THREE.MeshBasicMaterial({ color: 0x14132a, fog: false }), door, 0, 1.1, -0.03);
+    model('door-emergency', door, doorStand, 2.1);
+    const doorLight = new THREE.PointLight(0x46ff8a, 1.2, 2.6);
+    doorLight.position.set(0, 2.2, 0.5);
+    door.add(doorLight);
+    const sign = mesh(
+      new THREE.PlaneGeometry(0.5, 0.18),
+      new THREE.MeshBasicMaterial({
+        fog: false,
+        map: canvasTexture(64, 22, (g, w, h) => {
+          px(g, '#0b1b0e', 0, 0, w, h);
+          g.fillStyle = '#46ff8a';
+          g.font = 'bold 14px monospace';
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText('EXIT', w / 2, h / 2 + 1);
+        }),
+      }),
+      door,
+      0,
+      2.3,
+      0.04,
+    );
+    toys.push({ obj: door, hit: { kind: 'front-exit' } });
+    toys.push({ obj: sign, hit: { kind: 'front-exit' } });
+    exitPoint.set(ex, ez);
+  }
+
+  return {
+    toys,
+    /** How far past the last room's far wall the planetarium reaches. */
+    extraDepth,
+    /** The planetarium's EXIT, on the floor: walk into it and you're out front. */
+    exitPoint,
+    /** Only drawn from the last room or the planetarium (it'd show down the line of doorways). */
+    focus(room: number) {
+      dome.visible = room >= N - 1;
+    },
+    update(dt: number, t: number) {
+      ticks.forEach((f) => f(dt, t));
+    },
+    dispose() {
+      alive = false;
+    },
+  };
+}

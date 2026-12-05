@@ -17,12 +17,16 @@ import { buildMembership } from './lib/membership';
 import { MembershipCard } from './ui/MembershipCard';
 import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
-import { setSfxMuted, sfx } from './engine/sfx';
+import { setNeonHum, setSfxMuted, sfx } from './engine/sfx';
 import { BoxBack } from './ui/BoxBack';
 import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
 import { Catalog } from './ui/Catalog';
 import { prefersReducedMotion } from './engine/timeOfDay';
 import { SpeechBubble } from './ui/SpeechBubble';
+import { GalaxyView } from './ui/GalaxyView';
+import { useCleanScoreBreakdowns } from '@/hooks/use-clean-score-breakdowns';
+import { useDustBreakdowns } from '@/hooks/use-dust-breakdowns';
+import type { LibraryStats } from './lib/libraryStats';
 import { StoreLite } from './ui/StoreLite';
 import { createStoreRadio, radioStartsMuted, STORE_TRACKS, type RadioTrack, type StoreRadio } from './engine/storeRadio';
 
@@ -54,7 +58,7 @@ const EGG_LABELS: Record<EggId, string> = {
   baskets: 'Baskets',
   bob: 'Bob',
 };
-type Panel = 'none' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo';
+type Panel = 'none' | 'galaxy' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -101,9 +105,27 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     return { title: 'YOUR HOURS', rows: mine.map((i) => ({ name: i.title.replace(/[^\w ]/g, '').split(' ')[0], score: `${Math.round(i.playtimeMinutes / 60)}H` })) };
   }, [board.data, inventory]);
   const sales = useStoreSales(inventory, isDemo, fixture?.sales);
+  // the Dust page's two tables (signed in only): the back of house's cleaning log and dust jars
+  const cleanQ = useCleanScoreBreakdowns();
+  const dustQ = useDustBreakdowns();
+  const libraryStats = useMemo<LibraryStats>(() => {
+    if (isDemo || fixture) return { clean: null, dust: null };
+    const rows = dustQ.data ?? [];
+    const avg = (f: (r: (typeof rows)[number]) => number) => rows.reduce((t, r) => t + f(r), 0) / rows.length;
+    return {
+      clean: cleanQ.data ?? null,
+      dust: rows.length
+        ? { qualityScore: avg((r) => r.qualityScore), priceScore: avg((r) => r.priceScore), ageScore: avg((r) => r.ageScore), genreScore: avg((r) => r.genreScore), playtimeFactor: avg((r) => r.playtimeFactor) }
+        : null,
+    };
+  }, [isDemo, fixture, cleanQ.data, dustQ.data]);
   const canGame = useMemo(() => webglAvailable(), []);
   const [mode, setMode] = useState<'game' | 'lite'>(() => forcedMode ?? defaultMode());
   const [held, setHeld] = useState<Held | null>(null);
+  // pick a game up and the TV puts its trailer on next
+  useEffect(() => {
+    if (held) api.current?.showOnTv(held.item);
+  }, [held]);
   const [panel, setPanel] = useState<Panel>('none');
   const [speech, setSpeech] = useState<{ lines: string[]; nonce: number }>({ lines: [], nonce: 0 });
   const api = useRef<InteriorStage | null>(null);
@@ -257,7 +279,14 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         api.current?.door(hit.kind);
       } else if (hit.kind === 'hall-door') {
         api.current?.leaveBacklog();
+      } else if (hit.kind === 'front-exit') {
+        api.current?.exitToFront();
+      } else if (hit.kind === 'telescope') {
+        setHeld(null);
+        sfx.knock();
+        setPanel('galaxy');
       } else if (hit.kind === 'note') {
+        hit.act?.();
         say(hit.lines);
       } else if (hit.kind === 'bargain') {
         setHeld(null);
@@ -335,6 +364,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     [inventory, say, sales, poke, closedUp],
   );
 
+
   // Escape closes whatever is open
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -380,6 +410,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           apiRef={api}
           inputBlocked={panel === 'ask' || panel === 'catalog'}
           highScores={highScores}
+          libraryStats={libraryStats}
           closed={closedUp}
           onClassic={onClassic}
           onPanel={setPanel}
@@ -447,6 +478,17 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           />
         )}
         {panel === 'card' && membership && <MembershipCard membership={membership} onClose={() => setPanel('none')} />}
+        {panel === 'galaxy' && (
+          <GalaxyView
+            inventory={inventory}
+            onClose={() => setPanel('none')}
+            onPick={(item) => {
+              setPanel('none');
+              setHeld({ item, via: 'shelf' });
+              say([`(intercom, faintly) ${item.title}. You found it in the sky?`, item.played ? '(intercom, faintly) You played that one. It still counts as a star.' : '(intercom, faintly) Still sealed. Even up there.']);
+            }}
+          />
+        )}
         {panel === 'photo' && (
           <div className="pointer-events-auto w-full max-w-sm border-[3px] border-black bg-[#f2eedd] p-4 font-mono text-[#1b1c22] shadow-[6px_6px_0_#000]">
             <p className="text-[10px] font-bold tracking-widest text-[#8a6a1c]">OUR FIRST LOCATION</p>
@@ -576,9 +618,11 @@ function GameCanvas({
   status,
   retry,
   highScores,
+  libraryStats,
   closed,
   onClassic,
 }: {
+  libraryStats: LibraryStats;
   onClassic?: () => void;
   highScores: { title: string; rows: Array<{ name: string; score: string }> };
   closed: boolean;
@@ -613,10 +657,25 @@ function GameCanvas({
     return () => r.dispose();
   }, []);
   useEffect(() => radioRef.current?.setInside(place === 'inside'), [place]);
+  // the sign hums while you're outside; browsers hold sound until the first click or key, so it
+  // comes in then if it couldn't start on arrival
+  useEffect(() => {
+    if (place !== 'outside') return setNeonHum(false);
+    setNeonHum(true);
+    const kick = () => setNeonHum(true);
+    window.addEventListener('pointerdown', kick, { once: true });
+    window.addEventListener('keydown', kick, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', kick);
+      window.removeEventListener('keydown', kick);
+      setNeonHum(false);
+    };
+  }, [place]);
   const deals = useMemo(() => sales.items.map((d) => ({ item: d.item, discountPercent: d.sale.discountPercent })), [sales]);
   const latest = useRef({ onSay, onHit, inputBlocked, deals, highScores });
   latest.current = { onSay, onHit, inputBlocked, deals, highScores };
   useEffect(() => apiRef.current?.setHighScores(highScores.title, highScores.rows), [highScores, apiRef]);
+  useEffect(() => apiRef.current?.setStats(libraryStats), [libraryStats, apiRef]);
 
   // renderer + storefront
   useEffect(() => {
@@ -769,7 +828,7 @@ function GameCanvas({
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
       const h = apiRef.current.hit(ndc(e));
-      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
     } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
     setHover(label);
   };

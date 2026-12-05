@@ -26,6 +26,7 @@ import { loadCover } from '../engine/shelfArt';
 import { phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
+import { createTrailerPlayer, trailersFor } from '../engine/trailers';
 import { createBackroom } from './backroom';
 import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
 import { gradeCardTexture } from '../engine/gradeCard';
@@ -36,6 +37,7 @@ import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { loadProp } from '../engine/props';
 import { ShelfArt } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
+import type { LibraryStats } from '../lib/libraryStats';
 
 /**
  * The store interior: a tight 12 x 14 m rental store, first person, Pixel 3D.
@@ -64,7 +66,11 @@ export type InteriorHit =
   // back of house (scene/hall): the door out to the sales floor, the emergency exit, and things with a line
   | { kind: 'hall-door' }
   | { kind: 'emergency-exit' }
-  | { kind: 'note'; label: string; lines: string[] }
+  | { kind: 'note'; label: string; lines: string[]; act?: () => void }
+  // the Backlog's coin-op viewer: the store shows the sky (the Genre Galaxy)
+  | { kind: 'telescope' }
+  // ...and its planetarium's EXIT, which lets you out at the front of the store
+  | { kind: 'front-exit' }
   | null;
 
 /** Little things to poke at in the front of the store. */
@@ -112,6 +118,10 @@ export interface InteriorStage extends Stage {
   poke(egg: EggId): PokeResult;
   /** HIGH SCORES rows for the Turbo Dust cabinet's attract loop (the leaderboard, or your own hours). */
   setHighScores(title: string, rows: Array<{ name: string; score: string }>): void;
+  /** Clean score and dust factors, as they load (the back of house reads them when you go back). */
+  setStats(stats: LibraryStats): void;
+  /** Put this game on the TV (its trailer, next). */
+  showOnTv(item: StoreItem | null): void;
   /** Closing time: lights out, SAM's gone home, and the unplayed titles drift through the dark aisles. */
   setClosed(closed: boolean): void;
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
@@ -121,6 +131,8 @@ export interface InteriorStage extends Stage {
   enterBacklog(): void;
   /** Back out to the sales floor from anywhere behind EMPLOYEES ONLY. */
   leaveBacklog(): void;
+  /** Out the planetarium's EXIT: in again at the front door. */
+  exitToFront(): void;
   /** The doors back there: the emergency exit (hall to Backlog), the Backlog's EXIT (back to the hall). */
   door(which: 'emergency-exit' | 'backlog-exit'): void;
   readonly inBacklog: boolean;
@@ -990,44 +1002,104 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   kioskGlow.position.set(KIOSK.x + 0.17, 1.45, KIOSK.z - 0.6);
   scene.add(kioskGlow);
 
-  // ---- TV cart at the end of the middle aisle: an attract loop of the player's most-played games
+  // ---- TV cart at the end of the middle aisle: an attract loop of your sealed games, oldest first.
+  // A burst of static, the game's title card, then its Steam trailer, muted, drawn onto the screen a
+  // frame at a time (so it gets the CRT's pixels); no trailer, or no way to reach one, and the card
+  // just holds a little longer. Pick a game up and the TV puts that one on.
   const TV = { x: -0.2, z: -D + 0.55 };
   block(TV.x, TV.z, 1.1, 0.8);
-  const tvScreen = canvasTexture(128, 96, () => {});
-  const tvHit: { kind: 'item'; item: StoreItem } | null = opts.posters.length ? { kind: 'item', item: opts.posters[0] } : null;
+  const TVW = 128;
+  const TVH = 96;
+  const tvScreen = canvasTexture(TVW, TVH, () => {});
+  const tvG = (tvScreen.image as HTMLCanvasElement).getContext('2d')!;
+  const sealedOldest = opts.inventory.shelved
+    .filter((i) => !i.extra && !i.played)
+    .sort((a, b) => (a.releaseDate ?? '9999').localeCompare(b.releaseDate ?? '9999'));
+  const tvQueue = sealedOldest.length ? sealedOldest : opts.posters;
+  const tvHit: { kind: 'item'; item: StoreItem } | null = tvQueue.length ? { kind: 'item', item: tvQueue[0] } : null;
   const tvArt = new Map<number, CanvasImageSource>();
-  const drawTv = (i: number, staticNoise: boolean) => {
-    const g = (tvScreen.image as HTMLCanvasElement).getContext('2d')!;
-    if (staticNoise || !opts.posters.length) {
-      for (let y = 0; y < 96; y += 2) for (let x = 0; x < 128; x += 2) px(g, Math.random() > 0.5 ? '#c8d0d8' : '#2a2e36', x, y, 2, 2);
-      tvScreen.needsUpdate = true;
-      return;
+  const artFor = (item: StoreItem) => {
+    if (!tvArt.has(item.appId)) {
+      tvArt.set(item.appId, null as unknown as CanvasImageSource); // asked
+      loadCover(item, 48, 72).then((img) => img && tvArt.set(item.appId, img));
     }
-    const item = opts.posters[i % opts.posters.length];
-    px(g, '#0b0c14', 0, 0, 128, 96);
-    const art = tvArt.get(item.appId);
-    if (art) g.drawImage(art, 40, 6, 48, 72);
-    else px(g, hex(colorFor(item.genre)), 40, 6, 48, 72);
-    px(g, '#0b0c14', 0, 80, 128, 16);
-    g.fillStyle = '#ffd866';
-    g.font = 'bold 8px monospace';
-    g.textAlign = 'center';
-    const t = item.title.toUpperCase();
-    g.fillText(t.length > 22 ? t.slice(0, 21) + '…' : t, 64, 88);
-    g.fillStyle = '#9fc8d8';
-    g.font = '7px monospace';
-    g.fillText(`${Math.max(1, Math.round(item.playtimeMinutes / 60))} HRS LOGGED`, 64, 95);
-    g.textAlign = 'left';
-    g.fillStyle = '#ff3c38';
-    g.fillText('● PLAY', 4, 9);
+    return tvArt.get(item.appId) ?? null;
+  };
+  const drawStatic = () => {
+    for (let y = 0; y < TVH; y += 2) for (let x = 0; x < TVW; x += 2) px(tvG, Math.random() > 0.5 ? '#c8d0d8' : '#2a2e36', x, y, 2, 2);
     tvScreen.needsUpdate = true;
   };
-  opts.posters.slice(0, 8).forEach((item) => {
-    loadCover(item, 48, 72).then((img) => {
-      if (img) tvArt.set(item.appId, img);
-    });
-  });
-  drawTv(0, false);
+  const drawCard = (item: StoreItem, label: string) => {
+    px(tvG, '#0b0c14', 0, 0, TVW, TVH);
+    const art = artFor(item);
+    if (art) tvG.drawImage(art, 42, 13, 44, 66);
+    else px(tvG, hex(colorFor(item.genre)), 42, 13, 44, 66);
+    px(tvG, '#0b0c14', 0, 80, TVW, 16);
+    tvG.fillStyle = '#ffd866';
+    tvG.font = 'bold 8px monospace';
+    tvG.textAlign = 'center';
+    const t = item.title.toUpperCase();
+    tvG.fillText(t.length > 22 ? t.slice(0, 21) + '…' : t, 64, 88);
+    tvG.fillStyle = '#9fc8d8';
+    tvG.font = '7px monospace';
+    tvG.fillText(label, 64, 95);
+    tvG.textAlign = 'left';
+    tvG.fillStyle = '#ff3c38';
+    tvG.fillText('● NOW SHOWING', 4, 9);
+    tvScreen.needsUpdate = true;
+  };
+  const sealedLabel = (item: StoreItem) =>
+    item.played ? `${Math.max(1, Math.round(item.playtimeMinutes / 60))} HRS LOGGED` : item.releaseDate ? `SEALED SINCE ${item.releaseDate.slice(0, 4)}` : 'STILL SEALED';
+  // the trailer's frame, letterboxed into the 4:3 tube, with the title along the bottom
+  const drawFrame = (v: HTMLVideoElement, item: StoreItem) => {
+    const vw = v.videoWidth || 16;
+    const vh = v.videoHeight || 9;
+    const fh = Math.round((TVW * vh) / vw);
+    px(tvG, '#000000', 0, 0, TVW, TVH);
+    tvG.drawImage(v, 0, Math.round((TVH - 12 - fh) / 2), TVW, fh);
+    for (let y = 1; y < TVH; y += 2) px(tvG, 'rgba(0,0,0,0.18)', 0, y, TVW, 1);
+    px(tvG, '#0b0c14', 0, TVH - 12, TVW, 12);
+    tvG.fillStyle = '#ffd866';
+    tvG.font = 'bold 7px monospace';
+    tvG.textAlign = 'center';
+    const t = item.title.toUpperCase();
+    tvG.fillText(t.length > 24 ? t.slice(0, 23) + '…' : t, 64, TVH - 3);
+    tvG.textAlign = 'left';
+    tvScreen.needsUpdate = true;
+  };
+  const trailer = createTrailerPlayer();
+  // the loop: static, card (while the trailer list loads), trailer (up to 40 s, a picked-up game's
+  // up to 90 s), next
+  let tvIndex = 0;
+  let tvItem: StoreItem | null = tvQueue[0] ?? null;
+  let tvPhase: 'static' | 'card' | 'starting' | 'video' = 'static';
+  let tvSince = 0;
+  let tvClock = 0;
+  let tvRequested: StoreItem | null = null; // picked up: play this next
+  let tvRequestedNow = false;
+  let tvFailed = false;
+  const nextTv = () => {
+    trailer.stop();
+    if (tvRequested) {
+      tvItem = tvRequested;
+      tvRequestedNow = true;
+      tvRequested = null;
+    } else {
+      tvRequestedNow = false;
+      tvIndex = (tvIndex + 1) % Math.max(1, tvQueue.length);
+      tvItem = tvQueue[tvIndex] ?? null;
+    }
+    if (tvHit && tvItem) tvHit.item = tvItem;
+    tvPhase = 'static';
+    tvSince = tvClock;
+    tvFailed = false;
+  };
+  const showOnTv = (item: StoreItem | null) => {
+    if (!item || item.appId === tvItem?.appId) return;
+    tvRequested = item;
+    if (tvPhase !== 'static') nextTv();
+  };
+  if (tvItem) drawCard(tvItem, sealedLabel(tvItem));
   loadProp(PROP_URL.tvcart, {
     place: { at: [TV.x, TV.z], height: 1.55 },
     screens: [{ center: [0, 1.58, 0.255], size: [0.715, 0.48], texture: tvScreen, decal: 0.14 }],
@@ -1036,22 +1108,58 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     if (!alive) return disposeScene(model);
     scene.add(model);
     if (tvHit) clickables.push({ obj: model, hit: tvHit });
-    let shown = -1;
-    let noise = false;
-    const shows = Math.min(8, opts.posters.length) || 1;
     screenTicks.push((t) => {
-      const slot = t / 4; // a new game every 4 s, with a beat of static between
-      const i = Math.floor(slot) % shows;
-      const between = !reduce && slot - Math.floor(slot) < 0.05;
-      if (between) {
-        drawTv(i, true);
-        noise = true;
-      } else if (i !== shown || noise) {
-        shown = i;
-        noise = false;
-        if (tvHit) tvHit.item = opts.posters[i];
-        drawTv(i, false);
+      tvClock = t;
+      if (!tvItem) return;
+      const item = tvItem;
+      const age = t - tvSince;
+      // off the sales floor (out back, or outside): no trailer streaming to an empty room
+      if (backroom.active) {
+        if (trailer.video) trailer.stop();
+        if (tvPhase === 'video' || tvPhase === 'starting') tvPhase = 'card';
+        return;
       }
+      if (tvPhase === 'static') {
+        if (reduce || age > 0.35) {
+          tvPhase = 'card';
+          tvSince = t;
+          drawCard(item, sealedLabel(item));
+        } else drawStatic();
+        return;
+      }
+      if (tvPhase === 'card') {
+        drawCard(item, sealedLabel(item)); // repaint as the cover arrives
+        // reduced motion: cards only, no video
+        if (!reduce && !tvFailed && age > 2.2) {
+          tvPhase = 'starting';
+          tvSince = t;
+          void trailersFor(item.appId).then(async (list) => {
+            if (tvItem !== item || tvPhase !== 'starting') return;
+            const ok = list.length > 0 && (await trailer.play(list[0].hls));
+            if (tvItem !== item || tvPhase !== 'starting') return trailer.stop();
+            if (ok) {
+              tvPhase = 'video';
+              tvSince = tvClock;
+            } else {
+              tvFailed = true;
+              tvPhase = 'card';
+            }
+          });
+        } else if (age > (tvFailed ? 4 : 6)) nextTv();
+        return;
+      }
+      if (tvPhase === 'starting') {
+        if (age > 12) {
+          trailer.stop();
+          tvFailed = true;
+          tvPhase = 'card';
+        }
+        return;
+      }
+      // video
+      const v = trailer.video;
+      if (!v || v.ended || age > (tvRequestedNow ? 90 : 40)) return nextTv();
+      if (v.readyState >= 2) drawFrame(v, item);
     });
   });
   const tvGlow = new THREE.PointLight(0x9ad8ff, 1.6, 3.2);
@@ -1156,7 +1264,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   screenTicks.push(() => drawCorner());
   loadProp(PROP_URL.crt, {
     place: { at: [-5.45, -0.6], height: 1.0, y: H - 1.0, rotateY: 2.1 },
-    screens: [{ center: [0, 0.49, 0.495], size: [0.6, 0.44], texture: cornerTv, decal: 0.14 }],
+    screens: [{ center: [0.035, 0.595, 0.495], size: [0.75, 0.58], texture: cornerTv, decal: 0.14 }], // fills the glass
   }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
@@ -1243,20 +1351,18 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   scene.add(neonL);
   // ---- overdue board behind the counter: games you started and haven't come back to
   const late = opts.overdue ?? [];
-  const boardTex = canvasTexture(160, 132, (g, w, h) => {
-    px(g, '#3b2a1f', 0, 0, w, h);
-    px(g, '#b8865a', 4, 4, w - 8, h - 8);
-    g.fillStyle = 'rgba(70,40,20,.35)';
-    for (let i = 0; i < 260; i++) g.fillRect(4 + ((i * 37) % (w - 8)), 4 + ((i * 53) % (h - 8)), 1, 1);
-    px(g, '#d7392f', 30, 8, 100, 16);
+  // Sam's corkboard; the header and the slips are pinned on a clear sheet in front of it
+  const boardTex = canvasTexture(160, 112, (g, w) => {
+    g.clearRect(0, 0, w, 112);
+    px(g, '#d7392f', 30, 6, 100, 16);
     g.fillStyle = '#ffd866';
     g.font = 'bold 12px monospace';
     g.textAlign = 'center';
-    g.fillText(late.length ? 'OVERDUE' : 'NO LATE FEES', 80, 20);
+    g.fillText(late.length ? 'OVERDUE' : 'NO LATE FEES', 80, 18);
     if (!late.length) {
       g.fillStyle = '#1b1c22';
       g.font = '9px monospace';
-      g.fillText('...suspicious.', 80, 70);
+      g.fillText('...suspicious.', 80, 62);
     }
   });
   // ---- "Our first location": the v1 site, framed on the wall behind the counter. Click to lean in and look;
@@ -1292,22 +1398,42 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   clickables.push({ obj: photo, hit: { kind: 'photo' } });
   const photoView = { at: new THREE.Vector3(PHOTO.x - 0.03, PHOTO.y + 0.02, PHOTO.z), normal: new THREE.Vector3(-1, 0, 0) };
 
-  const board = add(new THREE.PlaneGeometry(1.2, 1.0), lam(0xffffff, { map: boardTex }), W / 2 - 0.12, 1.6, -0.9, -Math.PI / 2);
+  const BOARD = { x: W / 2 - 0.1, y: 1.6, z: -0.9, w: 1.2, h: 0.84 };
+  const corkStand = add(
+    new THREE.PlaneGeometry(BOARD.w, BOARD.h),
+    lam(0xffffff, {
+      map: canvasTexture(60, 42, (g, w, h) => {
+        px(g, '#3b2a1f', 0, 0, w, h);
+        px(g, '#b8865a', 2, 2, w - 4, h - 4);
+      }),
+    }),
+    BOARD.x - 0.02,
+    BOARD.y,
+    BOARD.z,
+    -Math.PI / 2,
+  );
+  loadProp(`${import.meta.env.BASE_URL}models/props/corkboard.glb`, { fit: { min: [BOARD.x - 0.03, BOARD.y - BOARD.h / 2, BOARD.z - BOARD.w / 2], max: [BOARD.x + 0.01, BOARD.y + BOARD.h / 2, BOARD.z + BOARD.w / 2], rotateY: -Math.PI / 2 } }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    scene.add(model);
+    corkStand.visible = false;
+  });
+  const board = add(new THREE.PlaneGeometry(BOARD.w * 0.94, BOARD.h * 0.92), new THREE.MeshLambertMaterial({ map: boardTex, transparent: true, alphaTest: 0.3 }), BOARD.x - 0.045, BOARD.y, BOARD.z, -Math.PI / 2);
   clickables.push({ obj: board, hit: { kind: 'overdue' } });
   // up to 4 pink slips, each with the game's cover, title and how long it's been
   late.slice(0, 4).forEach((item, i) => {
     const sx = 8 + (i % 2) * 76;
-    const sy = 30 + Math.floor(i / 2) * 50;
+    const sy = 28 + Math.floor(i / 2) * 42;
     const g = (boardTex.image as HTMLCanvasElement).getContext('2d')!;
     const slip = () => {
       g.save();
-      g.translate(sx + 36, sy + 22);
+      g.translate(sx + 36, sy + 19);
       g.rotate(((i * 7) % 5 - 2) * 0.03);
-      px(g, '#ffd1f0', -36, -22, 72, 44);
-      px(g, '#ef5dff', -36, -22, 72, 3);
+      px(g, '#ffd1f0', -36, -19, 72, 38);
+      px(g, '#ef5dff', -36, -19, 72, 3);
       g.fillStyle = '#d7392f';
       g.beginPath();
-      g.arc(0, -20, 2.5, 0, Math.PI * 2);
+      g.arc(0, -17, 2.5, 0, Math.PI * 2);
       g.fill();
       g.restore();
       g.fillStyle = '#1b1c22';
@@ -1324,7 +1450,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     boardTex.needsUpdate = true;
     loadCover(item, 18, 27).then((img) => {
       if (!img) return;
-      g.drawImage(img, sx + 4, sy + 10, 18, 27);
+      g.drawImage(img, sx + 4, sy + 8, 18, 27);
       if ('close' in img) (img as ImageBitmap).close();
       boardTex.needsUpdate = true;
     });
@@ -1740,6 +1866,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const tLook = lookAt.clone();
   let yawOff = 0;
   let pitchOff = 0;
+  // the view's own heading, eased toward the look target by angle (the short way round), so a move to
+  // something behind you turns to it instead of swinging the look point through the room
+  let viewYaw = NaN;
+  let viewPitch = 0;
+  /** Drop the drag-look offset into the heading, so clearing it doesn't jump the view. */
+  const settleLook = () => {
+    viewYaw += yawOff;
+    viewPitch += pitchOff;
+    yawOff = pitchOff = 0;
+  };
 
   type Ask = { slot: Slot; kind: 'near' | 'far'; path?: THREE.Vector3[]; seg: number; u: number; done: boolean; follow: boolean; wait?: number };
   let ask: Ask | null = null;
@@ -1839,14 +1975,17 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // emergency exit, the Backlog, Bob's room. The store keeps running underneath; while you're back
   // there this stage hands the renderer that scene and camera.
   const keys = new Set<string>();
+  const stats: LibraryStats = { clean: null, dust: null };
   const backroom = createBackroom({
     inventory,
+    stats,
     sam,
     clerk,
     keys,
     closed: () => closed,
     reduce,
     onLeave: () => leaveBacklog(),
+    onExitFront: () => exitToFront(),
     blink: (then) => {
       opts.onBlink?.();
       window.setTimeout(() => {
@@ -1901,8 +2040,34 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       pos.copy(tPos);
       lookAt.copy(tLook);
       yawOff = pitchOff = 0;
+      viewYaw = NaN; // a cut, not a turn
       doorSwing = 0.7;
       doorTarget = 0;
+    }, 200);
+  };
+
+  /** Out the Backlog's last door and in at the front of the store, the bell going, SAM unimpressed. */
+  const exitToFront = () => {
+    if (!backroom.active || swapping) return;
+    swapping = true;
+    opts.onBlink?.();
+    window.setTimeout(() => {
+      swapping = false;
+      if (!alive) return;
+      keys.clear();
+      backroom.leave();
+      const v = VIEWS.entrance;
+      tPos.set(...v.p);
+      tLook.set(...v.t);
+      pos.copy(tPos).setZ(tPos.z + 0.5); // a step outside the door, then in
+      lookAt.copy(tLook);
+      yawOff = pitchOff = 0;
+      viewYaw = NaN;
+      sfx.bell();
+      if (!closed) {
+        clerk.react('look-away');
+        say([pick(['...How did you get out there?', "Welcome to Unplayed. Again.", "That door doesn't go there.", "I'm not asking."])]);
+      }
     }, 200);
   };
 
@@ -1923,7 +2088,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     unlight();
     tPos.set(...v.p);
     tLook.set(...v.t);
-    yawOff = pitchOff = 0;
+    settleLook();
     opts.onView?.(k);
   };
 
@@ -1972,7 +2137,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       return 'missing';
     }
     resetSam();
-    yawOff = pitchOff = 0;
+    settleLook();
     zoomT = 1;
     light(slot);
     opts.onView?.('ask');
@@ -2059,6 +2224,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     },
     enterBacklog,
     leaveBacklog,
+    exitToFront,
     door(which) {
       if (which === 'emergency-exit') backroom.toBacklog();
       else backroom.fromBacklog();
@@ -2071,6 +2237,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       setView(v);
     },
     setClosed,
+    showOnTv,
+    setStats(next) {
+      Object.assign(stats, next);
+    },
     setHighScores(title, rows) {
       highScores.title = title;
       highScores.rows = rows;
@@ -2082,7 +2252,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         const v = target === 'kiosk' ? kioskGlass : photoView;
         if (!leanFrom) leanFrom = { p: tPos.clone(), t: tLook.clone() };
         ask = null;
-        yawOff = pitchOff = 0;
+        settleLook();
         tPos.copy(v.at).addScaledVector(v.normal, target === 'kiosk' ? 0.42 : 0.72).setY(v.at.y + 0.04);
         tLook.copy(v.at);
       } else if (leanFrom) {
@@ -2135,7 +2305,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       // finer aim when zoomed in
       const z = zoomNow;
       if (backroom.active) return backroom.look(dx / z, dy / z);
-      yawOff -= (dx / z) * 0.004;
+      yawOff += (dx / z) * 0.004; // drag right, look right
       pitchOff = Math.max(-0.6, Math.min(0.6, pitchOff - (dy / z) * 0.003));
     },
     zoom(amount) {
@@ -2190,7 +2360,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
             ask.done = true;
             tPos.copy(ask.path[ask.path.length - 1]);
             tLook.copy(featuredPos).setY(featuredPos.y * 0.6 + 0.5);
-            yawOff = pitchOff = 0;
+            settleLook();
             clerk.pointAt(null);
             say([pick(ARRIVE_LINES)]);
           } else {
@@ -2207,7 +2377,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         if (ask.wait <= 0 && ask.follow) {
           tPos.set(2.6, EYE, -4.2);
           tLook.copy(featuredPos).setY(featuredPos.y * 0.6 + 0.5);
-          yawOff = pitchOff = 0;
+          settleLook();
         }
       }
       if (hl.visible) {
@@ -2255,13 +2425,22 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       pos.lerp(tPos, k);
       lookAt.lerp(tLook, k);
       camera.position.copy(pos);
-      dir.subVectors(lookAt, pos);
-      const yaw = Math.atan2(dir.x, -dir.z) + yawOff;
-      const pitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z)) + pitchOff;
+      dir.subVectors(tLook, pos);
+      const wantYaw = Math.atan2(dir.x, -dir.z);
+      const wantPitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
+      if (Number.isNaN(viewYaw)) {
+        viewYaw = wantYaw;
+        viewPitch = wantPitch;
+      }
+      viewYaw += Math.atan2(Math.sin(wantYaw - viewYaw), Math.cos(wantYaw - viewYaw)) * k;
+      viewPitch += (wantPitch - viewPitch) * k;
+      const yaw = viewYaw + yawOff;
+      const pitch = viewPitch + pitchOff;
       camera.lookAt(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch));
       shelfArt.update(camera.position, t * 1000);
     },
     dispose() {
+      trailer.dispose();
       window.clearInterval(skyClock);
       shelfArt.dispose();
       backroom.dispose();

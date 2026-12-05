@@ -10,6 +10,74 @@ let muted = radioStartsMuted();
 
 export function setSfxMuted(m: boolean) {
   muted = m;
+  if (m) stopHum();
+  else if (humWanted) startHum();
+}
+
+// ---- the sign's hum: a steady mains buzz under everything while you're outside, with the odd crackle
+let humWanted = false;
+let hum: { stop: () => void } | null = null;
+function startHum() {
+  if (hum) return;
+  const a = audio();
+  if (!a) return;
+  const { ctx: c, out: o } = a;
+  const bus = c.createGain();
+  bus.gain.setValueAtTime(0.0001, c.currentTime);
+  bus.gain.exponentialRampToValueAtTime(0.05, c.currentTime + 1.2);
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 900;
+  bus.connect(lp).connect(o);
+  const oscs = [
+    [120, 'sawtooth', 0.32],
+    [240, 'square', 0.1],
+    [360, 'sawtooth', 0.05],
+  ].map(([f, type, g]) => {
+    const osc = c.createOscillator();
+    osc.type = type as OscillatorType;
+    osc.frequency.value = f as number;
+    const gg = c.createGain();
+    gg.gain.value = g as number;
+    osc.connect(gg).connect(bus);
+    osc.start();
+    return osc;
+  });
+  // the tube's slow waver
+  const lfo = c.createOscillator();
+  lfo.frequency.value = 0.37;
+  const lfoGain = c.createGain();
+  lfoGain.gain.value = 0.012;
+  lfo.connect(lfoGain).connect(bus.gain);
+  lfo.start();
+  // the odd crackle, from the letters on their last legs
+  let alive = true;
+  const crackle = () => {
+    if (!alive) return;
+    if (Math.random() < 0.7) [0, 0.05, 0.13].slice(0, 1 + Math.floor(Math.random() * 3)).forEach((at) => noise(0.025, { at, gain: 0.05, freq: 3200, q: 1.5 }));
+    window.setTimeout(crackle, 2500 + Math.random() * 5000);
+  };
+  window.setTimeout(crackle, 1500);
+  hum = {
+    stop: () => {
+      alive = false;
+      const t = c.currentTime;
+      bus.gain.cancelScheduledValues(t);
+      bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), t);
+      bus.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+      [...oscs, lfo].forEach((x) => x.stop(t + 0.45));
+    },
+  };
+}
+function stopHum() {
+  hum?.stop();
+  hum = null;
+}
+/** The neon's hum while you're on the sidewalk (starts once sound is allowed: the first click or key). */
+export function setNeonHum(on: boolean) {
+  humWanted = on;
+  if (on) startHum();
+  else stopHum();
 }
 
 function audio(): { ctx: AudioContext; out: GainNode } | null {

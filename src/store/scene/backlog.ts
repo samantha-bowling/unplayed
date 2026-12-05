@@ -6,6 +6,7 @@ import { loadCover } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
+import { addBacklogToys, type Toy } from './backlogToys';
 
 /**
  * The Backlog: past the hall's emergency exit, the store again, gone on too long. A chain of rooms, one
@@ -59,6 +60,10 @@ export interface BacklogStage extends Stage {
   obstacles: Rect[];
   /** Click any of these to go back out to the hall. */
   exits: THREE.Object3D[];
+  /** The inchworm, the fortune machine, the dome, the viewer and the planetarium's EXIT. */
+  toys: Toy[];
+  /** Walk into this (the planetarium's EXIT) and you're out the front of the store. */
+  exitPoint: THREE.Vector2;
   /** Where the viewer is (z), so only the nearby rooms draw. */
   focus(z: number): void;
 }
@@ -200,10 +205,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       return through;
     };
     wall(ROOM.d, -ROOM.w / 2, -ROOM.d / 2, Math.PI / 2); // left: the wall of return slots
-    // right: a doorway onto more of the same, darker, then nothing (it never goes anywhere)
-    wall(ROOM.d, ROOM.w / 2, -ROOM.d / 2, -Math.PI / 2, 1.8, DOOR_W, fc(0x2b4a47, f));
+    wall(ROOM.d, ROOM.w / 2, -ROOM.d / 2, -Math.PI / 2); // right: solid (the side doorway onto a painted panel read as a glitch)
     // far: the way on to an older year; the last room's doorway opens onto haze
-    wall(ROOM.w, 0, -ROOM.d, 0, DOOR_X, DOOR_W, ri < N - 1 ? null : hazeCol);
+    wall(ROOM.w, 0, -ROOM.d, 0, DOOR_X, DOOR_W, null); // the last room's opens on the planetarium
     // front: the first room's door back to the hall; every other room's is the one you came through
     if (ri === 0) {
       const back = wall(ROOM.w, 0, 0, Math.PI, -BACKLOG_ENTRY[0], 1.0, 0xd9d6cc);
@@ -355,6 +359,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // Bob's spots stay clear (he turns up in any room), and so does the way through to the next room
       if (BACKLOG_BOB_SPOTS.some(([bx, bz]) => Math.hypot(tx + 0.15 - bx, tz + 0.25 - bz) < 1.5)) continue;
       if (Math.abs(tx - DOOR_X) < 1.2 && tz < -ROOM.d + 2.6) continue;
+      // nor the inchworm's lane, down the line of doorways
+      if (tx - 0.4 < DOOR_X + 0.5 && tx + 0.7 > DOOR_X - 0.5) continue;
       block([tx - 0.4, tx + 0.7, tz - 0.3, tz + 0.75]);
       const high = 1 + Math.floor(rnd() * 3);
       for (let i = 0; i < high; i++) carton(tx + (rnd() - 0.5) * 0.08, i * 0.36, tz, ry + (rnd() - 0.5) * 0.25);
@@ -396,21 +402,81 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       ['IT GETS', 'QUIETER', 'FURTHER IN'],
     ];
     const lines = f < 0.3 ? front : f < 0.6 ? [front[1], deep[1], front[2], deep[3], deep[2]] : deep;
+    // a lined index card, bigger than it was, every line sized to fit (no more clipped words)
     const note = (ls: string[], x: number, y: number, z: number, ry: number) => {
-      const t = canvasTexture(48, 40, (g, w, h) => {
+      const t = canvasTexture(120, 96, (g, w, h) => {
         px(g, '#f4efd8', 0, 0, w, h);
-        px(g, '#e8dcae', 0, 0, w, 4);
+        px(g, '#e8dcae', 0, 0, w, 8);
+        for (let yy = 30; yy < h; yy += 20) px(g, '#d9d3bd', 4, yy + 4, w - 8, 1);
+        px(g, '#c8a46a', w / 2 - 10, 0, 20, 6); // tape
         g.fillStyle = '#2a2a6a';
-        g.font = 'bold 8px monospace';
-        ls.forEach((l, i) => g.fillText(l, 3, 14 + i * 9));
+        ls.forEach((l, i) => {
+          let size = 18;
+          g.font = `bold ${size}px monospace`;
+          while (size > 9 && g.measureText(l).width > w - 12) g.font = `bold ${--size}px monospace`;
+          g.fillText(l, 6, 30 + i * 20);
+        });
       });
-      const m = add(new THREE.PlaneGeometry(0.62, 0.52), lam(fc(0xffffff, f * 0.7), { map: t }), x, y, z, ry);
+      const m = add(new THREE.PlaneGeometry(0.82, 0.66), lam(fc(0xffffff, f * 0.7), { map: t }), x, y, z, ry);
       m.rotation.z = (rnd() - 0.5) * (0.12 + f * 0.2);
     };
+    // writing on the walls: a stencilled band up top (the room's numbers, painted by the store), and
+    // further back, marker on the paint (by someone who isn't the store)
+    const paintText = (text: string, x: number, y: number, z: number, ry: number, width: number, height: number, style: 'stencil' | 'marker', color: string) => {
+      const W = Math.round(width * 100);
+      const H = Math.round(height * 100);
+      const t = canvasTexture(W, H, (g, w, h) => {
+        g.clearRect(0, 0, w, h);
+        g.fillStyle = color;
+        g.textBaseline = 'middle';
+        if (style === 'stencil') {
+          let size = h * 0.8;
+          g.font = `bold ${size}px monospace`;
+          while (size > 8 && g.measureText(text).width > w * 0.96) g.font = `bold ${--size}px monospace`;
+          g.textAlign = 'center';
+          // stencil bridges: thin gaps through the letters
+          g.fillText(text, w / 2, h / 2);
+          g.globalCompositeOperation = 'destination-out';
+          for (let xx = 0; xx < w; xx += size * 0.6) g.fillRect(xx + size * 0.28, 0, Math.max(1, size * 0.06), h);
+          g.globalCompositeOperation = 'source-over';
+        } else {
+          let size = h * 0.7;
+          g.font = `italic bold ${size}px monospace`;
+          while (size > 8 && g.measureText(text).width > w * 0.94) g.font = `italic bold ${--size}px monospace`;
+          g.save();
+          g.translate(w * 0.03, h / 2);
+          g.rotate(-0.04);
+          g.fillText(text, 0, 0);
+          g.restore();
+        }
+      });
+      const m = add(new THREE.PlaneGeometry(width, height), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.25, opacity: style === 'stencil' ? 0.85 - f * 0.4 : 0.9 }), x, y, z, ry);
+      return m;
+    };
+    const ink = '#' + new THREE.Color(fc(0x2a3f3c, f)).getHexString();
+    paintText(`AISLE ${year}`, ROOM.w / 2 - 0.012, 2.32, -ROOM.d / 2, -Math.PI / 2, 5.4, 0.42, 'stencil', ink);
+    paintText(`${sealed.length} SEALED · ${bought.length - sealed.length} OPENED`, -ROOM.w / 2 + 0.012, 2.32, -ROOM.d / 2, Math.PI / 2, 5.4, 0.36, 'stencil', ink);
+    if (f > 0.25) {
+      const scrawls = [
+        'PLAY ME',
+        oldest ? `${oldest.title.split(':')[0].toUpperCase().slice(0, 22)} WAS HERE` : 'SOMEONE WAS HERE',
+        'WHO STACKED THIS',
+        `${year} NEVER ENDED`,
+        'BOB WAS HERE',
+        'IT GETS QUIETER',
+        'STILL IN THE WRAP',
+      ];
+      const pickS = () => scrawls.splice(Math.floor(rnd() * scrawls.length), 1)[0];
+      const marker = ['#c2321e', '#2a2a6a', '#3a3a3a'][Math.floor(rnd() * 3)];
+      // the far wall, either side of the doorway, above the notes; and low on the right wall
+      paintText(pickS(), -3.4, 2.05, -ROOM.d + 0.012, 0, 1.9, 0.34, 'marker', marker);
+      if (f > 0.45) paintText(pickS(), 2.2, 2.08, -ROOM.d + 0.012, 0, 2.0, 0.34, 'marker', marker);
+      if (f > 0.6) paintText(pickS(), ROOM.w / 2 - 0.012, 1.2, -2.6, -Math.PI / 2, 1.6, 0.3, 'marker', marker);
+    }
     const spots: Array<[number, number, number, number]> = [
       [1.2, 1.45, -ROOM.d + 0.01, 0],
       [3.0, 1.6, -ROOM.d + 0.01, 0],
-      [ROOM.w / 2 - 0.01, 1.5, -5.2, -Math.PI / 2],
+      [ROOM.w / 2 - 0.01, 1.5, -6.6, -Math.PI / 2], // clear of the fortune machine's spots
       [-2.8, 1.55, -ROOM.d + 0.01, 0],
       [ROOM.w / 2 - 0.01, 1.4, -8.6, -Math.PI / 2],
     ];
@@ -445,6 +511,16 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     }
   };
   for (let i = 0; i < N; i++) buildRoom(i);
+  const toyBox = addBacklogToys({
+    inventory: opts.inventory,
+    rooms,
+    roomDepth: ROOM.d,
+    fade: (ri) => (N > 1 ? (maxFade * ri) / (N - 1) : 0),
+    dusty: fc,
+    rnd,
+    obstacles,
+    lane: { x: DOOR_X, z0: -1.6, z1: -N * ROOM.d + 1.2 },
+  });
 
   // ---- light: one ambient for the whole chain, three ceiling lights that follow you room to room
   // (a fixed count, so walking between rooms never changes the light setup)
@@ -459,6 +535,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const at = Math.max(0, Math.min(N - 1, Math.floor(-z / ROOM.d)));
     if (at === shown) return;
     shown = at;
+    toyBox.focus(at);
     // only this room and its neighbours draw; the haze hides the rest, and thickens further back
     rooms.forEach((r, i) => (r.visible = Math.abs(i - at) <= 1));
     const fh = N > 1 ? (maxFade * at) / (N - 1) : 0;
@@ -485,11 +562,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     camera,
     year: years[0],
     years,
-    bounds: [-ROOM.w / 2, ROOM.w / 2, -N * ROOM.d, 0],
+    bounds: [-ROOM.w / 2, ROOM.w / 2, -N * ROOM.d - toyBox.extraDepth, 0],
+    exitPoint: toyBox.exitPoint,
     obstacles,
     exits,
+    toys: toyBox.toys,
     focus,
-    update(_dt, t) {
+    update(dt, t) {
+      toyBox.update(dt, t);
       if (!opts.controlled) {
         const sway = Math.sin(t * 0.2) * 0.25;
         camera.lookAt(-0.2 + sway * 3, 1.25, -ROOM.d + 1);
@@ -508,6 +588,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     },
     dispose() {
       alive = false;
+      toyBox.dispose();
       disposeScene(scene);
     },
   };

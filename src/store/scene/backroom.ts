@@ -5,6 +5,7 @@ import { createNavGrid } from '../engine/nav';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
 import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_PALLET, BACKLOG_ROOM, buildBacklog, type BacklogStage } from './backlog';
+import type { LibraryStats } from '../lib/libraryStats';
 import { buildHall, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, type HallHit, type HallStage } from './hall';
 
 /**
@@ -32,11 +33,15 @@ export interface BackroomDeps {
   onLeave: () => void;
   /** Black out for a beat, then run this (the cut between the hall and the Backlog). */
   blink: (then: () => void) => void;
+  /** Walked out of the planetarium's EXIT: the store lets you in at the front door. */
+  onExitFront: () => void;
   /** SAM's done visiting: put her back behind the counter. */
   returnSam: () => void;
+  /** Clean score and dust factors when signed in; filled in as they load. */
+  stats: LibraryStats;
 }
 
-export type BackroomHit = { kind: 'backlog-exit' } | { kind: 'bob' } | Exclude<HallHit, null> | null;
+export type BackroomHit = { kind: 'backlog-exit' } | { kind: 'bob' } | { kind: 'telescope' } | { kind: 'front-exit' } | Exclude<HallHit, null> | null;
 
 type Speaker = 'sam' | 'bob';
 type Beat = [Speaker, string, ClerkClip];
@@ -243,8 +248,13 @@ export function createBackroom(deps: BackroomDeps) {
   let youRoom = 0;
   let greeted = true; // said his line since he last turned up
   const ensureBob = () => (bob ??= createClerk(undefined, { url: BOB_MODEL_URL, idle: 'neutral-idle', standIn: false }));
-  const placeBob = (x: number, z: number, rest: number, look: number) => {
+  // Bob only ever appears where you aren't looking: a newly placed Bob stays hidden until his model
+  // has loaded and his spot is out of view (or, when you walk in on him, he's shown at once if ready)
+  let showWhenSafe = false;
+  const placeBob = (x: number, z: number, rest: number, look: number, showNow = false) => {
     if (!bob) return;
+    bob.holder.visible = showNow && bob.loaded;
+    showWhenSafe = !bob.holder.visible;
     bobAt.set(x, z);
     bob.holder.position.set(x, 0, z);
     bobRest = rest;
@@ -253,20 +263,23 @@ export function createBackroom(deps: BackroomDeps) {
     bob.holder.rotation.y = rest;
   };
   const roomOf = (z: number) => Math.max(0, Math.min((stage?.years.length ?? 1) - 1, Math.floor(-z / BACKLOG_ROOM.d)));
-  const frustum = new THREE.Frustum();
-  const projScreen = new THREE.Matrix4();
+  /** Could you see (x, z) from here, looking any way within the view plus a wide margin? Walls don't count. */
+  const inView = (x: number, z: number) => {
+    const dx = x - pos.x;
+    const dz = z - pos.z;
+    if (Math.hypot(dx, dz) < 1.2) return true;
+    const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    const off = Math.atan2(Math.sin(Math.atan2(dx, -dz) - yaw), Math.cos(Math.atan2(dx, -dz) - yaw));
+    return Math.abs(off) < half + 0.55;
+  };
   /**
    * You've walked into room r: two times in three, Bob is already in it. Always somewhere out of your
    * view (now and then, right behind you), never somewhere you'd see him appear.
    */
   const bobMaybeTurnsUp = (r: number) => {
     if (!stage || !bob || visit || r === bobRoom || Math.random() > 0.65) return;
-    camera.updateMatrixWorld();
-    projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    frustum.setFromProjectionMatrix(projScreen);
     const oz = -r * BACKLOG_ROOM.d;
-    const seen = (x: number, z: number) => frustum.containsPoint(new THREE.Vector3(x, 1.0, z)) || frustum.containsPoint(new THREE.Vector3(x, 1.7, z));
-    const ok = (x: number, z: number) => Math.hypot(x - pos.x, z - pos.z) > 1.3 && !seen(x, z) && !blocked(x, z);
+    const ok = (x: number, z: number) => Math.hypot(x - pos.x, z - pos.z) > 1.3 && !inView(x, z) && !blocked(x, z);
     // right behind you, facing your back
     fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
     const bx = pos.x - fwd.x * 1.5;
@@ -396,6 +409,10 @@ export function createBackroom(deps: BackroomDeps) {
   /** Bob, wherever he is: back to what he was looking at, a glance round now and then, turns to whoever's close. */
   const tickBob = (dt: number, t: number) => {
     if (!bob || !bob.holder.parent) return;
+    if (showWhenSafe && bob.loaded && (place !== 'backlog' || !inView(bobAt.x, bobAt.y))) {
+      bob.holder.visible = true;
+      showWhenSafe = false;
+    }
     if (!visit && (bobNext -= dt) <= 0) {
       bobNext = 6 + Math.random() * 7;
       const near = Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 3;
@@ -425,7 +442,7 @@ export function createBackroom(deps: BackroomDeps) {
   };
 
   const enterHall = (at: { x: number; z: number; yaw: number }) => {
-    hall ??= buildHall({ inventory, reduce: deps.reduce });
+    hall ??= buildHall({ inventory, reduce: deps.reduce, stats: deps.stats });
     place = 'hall';
     // Bob's on his break by the vending machine (whatever room you last saw him in)
     hall.addBob(ensureBob().holder);
@@ -453,7 +470,7 @@ export function createBackroom(deps: BackroomDeps) {
     ensureBob();
     // somehow already here, by the first room's pallet
     stage.scene.add(bob!.holder);
-    placeBob(BACKLOG_BOB[0], BACKLOG_BOB[1], Math.atan2(BACKLOG_PALLET[0] - BACKLOG_BOB[0], BACKLOG_PALLET[1] - BACKLOG_BOB[1]), Math.atan2(BACKLOG_ENTRY[0] - BACKLOG_BOB[0], BACKLOG_ENTRY[1] - BACKLOG_BOB[1]));
+    placeBob(BACKLOG_BOB[0], BACKLOG_BOB[1], Math.atan2(BACKLOG_PALLET[0] - BACKLOG_BOB[0], BACKLOG_PALLET[1] - BACKLOG_BOB[1]), Math.atan2(BACKLOG_ENTRY[0] - BACKLOG_BOB[0], BACKLOG_ENTRY[1] - BACKLOG_BOB[1]), true);
     bobRoom = youRoom = 0;
     greeted = true; // the first room has its own hello
     bobNext = 4;
@@ -525,9 +542,16 @@ export function createBackroom(deps: BackroomDeps) {
       raycaster.setFromCamera(ndc, camera);
       if (place === 'hall') return hall?.hit(raycaster) ?? null;
       if (!stage) return null;
-      const targets = [...stage.exits, ...(bob ? [bob.holder] : [])];
+      const toyObjs = stage.toys.map((t) => t.obj);
+      const targets = [...stage.exits, ...(bob?.holder.visible ? [bob.holder] : []), ...toyObjs];
       for (const h of raycaster.intersectObjects(targets, true)) {
         if (stage.exits.includes(h.object)) return { kind: 'backlog-exit' };
+        // the nearest toy this hit belongs to (a segment, the machine, the viewer)
+        let o: THREE.Object3D | null = h.object;
+        while (o && !toyObjs.includes(o) && o !== bob?.holder) o = o.parent;
+        const toy = o ? stage.toys.find((t) => t.obj === o) : undefined;
+        // a toy that does something (the fortune machine) does it when the note is shown, not on hover
+        if (toy) return toy.hit.kind === 'note' && toy.act ? { ...toy.hit, act: toy.act } : toy.hit;
         return { kind: 'bob' };
       }
       return null;
@@ -541,7 +565,7 @@ export function createBackroom(deps: BackroomDeps) {
       bobNext = 6;
     },
     look(dx: number, dy: number) {
-      yaw -= dx * 0.004;
+      yaw += dx * 0.004; // drag right, look right
       pitch = Math.max(-0.7, Math.min(0.6, pitch - dy * 0.003));
     },
     update(dt: number, t: number) {
@@ -596,8 +620,11 @@ export function createBackroom(deps: BackroomDeps) {
       if (move.lengthSq()) {
         const nx = pos.x + move.x;
         const nz = pos.z + move.z;
-        if (!blocked(nx, pos.z)) pos.x = nx;
-        if (!blocked(pos.x, nz)) pos.z = nz;
+        // something moved onto you (the inchworm): any step gets you out
+        const stuck = blocked(pos.x, pos.z);
+        if (stuck || !blocked(nx, pos.z)) pos.x = nx;
+        if (stuck || !blocked(pos.x, nz)) pos.z = nz;
+        if (Math.hypot(pos.x - stage.exitPoint.x, pos.z - stage.exitPoint.y) < 1.0) deps.onExitFront();
         if (pos.z > -0.05) {
           // back out through the door you came in by: the emergency exit, into the hall
           pos.z = -0.1;
@@ -614,7 +641,7 @@ export function createBackroom(deps: BackroomDeps) {
         bobMaybeTurnsUp(r);
       }
       // found him: one line, about the room (the deepest one gets the almost-sincere one)
-      if (bob && !greeted && bobRoom === youRoom && Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 2.6) {
+      if (bob && bob.holder.visible && !greeted && bobRoom === youRoom && Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 2.6) {
         greeted = true;
         const last = bobRoom === stage.years.length - 1 && bobRoom > 0;
         const ls = roomLines(stage.years[bobRoom]);

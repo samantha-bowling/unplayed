@@ -45,6 +45,9 @@ verify_jwt = true
 [functions.fetch-steam-reviews]
 verify_jwt = false
 
+[functions.steam-trailers]
+verify_jwt = false
+
 [functions.calculate-leaderboard-rankings]
 verify_jwt = true
 
