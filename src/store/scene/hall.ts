@@ -115,8 +115,8 @@ export function buildHall(opts: HallOptions): HallStage {
     }
     return pr;
   };
-  /** A model stretched to w x h x d with its base at (x, y, z), front (+z) turned by ry. The stand-in shows until it lands. */
-  const prop = (name: string, x: number, y: number, z: number, w: number, h: number, d: number, ry = 0, standIn?: THREE.Object3D, parent: THREE.Object3D = scene, unlit = false, paint?: number) => {
+  /** A model stretched to w x h x d with its base at (x, y, z), front (+z) turned by ry. The stand-in shows until it lands; `then` gets the landed copy. */
+  const prop = (name: string, x: number, y: number, z: number, w: number, h: number, d: number, ry = 0, standIn?: THREE.Object3D, parent: THREE.Object3D = scene, unlit = false, paint?: number, then?: (m: THREE.Object3D) => void) => {
     const g = new THREE.Group();
     g.position.set(x, y, z);
     g.rotation.y = ry;
@@ -147,6 +147,7 @@ export function buildHall(opts: HallOptions): HallStage {
         });
       g.add(wrap);
       if (standIn) standIn.visible = false;
+      then?.(wrap);
     });
     return g;
   };
@@ -1150,9 +1151,12 @@ export function buildHall(opts: HallOptions): HallStage {
     prop('mug2', tx - 0.28, 0.745, tz + 0.22, 0.126, 0.1, 0.087, 2.2);
 
     // the Unplayed Pizza, delivered: slices are sealed games by genre (aisle colours), the played
-    // part of each genre already eaten down to crumbs. The box is Sam's model when it lands.
+    // part of each genre already eaten down to crumbs. Sam's box: a flat box whose lid sits on its
+    // own hinge node (LidHinge, at the back edge), swung open here so it stands behind the slices.
     {
       const PB = 0.44;
+      const PBH = PB * (0.0485 / 0.4); // the model's own height for its width: scaled evenly, never stretched
+      const LID_OPEN = -1.85; // leaning back past upright
       const top = 0.745;
       const pz = new THREE.Group();
       pz.position.set(tx + 0.02, top, tz - 0.02);
@@ -1160,13 +1164,13 @@ export function buildHall(opts: HallOptions): HallStage {
       scene.add(pz);
       const card = lam(0xc9a46a);
       const boxStand = new THREE.Group();
-      box(PB, 0.012, PB, card, 0, 0.006, 0, 0, boxStand);
+      box(PB, 0.004, PB, card, 0, 0.002, 0, 0, boxStand);
       [[0, -PB / 2], [0, PB / 2]].forEach(([x, z]) => box(PB, 0.045, 0.01, card, x, 0.0225, z, 0, boxStand));
       [[-PB / 2, 0], [PB / 2, 0]].forEach(([x, z]) => box(0.01, 0.045, PB, card, x, 0.0225, z, 0, boxStand));
-      // the lid, open, leaning back past upright
+      // the stand-in's lid, open the same way
       const lid = new THREE.Group();
       lid.position.set(0, 0.045, -PB / 2);
-      lid.rotation.x = -1.85;
+      lid.rotation.x = LID_OPEN;
       boxStand.add(lid);
       box(PB, 0.01, PB, lam(0xd8b67a), 0, 0, PB / 2, 0, lid);
       const slip = new THREE.Mesh(
@@ -1184,21 +1188,30 @@ export function buildHall(opts: HallOptions): HallStage {
       slip.position.set(0.08, -0.007, PB * 0.7);
       slip.rotation.set(Math.PI / 2, 0, 0.1);
       lid.add(slip);
-      prop('pizzabox', 0, 0, 0, PB, PB, PB, 0, boxStand, pz); // open, lid up: about as tall as it is wide
+      prop('pizzabox', 0, 0, 0, PB, PBH, PB, 0, boxStand, pz, false, undefined, (m) => {
+        const hinge = m.getObjectByName('LidHinge');
+        if (!hinge) return;
+        hinge.rotation.x = LID_OPEN;
+        // Bob's slip moves onto the real lid's underside (the hinge works in the model's 0.4 m units)
+        const k = 0.4 / PB;
+        slip.position.set(0.08 * k, -0.004, 0.28);
+        slip.scale.setScalar(k);
+        hinge.add(slip);
+      });
       const R0 = 0.185;
-      add(new THREE.CylinderGeometry(R0, R0, 0.016, 28), lam(0xd9a54e), 0, 0.022, 0, 0, pz); // crust
+      add(new THREE.CylinderGeometry(R0, R0, 0.016, 28), lam(0xd9a54e), 0, 0.012, 0, 0, pz); // crust, on the box floor
       let a = 0;
       pizzaSlices(inventory).forEach((sl) => {
         const sealedArc = sl.arc * (sl.sealed / Math.max(1, sl.sealed + sl.played));
         if (sealedArc > 0.01) {
           const slice = new THREE.Mesh(new THREE.CircleGeometry(R0 - 0.018, 12, a, sealedArc), lam(sl.color));
           slice.rotation.x = -Math.PI / 2;
-          slice.position.y = 0.032;
+          slice.position.y = 0.022;
           pz.add(slice);
           // the cut between slices
           const cut = new THREE.Mesh(new THREE.PlaneGeometry(R0 - 0.02, 0.004), lam(0x8a5a2a));
           cut.rotation.set(-Math.PI / 2, 0, a);
-          cut.position.set(Math.cos(a) * (R0 / 2), 0.033, -Math.sin(a) * (R0 / 2));
+          cut.position.set(Math.cos(a) * (R0 / 2), 0.023, -Math.sin(a) * (R0 / 2));
           pz.add(cut);
           const older = sl.oldest?.releaseDate ? ` (${sl.oldest.releaseDate.slice(0, 4)})` : '';
           click(
@@ -1215,7 +1228,7 @@ export function buildHall(opts: HallOptions): HallStage {
         for (let i = 0; i < Math.round(eaten * 14); i++) {
           const t = a + sealedArc + rnd() * eaten;
           const r = 0.03 + rnd() * (R0 - 0.06);
-          box(0.008, 0.006, 0.008, lam(0xa07a3a), Math.cos(t) * r, 0.034, -Math.sin(t) * r, rnd() * 3, pz);
+          box(0.008, 0.006, 0.008, lam(0xa07a3a), Math.cos(t) * r, 0.024, -Math.sin(t) * r, rnd() * 3, pz);
         }
         a += sl.arc;
       });
