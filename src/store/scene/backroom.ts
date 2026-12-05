@@ -565,7 +565,7 @@ export function createBackroom(deps: BackroomDeps) {
       bobNext = 6;
     },
     look(dx: number, dy: number) {
-      yaw -= dx * 0.004;
+      yaw += dx * 0.004; // drag right, look right
       pitch = Math.max(-0.7, Math.min(0.6, pitch - dy * 0.003));
     },
     update(dt: number, t: number) {

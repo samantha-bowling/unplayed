@@ -129,8 +129,9 @@ export function GalaxyView({ inventory, onPick, onClose }: { inventory: Inventor
             const c = canvasRef.current!;
             if (d) {
               const s = Math.min(c.clientWidth, c.clientHeight) * 0.62;
-              view.current.x = Math.max(-0.9, Math.min(0.9, view.current.x - (e.clientX - d.x) / s));
-              view.current.y = Math.max(-0.9, Math.min(0.9, view.current.y - (e.clientY - d.y) / s));
+              // drag right, look right (same as walking around the store)
+              view.current.x = Math.max(-0.9, Math.min(0.9, view.current.x + (e.clientX - d.x) / s));
+              view.current.y = Math.max(-0.9, Math.min(0.9, view.current.y + (e.clientY - d.y) / s));
               d.moved += Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y);
               d.x = e.clientX;
               d.y = e.clientY;

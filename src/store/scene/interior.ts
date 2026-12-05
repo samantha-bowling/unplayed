@@ -2205,7 +2205,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       // finer aim when zoomed in
       const z = zoomNow;
       if (backroom.active) return backroom.look(dx / z, dy / z);
-      yawOff -= (dx / z) * 0.004;
+      yawOff += (dx / z) * 0.004; // drag right, look right
       pitchOff = Math.max(-0.6, Math.min(0.6, pitchOff - (dy / z) * 0.003));
     },
     zoom(amount) {
