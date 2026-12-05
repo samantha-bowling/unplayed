@@ -24,6 +24,7 @@ import { Catalog } from './ui/Catalog';
 import { prefersReducedMotion } from './engine/timeOfDay';
 import { SpeechBubble } from './ui/SpeechBubble';
 import { GalaxyView } from './ui/GalaxyView';
+import { PizzaChart } from './ui/PizzaChart';
 import { useCleanScoreBreakdowns } from '@/hooks/use-clean-score-breakdowns';
 import { useDustBreakdowns } from '@/hooks/use-dust-breakdowns';
 import type { LibraryStats } from './lib/libraryStats';
@@ -58,7 +59,7 @@ const EGG_LABELS: Record<EggId, string> = {
   baskets: 'Baskets',
   bob: 'Bob',
 };
-type Panel = 'none' | 'galaxy' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo';
+type Panel = 'none' | 'galaxy' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'pizza';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -129,6 +130,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const [panel, setPanel] = useState<Panel>('none');
   const [speech, setSpeech] = useState<{ lines: string[]; nonce: number }>({ lines: [], nonce: 0 });
   const api = useRef<InteriorStage | null>(null);
+  const pizzaSeen = useRef(false);
+  const pizzaAnchors = useCallback(() => api.current?.pizzaAnchors() ?? null, []);
 
   const say = useCallback((lines: string[]) => setSpeech((s) => ({ lines, nonce: s.nonce + 1 })), []);
   const colorFor = useMemo(() => {
@@ -281,6 +284,16 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         api.current?.leaveBacklog();
       } else if (hit.kind === 'front-exit') {
         api.current?.exitToFront();
+      } else if (hit.kind === 'pizza') {
+        // the lid goes up, then you lean over the box: the pie chart takes over
+        setHeld(null);
+        setPanel('pizza');
+        api.current?.pizza(true);
+        sfx.knock();
+        if (!pizzaSeen.current) {
+          pizzaSeen.current = true;
+          say(['(intercom) That pizza was delivered in 2019.', "(intercom) Slices are what you haven't opened. Bob says it's his. It's yours."]);
+        }
       } else if (hit.kind === 'telescope') {
         setHeld(null);
         sfx.knock();
@@ -365,6 +378,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   );
 
 
+  // anything else taking over the screen (Ask SAM, a held box, Esc) stands you back up from the pizza
+  useEffect(() => {
+    if (panel !== 'pizza') api.current?.pizza(false);
+  }, [panel]);
+
   // Escape closes whatever is open
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -376,6 +394,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       // the kiosk catalog uses Escape to go back a screen, and logs itself off
       setPanel((p) => {
         if (p === 'photo') api.current?.lean(null);
+        if (p === 'pizza') api.current?.pizza(false);
         return p === 'catalog' ? p : 'none';
       });
       setHeld((h) => {
@@ -474,6 +493,17 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
               api.current?.lean(null);
               setPanel('none');
               say(['Find anything? No? Cool.']);
+            }}
+          />
+        )}
+        {panel === 'pizza' && (
+          <PizzaChart
+            inventory={inventory}
+            anchors={pizzaAnchors}
+            onSlice={(lines) => say(lines)}
+            onClose={() => {
+              api.current?.pizza(false);
+              setPanel('none');
             }}
           />
         )}
@@ -828,7 +858,7 @@ function GameCanvas({
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
       const h = apiRef.current.hit(ndc(e));
-      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
     } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
     setHover(label);
   };

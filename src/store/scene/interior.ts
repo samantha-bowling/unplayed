@@ -71,6 +71,8 @@ export type InteriorHit =
   | { kind: 'telescope' }
   // ...and its planetarium's EXIT, which lets you out at the front of the store
   | { kind: 'front-exit' }
+  // the break room's pizza box: open it and lean over it (the store shows the pie chart)
+  | { kind: 'pizza' }
   | null;
 
 /** Little things to poke at in the front of the store. */
@@ -126,6 +128,10 @@ export interface InteriorStage extends Stage {
   setClosed(closed: boolean): void;
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
   lean(target: 'kiosk' | 'photo' | null): void;
+  /** In the break room: open the pizza box and lean over it, or stand back up. */
+  pizza(open: boolean): void;
+  /** Where the pie sits on screen (NDC: its centre, a point on its rim, a point in each slice) while you're leaning over it. */
+  pizzaAnchors(): { centre: [number, number]; rim: [number, number]; slices: Array<[number, number]> } | null;
   /** Through EMPLOYEES ONLY into the Backlog (Bob's room), or back out to the sales floor. */
   /** In through EMPLOYEES ONLY, to the hall. */
   enterBacklog(): void;
@@ -2245,6 +2251,11 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       highScores.title = title;
       highScores.rows = rows;
     },
+    pizza(open) {
+      if (open) zoomT = 1;
+      backroom.pizza(open);
+    },
+    pizzaAnchors: () => (backroom.active ? backroom.pizzaAnchors() : null),
     lean(target) {
       zoomT = 1;
       if (target) {
