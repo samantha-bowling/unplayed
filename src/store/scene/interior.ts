@@ -1844,7 +1844,6 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     sam,
     clerk,
     keys,
-    night: () => closed || outsidePhase === 'dusk' || outsidePhase === 'night',
     closed: () => closed,
     reduce,
     onLeave: () => leaveBacklog(),
