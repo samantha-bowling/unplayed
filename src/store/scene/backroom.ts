@@ -4,7 +4,7 @@ import { canvasTexture } from '../engine/textures';
 import { createNavGrid } from '../engine/nav';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
-import { BACKLOG_BOB, BACKLOG_ENTRY, buildBacklog, type BacklogStage } from './backlog';
+import { BACKLOG_BOB, BACKLOG_ENTRY, BACKLOG_PALLET, buildBacklog, type BacklogStage } from './backlog';
 import { buildHall, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, type HallHit, type HallStage } from './hall';
 
 /**
@@ -15,15 +15,14 @@ import { buildHall, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, type HallHit, type 
  * SAM keeps the front; now and then, while you're in the back, she wanders in, has a word with Bob,
  * and goes back to the counter. Their lines float over their heads (you're overhearing, not being served).
  *
- * The room is built fresh on each visit: a different release year each time (rotating through your
- * years, most-sealed first), a new layout seed, and day or night from your clock (night after closing).
+ * The Backlog is built fresh on each visit (a new layout seed): a chain of rooms, one per release year,
+ * newest first, fading toward dust the deeper you go (see backlog.ts). It has no time of day.
  */
 export interface BackroomDeps {
   inventory: Inventory;
   sam: THREE.Object3D;
   clerk: ClerkController;
   keys: Set<string>;
-  night: () => boolean;
   /** SAM's gone home: no visits. */
   closed: () => boolean;
   reduce: boolean;
@@ -73,14 +72,6 @@ export function createBackroom(deps: BackroomDeps) {
   const raycaster = new THREE.Raycaster();
   raycaster.far = 9;
   raycaster.layers.enableAll();
-
-  // the years, most-sealed first; each visit takes the next one
-  const sealedByYear = new Map<string, number>();
-  inventory.shelved.concat(inventory.stockroom).forEach((i) => {
-    const y = i.releaseDate?.slice(0, 4);
-    if (y && !i.played && !i.extra) sealedByYear.set(y, (sealedByYear.get(y) ?? 0) + 1);
-  });
-  const years = [...sealedByYear.entries()].sort((a, b) => b[1] - a[1]).map(([y]) => y);
 
   // numbers for the talk
   const sealed = inventory.shelved.filter((i) => !i.played && !i.extra).length;
@@ -220,7 +211,7 @@ export function createBackroom(deps: BackroomDeps) {
   let bobYaw = 0;
   let bobTurn = 0; // the yaw he's turning toward
   let bobNext = 3;
-  const BOB_TO_PALLET = Math.atan2(-0.9 - BACKLOG_BOB[0], -9.9 - BACKLOG_BOB[1]);
+  const BOB_TO_PALLET = Math.atan2(BACKLOG_PALLET[0] - BACKLOG_BOB[0], BACKLOG_PALLET[1] - BACKLOG_BOB[1]);
   const BOB_TO_ROOM = Math.atan2(BACKLOG_ENTRY[0] - BACKLOG_BOB[0], BACKLOG_ENTRY[1] - BACKLOG_BOB[1]);
 
   // ---- SAM's visit
@@ -331,14 +322,8 @@ export function createBackroom(deps: BackroomDeps) {
   const enterBacklogRoom = () => {
     const n = visits();
     countVisit(n + 1);
-    const year = years.length ? years[n % years.length] : undefined;
-    stage = buildBacklog({
-      inventory,
-      mood: deps.night() ? 'night' : 'day',
-      seed: Date.now(),
-      year,
-      controlled: true,
-    });
+    // the whole chain of years, newest first; it looks the same at any hour
+    stage = buildBacklog({ inventory, seed: Date.now(), controlled: true });
     stage.scene.traverse((o) => {
       if ((o as THREE.Light).isLight) o.layers.enable(HI_RES_LAYER);
     });
@@ -472,6 +457,7 @@ export function createBackroom(deps: BackroomDeps) {
         return;
       }
       if (!stage) return;
+      stage.focus(pos.z);
       stage.update(dt, t);
       // walking: same speed and keys as the sales floor
       fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
