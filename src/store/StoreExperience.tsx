@@ -18,6 +18,7 @@ import { MembershipCard } from './ui/MembershipCard';
 import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
 import { setNeonHum, setSfxMuted, sfx } from './engine/sfx';
+import { createPadReader, PAD } from './engine/gamepad';
 import { BoxBack } from './ui/BoxBack';
 import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
 import { Catalog } from './ui/Catalog';
@@ -441,6 +442,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onHit={onHit}
           apiRef={api}
           inputBlocked={panel === 'ask' || panel === 'catalog'}
+          overlay={panel === 'catalog' ? 'catalog' : panel !== 'none' || held ? 'panel' : 'none'}
           highScores={highScores}
           libraryStats={libraryStats}
           closed={closedUp}
@@ -489,7 +491,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       </div>
 
       {/* panels */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-16 flex flex-col items-center gap-3 px-3 sm:items-end sm:pr-6">
+      <div data-store-panels className="pointer-events-none fixed inset-x-0 bottom-16 flex flex-col items-center gap-3 px-3 sm:items-end sm:pr-6">
         {panel === 'catalog' && (
           <Catalog
             inventory={inventory}
@@ -640,6 +642,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   );
 }
 
+/** What the cursor (or the controller's reticle) is over, for the label at the top of the screen. */
+const hitLabel = (h: InteriorHit): string | null =>
+  h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+
 const VIEWS: Array<[ViewName, string]> = [
   ['entrance', 'Entrance'],
   ['counter', 'Counter'],
@@ -656,6 +662,7 @@ function GameCanvas({
   onHit,
   apiRef,
   inputBlocked,
+  overlay,
   onPanel,
   sales,
   status,
@@ -677,6 +684,8 @@ function GameCanvas({
   onHit: (hit: InteriorHit) => void;
   apiRef: React.MutableRefObject<InteriorStage | null>;
   inputBlocked: boolean;
+  /** What's open over the store: the kiosk catalog, some other panel or held box, or nothing. */
+  overlay: 'none' | 'catalog' | 'panel';
   onPanel: (p: Panel) => void;
   sales: StoreSales;
   status: string;
@@ -871,7 +880,7 @@ function GameCanvas({
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
       const h = apiRef.current.hit(ndc(e));
-      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+      label = hitLabel(h);
     } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
     setHover(label);
   };
@@ -897,6 +906,104 @@ function GameCanvas({
     exteriorRef.current?.enter();
   };
 
+  // controller: left stick walks, right stick looks, A uses what's under the reticle, B backs out,
+  // triggers zoom, X / Y are Ask SAM / Pick for me, LB / RB step through the jump-to views. With a
+  // panel open, the d-pad moves between its buttons and A presses one (the kiosk gets arrow keys).
+  const [padOn, setPadOn] = useState(false);
+  const padCtx = useRef({ place, overlay, closed, view, padOn, enter: () => {} });
+  padCtx.current = { place, overlay, closed, view, padOn, enter: () => enter() };
+  useEffect(() => {
+    const reader = createPadReader();
+    const centre = new THREE.Vector2(0, 0);
+    const key = (k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, bubbles: true }));
+    const curve = (v: number) => Math.sign(v) * v * v; // fine aim near the centre, quick at full tilt
+    let raf = 0;
+    let last = performance.now();
+    let hoverAt = 0;
+    const panelFocus = (step: number) => {
+      const root = document.querySelector('[data-store-panels]');
+      if (!root) return;
+      const all = Array.from(root.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input, [tabindex]:not([tabindex="-1"])')).filter(
+        (el) => el.offsetParent !== null,
+      );
+      if (!all.length) return;
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      const next = at < 0 ? (step > 0 ? 0 : all.length - 1) : (at + step + all.length) % all.length;
+      all[next].focus();
+      all[next].scrollIntoView({ block: 'nearest' });
+    };
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const f = reader.read();
+      const c = padCtx.current;
+      const api = apiRef.current;
+      if (!f) return api?.stick(0, 0);
+      if (f.active && !c.padOn) setPadOn(true);
+      if (f.pressed(PAD.A)) radioRef.current?.start();
+      if (c.overlay !== 'none') {
+        api?.stick(0, 0);
+        if (c.overlay === 'catalog') {
+          if (f.pressed(PAD.UP)) key('ArrowUp');
+          if (f.pressed(PAD.DOWN)) key('ArrowDown');
+          if (f.pressed(PAD.A)) key('Enter');
+        } else {
+          if (f.pressed(PAD.UP) || f.pressed(PAD.LEFT)) panelFocus(-1);
+          if (f.pressed(PAD.DOWN) || f.pressed(PAD.RIGHT)) panelFocus(1);
+          if (f.pressed(PAD.A)) {
+            const el = document.activeElement as HTMLElement | null;
+            if (el && el.closest('[data-store-panels]')) el.click();
+            else panelFocus(1);
+          }
+        }
+        if (f.pressed(PAD.B)) key('Escape');
+        return;
+      }
+      if (c.place === 'outside') {
+        if (f.pressed(PAD.A)) c.enter();
+        return;
+      }
+      if (c.place !== 'inside' || !api) return;
+      api.stick(f.move.x, f.move.y);
+      if (f.look.x || f.look.y) api.look(curve(f.look.x) * 600 * dt, curve(f.look.y) * 480 * dt);
+      if (f.rt || f.lt) api.zoom((f.rt - f.lt) * 1.6 * dt);
+      if (f.pressed(PAD.A)) latest.current.onHit(api.hit(centre));
+      if (f.pressed(PAD.B)) key('Escape');
+      if (!c.closed) {
+        if (f.pressed(PAD.X)) onPanel('ask');
+        if (f.pressed(PAD.Y)) onPanel('terminal');
+      }
+      if (f.pressed(PAD.LB) || f.pressed(PAD.RB)) {
+        const at = VIEWS.findIndex(([k]) => k === c.view);
+        const next = VIEWS[(at + (f.pressed(PAD.RB) ? 1 : VIEWS.length - 1)) % VIEWS.length][0];
+        api.setView(next);
+      }
+      // the label for whatever the reticle is on
+      if (c.padOn && now - hoverAt > 100) {
+        hoverAt = now;
+        setHover(hitLabel(api.hit(centre)));
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      apiRef.current?.stick(0, 0);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // the mouse moving again hands the screen back to it
+  useEffect(() => {
+    if (!padOn) return;
+    let travel = 0;
+    const move = (e: MouseEvent) => {
+      travel += Math.abs(e.movementX) + Math.abs(e.movementY);
+      if (travel > 12) setPadOn(false);
+    };
+    window.addEventListener('mousemove', move);
+    return () => window.removeEventListener('mousemove', move);
+  }, [padOn]);
+
   return (
     <>
       <canvas
@@ -910,6 +1017,10 @@ function GameCanvas({
         onPointerLeave={() => setHover(null)}
       />
       <div className={`pointer-events-none absolute inset-0 bg-black transition-opacity duration-200 ${fade || blink ? 'opacity-100' : 'opacity-0'}`} />
+      {padOn && place === 'inside' && overlay === 'none' && (
+        <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 border-2 border-black bg-unplayed-mint shadow-[2px_2px_0_#000]" />
+      )}
+      {padOn && <style>{'[data-store-panels] :is(button, a, input, [tabindex]):focus { outline: 3px solid #ffd866; outline-offset: 2px; }'}</style>}
 
       <div className="pointer-events-auto absolute right-3 top-14 flex max-w-[60vw] items-center gap-2">
         {track && !muted && (
@@ -980,7 +1091,11 @@ function GameCanvas({
             ))}
           </div>
           <p className="hidden font-mono text-[10px] uppercase text-white/60 md:block">
-            {closed ? 'Closed · walk around · flip the switch by the door or press Esc to reopen' : 'Drag to look · WASD to walk · scroll to zoom · click a box'}
+            {closed
+              ? `Closed · walk around · flip the switch by the door or press ${padOn ? 'B' : 'Esc'} to reopen`
+              : padOn
+                ? 'L stick walk · R stick look · A use · B back · triggers zoom · LB / RB jump'
+                : 'Drag to look · WASD to walk · scroll to zoom · click a box'}
           </p>
           <div className={`pointer-events-auto flex gap-2 ${closed ? 'invisible' : ''}`}>
             <button onClick={() => onPanel('ask')} className="border-2 border-black bg-unplayed-pink px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
