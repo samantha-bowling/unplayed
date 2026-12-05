@@ -111,9 +111,16 @@ function aimBone(bone: THREE.Object3D, target: THREE.Vector3, w: number) {
   bone.quaternion.slerp(local, w);
 }
 
+/** How tall each model stands at scale 1. */
+const MODEL_HEIGHT: Record<string, number> = { [SAM_MODEL_URL]: 1.9, [BOB_MODEL_URL]: 2.03 };
+/** How tall they are in the store: Bob's as tall as the vending machine; SAM's about 5 in shorter. */
+export const CLERK_HEIGHT = { sam: 1.7, bob: 1.83 };
+
 /** Which model, and what it does when it's doing nothing. */
 export interface ClerkOptions {
   url?: string;
+  /** Standing height in metres (default: SAM's or Bob's, by model). */
+  height?: number;
   /** The loop for 'counter' mode: SAM leans her weight about; Bob just stands. */
   idle?: string;
   /** Show the primitive stand-in until the model loads (SAM only; Bob just isn't there yet). */
@@ -203,7 +210,10 @@ const emptyRig = (): Rig => ({ root: new THREE.Group(), walkSpeed: 1.1, setMode(
 
 export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): ClerkController {
   const { url = SAM_MODEL_URL, idle = IDLE, standIn = true } = opts;
+  const height = opts.height ?? (url === BOB_MODEL_URL ? CLERK_HEIGHT.bob : CLERK_HEIGHT.sam);
+  const scale = height / (MODEL_HEIGHT[url] ?? height);
   const holder = new THREE.Group();
+  holder.scale.setScalar(scale);
   let rig = standIn ? standInRig() : emptyRig();
   holder.add(rig.root);
   let loaded = false;
@@ -230,7 +240,7 @@ export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): Cle
       return loaded;
     },
     get walkSpeed() {
-      return rig.walkSpeed;
+      return rig.walkSpeed * scale; // shorter legs, shorter steps
     },
     setMode: (mode) => rig.setMode(mode),
     react: (clip) => rig.react(clip),
