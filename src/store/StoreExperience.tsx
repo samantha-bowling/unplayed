@@ -122,6 +122,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const canGame = useMemo(() => webglAvailable(), []);
   const [mode, setMode] = useState<'game' | 'lite'>(() => forcedMode ?? defaultMode());
   const [held, setHeld] = useState<Held | null>(null);
+  // pick a game up and the TV puts its trailer on next
+  useEffect(() => {
+    if (held) api.current?.showOnTv(held.item);
+  }, [held]);
   const [panel, setPanel] = useState<Panel>('none');
   const [speech, setSpeech] = useState<{ lines: string[]; nonce: number }>({ lines: [], nonce: 0 });
   const api = useRef<InteriorStage | null>(null);

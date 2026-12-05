@@ -26,6 +26,7 @@ import { loadCover } from '../engine/shelfArt';
 import { phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
+import { createTrailerPlayer, trailersFor } from '../engine/trailers';
 import { createBackroom } from './backroom';
 import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
 import { gradeCardTexture } from '../engine/gradeCard';
@@ -119,6 +120,8 @@ export interface InteriorStage extends Stage {
   setHighScores(title: string, rows: Array<{ name: string; score: string }>): void;
   /** Clean score and dust factors, as they load (the back of house reads them when you go back). */
   setStats(stats: LibraryStats): void;
+  /** Put this game on the TV (its trailer, next). */
+  showOnTv(item: StoreItem | null): void;
   /** Closing time: lights out, SAM's gone home, and the unplayed titles drift through the dark aisles. */
   setClosed(closed: boolean): void;
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
@@ -999,44 +1002,104 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   kioskGlow.position.set(KIOSK.x + 0.17, 1.45, KIOSK.z - 0.6);
   scene.add(kioskGlow);
 
-  // ---- TV cart at the end of the middle aisle: an attract loop of the player's most-played games
+  // ---- TV cart at the end of the middle aisle: an attract loop of your sealed games, oldest first.
+  // A burst of static, the game's title card, then its Steam trailer, muted, drawn onto the screen a
+  // frame at a time (so it gets the CRT's pixels); no trailer, or no way to reach one, and the card
+  // just holds a little longer. Pick a game up and the TV puts that one on.
   const TV = { x: -0.2, z: -D + 0.55 };
   block(TV.x, TV.z, 1.1, 0.8);
-  const tvScreen = canvasTexture(128, 96, () => {});
-  const tvHit: { kind: 'item'; item: StoreItem } | null = opts.posters.length ? { kind: 'item', item: opts.posters[0] } : null;
+  const TVW = 128;
+  const TVH = 96;
+  const tvScreen = canvasTexture(TVW, TVH, () => {});
+  const tvG = (tvScreen.image as HTMLCanvasElement).getContext('2d')!;
+  const sealedOldest = opts.inventory.shelved
+    .filter((i) => !i.extra && !i.played)
+    .sort((a, b) => (a.releaseDate ?? '9999').localeCompare(b.releaseDate ?? '9999'));
+  const tvQueue = sealedOldest.length ? sealedOldest : opts.posters;
+  const tvHit: { kind: 'item'; item: StoreItem } | null = tvQueue.length ? { kind: 'item', item: tvQueue[0] } : null;
   const tvArt = new Map<number, CanvasImageSource>();
-  const drawTv = (i: number, staticNoise: boolean) => {
-    const g = (tvScreen.image as HTMLCanvasElement).getContext('2d')!;
-    if (staticNoise || !opts.posters.length) {
-      for (let y = 0; y < 96; y += 2) for (let x = 0; x < 128; x += 2) px(g, Math.random() > 0.5 ? '#c8d0d8' : '#2a2e36', x, y, 2, 2);
-      tvScreen.needsUpdate = true;
-      return;
+  const artFor = (item: StoreItem) => {
+    if (!tvArt.has(item.appId)) {
+      tvArt.set(item.appId, null as unknown as CanvasImageSource); // asked
+      loadCover(item, 48, 72).then((img) => img && tvArt.set(item.appId, img));
     }
-    const item = opts.posters[i % opts.posters.length];
-    px(g, '#0b0c14', 0, 0, 128, 96);
-    const art = tvArt.get(item.appId);
-    if (art) g.drawImage(art, 40, 6, 48, 72);
-    else px(g, hex(colorFor(item.genre)), 40, 6, 48, 72);
-    px(g, '#0b0c14', 0, 80, 128, 16);
-    g.fillStyle = '#ffd866';
-    g.font = 'bold 8px monospace';
-    g.textAlign = 'center';
-    const t = item.title.toUpperCase();
-    g.fillText(t.length > 22 ? t.slice(0, 21) + '…' : t, 64, 88);
-    g.fillStyle = '#9fc8d8';
-    g.font = '7px monospace';
-    g.fillText(`${Math.max(1, Math.round(item.playtimeMinutes / 60))} HRS LOGGED`, 64, 95);
-    g.textAlign = 'left';
-    g.fillStyle = '#ff3c38';
-    g.fillText('● PLAY', 4, 9);
+    return tvArt.get(item.appId) ?? null;
+  };
+  const drawStatic = () => {
+    for (let y = 0; y < TVH; y += 2) for (let x = 0; x < TVW; x += 2) px(tvG, Math.random() > 0.5 ? '#c8d0d8' : '#2a2e36', x, y, 2, 2);
     tvScreen.needsUpdate = true;
   };
-  opts.posters.slice(0, 8).forEach((item) => {
-    loadCover(item, 48, 72).then((img) => {
-      if (img) tvArt.set(item.appId, img);
-    });
-  });
-  drawTv(0, false);
+  const drawCard = (item: StoreItem, label: string) => {
+    px(tvG, '#0b0c14', 0, 0, TVW, TVH);
+    const art = artFor(item);
+    if (art) tvG.drawImage(art, 42, 13, 44, 66);
+    else px(tvG, hex(colorFor(item.genre)), 42, 13, 44, 66);
+    px(tvG, '#0b0c14', 0, 80, TVW, 16);
+    tvG.fillStyle = '#ffd866';
+    tvG.font = 'bold 8px monospace';
+    tvG.textAlign = 'center';
+    const t = item.title.toUpperCase();
+    tvG.fillText(t.length > 22 ? t.slice(0, 21) + '…' : t, 64, 88);
+    tvG.fillStyle = '#9fc8d8';
+    tvG.font = '7px monospace';
+    tvG.fillText(label, 64, 95);
+    tvG.textAlign = 'left';
+    tvG.fillStyle = '#ff3c38';
+    tvG.fillText('● NOW SHOWING', 4, 9);
+    tvScreen.needsUpdate = true;
+  };
+  const sealedLabel = (item: StoreItem) =>
+    item.played ? `${Math.max(1, Math.round(item.playtimeMinutes / 60))} HRS LOGGED` : item.releaseDate ? `SEALED SINCE ${item.releaseDate.slice(0, 4)}` : 'STILL SEALED';
+  // the trailer's frame, letterboxed into the 4:3 tube, with the title along the bottom
+  const drawFrame = (v: HTMLVideoElement, item: StoreItem) => {
+    const vw = v.videoWidth || 16;
+    const vh = v.videoHeight || 9;
+    const fh = Math.round((TVW * vh) / vw);
+    px(tvG, '#000000', 0, 0, TVW, TVH);
+    tvG.drawImage(v, 0, Math.round((TVH - 12 - fh) / 2), TVW, fh);
+    for (let y = 1; y < TVH; y += 2) px(tvG, 'rgba(0,0,0,0.18)', 0, y, TVW, 1);
+    px(tvG, '#0b0c14', 0, TVH - 12, TVW, 12);
+    tvG.fillStyle = '#ffd866';
+    tvG.font = 'bold 7px monospace';
+    tvG.textAlign = 'center';
+    const t = item.title.toUpperCase();
+    tvG.fillText(t.length > 24 ? t.slice(0, 23) + '…' : t, 64, TVH - 3);
+    tvG.textAlign = 'left';
+    tvScreen.needsUpdate = true;
+  };
+  const trailer = createTrailerPlayer();
+  // the loop: static, card (while the trailer list loads), trailer (up to 40 s, a picked-up game's
+  // up to 90 s), next
+  let tvIndex = 0;
+  let tvItem: StoreItem | null = tvQueue[0] ?? null;
+  let tvPhase: 'static' | 'card' | 'starting' | 'video' = 'static';
+  let tvSince = 0;
+  let tvClock = 0;
+  let tvRequested: StoreItem | null = null; // picked up: play this next
+  let tvRequestedNow = false;
+  let tvFailed = false;
+  const nextTv = () => {
+    trailer.stop();
+    if (tvRequested) {
+      tvItem = tvRequested;
+      tvRequestedNow = true;
+      tvRequested = null;
+    } else {
+      tvRequestedNow = false;
+      tvIndex = (tvIndex + 1) % Math.max(1, tvQueue.length);
+      tvItem = tvQueue[tvIndex] ?? null;
+    }
+    if (tvHit && tvItem) tvHit.item = tvItem;
+    tvPhase = 'static';
+    tvSince = tvClock;
+    tvFailed = false;
+  };
+  const showOnTv = (item: StoreItem | null) => {
+    if (!item || item.appId === tvItem?.appId) return;
+    tvRequested = item;
+    if (tvPhase !== 'static') nextTv();
+  };
+  if (tvItem) drawCard(tvItem, sealedLabel(tvItem));
   loadProp(PROP_URL.tvcart, {
     place: { at: [TV.x, TV.z], height: 1.55 },
     screens: [{ center: [0, 1.58, 0.255], size: [0.715, 0.48], texture: tvScreen, decal: 0.14 }],
@@ -1045,22 +1108,58 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     if (!alive) return disposeScene(model);
     scene.add(model);
     if (tvHit) clickables.push({ obj: model, hit: tvHit });
-    let shown = -1;
-    let noise = false;
-    const shows = Math.min(8, opts.posters.length) || 1;
     screenTicks.push((t) => {
-      const slot = t / 4; // a new game every 4 s, with a beat of static between
-      const i = Math.floor(slot) % shows;
-      const between = !reduce && slot - Math.floor(slot) < 0.05;
-      if (between) {
-        drawTv(i, true);
-        noise = true;
-      } else if (i !== shown || noise) {
-        shown = i;
-        noise = false;
-        if (tvHit) tvHit.item = opts.posters[i];
-        drawTv(i, false);
+      tvClock = t;
+      if (!tvItem) return;
+      const item = tvItem;
+      const age = t - tvSince;
+      // off the sales floor (out back, or outside): no trailer streaming to an empty room
+      if (backroom.active) {
+        if (trailer.video) trailer.stop();
+        if (tvPhase === 'video' || tvPhase === 'starting') tvPhase = 'card';
+        return;
       }
+      if (tvPhase === 'static') {
+        if (reduce || age > 0.35) {
+          tvPhase = 'card';
+          tvSince = t;
+          drawCard(item, sealedLabel(item));
+        } else drawStatic();
+        return;
+      }
+      if (tvPhase === 'card') {
+        drawCard(item, sealedLabel(item)); // repaint as the cover arrives
+        // reduced motion: cards only, no video
+        if (!reduce && !tvFailed && age > 2.2) {
+          tvPhase = 'starting';
+          tvSince = t;
+          void trailersFor(item.appId).then(async (list) => {
+            if (tvItem !== item || tvPhase !== 'starting') return;
+            const ok = list.length > 0 && (await trailer.play(list[0].hls));
+            if (tvItem !== item || tvPhase !== 'starting') return trailer.stop();
+            if (ok) {
+              tvPhase = 'video';
+              tvSince = tvClock;
+            } else {
+              tvFailed = true;
+              tvPhase = 'card';
+            }
+          });
+        } else if (age > (tvFailed ? 4 : 6)) nextTv();
+        return;
+      }
+      if (tvPhase === 'starting') {
+        if (age > 12) {
+          trailer.stop();
+          tvFailed = true;
+          tvPhase = 'card';
+        }
+        return;
+      }
+      // video
+      const v = trailer.video;
+      if (!v || v.ended || age > (tvRequestedNow ? 90 : 40)) return nextTv();
+      if (v.readyState >= 2) drawFrame(v, item);
     });
   });
   const tvGlow = new THREE.PointLight(0x9ad8ff, 1.6, 3.2);
@@ -1165,7 +1264,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   screenTicks.push(() => drawCorner());
   loadProp(PROP_URL.crt, {
     place: { at: [-5.45, -0.6], height: 1.0, y: H - 1.0, rotateY: 2.1 },
-    screens: [{ center: [0, 0.49, 0.495], size: [0.6, 0.44], texture: cornerTv, decal: 0.14 }],
+    screens: [{ center: [0.035, 0.595, 0.495], size: [0.75, 0.58], texture: cornerTv, decal: 0.14 }], // fills the glass
   }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
@@ -2138,6 +2237,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       setView(v);
     },
     setClosed,
+    showOnTv,
     setStats(next) {
       Object.assign(stats, next);
     },
@@ -2340,6 +2440,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       shelfArt.update(camera.position, t * 1000);
     },
     dispose() {
+      trailer.dispose();
       window.clearInterval(skyClock);
       shelfArt.dispose();
       backroom.dispose();
