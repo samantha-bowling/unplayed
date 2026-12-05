@@ -58,6 +58,7 @@ const EGG_LABELS: Record<EggId, string> = {
   camera: 'Security camera',
   baskets: 'Baskets',
   bob: 'Bob',
+  spinner: 'Strategy guides',
 };
 type Panel = 'none' | 'galaxy' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'pizza';
 type Place = 'outside' | 'entering' | 'inside';
@@ -203,6 +204,18 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           sfx.basket();
           say([nth(['Take a basket. Fill it with stuff you won\'t play.', `${shelved.length} games. That's ${Math.ceil(shelved.length / 8)} baskets, if you were wondering.`])]);
           break;
+        case 'spinner': {
+          sfx.whirr();
+          const quit = openBox(inventory).length;
+          say([
+            nth([
+              quit ? `Strategy guides. For the ${quit} you quit inside an hour.` : "Strategy guides. You've never quit anything fast enough to need one.",
+              "It spins. That's the whole feature.",
+              "The guides are sealed too. Nobody reads the guide.",
+            ]),
+          ]);
+          break;
+        }
         case 'camera': {
           sfx.whirr();
           const mins = Math.max(1, Math.round((Date.now() - enteredAt.current) / 60000));
