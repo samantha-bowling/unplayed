@@ -3,6 +3,7 @@ import { disposeScene, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, labelTexture, px } from '../engine/textures';
 import { phaseFor, prefersReducedMotion, type Phase } from '../engine/timeOfDay';
 import { neonOpenTexture, neonWordTexture } from '../engine/neon';
+import { neonFlicker } from '../engine/sfx';
 import { loadProp } from '../engine/props';
 import { gradeCardTexture } from '../engine/gradeCard';
 import type { DustGrade } from '../lib/dustGrade';
@@ -423,6 +424,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
         if (!reduce && now > s.next) {
           s.until = now + 60 + Math.random() * 380;
           s.next = now + 600 + Math.random() * (k ? 3200 : 2200);
+          neonFlicker(); // the hum may crackle with it
         }
         const dark = !reduce && now < s.until && Math.sin(now * 0.09 + k) > -0.3;
         const l = letters[idx];

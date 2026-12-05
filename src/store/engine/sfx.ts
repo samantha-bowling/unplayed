@@ -14,17 +14,26 @@ export function setSfxMuted(m: boolean) {
   else if (humWanted) startHum();
 }
 
-// ---- the sign's hum: a steady mains buzz under everything while you're outside, with the odd crackle
+// ---- the sign's hum, while you're outside. Not a constant drone: a low mains buzz that swells up
+// every so often and settles again, crackles when one of the dying letters actually cuts out (the
+// sign tells us, neonFlicker), and after half a minute fades back to almost nothing, the way you stop
+// hearing a sign you've been standing under.
+const HUM = { bed: 0.018, settled: 0.006, swell: 0.05, settleAfter: 30 };
 let humWanted = false;
-let hum: { stop: () => void } | null = null;
+let hum: { stop: () => void; flicker: () => void } | null = null;
 function startHum() {
   if (hum) return;
   const a = audio();
   if (!a) return;
   const { ctx: c, out: o } = a;
+  const t0 = c.currentTime;
+  // the bed: what the buzz sits at between swells (it drops once you've been outside a while)
+  const bedAt = () => (c.currentTime - t0 > HUM.settleAfter ? HUM.settled : HUM.bed);
   const bus = c.createGain();
-  bus.gain.setValueAtTime(0.0001, c.currentTime);
-  bus.gain.exponentialRampToValueAtTime(0.05, c.currentTime + 1.2);
+  bus.gain.setValueAtTime(0.0001, t0);
+  bus.gain.exponentialRampToValueAtTime(HUM.bed, t0 + 1.2);
+  bus.gain.setValueAtTime(HUM.bed, t0 + HUM.settleAfter);
+  bus.gain.exponentialRampToValueAtTime(HUM.settled, t0 + HUM.settleAfter + 6);
   const lp = c.createBiquadFilter();
   lp.type = 'lowpass';
   lp.frequency.value = 900;
@@ -43,24 +52,48 @@ function startHum() {
     osc.start();
     return osc;
   });
-  // the tube's slow waver
+  // the tube's slow waver, kept small enough that it never pushes the quiet bed through zero
   const lfo = c.createOscillator();
   lfo.frequency.value = 0.37;
   const lfoGain = c.createGain();
-  lfoGain.gain.value = 0.012;
+  lfoGain.gain.value = 0.004;
   lfo.connect(lfoGain).connect(bus.gain);
   lfo.start();
-  // the odd crackle, from the letters on their last legs
+  const crackle = (gain = 0.05) => [0, 0.05, 0.13].slice(0, 1 + Math.floor(Math.random() * 3)).forEach((at) => noise(0.025, { at, gain, freq: 3200, q: 1.5 }));
+  // now and then the transformer works harder: up for a second or two, then back down
   let alive = true;
-  const crackle = () => {
+  let swellTimer = 0;
+  const swell = () => {
     if (!alive) return;
-    if (Math.random() < 0.7) [0, 0.05, 0.13].slice(0, 1 + Math.floor(Math.random() * 3)).forEach((at) => noise(0.025, { at, gain: 0.05, freq: 3200, q: 1.5 }));
-    window.setTimeout(crackle, 2500 + Math.random() * 5000);
+    const t = c.currentTime;
+    const hold = 0.6 + Math.random() * 1.6;
+    bus.gain.cancelScheduledValues(t);
+    bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), t);
+    bus.gain.exponentialRampToValueAtTime(HUM.swell, t + 0.25);
+    bus.gain.setValueAtTime(HUM.swell, t + 0.25 + hold);
+    bus.gain.exponentialRampToValueAtTime(bedAt(), t + 1.05 + hold);
+    // the long settle, if it hasn't happened yet
+    const settleAt = t0 + HUM.settleAfter;
+    if (settleAt > t + 1.05 + hold) {
+      bus.gain.setValueAtTime(HUM.bed, settleAt);
+      bus.gain.exponentialRampToValueAtTime(HUM.settled, settleAt + 6);
+    }
+    if (Math.random() < 0.6) crackle(0.04);
+    swellTimer = window.setTimeout(swell, 10_000 + Math.random() * 15_000);
   };
-  window.setTimeout(crackle, 1500);
+  swellTimer = window.setTimeout(swell, 6000 + Math.random() * 6000);
+  // a letter cutting out: crackle with it, sometimes (never more than every couple of seconds)
+  let lastFlicker = 0;
   hum = {
+    flicker: () => {
+      const now = c.currentTime;
+      if (!alive || now - lastFlicker < 2.2 || Math.random() > 0.45) return;
+      lastFlicker = now;
+      crackle(c.currentTime - t0 > HUM.settleAfter ? 0.035 : 0.05);
+    },
     stop: () => {
       alive = false;
+      window.clearTimeout(swellTimer);
       const t = c.currentTime;
       bus.gain.cancelScheduledValues(t);
       bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), t);
@@ -72,6 +105,10 @@ function startHum() {
 function stopHum() {
   hum?.stop();
   hum = null;
+}
+/** One of the sign's dying letters just cut out (the storefront calls this; the hum may crackle with it). */
+export function neonFlicker() {
+  hum?.flicker();
 }
 /** The neon's hum while you're on the sidewalk (starts once sound is allowed: the first click or key). */
 export function setNeonHum(on: boolean) {
