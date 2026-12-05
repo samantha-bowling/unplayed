@@ -17,7 +17,7 @@ import { buildMembership } from './lib/membership';
 import { MembershipCard } from './ui/MembershipCard';
 import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
-import { setSfxMuted, sfx } from './engine/sfx';
+import { setNeonHum, setSfxMuted, sfx } from './engine/sfx';
 import { BoxBack } from './ui/BoxBack';
 import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
 import { Catalog } from './ui/Catalog';
@@ -275,6 +275,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         api.current?.door(hit.kind);
       } else if (hit.kind === 'hall-door') {
         api.current?.leaveBacklog();
+      } else if (hit.kind === 'front-exit') {
+        api.current?.exitToFront();
       } else if (hit.kind === 'telescope') {
         setHeld(null);
         sfx.knock();
@@ -651,6 +653,20 @@ function GameCanvas({
     return () => r.dispose();
   }, []);
   useEffect(() => radioRef.current?.setInside(place === 'inside'), [place]);
+  // the sign hums while you're outside; browsers hold sound until the first click or key, so it
+  // comes in then if it couldn't start on arrival
+  useEffect(() => {
+    if (place !== 'outside') return setNeonHum(false);
+    setNeonHum(true);
+    const kick = () => setNeonHum(true);
+    window.addEventListener('pointerdown', kick, { once: true });
+    window.addEventListener('keydown', kick, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', kick);
+      window.removeEventListener('keydown', kick);
+      setNeonHum(false);
+    };
+  }, [place]);
   const deals = useMemo(() => sales.items.map((d) => ({ item: d.item, discountPercent: d.sale.discountPercent })), [sales]);
   const latest = useRef({ onSay, onHit, inputBlocked, deals, highScores });
   latest.current = { onSay, onHit, inputBlocked, deals, highScores };
@@ -808,7 +824,7 @@ function GameCanvas({
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
       const h = apiRef.current.hit(ndc(e));
-      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+      label = h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
     } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
     setHover(label);
   };

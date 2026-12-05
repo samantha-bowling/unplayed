@@ -68,6 +68,8 @@ export type InteriorHit =
   | { kind: 'note'; label: string; lines: string[]; act?: () => void }
   // the Backlog's coin-op viewer: the store shows the sky (the Genre Galaxy)
   | { kind: 'telescope' }
+  // ...and its planetarium's EXIT, which lets you out at the front of the store
+  | { kind: 'front-exit' }
   | null;
 
 /** Little things to poke at in the front of the store. */
@@ -126,6 +128,8 @@ export interface InteriorStage extends Stage {
   enterBacklog(): void;
   /** Back out to the sales floor from anywhere behind EMPLOYEES ONLY. */
   leaveBacklog(): void;
+  /** Out the planetarium's EXIT: in again at the front door. */
+  exitToFront(): void;
   /** The doors back there: the emergency exit (hall to Backlog), the Backlog's EXIT (back to the hall). */
   door(which: 'emergency-exit' | 'backlog-exit'): void;
   readonly inBacklog: boolean;
@@ -1248,20 +1252,18 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   scene.add(neonL);
   // ---- overdue board behind the counter: games you started and haven't come back to
   const late = opts.overdue ?? [];
-  const boardTex = canvasTexture(160, 132, (g, w, h) => {
-    px(g, '#3b2a1f', 0, 0, w, h);
-    px(g, '#b8865a', 4, 4, w - 8, h - 8);
-    g.fillStyle = 'rgba(70,40,20,.35)';
-    for (let i = 0; i < 260; i++) g.fillRect(4 + ((i * 37) % (w - 8)), 4 + ((i * 53) % (h - 8)), 1, 1);
-    px(g, '#d7392f', 30, 8, 100, 16);
+  // Sam's corkboard; the header and the slips are pinned on a clear sheet in front of it
+  const boardTex = canvasTexture(160, 112, (g, w) => {
+    g.clearRect(0, 0, w, 112);
+    px(g, '#d7392f', 30, 6, 100, 16);
     g.fillStyle = '#ffd866';
     g.font = 'bold 12px monospace';
     g.textAlign = 'center';
-    g.fillText(late.length ? 'OVERDUE' : 'NO LATE FEES', 80, 20);
+    g.fillText(late.length ? 'OVERDUE' : 'NO LATE FEES', 80, 18);
     if (!late.length) {
       g.fillStyle = '#1b1c22';
       g.font = '9px monospace';
-      g.fillText('...suspicious.', 80, 70);
+      g.fillText('...suspicious.', 80, 62);
     }
   });
   // ---- "Our first location": the v1 site, framed on the wall behind the counter. Click to lean in and look;
@@ -1297,22 +1299,42 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   clickables.push({ obj: photo, hit: { kind: 'photo' } });
   const photoView = { at: new THREE.Vector3(PHOTO.x - 0.03, PHOTO.y + 0.02, PHOTO.z), normal: new THREE.Vector3(-1, 0, 0) };
 
-  const board = add(new THREE.PlaneGeometry(1.2, 1.0), lam(0xffffff, { map: boardTex }), W / 2 - 0.12, 1.6, -0.9, -Math.PI / 2);
+  const BOARD = { x: W / 2 - 0.1, y: 1.6, z: -0.9, w: 1.2, h: 0.84 };
+  const corkStand = add(
+    new THREE.PlaneGeometry(BOARD.w, BOARD.h),
+    lam(0xffffff, {
+      map: canvasTexture(60, 42, (g, w, h) => {
+        px(g, '#3b2a1f', 0, 0, w, h);
+        px(g, '#b8865a', 2, 2, w - 4, h - 4);
+      }),
+    }),
+    BOARD.x - 0.02,
+    BOARD.y,
+    BOARD.z,
+    -Math.PI / 2,
+  );
+  loadProp(`${import.meta.env.BASE_URL}models/props/corkboard.glb`, { fit: { min: [BOARD.x - 0.03, BOARD.y - BOARD.h / 2, BOARD.z - BOARD.w / 2], max: [BOARD.x + 0.01, BOARD.y + BOARD.h / 2, BOARD.z + BOARD.w / 2], rotateY: -Math.PI / 2 } }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    scene.add(model);
+    corkStand.visible = false;
+  });
+  const board = add(new THREE.PlaneGeometry(BOARD.w * 0.94, BOARD.h * 0.92), new THREE.MeshLambertMaterial({ map: boardTex, transparent: true, alphaTest: 0.3 }), BOARD.x - 0.045, BOARD.y, BOARD.z, -Math.PI / 2);
   clickables.push({ obj: board, hit: { kind: 'overdue' } });
   // up to 4 pink slips, each with the game's cover, title and how long it's been
   late.slice(0, 4).forEach((item, i) => {
     const sx = 8 + (i % 2) * 76;
-    const sy = 30 + Math.floor(i / 2) * 50;
+    const sy = 28 + Math.floor(i / 2) * 42;
     const g = (boardTex.image as HTMLCanvasElement).getContext('2d')!;
     const slip = () => {
       g.save();
-      g.translate(sx + 36, sy + 22);
+      g.translate(sx + 36, sy + 19);
       g.rotate(((i * 7) % 5 - 2) * 0.03);
-      px(g, '#ffd1f0', -36, -22, 72, 44);
-      px(g, '#ef5dff', -36, -22, 72, 3);
+      px(g, '#ffd1f0', -36, -19, 72, 38);
+      px(g, '#ef5dff', -36, -19, 72, 3);
       g.fillStyle = '#d7392f';
       g.beginPath();
-      g.arc(0, -20, 2.5, 0, Math.PI * 2);
+      g.arc(0, -17, 2.5, 0, Math.PI * 2);
       g.fill();
       g.restore();
       g.fillStyle = '#1b1c22';
@@ -1329,7 +1351,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     boardTex.needsUpdate = true;
     loadCover(item, 18, 27).then((img) => {
       if (!img) return;
-      g.drawImage(img, sx + 4, sy + 10, 18, 27);
+      g.drawImage(img, sx + 4, sy + 8, 18, 27);
       if ('close' in img) (img as ImageBitmap).close();
       boardTex.needsUpdate = true;
     });
@@ -1864,6 +1886,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     closed: () => closed,
     reduce,
     onLeave: () => leaveBacklog(),
+    onExitFront: () => exitToFront(),
     blink: (then) => {
       opts.onBlink?.();
       window.setTimeout(() => {
@@ -1921,6 +1944,31 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       viewYaw = NaN; // a cut, not a turn
       doorSwing = 0.7;
       doorTarget = 0;
+    }, 200);
+  };
+
+  /** Out the Backlog's last door and in at the front of the store, the bell going, SAM unimpressed. */
+  const exitToFront = () => {
+    if (!backroom.active || swapping) return;
+    swapping = true;
+    opts.onBlink?.();
+    window.setTimeout(() => {
+      swapping = false;
+      if (!alive) return;
+      keys.clear();
+      backroom.leave();
+      const v = VIEWS.entrance;
+      tPos.set(...v.p);
+      tLook.set(...v.t);
+      pos.copy(tPos).setZ(tPos.z + 0.5); // a step outside the door, then in
+      lookAt.copy(tLook);
+      yawOff = pitchOff = 0;
+      viewYaw = NaN;
+      sfx.bell();
+      if (!closed) {
+        clerk.react('look-away');
+        say([pick(['...How did you get out there?', "Welcome to Unplayed. Again.", "That door doesn't go there.", "I'm not asking."])]);
+      }
     }, 200);
   };
 
@@ -2077,6 +2125,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     },
     enterBacklog,
     leaveBacklog,
+    exitToFront,
     door(which) {
       if (which === 'emergency-exit') backroom.toBacklog();
       else backroom.fromBacklog();
