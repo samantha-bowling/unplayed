@@ -37,6 +37,12 @@ const ROOM = BACKLOG_ROOM;
 export const BACKLOG_ENTRY: [number, number] = [-0.6, -0.7];
 /** Where Bob works: by the pallet at the far end of the first room. Nothing gets stacked here. */
 export const BACKLOG_BOB: [number, number] = [0.7, -8.5];
+/**
+ * Where Bob can turn up in any room (room-local x, z): by the pallet, in the right-hand aisle, just
+ * inside the doorway you came through, by the return slots, in the front corners either side of you,
+ * between the gondolas. Kept clear of the floor towers.
+ */
+export const BACKLOG_BOB_SPOTS: Array<[number, number]> = [BACKLOG_BOB, [3.4, -3.0], [-0.4, -2.2], [3.6, -7.2], [-3.4, -9.6], [-3.3, -1.1], [3.9, -1.1], [-0.35, -6.4]];
 /** Each room's shrink-wrapped pallet, by the far wall: in the first room, the one Bob tends. */
 export const BACKLOG_PALLET: [number, number] = [1.4, -ROOM.d + 1.1];
 /** The doorway through every far wall, on to the next (older) room. */
@@ -346,8 +352,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const tx = -1.6 + rnd() * 2.4;
       const tz = -3.4 - rnd() * 5.6;
       const ry = (rnd() - 0.5) * 0.5;
-      // Bob's corner stays clear, and so does the way through to the next room
-      if (ri === 0 && Math.hypot(tx + 0.15 - BACKLOG_BOB[0], tz + 0.25 - BACKLOG_BOB[1]) < 1.5) continue;
+      // Bob's spots stay clear (he turns up in any room), and so does the way through to the next room
+      if (BACKLOG_BOB_SPOTS.some(([bx, bz]) => Math.hypot(tx + 0.15 - bx, tz + 0.25 - bz) < 1.5)) continue;
       if (Math.abs(tx - DOOR_X) < 1.2 && tz < -ROOM.d + 2.6) continue;
       block([tx - 0.4, tx + 0.7, tz - 0.3, tz + 0.75]);
       const high = 1 + Math.floor(rnd() * 3);

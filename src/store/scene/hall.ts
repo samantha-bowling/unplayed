@@ -33,6 +33,7 @@ export type HallHit =
   | { kind: 'emergency-exit' }
   | { kind: 'hall-door' }
   | { kind: 'note'; label: string; lines: string[] }
+  | { kind: 'bob' }
   | null;
 
 export const HALL = { half: 0.9, len: 10, h: 2.6 };
@@ -47,6 +48,8 @@ const DOOR = { z0: -2.95, z1: -1.75, top: 2.1 };
 export const HALL_ENTRY = { x: 0, z: -0.7, yaw: 0 };
 /** Back in through the emergency exit, from the Backlog: by the door, facing up the hall. */
 export const HALL_FROM_EXIT = { x: 0, z: -9.2, yaw: Math.PI };
+/** Where Bob spends his break: by the vending machine, on his phone (x, z, facing). */
+export const HALL_BOB: [number, number, number] = [3.7, -1.3, Math.atan2(2.6 - 3.7, -2.9 + 1.3)];
 /** Walk this close to the end wall and you're through the emergency exit. */
 export const HALL_EXIT_Z = -HALL.len + 0.45;
 
@@ -56,6 +59,8 @@ export interface HallStage extends Stage {
   hit(ray: THREE.Raycaster): HallHit;
   /** The motion sensors: lights come on where you're standing. */
   sense(x: number, z: number): void;
+  /** Put Bob in the break room (at HALL_BOB); he's clickable while he's here. */
+  addBob(holder: THREE.Object3D): void;
 }
 
 export interface HallOptions {
@@ -1165,6 +1170,12 @@ export function buildHall(opts: HallOptions): HallStage {
   return {
     scene,
     camera: new THREE.PerspectiveCamera(), // the backroom drives its own camera
+    addBob(holder) {
+      holder.position.set(HALL_BOB[0], 0, HALL_BOB[1]);
+      holder.rotation.y = HALL_BOB[2];
+      scene.add(holder);
+      if (!clickables.some((c) => c.obj === holder)) clickables.push({ obj: holder, hit: { kind: 'bob' } });
+    },
     blocked(x, z, r) {
       const within = ([a, b, c, d]: Rect, rx: number, rz: number) => x > a + rx && x < b - rx && z > c + rz && z < d - rz;
       const inside = rooms.some((rc) => within(rc, r, r)) || within(stockDoor, 0, r) || swings.some((sw) => sw.open > 0.6 && within(sw.strip, 0, r));
