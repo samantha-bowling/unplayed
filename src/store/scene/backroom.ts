@@ -449,6 +449,7 @@ export function createBackroom(deps: BackroomDeps) {
     bobAt.set(HALL_BOB[0], HALL_BOB[1]);
     bobRest = bobLook = bobYaw = bobTurn = HALL_BOB[2];
     greeted = false;
+    resetPizza();
     pos.set(at.x, EYE, at.z);
     yaw = at.yaw;
     pitch = -0.03;
@@ -508,7 +509,19 @@ export function createBackroom(deps: BackroomDeps) {
       enterHall(HALL_FROM_EXIT);
     });
   };
+  // the pizza view: the lid opens, then you lean over the box and look straight down at it
+  let pizzaT = 0; // 0 standing .. 1 looking down
+  let pizzaTarget = 0;
+  let pizzaPts: ReturnType<HallStage['pizzaPoints']> | null = null;
+  const standLook = new THREE.Vector3();
+  const resetPizza = () => {
+    pizzaT = pizzaTarget = 0;
+    pizzaPts = null;
+    camera.up.set(0, 1, 0);
+  };
+
   const leaveAll = () => {
+    resetPizza();
     leaveBacklogRoom();
     bob?.holder.removeFromParent(); // out of the break room before it's disposed: we keep Bob
     hall?.dispose();
@@ -564,13 +577,41 @@ export function createBackroom(deps: BackroomDeps) {
       else if (stage) say('bob', bobLines(stage.years[bobRoom] ?? stage.year)[bobPokes++ % 7]);
       bobNext = 6;
     },
+    /** Lean over the pizza box (it opens first) or stand back up. Only in the break room. */
+    pizza(open: boolean) {
+      if (place !== 'hall' || !hall) return;
+      if (open) {
+        hall.openPizza();
+        pizzaPts = hall.pizzaPoints();
+        pizzaTarget = 1;
+      } else pizzaTarget = 0;
+    },
+    /** Where the pie is on screen (NDC) once you're looking down at it, for the chart's labels. */
+    pizzaAnchors() {
+      if (!pizzaPts || pizzaT < 1 || pizzaTarget !== 1) return null;
+      camera.updateMatrixWorld();
+      const ndc = (v: THREE.Vector3): [number, number] => {
+        const p = v.clone().project(camera);
+        return [p.x, p.y];
+      };
+      const side = new THREE.Vector3().crossVectors(pizzaPts.up, new THREE.Vector3(0, 1, 0)).normalize();
+      return {
+        centre: ndc(pizzaPts.centre),
+        rim: ndc(pizzaPts.centre.clone().addScaledVector(side, pizzaPts.radius)),
+        slices: pizzaPts.slices.map(ndc),
+      };
+    },
     look(dx: number, dy: number) {
+      if (pizzaTarget === 1) return; // leaning over the box: the view's fixed
       yaw += dx * 0.004; // drag right, look right
       pitch = Math.max(-0.7, Math.min(0.6, pitch - dy * 0.003));
     },
     update(dt: number, t: number) {
       if (place === 'hall' && hall) {
         hall.update(dt, t);
+        // the lid takes about half a second; you lean over as it finishes
+        if (pizzaT !== pizzaTarget) pizzaT = pizzaTarget > pizzaT ? Math.min(1, pizzaT + dt * (deps.reduce ? 10 : 1.25)) : Math.max(0, pizzaT - dt * (deps.reduce ? 10 : 2.2));
+        const leaning = pizzaTarget === 1 || pizzaT > 0;
         fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
         right.set(-fwd.z, 0, fwd.x);
         const sp = 2.4 * dt;
@@ -579,7 +620,7 @@ export function createBackroom(deps: BackroomDeps) {
         if (keys.has('KeyS') || keys.has('ArrowDown')) move.addScaledVector(fwd, -sp);
         if (keys.has('KeyD') || keys.has('ArrowRight')) move.addScaledVector(right, sp);
         if (keys.has('KeyA') || keys.has('ArrowLeft')) move.addScaledVector(right, -sp);
-        if (move.lengthSq() && !swapping) {
+        if (move.lengthSq() && !swapping && !leaning) {
           const nx = pos.x + move.x;
           const nz = pos.z + move.z;
           const stuck = hallBlocked(pos.x, pos.z);
@@ -593,8 +634,18 @@ export function createBackroom(deps: BackroomDeps) {
           }
           if (pos.z < HALL_EXIT_Z + 0.06 && Math.abs(pos.x) < 0.5) toBacklog();
         }
+        standLook.set(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch));
+        // opening: the first ~40% is the lid going up while you stay put
+        const k = pizzaPts ? Math.max(0, Math.min(1, (pizzaT - 0.4) / 0.6)) : 0;
+        const e = k * k * (3 - 2 * k);
         camera.position.copy(pos);
-        camera.lookAt(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch));
+        camera.up.set(0, 1, 0);
+        if (pizzaPts && e > 0) {
+          camera.position.lerp(pizzaPts.eye, e);
+          standLook.lerp(pizzaPts.centre, e);
+          camera.up.lerp(pizzaPts.up, e).normalize();
+        }
+        camera.lookAt(standLook);
         if (bob && !greeted && Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 2.6) {
           greeted = true;
           say('bob', pick(breakLines.slice(0, 5)));

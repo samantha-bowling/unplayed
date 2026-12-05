@@ -160,6 +160,15 @@ export function pizzaSlices(inv: Inventory): PizzaSlice[] {
   return slices;
 }
 
+/** What SAM says over the intercom about a slice (the same lines in the room and in the pie view). */
+export function pizzaSliceLines(sl: PizzaSlice): string[] {
+  const older = sl.oldest?.releaseDate ? ` (${sl.oldest.releaseDate.slice(0, 4)})` : '';
+  return [
+    `(intercom) ${sl.genre}: ${sl.sealed} sealed. ${sl.played ? `${sl.played} already eaten.` : 'Not one bite.'}`,
+    sl.oldest ? `(intercom) Oldest slice: ${sl.oldest.title}${older}. Still warm. It isn't.` : "(intercom) It's mostly crust.",
+  ];
+}
+
 // ---- the inchworm: one segment per genre, sized by games owned
 
 export interface WormSegment {
