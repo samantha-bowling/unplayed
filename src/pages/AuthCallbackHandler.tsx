@@ -1,104 +1,89 @@
-
 // src/pages/AuthCallbackHandler.tsx
-import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuth } from '@/context/AuthContext';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { AuthStatus, useAuth } from '@/context/AuthContext';
 import SteamLoader from '@/components/SteamLoader';
 import { AuthStorage, sanitizeRedirectUrl } from '@/utils/auth-service';
 import AuthErrorHandler from '@/components/AuthErrorHandler';
 import { useQueryClient } from '@tanstack/react-query';
 import { devLog } from '../lib/dev-log';
+import { authErrorMessage, readAuthErrorFromUrl } from '@/lib/auth-errors';
+import { supabase } from '@/integrations/supabase/client';
+
+/** How long to wait for the session before calling the sign-in failed. */
+const SESSION_WAIT_MS = 15_000;
 
 /**
- * Handles callbacks from general authentication providers (Discord, Twitch, Email).
- * This component is separate from SteamAuthHandler which handles Steam-specific flows.
+ * Where Discord and Twitch sign-in comes back to. Supabase's client reads the
+ * session from this URL by itself (detectSessionInUrl); this page waits for that
+ * to finish, then sends the player on. (Steam linking has its own page,
+ * SteamAuthHandler.)
+ *
+ * Waiting matters: the session isn't known on the first render, and deciding then
+ * used to bounce every sign-in through /auth. Errors can arrive in the query string
+ * or the #fragment; they're shown as fixed messages by code, never as URL text.
  */
 const AuthCallbackHandler = () => {
-  const { user } = useAuth();
+  const { user, status } = useAuth();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const [error, setError] = useState<string | null>(null);
-  const [errorCode, setErrorCode] = useState<string | null>(null);
-  const [processing, setProcessing] = useState(true);
   const queryClient = useQueryClient();
+  const [errorCode, setErrorCode] = useState<string | null>(() => readAuthErrorFromUrl(window.location));
+  const done = useRef(false);
 
-  // Handle general auth callback
+  // Give up if no session arrives in time (a stuck or replayed callback).
   useEffect(() => {
-    const processAuthCallback = async () => {
-      try {
-        devLog('[AuthCallback] Processing auth callback');
-        
-        // Mark that we're handling an auth callback
-        AuthStorage.markFromAuthCallback();
-        
-        // Check if there's an error in the URL parameters
-        const errorCode = searchParams.get('error_code');
-        const errorDescription = searchParams.get('error_description');
-        
-        if (errorCode) {
-          console.error(`[AuthCallback] Error in URL: ${errorCode} - ${errorDescription}`);
-          setErrorCode(errorCode);
-          setError(errorDescription || 'Unknown authentication error');
-          setProcessing(false);
-          return;
-        }
-        
-        // Get redirect destination if specified
-        // (Saved by ProtectedRoute before sign-in; only same-site paths are used.)
-        const redirectTo = sanitizeRedirectUrl(AuthStorage.getRedirectPath());
-        
-        // If user exists, proceed with authentication flow
-        if (user) {
-          devLog('[AuthCallback] User is authenticated, id:', user.id);
-          
-          // Mark successful login
-          AuthStorage.markJustLoggedIn();
-          
-          // Force a profile refresh by invalidating the React Query cache
-          if (user.id) {
-            queryClient.invalidateQueries({ queryKey: ['profile', user.id] });
-          }
-          
-          // Wait a moment to ensure profile data is loaded before navigating
-          setTimeout(() => {
-            // Get the profile data from the React Query cache
-            const profileData = queryClient.getQueryData(['profile', user.id]);
-            
-            if (redirectTo !== '/') {
-              // Back to the page that asked them to sign in.
-              navigate(redirectTo, { replace: true });
-            } else if (profileData && (profileData as any).steam_id) {
-              // User has Steam linked, go to their library
-              navigate('/library');
-            } else {
-              // User authenticated but needs to link Steam
-              navigate('/');
-            }
-          }, 500);
-        } else {
-          devLog('[AuthCallback] No user found, redirecting to auth page');
-          // If no user by this point, send to auth page
-          navigate('/auth');
-        }
-      } catch (err: any) {
-        console.error('[AuthCallback] Error processing callback:', err);
-        setErrorCode('auth_processing_error');
-        setError(err.message);
-      } finally {
-        setProcessing(false);
+    if (errorCode) return;
+    const timer = setTimeout(() => {
+      if (!done.current) setErrorCode('auth_callback_timeout');
+    }, SESSION_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [errorCode]);
+
+  useEffect(() => {
+    if (done.current || errorCode) return;
+    AuthStorage.markFromAuthCallback();
+
+    // Still reading the session from the URL.
+    if (status === AuthStatus.LOADING) return;
+
+    if (status !== AuthStatus.AUTHENTICATED || !user) {
+      // Loaded with no session: Supabase may still be exchanging the code, so wait
+      // for the auth event (or the timeout above) unless there's nothing to exchange.
+      const url = new URL(window.location.href);
+      const hasSessionData = url.searchParams.has('code') || url.hash.includes('access_token');
+      if (!hasSessionData) {
+        done.current = true;
+        navigate('/auth', { replace: true });
       }
-    };
+      return;
+    }
 
-    processAuthCallback();
-  }, [user, navigate, searchParams, queryClient]);
+    done.current = true;
+    devLog('[AuthCallback] signed in, id:', user.id);
+    AuthStorage.markJustLoggedIn();
 
-  if (error) {
+    // (Saved by ProtectedRoute before sign-in; only same-site paths are used.)
+    const redirectTo = sanitizeRedirectUrl(AuthStorage.getRedirectPath());
+
+    (async () => {
+      if (redirectTo !== '/') {
+        navigate(redirectTo, { replace: true });
+        return;
+      }
+      // Steam linked already: straight to the library; otherwise home, where linking starts.
+      const { data } = await supabase.from('users').select('steam_id').eq('id', user.id).maybeSingle();
+      queryClient.invalidateQueries({ queryKey: ['profile', user.id] });
+      navigate(data?.steam_id ? '/library' : '/', { replace: true });
+    })();
+  }, [status, user, errorCode, navigate, queryClient]);
+
+  if (errorCode) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen p-4">
-        <AuthErrorHandler 
-          errorCode={errorCode || 'auth_callback_error'} 
-          errorMessage={error}
-          onRetry={() => navigate('/auth')}
+        <AuthErrorHandler
+          errorCode={errorCode}
+          errorMessage={authErrorMessage(errorCode)}
+          onRetry={() => navigate('/auth', { replace: true })}
           showHomeButton={true}
         />
       </div>
@@ -107,11 +92,7 @@ const AuthCallbackHandler = () => {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen p-4">
-      <SteamLoader 
-        message="Processing authentication..." 
-        size="md" 
-        variant="secondary" 
-      />
+      <SteamLoader message="Signing you in..." size="md" variant="secondary" />
     </div>
   );
 };

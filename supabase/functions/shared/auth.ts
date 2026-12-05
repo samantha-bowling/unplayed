@@ -41,12 +41,29 @@ function bearerToken(req: Request): string | null {
 // only a service-role key can list auth users, so a forged token fails it.
 async function isServiceRole(token: string): Promise<boolean> {
   if (SERVICE_ROLE_KEY && token === SERVICE_ROLE_KEY) return true;
+  // Only probe tokens that claim to be a service key: a new-style secret key, or a
+  // JWT whose (unverified) role says service_role. Anything else (user sessions,
+  // the anon key, junk) is refused without a network call, so callers can't make
+  // every admin function spend a request on Supabase's admin API.
+  if (!looksLikeServiceKey(token)) return false;
   try {
     const probe = createClient(SUPABASE_URL, token, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { error } = await probe.auth.admin.listUsers({ page: 1, perPage: 1 });
     return !error;
+  } catch {
+    return false;
+  }
+}
+
+function looksLikeServiceKey(token: string): boolean {
+  if (token.startsWith("sb_secret_")) return true;
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return payload?.role === "service_role";
   } catch {
     return false;
   }

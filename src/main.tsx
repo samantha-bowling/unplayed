@@ -22,7 +22,23 @@ const queryClient = new QueryClient({
   },
 });
 
-createRoot(document.getElementById("root")!).render(
+// The live site never runs inside another site's frame: a page that frames it could
+// overlay it and trick a signed-in player into clicking (linking, deleting). Only on
+// unplayed.wtf itself, so Lovable's editor preview, which frames the app on its own
+// hosts, keeps working. (A header would be stronger; the host doesn't let us set one.)
+const framedOnLiveSite = (() => {
+  try {
+    return window.top !== window.self && /(^|\.)unplayed\.wtf$/.test(window.location.hostname);
+  } catch {
+    return true; // a cross-origin parent: reading window.top threw
+  }
+})();
+
+if (framedOnLiveSite) {
+  document.getElementById("root")!.innerHTML =
+    '<p style="font-family:monospace;color:#A3F7BF;background:#0b0b0b;padding:2rem;text-align:center">' +
+    '<a href="https://unplayed.wtf" target="_blank" rel="noopener" style="color:#EF5DFF">Open Unplayed in its own tab</a></p>';
+} else createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Sonner />

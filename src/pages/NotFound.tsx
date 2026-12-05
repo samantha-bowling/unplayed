@@ -71,7 +71,6 @@ const NotFound = () => {
               <div className="mb-8 p-4 bg-gray-800/50 rounded-md border border-gray-700 text-left text-sm">
                 <p className="font-mono text-gray-300 mb-2">Debugging information:</p>
                 <p className="font-mono text-gray-400">Path: {location.pathname}</p>
-                <p className="font-mono text-gray-400">Query: {location.search || "none"}</p>
               </div>
               <div className="space-y-4">
                 <Button 

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, RefreshCw, Home } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
+import { authErrorMessage, cleanAuthErrorCode } from '@/lib/auth-errors';
 
 interface AuthErrorHandlerProps {
   errorCode?: string;
@@ -28,10 +29,12 @@ const AuthErrorHandler: React.FC<AuthErrorHandlerProps> = ({
   
   // Get URL params if not provided as props
   const params = new URLSearchParams(location.search);
-  const code = errorCode || params.get('error_code') || 'unknown_error';
-  // The prop wins; otherwise the URL (already decoded by URLSearchParams); otherwise a default.
-  const message = errorMessage || params.get('error_message') || 'An unknown authentication error occurred';
-  const id = errorId || params.get('error_id');
+  const code = errorCode || cleanAuthErrorCode(params.get('error_code'));
+  // The page's own message wins; otherwise fixed text for the code. Text from the
+  // URL is never shown (anyone can put their own "message" in a link).
+  const message = errorMessage || authErrorMessage(code);
+  const rawId = errorId || params.get('error_id');
+  const id = rawId && /^[\w-]{1,64}$/.test(rawId) ? rawId : null;
   
   // Determine if this is an OAuth specific error
   const isOAuthError = code.includes('oauth') || 
@@ -75,7 +78,7 @@ const AuthErrorHandler: React.FC<AuthErrorHandlerProps> = ({
 Error ID: ${id || 'Not available'}
 Error Code: ${code}
 Message: ${message}
-URL: ${window.location.href}
+Page: ${window.location.origin}${window.location.pathname}
 Time: ${new Date().toISOString()}
 Browser: ${navigator.userAgent}
 `.trim();
