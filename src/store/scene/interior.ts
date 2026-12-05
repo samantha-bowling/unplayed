@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { walkStep, type WalkInput } from '../engine/walk';
 import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, coverTexture, fittedLabelTexture, hex, labelTexture, px } from '../engine/textures';
 import {
@@ -112,6 +113,8 @@ export interface InteriorStage extends Stage {
   /** Scroll/pinch zoom: positive zooms in. Narrows the field of view; resets on scripted camera moves. */
   zoom(amount: number): void;
   key(code: string, down: boolean): void;
+  /** A controller's left stick, each axis -1..1 (y down = walk back); 0, 0 when it's let go. */
+  stick(x: number, y: number): void;
   colorFor(genre: string): number;
   /** Play one of SAM's reaction clips (no-op on the stand-in). */
   react(clip: ClerkClip): void;
@@ -1981,13 +1984,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // emergency exit, the Backlog, Bob's room. The store keeps running underneath; while you're back
   // there this stage hands the renderer that scene and camera.
   const keys = new Set<string>();
+  const walk: WalkInput = { keys, stick: { x: 0, y: 0 } }; // a controller's left stick lands in walk.stick
   const stats: LibraryStats = { clean: null, dust: null };
   const backroom = createBackroom({
     inventory,
     stats,
     sam,
     clerk,
-    keys,
+    walk,
     closed: () => closed,
     reduce,
     onLeave: () => leaveBacklog(),
@@ -2326,6 +2330,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       if (down) keys.add(code);
       else keys.delete(code);
     },
+    stick(x, y) {
+      walk.stick.x = x;
+      walk.stick.y = y;
+    },
     update(dt, t) {
       // ease the zoom and set the live camera's field of view
       if (Math.abs(zoomT - zoomNow) > 1e-3) {
@@ -2412,11 +2420,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       fwd.copy(dir);
       right.set(-fwd.z, 0, fwd.x);
       const sp = 2.8 * dt;
-      const move = new THREE.Vector3();
-      if (keys.has('KeyW') || keys.has('ArrowUp')) move.addScaledVector(fwd, sp);
-      if (keys.has('KeyS') || keys.has('ArrowDown')) move.addScaledVector(fwd, -sp);
-      if (keys.has('KeyD') || keys.has('ArrowRight')) move.addScaledVector(right, sp);
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) move.addScaledVector(right, -sp);
+      const move = walkStep(walk, fwd, right, sp);
       const moved = move.lengthSq() > 0;
       if (moved) {
         if (ask) ask.follow = false;

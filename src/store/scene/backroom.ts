@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { walkStep, type WalkInput } from '../engine/walk';
 import { HI_RES_LAYER } from '../engine/pixelRenderer';
 import { canvasTexture } from '../engine/textures';
 import { createNavGrid } from '../engine/nav';
@@ -25,7 +26,8 @@ export interface BackroomDeps {
   inventory: Inventory;
   sam: THREE.Object3D;
   clerk: ClerkController;
-  keys: Set<string>;
+  /** Held keys and the controller's left stick (shared with the sales floor). */
+  walk: WalkInput;
   /** SAM's gone home: no visits. */
   closed: () => boolean;
   reduce: boolean;
@@ -66,7 +68,8 @@ const EYE = 1.6;
 const R = 0.25;
 
 export function createBackroom(deps: BackroomDeps) {
-  const { inventory, sam, clerk, keys } = deps;
+  const { inventory, sam, clerk, walk } = deps;
+  const { keys } = walk;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 40);
   let stage: BacklogStage | null = null;
   let hall: HallStage | null = null;
@@ -615,11 +618,7 @@ export function createBackroom(deps: BackroomDeps) {
         fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
         right.set(-fwd.z, 0, fwd.x);
         const sp = 2.4 * dt;
-        const move = new THREE.Vector3();
-        if (keys.has('KeyW') || keys.has('ArrowUp')) move.addScaledVector(fwd, sp);
-        if (keys.has('KeyS') || keys.has('ArrowDown')) move.addScaledVector(fwd, -sp);
-        if (keys.has('KeyD') || keys.has('ArrowRight')) move.addScaledVector(right, sp);
-        if (keys.has('KeyA') || keys.has('ArrowLeft')) move.addScaledVector(right, -sp);
+        const move = walkStep(walk, fwd, right, sp);
         if (move.lengthSq() && !swapping && !leaning) {
           const nx = pos.x + move.x;
           const nz = pos.z + move.z;
@@ -663,11 +662,7 @@ export function createBackroom(deps: BackroomDeps) {
       fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
       right.set(-fwd.z, 0, fwd.x);
       const sp = 2.4 * dt;
-      const move = new THREE.Vector3();
-      if (keys.has('KeyW') || keys.has('ArrowUp')) move.addScaledVector(fwd, sp);
-      if (keys.has('KeyS') || keys.has('ArrowDown')) move.addScaledVector(fwd, -sp);
-      if (keys.has('KeyD') || keys.has('ArrowRight')) move.addScaledVector(right, sp);
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) move.addScaledVector(right, -sp);
+      const move = walkStep(walk, fwd, right, sp);
       if (move.lengthSq()) {
         const nx = pos.x + move.x;
         const nz = pos.z + move.z;

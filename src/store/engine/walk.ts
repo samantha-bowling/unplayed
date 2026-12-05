@@ -1,0 +1,30 @@
+import * as THREE from 'three';
+
+/** What's pushing you around: held keys (WASD / arrows) plus a controller's left stick (-1..1, y down = back). */
+export interface WalkInput {
+  keys: Set<string>;
+  stick: { x: number; y: number };
+}
+
+/**
+ * This frame's step along the floor. Keys walk exactly as they always have; with no key held, the
+ * stick walks in proportion to how far it's pushed (never past full speed). `sp` is metres for
+ * this frame at full speed.
+ */
+export function walkStep(input: WalkInput, fwd: THREE.Vector3, right: THREE.Vector3, sp: number, out = new THREE.Vector3()): THREE.Vector3 {
+  const { keys, stick } = input;
+  let f = 0;
+  let r = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) r += 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) r -= 1;
+  if (!f && !r) {
+    const len = Math.hypot(stick.x, stick.y);
+    const k = len > 1 ? 1 / len : 1;
+    f = -stick.y * k;
+    r = stick.x * k;
+  }
+  out.set(0, 0, 0);
+  return out.addScaledVector(fwd, f * sp).addScaledVector(right, r * sp);
+}
