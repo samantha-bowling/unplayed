@@ -491,40 +491,8 @@ export function buildHall(opts: HallOptions): HallStage {
     note('Staff notices', "(intercom) Staff notices. Nobody's read them since we opened.", "(intercom) There's a birthday card for a Gary. We don't have a Gary."),
   );
 
-  // ---- mop bucket and the wet-floor sign that's been up since 2019
-  const yellowM = lam(0xe8c440);
-  const bucket = new THREE.Group();
-  bucket.position.set(-0.55, 0, -9.45);
-  scene.add(bucket);
-  box(0.42, 0.32, 0.34, yellowM, 0, 0.2, 0, 0, bucket);
-  box(0.36, 0.02, 0.28, lam(0x6a7a6a), 0, 0.35, 0, 0, bucket);
-  const handle = box(0.03, 1.2, 0.03, lam(0x8a6a3a), 0.1, 0.85, 0.05, 0, bucket);
-  handle.rotation.z = -0.12;
-  block(-0.55, -9.45, 0.45, 0.4);
-  const cautionTex = canvasTexture(32, 48, (g, w, h) => {
-    px(g, '#ffd866', 0, 0, w, h);
-    g.fillStyle = '#1b1c22';
-    g.font = 'bold 6px monospace';
-    g.textAlign = 'center';
-    g.fillText('CAUTION', w / 2, 10);
-    g.fillText('WET', w / 2, 34);
-    g.fillText('FLOOR', w / 2, 41);
-    g.beginPath();
-    g.moveTo(w / 2, 14);
-    g.lineTo(w / 2 + 7, 27);
-    g.lineTo(w / 2 - 7, 27);
-    g.closePath();
-    g.fill();
-  });
-  const sign = new THREE.Group();
-  sign.position.set(0.5, 0, -8.5);
-  sign.rotation.y = 0.5;
-  scene.add(sign);
-  [1, -1].forEach((s) => {
-    // an A-frame: the two panels meet at the top
-    const p = box(0.3, 0.62, 0.015, lam(0xffffff, { map: cautionTex }), 0, 0.3, s * 0.076, 0, sign);
-    p.rotation.x = -s * 0.25;
-  });
+  // ---- the wet-floor sign that's been up since 2019 (Sam's)
+  const sign = prop('wetfloor', 0.5, 0, -8.5, 0.34, 0.62, 0.28, 0.5);
   block(0.5, -8.5, 0.34, 0.3);
   click(sign, note('Wet floor sign', "(intercom) It's not wet.", "(intercom) It's been up since 2019. It's load-bearing now."));
 
