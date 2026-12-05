@@ -6,6 +6,7 @@ import { loadCover } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
+import { addBacklogToys, type Toy } from './backlogToys';
 
 /**
  * The Backlog: past the hall's emergency exit, the store again, gone on too long. A chain of rooms, one
@@ -59,6 +60,8 @@ export interface BacklogStage extends Stage {
   obstacles: Rect[];
   /** Click any of these to go back out to the hall. */
   exits: THREE.Object3D[];
+  /** The inchworm, the fortune machine, the viewer and the window. */
+  toys: Toy[];
   /** Where the viewer is (z), so only the nearby rooms draw. */
   focus(z: number): void;
 }
@@ -410,7 +413,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const spots: Array<[number, number, number, number]> = [
       [1.2, 1.45, -ROOM.d + 0.01, 0],
       [3.0, 1.6, -ROOM.d + 0.01, 0],
-      [ROOM.w / 2 - 0.01, 1.5, -5.2, -Math.PI / 2],
+      [ROOM.w / 2 - 0.01, 1.5, -6.6, -Math.PI / 2], // clear of the fortune machine
       [-2.8, 1.55, -ROOM.d + 0.01, 0],
       [ROOM.w / 2 - 0.01, 1.4, -8.6, -Math.PI / 2],
     ];
@@ -445,6 +448,16 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     }
   };
   for (let i = 0; i < N; i++) buildRoom(i);
+  const toyBox = addBacklogToys({
+    inventory: opts.inventory,
+    rooms,
+    roomDepth: ROOM.d,
+    fade: (ri) => (N > 1 ? (maxFade * ri) / (N - 1) : 0),
+    dusty: fc,
+    rnd,
+    obstacles,
+    gondolas: { x: [-2.7, 1.9], z: [-3.8, -6.7], length: 2.4, top: 1.95 },
+  });
 
   // ---- light: one ambient for the whole chain, three ceiling lights that follow you room to room
   // (a fixed count, so walking between rooms never changes the light setup)
@@ -488,8 +501,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     bounds: [-ROOM.w / 2, ROOM.w / 2, -N * ROOM.d, 0],
     obstacles,
     exits,
+    toys: toyBox.toys,
     focus,
-    update(_dt, t) {
+    update(dt, t) {
+      toyBox.update(dt, t);
       if (!opts.controlled) {
         const sway = Math.sin(t * 0.2) * 0.25;
         camera.lookAt(-0.2 + sway * 3, 1.25, -ROOM.d + 1);
@@ -508,6 +523,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     },
     dispose() {
       alive = false;
+      toyBox.dispose();
       disposeScene(scene);
     },
   };

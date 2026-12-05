@@ -36,6 +36,7 @@ import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { loadProp } from '../engine/props';
 import { ShelfArt } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
+import type { LibraryStats } from '../lib/libraryStats';
 
 /**
  * The store interior: a tight 12 x 14 m rental store, first person, Pixel 3D.
@@ -64,7 +65,9 @@ export type InteriorHit =
   // back of house (scene/hall): the door out to the sales floor, the emergency exit, and things with a line
   | { kind: 'hall-door' }
   | { kind: 'emergency-exit' }
-  | { kind: 'note'; label: string; lines: string[] }
+  | { kind: 'note'; label: string; lines: string[]; act?: () => void }
+  // the Backlog's coin-op viewer: the store shows the sky (the Genre Galaxy)
+  | { kind: 'telescope' }
   | null;
 
 /** Little things to poke at in the front of the store. */
@@ -112,6 +115,8 @@ export interface InteriorStage extends Stage {
   poke(egg: EggId): PokeResult;
   /** HIGH SCORES rows for the Turbo Dust cabinet's attract loop (the leaderboard, or your own hours). */
   setHighScores(title: string, rows: Array<{ name: string; score: string }>): void;
+  /** Clean score and dust factors, as they load (the back of house reads them when you go back). */
+  setStats(stats: LibraryStats): void;
   /** Closing time: lights out, SAM's gone home, and the unplayed titles drift through the dark aisles. */
   setClosed(closed: boolean): void;
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
@@ -1740,6 +1745,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const tLook = lookAt.clone();
   let yawOff = 0;
   let pitchOff = 0;
+  // the view's own heading, eased toward the look target by angle (the short way round), so a move to
+  // something behind you turns to it instead of swinging the look point through the room
+  let viewYaw = NaN;
+  let viewPitch = 0;
+  /** Drop the drag-look offset into the heading, so clearing it doesn't jump the view. */
+  const settleLook = () => {
+    viewYaw += yawOff;
+    viewPitch += pitchOff;
+    yawOff = pitchOff = 0;
+  };
 
   type Ask = { slot: Slot; kind: 'near' | 'far'; path?: THREE.Vector3[]; seg: number; u: number; done: boolean; follow: boolean; wait?: number };
   let ask: Ask | null = null;
@@ -1839,8 +1854,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // emergency exit, the Backlog, Bob's room. The store keeps running underneath; while you're back
   // there this stage hands the renderer that scene and camera.
   const keys = new Set<string>();
+  const stats: LibraryStats = { clean: null, dust: null };
   const backroom = createBackroom({
     inventory,
+    stats,
     sam,
     clerk,
     keys,
@@ -1901,6 +1918,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       pos.copy(tPos);
       lookAt.copy(tLook);
       yawOff = pitchOff = 0;
+      viewYaw = NaN; // a cut, not a turn
       doorSwing = 0.7;
       doorTarget = 0;
     }, 200);
@@ -1923,7 +1941,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     unlight();
     tPos.set(...v.p);
     tLook.set(...v.t);
-    yawOff = pitchOff = 0;
+    settleLook();
     opts.onView?.(k);
   };
 
@@ -1972,7 +1990,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       return 'missing';
     }
     resetSam();
-    yawOff = pitchOff = 0;
+    settleLook();
     zoomT = 1;
     light(slot);
     opts.onView?.('ask');
@@ -2071,6 +2089,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       setView(v);
     },
     setClosed,
+    setStats(next) {
+      Object.assign(stats, next);
+    },
     setHighScores(title, rows) {
       highScores.title = title;
       highScores.rows = rows;
@@ -2082,7 +2103,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         const v = target === 'kiosk' ? kioskGlass : photoView;
         if (!leanFrom) leanFrom = { p: tPos.clone(), t: tLook.clone() };
         ask = null;
-        yawOff = pitchOff = 0;
+        settleLook();
         tPos.copy(v.at).addScaledVector(v.normal, target === 'kiosk' ? 0.42 : 0.72).setY(v.at.y + 0.04);
         tLook.copy(v.at);
       } else if (leanFrom) {
@@ -2190,7 +2211,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
             ask.done = true;
             tPos.copy(ask.path[ask.path.length - 1]);
             tLook.copy(featuredPos).setY(featuredPos.y * 0.6 + 0.5);
-            yawOff = pitchOff = 0;
+            settleLook();
             clerk.pointAt(null);
             say([pick(ARRIVE_LINES)]);
           } else {
@@ -2207,7 +2228,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         if (ask.wait <= 0 && ask.follow) {
           tPos.set(2.6, EYE, -4.2);
           tLook.copy(featuredPos).setY(featuredPos.y * 0.6 + 0.5);
-          yawOff = pitchOff = 0;
+          settleLook();
         }
       }
       if (hl.visible) {
@@ -2255,9 +2276,17 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       pos.lerp(tPos, k);
       lookAt.lerp(tLook, k);
       camera.position.copy(pos);
-      dir.subVectors(lookAt, pos);
-      const yaw = Math.atan2(dir.x, -dir.z) + yawOff;
-      const pitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z)) + pitchOff;
+      dir.subVectors(tLook, pos);
+      const wantYaw = Math.atan2(dir.x, -dir.z);
+      const wantPitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
+      if (Number.isNaN(viewYaw)) {
+        viewYaw = wantYaw;
+        viewPitch = wantPitch;
+      }
+      viewYaw += Math.atan2(Math.sin(wantYaw - viewYaw), Math.cos(wantYaw - viewYaw)) * k;
+      viewPitch += (wantPitch - viewPitch) * k;
+      const yaw = viewYaw + yawOff;
+      const pitch = viewPitch + pitchOff;
       camera.lookAt(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch));
       shelfArt.update(camera.position, t * 1000);
     },

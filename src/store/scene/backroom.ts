@@ -5,6 +5,7 @@ import { createNavGrid } from '../engine/nav';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
 import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_PALLET, BACKLOG_ROOM, buildBacklog, type BacklogStage } from './backlog';
+import type { LibraryStats } from '../lib/libraryStats';
 import { buildHall, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, type HallHit, type HallStage } from './hall';
 
 /**
@@ -34,9 +35,11 @@ export interface BackroomDeps {
   blink: (then: () => void) => void;
   /** SAM's done visiting: put her back behind the counter. */
   returnSam: () => void;
+  /** Clean score and dust factors when signed in; filled in as they load. */
+  stats: LibraryStats;
 }
 
-export type BackroomHit = { kind: 'backlog-exit' } | { kind: 'bob' } | Exclude<HallHit, null> | null;
+export type BackroomHit = { kind: 'backlog-exit' } | { kind: 'bob' } | { kind: 'telescope' } | Exclude<HallHit, null> | null;
 
 type Speaker = 'sam' | 'bob';
 type Beat = [Speaker, string, ClerkClip];
@@ -425,7 +428,7 @@ export function createBackroom(deps: BackroomDeps) {
   };
 
   const enterHall = (at: { x: number; z: number; yaw: number }) => {
-    hall ??= buildHall({ inventory, reduce: deps.reduce });
+    hall ??= buildHall({ inventory, reduce: deps.reduce, stats: deps.stats });
     place = 'hall';
     // Bob's on his break by the vending machine (whatever room you last saw him in)
     hall.addBob(ensureBob().holder);
@@ -525,9 +528,16 @@ export function createBackroom(deps: BackroomDeps) {
       raycaster.setFromCamera(ndc, camera);
       if (place === 'hall') return hall?.hit(raycaster) ?? null;
       if (!stage) return null;
-      const targets = [...stage.exits, ...(bob ? [bob.holder] : [])];
+      const toyObjs = stage.toys.map((t) => t.obj);
+      const targets = [...stage.exits, ...(bob ? [bob.holder] : []), ...toyObjs];
       for (const h of raycaster.intersectObjects(targets, true)) {
         if (stage.exits.includes(h.object)) return { kind: 'backlog-exit' };
+        // the nearest toy this hit belongs to (a segment, the machine, the viewer)
+        let o: THREE.Object3D | null = h.object;
+        while (o && !toyObjs.includes(o) && o !== bob?.holder) o = o.parent;
+        const toy = o ? stage.toys.find((t) => t.obj === o) : undefined;
+        // a toy that does something (the fortune machine) does it when the note is shown, not on hover
+        if (toy) return toy.hit.kind === 'note' && toy.act ? { ...toy.hit, act: toy.act } : toy.hit;
         return { kind: 'bob' };
       }
       return null;

@@ -7,6 +7,7 @@ import { sfx } from '../engine/sfx';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import { openBox, type Inventory, type StoreItem } from '../data/inventory';
+import { cleanLog, dustJars, heightMarks, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
 
 /**
  * Behind EMPLOYEES ONLY: a perfectly normal back of house. A hall, a stockroom on the left, the break
@@ -32,7 +33,7 @@ export type HallHit =
   | { kind: 'item'; item: StoreItem }
   | { kind: 'emergency-exit' }
   | { kind: 'hall-door' }
-  | { kind: 'note'; label: string; lines: string[] }
+  | { kind: 'note'; label: string; lines: string[]; act?: () => void }
   | { kind: 'bob' }
   | null;
 
@@ -68,6 +69,8 @@ export interface HallOptions {
   reduce: boolean;
   /** The release year of the room past the emergency exit (for the corkboard). */
   backlogYear?: string;
+  /** Clean score and dust factors, when signed in (the cleaning log and the dust jars). */
+  stats?: LibraryStats;
 }
 
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -786,6 +789,45 @@ export function buildHall(opts: HallOptions): HallStage {
   spare.add(spareTag);
   block(-4.3, STOCK.z1 - 0.3, 1.0, 0.48);
   click(spare, note('Spare shelf', "(intercom) Spare shelf. For aisle 7.", "(intercom) We don't have an aisle 7."));
+  // on top of it, five specimen jars of dust: the dust factors, each filled to the library's average
+  {
+    const jars = dustJars(inventory, opts.stats?.dust ?? null);
+    const glass = new THREE.MeshLambertMaterial({ color: 0xe4f4f8, transparent: true, opacity: 0.18, depthWrite: false });
+    const lidM = lam(0x8a8f96);
+    const dustTex = canvasTexture(16, 16, (g) => {
+      px(g, '#6f6658', 0, 0, 16, 16);
+      for (let i = 0; i < 50; i++) px(g, rnd() > 0.5 ? '#857b6a' : '#5a5246', Math.floor(rnd() * 16), Math.floor(rnd() * 16), 1, 1);
+    });
+    const JH = 0.2;
+    jars.forEach((j, i) => {
+      const x = -3.98 - i * 0.16; // left to right as you face the shelf
+      const y = 1.37;
+      const z = STOCK.z1 - 0.32;
+      const jar = new THREE.Group();
+      jar.position.set(x, y, z);
+      scene.add(jar);
+      const fill = Math.max(0.04, j.level) * (JH - 0.02);
+      add(new THREE.CylinderGeometry(0.058, 0.058, fill, 12), lam(0xffffff, { map: dustTex }), 0, 0.005 + fill / 2, 0, 0, jar);
+      add(new THREE.CylinderGeometry(0.065, 0.065, JH, 14, 1, true), glass, 0, JH / 2, 0, 0, jar);
+      add(new THREE.CylinderGeometry(0.068, 0.068, 0.025, 14), lidM, 0, JH + 0.012, 0, 0, jar);
+      const label = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.11, 0.05),
+        lam(0xffffff, {
+          map: canvasTexture(44, 20, (g, w, h) => {
+            px(g, '#f2eedd', 0, 0, w, h);
+            g.fillStyle = '#1b1c22';
+            g.font = 'bold 7px monospace';
+            g.fillText(j.label, 3, 9);
+            if (j.value) g.fillText(j.value, 3, 17);
+          }),
+        }),
+      );
+      label.position.set(0, 0.07, -0.067);
+      label.rotation.y = Math.PI;
+      jar.add(label);
+      click(jar, note(`Dust jar: ${j.label.replace('× ', '').toLowerCase()}`, `(intercom) ${j.line}`, i === 0 ? "(intercom) Don't open those." : '(intercom) Shake it all you want. It settles back.'));
+    });
+  }
   block(-3.9, -3.0, 1.25, 1.05);
 
   // ---- the restroom: one stall, one sink, a mirror that doesn't, and graffiti that's about you
@@ -845,6 +887,64 @@ export function buildHall(opts: HallOptions): HallStage {
     sticky.rotation.set(0, Math.PI, 0.08);
     scene.add(sticky);
     click(mirror, note('Mirror', "(intercom) Mirror's been like that since the last patch.", "(intercom) Trust me, you look fine. Probably."));
+    // the cleaning log, on its clipboard by the door: Clean Score, as the restroom checklist
+    {
+      const log = cleanLog(inventory, opts.stats?.clean ?? null);
+      const paper = canvasTexture(96, 128, (g, w, h) => {
+        px(g, '#f2eedd', 0, 0, w, h);
+        g.fillStyle = '#c2321e';
+        g.font = 'bold 7px monospace';
+        g.fillText('RESTROOM CLEANING LOG', 5, 11);
+        g.fillStyle = '#6a6878';
+        g.font = '6px monospace';
+        g.fillText('CHECK          SCORE  BY', 5, 22);
+        log.rows.forEach((r, i) => {
+          const yy = 34 + i * 13;
+          px(g, '#b8b4a6', 4, yy + 3, w - 8, 1);
+          g.fillStyle = '#1b1c22';
+          g.font = 'bold 6px monospace';
+          g.fillText(r.label, 5, yy);
+          g.fillStyle = '#1f2a7a';
+          g.font = 'bold 8px monospace';
+          g.fillText(`${r.score}/${r.max}`, 56, yy);
+          g.fillText(r.label === 'CONVERSION' ? 'B?' : 'B', 84, yy);
+        });
+        g.save();
+        g.translate(10, 104);
+        g.rotate(-0.08);
+        g.strokeStyle = '#3a7a3a';
+        g.lineWidth = 2;
+        g.strokeRect(0, -9, 82, 13);
+        g.fillStyle = '#3a7a3a';
+        g.font = 'bold 7px monospace';
+        g.fillText(log.tier, 4, 1);
+        g.restore();
+        g.fillStyle = '#6a6878';
+        g.font = '6px monospace';
+        g.fillText(`CLEAN SCORE ${log.total}${log.real ? '' : ' (EST.)'}`, 5, 122);
+      });
+      const cb = new THREE.Group();
+      const cbStand = new THREE.Group();
+      // built from its base up, like every prop (the prop sits 0.17 down so the board centres on the group)
+      box(0.25, 0.34, 0.012, lam(0x8a6a42), 0, 0.17, 0, 0, cbStand);
+      box(0.1, 0.03, 0.02, lam(0xb9bfc7), 0, 0.335, 0.006, 0, cbStand);
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.29), lam(0xffffff, { map: paper }));
+      sheet.position.set(0, -0.015, 0.014); // just proud of the board, Sam's or the stand-in
+      cb.add(sheet);
+      cb.position.set(LOO.x0 + 0.03, 1.45, LOO.z1 - 0.32);
+      cb.rotation.y = Math.PI / 2;
+      scene.add(cb);
+      prop('clipboard', 0, -0.17, 0, 0.25, 0.34, 0.02, 0, cbStand, cb);
+      click(
+        cb,
+        note(
+          'Cleaning log',
+          `(intercom) Clean score ${log.total}. ${log.tier.toLowerCase().replace(/^./, (c) => c.toUpperCase())}.`,
+          `(intercom) Lowest box: ${[...log.rows].sort((x, y) => x.score / x.max - y.score / y.max)[0].label.toLowerCase()}. Bob initialed it anyway.`,
+        ),
+      );
+    }
+
     // paper towels next to it
     prop('papertowel', 2.35, 1.1, LOO.z1 - 0.1, 0.32, 0.27, 0.2, Math.PI, box(0.3, 0.3, 0.18, lam(0xd8d2c0), 0, 0.15, 0));
     // a little bin under the towels
@@ -1002,6 +1102,58 @@ export function buildHall(opts: HallOptions): HallStage {
     fridge.add(stickies);
     click(fridge, note('Fridge', "(intercom) Don't open the fridge.", "(intercom) It's been unplugged since 2019. Bob files things in it."));
 
+    // height marks on the wall by the door, like a kid growing up: one marker line per played game,
+    // height by hours (square root, so the short ones don't all sit on the floor); the top few named.
+    {
+      const marks = heightMarks(inventory);
+      const MH = 1.9;
+      const MW = 0.85;
+      const tex = canvasTexture(170, 380, (g, w, h) => {
+        g.clearRect(0, 0, w, h);
+        const y = (at: number) => h - 8 - at * (h - 44);
+        g.strokeStyle = '#1b1c22';
+        let lastLabel = -99;
+        marks.forEach((m) => {
+          g.globalAlpha = m.named ? 1 : 0.7;
+          g.lineWidth = m.named ? 3 : 2;
+          const yy = Math.round(y(m.at)) + 0.5;
+          g.beginPath();
+          g.moveTo(2, yy);
+          g.lineTo(m.named ? 26 : 10 + (m.item.appId % 9), yy);
+          g.stroke();
+          if (m.named) {
+            // keep the names apart: a crowded one drops below the last
+            const ly = Math.max(yy + 4, lastLabel + 11);
+            lastLabel = ly;
+            g.fillStyle = '#1f2a7a';
+            g.font = 'bold 10px monospace';
+            g.fillText(m.label, 29, ly);
+          }
+        });
+        g.globalAlpha = 1;
+        // Bob's, at the very top. It isn't a game.
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(2, 14.5);
+        g.lineTo(30, 14.5);
+        g.stroke();
+        g.fillStyle = '#c2321e';
+        g.font = 'bold 10px monospace';
+        g.fillText('BOB', 33, 18);
+      });
+      const hm = plane(MW, MH, new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.3 }), BREAK.x0 + 0.03, MH / 2 + 0.02, BREAK.door1 + 0.1 + MW / 2, Math.PI / 2);
+      const top = marks[0];
+      click(
+        hm,
+        note(
+          'Height marks',
+          top ? `(intercom) ${top.item.title}: ${Math.round(top.hours)} hours. Tallest one on the wall.` : '(intercom) No marks. You never grew.',
+          marks.length ? `(intercom) ${marks.filter((m) => m.hours < 1).length} of these are under an hour. They're the ones on the floor.` : "(intercom) Play something and we'll measure you.",
+          "(intercom) The one at the top is Bob's. He measured himself. It's not a game.",
+        ),
+      );
+    }
+
     // trash can by the counter
     prop('trashcan', 2.05, 0, BREAK.z0 + 0.3, 0.44, 0.7, 0.37, 0, box(0.42, 0.68, 0.36, lam(0xb8b0a0), 0, 0.34, 0));
     block(2.05, BREAK.z0 + 0.3, 0.46, 0.4);
@@ -1027,8 +1179,81 @@ export function buildHall(opts: HallOptions): HallStage {
       prop('chair', cx, 0, cz, 0.48, 0.85, 0.6, ry, box(0.44, 0.46, 0.44, lam(0xc8a46a), 0, 0.23, 0));
       block(cx, cz, 0.42, 0.42);
     });
-    prop('fruit', tx - 0.08, 0.745, tz - 0.08, 0.3, 0.15, 0.3, 0.4);
-    prop('mug2', tx + 0.2, 0.745, tz + 0.15, 0.126, 0.1, 0.087, 2.2);
+    prop('mug2', tx - 0.28, 0.745, tz + 0.22, 0.126, 0.1, 0.087, 2.2);
+
+    // the Unplayed Pizza, delivered: slices are sealed games by genre (aisle colours), the played
+    // part of each genre already eaten down to crumbs. The box is Sam's model when it lands.
+    {
+      const PB = 0.44;
+      const top = 0.745;
+      const pz = new THREE.Group();
+      pz.position.set(tx + 0.02, top, tz - 0.02);
+      pz.rotation.y = -Math.PI / 2; // lid hinged at the far side, from the doorway
+      scene.add(pz);
+      const card = lam(0xc9a46a);
+      const boxStand = new THREE.Group();
+      box(PB, 0.012, PB, card, 0, 0.006, 0, 0, boxStand);
+      [[0, -PB / 2], [0, PB / 2]].forEach(([x, z]) => box(PB, 0.045, 0.01, card, x, 0.0225, z, 0, boxStand));
+      [[-PB / 2, 0], [PB / 2, 0]].forEach(([x, z]) => box(0.01, 0.045, PB, card, x, 0.0225, z, 0, boxStand));
+      // the lid, open, leaning back past upright
+      const lid = new THREE.Group();
+      lid.position.set(0, 0.045, -PB / 2);
+      lid.rotation.x = -1.85;
+      boxStand.add(lid);
+      box(PB, 0.01, PB, lam(0xd8b67a), 0, 0, PB / 2, 0, lid);
+      const slip = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.2, 0.1),
+        lam(0xffffff, {
+          map: canvasTexture(80, 40, (g, w, h) => {
+            px(g, '#ffd866', 0, 0, w, h);
+            g.fillStyle = '#1b1c22';
+            g.font = 'bold 10px monospace';
+            g.fillText("BOB'S.", 6, 15);
+            g.fillText('DO NOT EAT.', 6, 30);
+          }),
+        }),
+      );
+      slip.position.set(0.08, -0.007, PB * 0.7);
+      slip.rotation.set(Math.PI / 2, 0, 0.1);
+      lid.add(slip);
+      prop('pizzabox', 0, 0, 0, PB, PB, PB, 0, boxStand, pz); // open, lid up: about as tall as it is wide
+      const R0 = 0.185;
+      add(new THREE.CylinderGeometry(R0, R0, 0.016, 28), lam(0xd9a54e), 0, 0.022, 0, 0, pz); // crust
+      let a = 0;
+      pizzaSlices(inventory).forEach((sl) => {
+        const sealedArc = sl.arc * (sl.sealed / Math.max(1, sl.sealed + sl.played));
+        if (sealedArc > 0.01) {
+          const slice = new THREE.Mesh(new THREE.CircleGeometry(R0 - 0.018, 12, a, sealedArc), lam(sl.color));
+          slice.rotation.x = -Math.PI / 2;
+          slice.position.y = 0.032;
+          pz.add(slice);
+          // the cut between slices
+          const cut = new THREE.Mesh(new THREE.PlaneGeometry(R0 - 0.02, 0.004), lam(0x8a5a2a));
+          cut.rotation.set(-Math.PI / 2, 0, a);
+          cut.position.set(Math.cos(a) * (R0 / 2), 0.033, -Math.sin(a) * (R0 / 2));
+          pz.add(cut);
+          const older = sl.oldest?.releaseDate ? ` (${sl.oldest.releaseDate.slice(0, 4)})` : '';
+          click(
+            slice,
+            note(
+              `${sl.genre} slice`,
+              `(intercom) ${sl.genre}: ${sl.sealed} sealed. ${sl.played ? `${sl.played} already eaten.` : 'Not one bite.'}`,
+              sl.oldest ? `(intercom) Oldest slice: ${sl.oldest.title}${older}. Still warm. It isn't.` : "(intercom) It's mostly crust.",
+            ),
+          );
+        }
+        // the eaten part: crumbs
+        const eaten = sl.arc - sealedArc;
+        for (let i = 0; i < Math.round(eaten * 14); i++) {
+          const t = a + sealedArc + rnd() * eaten;
+          const r = 0.03 + rnd() * (R0 - 0.06);
+          box(0.008, 0.006, 0.008, lam(0xa07a3a), Math.cos(t) * r, 0.034, -Math.sin(t) * r, rnd() * 3, pz);
+        }
+        a += sl.arc;
+      });
+      click(pz, note('Pizza', "(intercom) That pizza was delivered in 2019.", "(intercom) Slices are what you haven't opened. Bob says it's his. It's yours."));
+    }
+    block(tx, tz, 0.8, 0.8);
 
     // Employee of the Month: your most-played game, framed. Click it to pick the game up.
     const best = [...inventory.shelved].filter((i) => !i.extra).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
