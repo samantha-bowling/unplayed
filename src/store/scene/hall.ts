@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
 import { loadProp } from '../engine/props';
+import { assetUrl } from '../engine/assets';
 import { canvasTexture, coverTexture, fittedLabelTexture, px } from '../engine/textures';
 import { ceilingTexture, repeatOf, trofferTexture } from '../engine/surfaces';
 import { sfx } from '../engine/sfx';
@@ -519,6 +520,111 @@ export function buildHall(opts: HallOptions): HallStage {
   const sign = prop('wetfloor', 0.5, 0, -8.5, 0.34, 0.62, 0.28, 0.5);
   block(0.5, -8.5, 0.34, 0.3);
   click(sign, note('Wet floor sign', "(intercom) It's not wet.", "(intercom) It's been up since 2019. It's load-bearing now."));
+
+  // ---- the intercom (Sam's), by the way in: every "(intercom)" line back here comes out of it, and
+  // its light blinks while one's up. Press it yourself and SAM answers.
+  const intercomLeds: THREE.Mesh[] = [];
+  let ledLit: THREE.Material | null = null;
+  const ledTalk = new THREE.MeshBasicMaterial({ color: 0xff3c38 });
+  let talking = 0;
+  const icStand = new THREE.Group();
+  box(0.25, 0.3, 0.1, lam(0x9a9ca6), 0, 0.15, 0, 0, icStand);
+  box(0.2, 0.18, 0.01, lam(0x3a3c44), 0, 0.17, 0.05, 0, icStand);
+  const intercom = prop('intercom', -hw + 0.055, 1.3, -0.95, 0.25, 0.3, 0.1, Math.PI / 2, icStand, scene, false, undefined, (m) =>
+    m.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && (mesh.material as THREE.Material).name === 'Mat_IntercomLed') {
+        ledLit = mesh.material as THREE.Material;
+        intercomLeds.push(mesh);
+      }
+    }),
+  );
+  const IC_LINES = [
+    ['(intercom) What.'],
+    ['(intercom) This is for emergencies.', '(intercom) Is this an emergency?'],
+    ["(intercom) I can hear you breathing. It's the same button."],
+    ["(intercom) Bob, if that's you, the answer's still no."],
+  ];
+  let icPresses = 0;
+  const icHit = { kind: 'note' as const, label: 'Intercom', lines: IC_LINES[0], act: () => (icHit.lines = IC_LINES[icPresses++ % IC_LINES.length]) };
+  click(intercom, icHit);
+
+  // ---- the breaker panel (Sam's; its directory is this store's circuits, down to BACKLOG (?)). Flip
+  // one and the back of house goes dark; the motion sensors bring it back once you move.
+  const brkStand = new THREE.Group();
+  box(0.42, 0.68, 0.022, lam(0xa8acb2), 0, 0.34, 0, 0, brkStand);
+  const breaker = prop('breakerpanel', -hw + 0.014, 1.12, -4.6, 0.42, 0.68, 0.022, Math.PI / 2, brkStand);
+  let blackout = 0;
+  let lastSeen: [number, number] | null = null;
+  const BRK_LINES = [
+    ['(intercom) Was that you?', '(intercom) Motion sensors. Wave your arms. Or walk. Walking works.'],
+    ['(intercom) Circuit 9 says BACKLOG. Nobody labeled it.', "(intercom) Don't flip 9."],
+    ['(intercom) You flipped 9.', "(intercom) ...Nothing happened. That's worse."],
+    ['(intercom) Stop playing with the breakers.', '(intercom) Play with literally anything you own instead.'],
+  ];
+  let flips = 0;
+  const brkHit = {
+    kind: 'note' as const,
+    label: 'Breaker panel',
+    lines: BRK_LINES[0],
+    act: () => {
+      brkHit.lines = BRK_LINES[Math.min(flips++, BRK_LINES.length - 1)];
+      sfx.knock();
+      zones.forEach((zn) => {
+        zn.on = false;
+        zn.seq = null;
+        zn.level = 0;
+        zn.led.material = ledOff;
+        setLevel(zn, false);
+      });
+      blackout = opts.reduce ? 0.6 : 1.4;
+    },
+  };
+  click(breaker, brkHit);
+
+  // ---- the restroom's soap dispenser (Sam's): the other side of the sink from the paper towels, under the tile cap; its paddle pushes in
+  const soapStand = new THREE.Group();
+  box(0.13, 0.24, 0.1, lam(0xe8e2cc), 0, 0.12, 0, 0, soapStand);
+  let paddle: THREE.Object3D | null = null;
+  let pressT = 1;
+  const soap = prop('soapdispenser', 1.22, 0.92, LOO.z1 - 0.057, 0.132, 0.241, 0.102, Math.PI, soapStand, scene, false, undefined, (m) => {
+    paddle = m.getObjectByName('PushPaddle') ?? null;
+  });
+  const SOAP_LINES = [
+    ["(intercom) That's not soap. It's been in there since 2019."],
+    ["(intercom) It's pink. Nobody ordered pink."],
+    ['(intercom) Bob refills it with dish soap.', "(intercom) Don't tell him I know."],
+  ];
+  let pumps = 0;
+  const soapHit = {
+    kind: 'note' as const,
+    label: 'Soap dispenser',
+    lines: SOAP_LINES[0],
+    act: () => {
+      soapHit.lines = SOAP_LINES[pumps++ % SOAP_LINES.length];
+      pressT = 0;
+      sfx.knock();
+    },
+  };
+  click(soap, soapHit);
+
+  // ---- the break room's motivational poster (Sam's), framed on the wall by the door
+  {
+    const PW = 0.5;
+    const PH = PW * (1200 / 896);
+    const frame = box(0.02, PH + 0.06, PW + 0.06, lam(0x1b1c22), BREAK.x0 + 0.032, 1.55, -1.45);
+    const face = plane(PW, PH, lam(0xffffff), BREAK.x0 + 0.044, 1.55, -1.45, Math.PI / 2);
+    new THREE.TextureLoader().load(assetUrl(`${import.meta.env.BASE_URL}textures/hang-in-there.png`), (t) => {
+      if (!alive) return t.dispose();
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.magFilter = THREE.NearestFilter;
+      (face.material as THREE.MeshLambertMaterial).map = t;
+      (face.material as THREE.MeshLambertMaterial).needsUpdate = true;
+    });
+    const hang = note('Hang in there', '(intercom) Corporate sent that.', "(intercom) Every shift ends eventually. Mine hasn't.");
+    click(frame, hang);
+    click(face, hang);
+  }
 
   // ---- stockroom shelving: Sam's 3-bay steel units and a wire rack. Carton spots come from the
   // models' own board heights (as fractions of their height), so boxes sit on real shelves.
@@ -1435,7 +1541,11 @@ export function buildHall(opts: HallOptions): HallStage {
         let o: THREE.Object3D | null = h.object;
         while (o) {
           const c = clickables.find((k) => k.obj === o);
-          if (c) return c.hit;
+          if (c) {
+            // SAM's on the intercom: its light blinks while she talks
+            if (c.hit?.kind === 'note' && c.hit.lines.some((l) => l.startsWith('(intercom)'))) talking = 1.2 + 1.3 * c.hit.lines.length;
+            return c.hit;
+          }
           o = o.parent;
         }
         return null;
@@ -1443,6 +1553,8 @@ export function buildHall(opts: HallOptions): HallStage {
       return null;
     },
     sense(x, z) {
+      lastSeen = [x, z];
+      if (blackout > 0) return; // the breaker's just been flipped: everything stays off a beat
       // the side doors swing in when you come up to one (and stay open)
       swings.forEach((sw) => {
         if (Math.hypot(x - hw, z - sw.z) < 1.1) sw.target = 1;
@@ -1464,6 +1576,17 @@ export function buildHall(opts: HallOptions): HallStage {
         sw.open = Math.min(sw.target, sw.open + dt * (opts.reduce ? 10 : 1.6));
         sw.hinge.rotation.y = sw.open * 1.45; // swings in, away from the hall
       });
+      if (blackout > 0 && (blackout -= dt) <= 0 && lastSeen) this.sense(lastSeen[0], lastSeen[1]);
+      if (talking > 0) {
+        talking = Math.max(0, talking - dt);
+        const on = talking > 0 && (opts.reduce || Math.floor(talking * 6) % 2 === 0);
+        intercomLeds.forEach((m) => (m.material = on ? ledTalk : ledLit!));
+      }
+      if (pressT < 1) {
+        pressT = Math.min(1, pressT + dt * (opts.reduce ? 10 : 3));
+        // in and back out: the paddle hinges at its top edge, toward the wall
+        if (paddle) paddle.rotation.x = Math.sin(pressT * Math.PI) * 0.3;
+      }
       if ((clockTick -= dt) <= 0) {
         clockTick = 15;
         drawClock();

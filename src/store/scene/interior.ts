@@ -36,6 +36,7 @@ import { assetUrl } from '../engine/assets';
 import type { DustGrade } from '../lib/dustGrade';
 import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { loadProp } from '../engine/props';
+import { dressGuideRack, type GuideRack } from './guideRack';
 import { ShelfArt } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
 import type { LibraryStats } from '../lib/libraryStats';
@@ -77,7 +78,7 @@ export type InteriorHit =
   | null;
 
 /** Little things to poke at in the front of the store. */
-export type EggId = 'door' | 'open-sign' | 'window' | 'ficus' | 'corner-tv' | 'camera' | 'baskets' | 'bob';
+export type EggId = 'door' | 'open-sign' | 'window' | 'ficus' | 'corner-tv' | 'camera' | 'baskets' | 'bob' | 'spinner';
 /** What a poke did, for SAM's line: e.g. the channel the corner TV landed on. */
 export type PokeResult = { channel?: string; off?: boolean } | void;
 
@@ -270,6 +271,7 @@ const PROP_URL = {
   hightop: `${import.meta.env.BASE_URL}models/props/table.glb`,
   camera: `${import.meta.env.BASE_URL}models/props/camera.glb`,
   pos: `${import.meta.env.BASE_URL}models/props/pos.glb`,
+  spinner: `${import.meta.env.BASE_URL}models/props/spinnerrack.glb`,
 };
 
 export function buildInterior(opts: InteriorOptions): InteriorStage {
@@ -731,10 +733,11 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   }
   const shelfArt = new ShelfArt(inst, byInstance.filter(Boolean));
 
-  // ---- new arrivals wall (left front): newest releases, real box art
-  box(0.3, 2.0, 3.2, lam(0xffffff, { map: repeatOf(peg, 3.2 / 0.5, 2.0 / 0.5) }), -5.7, 1.0, -2.7);
-  block(-5.75, -2.7, 0.5, 3.4);
-  sign('NEW ARRIVALS', 2.4, 0.4, '#a3f7bf', '#0b0c0b', -5.53, 2.35, -2.7, Math.PI / 2, 26);
+  // ---- new arrivals wall (left front): newest releases, real box art, five across and tight, so
+  // the spinner rack fits in beside it
+  box(0.3, 2.0, 2.2, lam(0xffffff, { map: repeatOf(peg, 2.2 / 0.5, 2.0 / 0.5) }), -5.7, 1.0, -2.2);
+  block(-5.75, -2.2, 0.5, 2.4);
+  sign('NEW ARRIVALS', 2.0, 0.36, '#a3f7bf', '#0b0c0b', -5.53, 2.35, -2.2, Math.PI / 2, 26);
   const ARRIVAL_COLORS = [0xef5dff, 0xffd866, 0xa3f7bf, 0x5ac8fa, 0xff9f43, 0x9b8cff, 0xff3c38];
   for (let r = 0; r < 3; r++)
     for (let c = 0; c < 5; c++) {
@@ -742,7 +745,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       const side = lam(ARRIVAL_COLORS[(r * 3 + c) % 7]);
       const face = item ? lam(0xffffff, { map: coverTexture(item, colorFor(item.genre)) }) : side;
       // +x face (index 0) shows the cover toward the room
-      const m = box(0.05, 0.34, 0.25, [face, side, side, side, side, side], -5.53, 0.65 + r * 0.52, -1.5 - c * 0.6);
+      const m = box(0.05, 0.34, 0.25, [face, side, side, side, side, side], -5.53, 0.65 + r * 0.52, -1.4 - c * 0.4);
       if (item) clickables.push({ obj: m, hit: { kind: 'item', item } });
     }
 
@@ -1201,6 +1204,44 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // flush to the wall under the Slay the Spire poster; its RETURNS sign is on the end facing the counter, so leave a gap to read it
   dress(PROP_URL.returncart, W / 2 - 0.35, -6.0, 1.05, -Math.PI / 2, [0.5, 0.9]);
   dress(PROP_URL.baskets, 1.3, -0.35, 0.45, 0.25, [0.5, 0.4], (m) => egg(m, 'baskets')); // by the door, between it and Staff Picks
+
+  // ---- the spinner rack beside New Arrivals (Sam's): strategy guides for the games you quit inside
+  // an hour (the Open Box table's games), over Sam's own invented covers. Click a guide for its game;
+  // anywhere else on the rack gives it a spin.
+  const RACK = { x: -5.22, z: -3.85 };
+  block(RACK.x, RACK.z, 0.45, 0.45);
+  const rackStandIn = [
+    box(0.03, 1.4, 0.03, lam(0x2a2a2a), RACK.x, 0.7, RACK.z),
+    ...[0.48, 0.84, 1.2].map((y, i) => box(0.3, 0.3, 0.3, lam([0xef5dff, 0xffd866, 0xa3f7bf][i]), RACK.x, y, RACK.z)),
+  ];
+  let guideRack: GuideRack | null = null;
+  let rackSpin = 0;
+  // turned a quarter so its first face (your first guides) looks into the room
+  loadProp(PROP_URL.spinner, { place: { at: [RACK.x, RACK.z], height: 1.46, rotateY: Math.PI / 2 } }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    rackStandIn.forEach((m) => (m.visible = false));
+    scene.add(model);
+    guideRack = dressGuideRack(model, opts.openBox ?? [], (it) => colorFor(it.genre));
+    guideRack.pockets.forEach(({ obj, item }) => item && clickables.push({ obj, hit: { kind: 'item', item } }));
+    egg(model, 'spinner');
+  });
+  const spinRack = (car: THREE.Object3D) => {
+    if (reduce) {
+      car.rotation.y += Math.PI / 2; // a quarter turn, no spin
+      return;
+    }
+    const turning = rackSpin > 0;
+    rackSpin = Math.min(9, rackSpin + 5);
+    if (turning) return; // already going: just faster
+    anims.push((dt) => {
+      car.rotation.y += rackSpin * dt;
+      rackSpin *= Math.exp(-dt * 1.1);
+      if (rackSpin > 0.05) return true;
+      rackSpin = 0;
+      return false;
+    });
+  };
   dress(PROP_URL.hightop, -3.1, -D + 0.55, 1.05, 0, [0.8, 0.8]); // beside the arcade cabinets
   dress(PROP_URL.watercooler, -2.45, -D + 0.35, 1.25, 0, [0.5, 0.45]); // under the poster
   dress(PROP_URL.gumball, -1.8, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // the other side of the water cooler
@@ -2282,6 +2323,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       if (id === 'ficus' && obj) wobble(obj, 'sway', 1.2);
       if (id === 'baskets' && obj) wobble(obj, 'hop', 0.6);
       if (id === 'camera' && obj) wobble(obj, 'pan', 1.6);
+      if (id === 'spinner' && guideRack?.carousel) spinRack(guideRack.carousel);
       if (id === 'corner-tv') {
         channel = (channel + 1) % CHANNELS.length;
         osd = 2.2;
@@ -2458,6 +2500,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       trailer.dispose();
       window.clearInterval(skyClock);
       shelfArt.dispose();
+      guideRack?.dispose();
       backroom.dispose();
       clerk.dispose();
       alive = false;

@@ -39,6 +39,7 @@ export function applyPS1Material(root: THREE.Object3D, options: PS1Options = {})
     map.needsUpdate = true;
 
     const mat = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, flatShading: flat });
+    mat.name = old.name; // callers find parts by material name (the spinner rack's magazines)
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uSnapRes = { value: snapRes };
       shader.uniforms.uDither = { value: dither ? 1 : 0 };
