@@ -6,7 +6,9 @@ import React, {
   useEffect,
   useContext,
   useCallback,
+  useRef,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Session, User, Provider } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -45,6 +47,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [isLoading, setIsLoading] = useState(true);
 
   const clearError = useCallback(() => setError(null), []);
+
+  // Cached data belongs to one account: drop it when that account signs out (here
+  // or in another tab) or a different account signs in, so the next person on a
+  // shared browser never sees the previous player's library, even briefly.
+  const queryClient = useQueryClient();
+  const lastUserId = useRef<string | null>(null);
+  const forgetCachedData = useCallback((nextUserId: string | null) => {
+    if (lastUserId.current && lastUserId.current !== nextUserId) queryClient.clear();
+    lastUserId.current = nextUserId;
+  }, [queryClient]);
 
   // Consolidated signInWithProvider function that includes the logic from src/utils/auth/signInWithProvider.ts
   const signInWithProvider = useCallback(async (
@@ -125,13 +137,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     } finally {
       setIsLoading(false);
     }
-  }, [clearError, user?.id, session]);
+  }, [clearError, user?.id]);
 
   // Sign out
   const signOut = useCallback(async () => {
     try {
       setIsLoading(true);
       await supabase.auth.signOut();
+      forgetCachedData(null);
       
       // Clear auth state and data
       setStatus(AuthStatus.UNAUTHENTICATED);
@@ -151,14 +164,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [forgetCachedData]);
 
   // Authentication state management using the simplified three-state system
   useEffect(() => {
     // Set up the auth state change listener first
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, currentSession) => {
-        
+        forgetCachedData(currentSession?.user.id ?? null);
 
         if (currentSession) {
           setStatus(AuthStatus.AUTHENTICATED);
@@ -196,6 +209,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           // Update auth state in storage
           AuthStorage.setAuthState(AuthState.UNAUTHENTICATED);
         } else {
+          lastUserId.current = data.session.user.id;
           setStatus(AuthStatus.AUTHENTICATED);
           setSession(data.session);
           setUser(data.session.user);
@@ -221,7 +235,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return () => {
       subscription.unsubscribe();
     };
-  }, []);
+  }, [forgetCachedData]);
 
   const contextValue = {
     status,

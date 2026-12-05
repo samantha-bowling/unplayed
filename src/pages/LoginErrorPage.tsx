@@ -8,19 +8,7 @@ import { motion } from 'framer-motion';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { useAuth, AuthStatus } from '@/context/AuthContext';
 import { AuthLayout } from '@/layouts';
-
-const LOGIN_ERROR_MESSAGES: Record<string, string> = {
-  unknown_error: 'Something went wrong while signing you in. Please try again.',
-  access_denied: 'Sign-in was cancelled or not allowed. Please try again.',
-  server_error: 'The sign-in service had a problem. Please try again in a few minutes.',
-  temporarily_unavailable: 'Sign-in is temporarily unavailable. Please try again in a few minutes.',
-  bad_oauth_state: 'The sign-in took too long or was opened from an old page. Please try again.',
-  bad_oauth_callback: 'The sign-in reply was incomplete. Please try again.',
-  flow_state_expired: 'The sign-in took too long. Please try again.',
-  flow_state_not_found: 'The sign-in was opened from an old page. Please try again.',
-  session_expired: 'Your session expired. Please sign in again.',
-  token_generation_error: 'We could not create your session. Please try again.',
-};
+import { authErrorMessage, cleanAuthErrorCode } from '@/lib/auth-errors';
 
 const LoginErrorPage = () => {
   const navigate = useNavigate();
@@ -31,9 +19,8 @@ const LoginErrorPage = () => {
 
   // Error details from the URL. Only the code is used, mapped to fixed text:
   // showing free text from a link let anyone put their own message on our domain.
-  const rawCode = searchParams.get('error_code') || searchParams.get('error') || 'unknown_error';
-  const errorCode = /^[a-z0-9_]{1,64}$/i.test(rawCode) ? rawCode : 'unknown_error';
-  const errorMessage = LOGIN_ERROR_MESSAGES[errorCode] ?? LOGIN_ERROR_MESSAGES.unknown_error;
+  const errorCode = cleanAuthErrorCode(searchParams.get('error_code') || searchParams.get('error'));
+  const errorMessage = authErrorMessage(errorCode);
   const rawId = searchParams.get('error_id');
   const errorId = rawId && /^[\w-]{1,64}$/.test(rawId) ? rawId : null;
     

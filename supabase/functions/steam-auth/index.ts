@@ -172,6 +172,13 @@ async function finishLink(userId: string, raw: unknown): Promise<Response> {
   }
   const steamId = match[1];
 
+  // Every field we rely on must be covered by Steam's signature (Steam signs all of
+  // these; a reply that leaves one out isn't a normal Steam reply).
+  const signed = new Set((p.get("openid.signed") ?? "").split(","));
+  for (const field of ["op_endpoint", "claimed_id", "identity", "return_to", "response_nonce", "assoc_handle"]) {
+    if (!signed.has(field)) return fail("not_verified");
+  }
+
   // Ask Steam whether this assertion is genuine (Steam also refuses a reused one).
   const check = new URLSearchParams();
   for (const [key, value] of p) if (key.startsWith("openid.")) check.set(key, value);
