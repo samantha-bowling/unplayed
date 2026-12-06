@@ -118,7 +118,8 @@ export default {
 			fontFamily: {
 				'mono': ['IBM Plex Mono', 'monospace'],
 				'space': ['Space Grotesk', 'sans-serif'],
-				'vt': ['VT323', 'monospace']
+				'vt': ['VT323', 'monospace'],
+				'pixel': ['"Press Start 2P"', 'monospace']
 			}
 		}
 	},
