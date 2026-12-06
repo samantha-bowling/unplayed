@@ -33,8 +33,10 @@ type OBB = { cx: number; cz: number; hw: number; hd: number; cos: number; sin: n
 
 export const BACKLOG_ROOM = { w: 9, d: 11, h: 2.7 };
 const ROOM = BACKLOG_ROOM;
-export const BACKLOG_LOBBY_D = 6.2;
-const LOBBY_W = 7.6;
+export const BACKLOG_LOBBY_D = 6.4;
+const LOBBY_W = 8.4;
+const VESTIBULE_D = 1.8; // short vestibule behind the Lobby's far wall so Bob's reception office has 1.8m depth!
+const HALL_DOOR_X = -1.65; // Lobby far-wall door to the Rotunda Hall (left of Bob's reception window)
 
 // Polar Wheel Geometry (8 identical 45° sectors around (0, CZ))
 const APOTHEM_IN = 5.0; // inner octagonal Rotunda flat-wall distance
@@ -44,12 +46,12 @@ const R_OUT = APOTHEM_OUT / Math.cos(Math.PI / 8); // ~13.638m
 const R_RING = 9.1; // radial doorway & circular Inchworm ring radius
 const RING_DOOR_HALF = 0.92; // 1.84m wide radial doorways
 const ROT_H = 4.4; // soaring Octagonal Rotunda height
-const CZ = -BACKLOG_LOBBY_D - APOTHEM_OUT; // -18.8m (South outer wall sits flush at z = -6.2!)
+const CZ = -BACKLOG_LOBBY_D - VESTIBULE_D - APOTHEM_OUT; // -20.8m (South Entry Wedge meets vestibule at z = -8.2!)
 
-/** Where you enter the Backlog: inside the Liminal Lobby, centered on the Rotunda axis. */
-export const BACKLOG_ENTRY: [number, number] = [0, -0.85];
-/** Where Bob initially stands: inside the Rotunda near the first year doorway. */
-export const BACKLOG_BOB: [number, number] = [2.2, CZ + 2.1];
+/** Where you enter the Backlog: inside the Liminal Lobby, centered on the emergency exit door. */
+export const BACKLOG_ENTRY: [number, number] = [0, -0.95];
+/** Where Bob initially stands: right behind the Lobby's sliding-glass reception window facing you! */
+export const BACKLOG_BOB: [number, number] = [1.45, -BACKLOG_LOBBY_D - 0.72];
 export const BACKLOG_PALLET: [number, number] = [0, CZ];
 
 // 6 Year Room sector center angles (atan2(x, z - CZ)): SW, W, NW (newest->mid), NE, E, SE (mid->oldest)
@@ -75,6 +77,10 @@ export interface BacklogStage extends Stage {
   portal(pos: THREE.Vector3): number;
   /** Which year room index (0..N-1) the player is in, or -1 if in Lobby / Entry / Rotunda / Planetarium. */
   roomOf(x: number, z: number): number;
+  /** Check in with Bob at reception: buzzes open the Rotunda Hall door (returns true on first check-in). */
+  checkIn(): boolean;
+  /** Whether the player has checked in with Bob at reception yet. */
+  isCheckedIn(): boolean;
   /** Update visibility & lighting for the player's current world position. */
   focus(z: number, x?: number): void;
 }
@@ -291,10 +297,21 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   };
 
   // ============================================================================
-  // 1. NON-DESCRIPT 90s LIMINAL LOBBY (z = 0 to -BACKLOG_LOBBY_D, x = -3.8..+3.8)
+  // 1. NON-DESCRIPT 90s LIMINAL LOBBY (z = 0 to -BACKLOG_LOBBY_D, x = -4.2..+4.2)
   // ============================================================================
   const lobby = new THREE.Group();
   scene.add(lobby);
+  let checkedIn = false;
+  let hallDoorTarget = 0; // 0 = closed/locked, 1 = buzzed open
+  let hallDoorT = 0;
+  let hallDoorPivot: THREE.Group | null = null;
+  const checkIn = () => {
+    if (checkedIn) return false;
+    checkedIn = true;
+    hallDoorTarget = 1;
+    sfx.knock();
+    return true;
+  };
   {
     const lAdd = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0) => {
       const m = new THREE.Mesh(geo, mat);
@@ -336,79 +353,153 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       lAdd(planeGeo(len, 0.05), lRailM, cx, WAINSCOT + 0.025, cz, ry);
       lAdd(planeGeo(len, WAINSCOT), lWainsM(len), cx, WAINSCOT / 2, cz, ry);
     };
-    const lWall = (w: number, x: number, z: number, ry: number, gapAt?: number, gapW = 1.6, beyond: number | null = null) => {
-      const dir = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry));
-      if (gapAt === undefined) {
-        lWallSeg(w, x, z, ry);
-        return null;
-      }
-      const left = w / 2 + gapAt - gapW / 2;
-      const right = w / 2 - gapAt - gapW / 2;
-      lWallSeg(left, x + dir.x * (-w / 2 + left / 2), z + dir.z * (-w / 2 + left / 2), ry);
-      lWallSeg(right, x + dir.x * (w / 2 - right / 2), z + dir.z * (w / 2 - right / 2), ry);
-      lAdd(planeGeo(gapW, ROOM.h - 2.15), lPaintM(gapW, ROOM.h - 2.15), x + dir.x * gapAt, 2.15 + (ROOM.h - 2.15) / 2, z + dir.z * gapAt, ry);
-      if (beyond === null) return null;
-      const through = lAdd(planeGeo(gapW, 2.15), new THREE.MeshBasicMaterial({ color: beyond }), 0, 1.075, 0, ry);
-      through.position.set(x + dir.x * gapAt + Math.sin(ry) * -2.5, 1.075, z + dir.z * gapAt + Math.cos(ry) * -2.5);
-      return through;
-    };
 
-    // Left wall (solid)
-    lWall(BACKLOG_LOBBY_D, -LOBBY_W / 2, -BACKLOG_LOBBY_D / 2, Math.PI / 2);
+    // Left & Right Lobby walls (both solid)
+    lWallSeg(BACKLOG_LOBBY_D, -LOBBY_W / 2, -BACKLOG_LOBBY_D / 2, Math.PI / 2);
+    lWallSeg(BACKLOG_LOBBY_D, LOBBY_W / 2, -BACKLOG_LOBBY_D / 2, -Math.PI / 2);
 
-    // Right wall: split around the recessed Doctor's-Office / Admin Reception sliding glass window
-    const rx = LOBBY_W / 2;
-    const winZ0 = -1.5;
-    const winZ1 = -3.7;
-    const winZc = (winZ0 + winZ1) / 2;
-    const winW = winZ0 - winZ1;
-    lWallSeg(Math.abs(winZ0), rx, winZ0 / 2, -Math.PI / 2);
-    lWallSeg(BACKLOG_LOBBY_D - Math.abs(winZ1), rx, (winZ1 - BACKLOG_LOBBY_D) / 2, -Math.PI / 2);
-    lAdd(planeGeo(winW, WAINSCOT), lWainsM(winW), rx, WAINSCOT / 2, winZc, -Math.PI / 2);
-    lAdd(planeGeo(winW, ROOM.h - 2.05), lPaintM(winW, ROOM.h - 2.05), rx, 2.05 + (ROOM.h - 2.05) / 2, winZc, -Math.PI / 2);
+    // Front wall (z = 0, behind you): real 3D emergency exit door + real 3D EXIT sign!
+    const frontLeft = LOBBY_W / 2 - 0.55;
+    lWallSeg(frontLeft, -0.55 - frontLeft / 2, 0, Math.PI);
+    lWallSeg(frontLeft, 0.55 + frontLeft / 2, 0, Math.PI);
+    lAdd(planeGeo(1.1, ROOM.h - 2.12), lPaintM(1.1, ROOM.h - 2.12), 0, 2.12 + (ROOM.h - 2.12) / 2, 0, Math.PI);
+    // Clickable emergency exit door back to Employee Hall
+    const exitDoorHit = lAdd(boxGeo(1.06, 2.1, 0.14), new THREE.MeshBasicMaterial({ visible: false }), 0, 1.05, -0.04);
+    exits.push(exitDoorHit);
+    loadProp(`${import.meta.env.BASE_URL}models/props/door-emergency.glb`, { place: { at: [0, -0.05], height: 2.12, rotateY: Math.PI }, tint: 0xeae6dc }).then((m) => {
+      if (!m || !alive) return;
+      lobby.add(m);
+    });
+    loadProp(`${import.meta.env.BASE_URL}models/props/exitsign.glb`, { place: { at: [0, -0.07], height: 0.2, y: 2.22, rotateY: Math.PI }, tint: 0xf4f4f4 }).then((m) => {
+      if (!m || !alive) return;
+      lobby.add(m);
+    });
+    const exitGlow = new THREE.PointLight(0x46ff8a, 1.5, 3.6);
+    exitGlow.position.set(0, 2.15, -0.45);
+    lobby.add(exitGlow);
 
-    // Recessed Admin Office behind the sliding glass window
+    // Far wall (z = -BACKLOG_LOBBY_D, straight ahead):
+    // Left-of-center (x = HALL_DOOR_X = -1.65): Door to the Rotunda Hall (buzz-locked until Bob checks you in!)
+    // Right-of-center (x = +0.25..+2.65): Bob's Recessed Sliding-Glass Receptionist Window!
+    const fz = -BACKLOG_LOBBY_D;
+    const hDoorW = 1.24;
+    const hDoorL = HALL_DOOR_X - hDoorW / 2; // -2.27
+    const hDoorR = HALL_DOOR_X + hDoorW / 2; // -1.03
+    const winX0 = 0.25;
+    const winX1 = 2.65;
+    const winXc = (winX0 + winX1) / 2; // +1.45
+    const winW = winX1 - winX0; // 2.4
+    // Solid far-wall segments: [-4.2..-2.27], [-1.03..+0.25], [+2.65..+4.2]
+    lWallSeg(hDoorL - -LOBBY_W / 2, (-LOBBY_W / 2 + hDoorL) / 2, fz, 0);
+    lWallSeg(winX0 - hDoorR, (hDoorR + winX0) / 2, fz, 0);
+    lWallSeg(LOBBY_W / 2 - winX1, (winX1 + LOBBY_W / 2) / 2, fz, 0);
+    // Above the hall door & above/below the reception window
+    lAdd(planeGeo(hDoorW, ROOM.h - 2.15), lPaintM(hDoorW, ROOM.h - 2.15), HALL_DOOR_X, 2.15 + (ROOM.h - 2.15) / 2, fz, 0);
+    lAdd(planeGeo(winW, WAINSCOT), lWainsM(winW), winXc, WAINSCOT / 2, fz, 0);
+    lAdd(planeGeo(winW, ROOM.h - 2.05), lPaintM(winW, ROOM.h - 2.05), winXc, 2.05 + (ROOM.h - 2.05) / 2, fz, 0);
+
+    // Rotunda Hall Door (hinged on left jamb; swings open when Bob buzzes you in!)
+    const archTex = canvasTexture(148, 26, (g, w, h) => {
+      px(g, '#2e241b', 0, 0, w, h);
+      g.strokeStyle = '#b89b5e';
+      g.lineWidth = 2;
+      g.strokeRect(2, 2, w - 4, h - 4);
+      g.fillStyle = '#f2ead4';
+      g.font = 'bold 11px monospace';
+      g.textAlign = 'center';
+      g.fillText('THE ARCHIVES', w / 2, 17);
+    });
+    lAdd(planeGeo(1.18, 0.2), lam(0xffffff, { map: archTex }), HALL_DOOR_X, 2.38, fz + 0.02);
+
+    hallDoorPivot = new THREE.Group();
+    hallDoorPivot.position.set(hDoorL, 0, fz);
+    lobby.add(hallDoorPivot);
+    const doorSlab = new THREE.Mesh(boxGeo(hDoorW - 0.04, 2.12, 0.06), lam(0x6e543a));
+    doorSlab.position.set(hDoorW / 2, 1.06, 0);
+    hallDoorPivot.add(doorSlab);
+    const doorKnob = new THREE.Mesh(boxGeo(0.06, 0.06, 0.14), lam(0xd9a73e));
+    doorKnob.position.set(hDoorW - 0.14, 1.0, 0.04);
+    hallDoorPivot.add(doorKnob);
+    loadProp(`${import.meta.env.BASE_URL}models/props/door-standard.glb`, { place: { at: [hDoorW / 2, 0], height: 2.12, rotateY: 0 }, tint: 0xeae4d6 }).then((m) => {
+      if (!m || !alive || !hallDoorPivot) return;
+      doorSlab.visible = false;
+      doorKnob.visible = false;
+      hallDoorPivot.add(m);
+    });
+    heroToys.push({
+      obj: hallDoorPivot,
+      hit: {
+        kind: 'note',
+        label: 'Archives hall door',
+        lines: ['The door is buzz-locked from inside.', 'Check in with Bob at the reception window first.'],
+      },
+      act: () => {
+        if (!checkedIn) sfx.knock();
+      },
+    });
+
+    // Short Vestibule connecting Lobby Hall Door (x = -1.65, z = -6.4) to Entry Wedge Arch (x = 0, z = -8.2)
     {
-      const offD = 1.65;
-      const offW = 2.6;
+      const vz0 = fz; // -6.4
+      const vz1 = fz - VESTIBULE_D; // -8.2
+      const vzc = (vz0 + vz1) / 2;
+      const vw = 3.2; // x = -2.4..+0.8
+      const vxc = -0.8;
+      const vf = lAdd(planeGeo(vw, VESTIBULE_D), lam(0xffffff, { map: baseCarpet }), vxc, 0, vzc);
+      vf.rotation.x = -Math.PI / 2;
+      const vc = lAdd(planeGeo(vw, VESTIBULE_D), lam(0xffffff, { map: baseCeil }), vxc, ROOM.h, vzc);
+      vc.rotation.x = Math.PI / 2;
+      // Left & right vestibule walls
+      lWallSeg(VESTIBULE_D, vxc - vw / 2, vzc, Math.PI / 2);
+      lWallSeg(VESTIBULE_D, vxc + vw / 2, vzc, -Math.PI / 2);
+      // Vestibule far wall at z = -8.2 (open at x ∈ [-0.8, +0.8] into the Funneling Entry Wedge!)
+      lWallSeg(1.6, -1.6, vz1, 0);
+      lAdd(planeGeo(1.6, ROOM.h - 2.15), lPaintM(1.6, ROOM.h - 2.15), 0, 2.15 + (ROOM.h - 2.15) / 2, vz1, 0);
+    }
+
+    // ---- Bob's Recessed 90s Admin / Doctor's-Office Receptionist Window (straight ahead on far wall!)
+    {
+      const offD = 1.65; // z = -6.4..-8.05
+      const offW = 2.8;
       const offWallM = lam(0xc8c0ae);
-      lAdd(planeGeo(offW, 2.55), offWallM, rx + offD, 1.275, winZc, -Math.PI / 2);
-      lAdd(planeGeo(offD, 2.55), offWallM, rx + offD / 2, 1.275, winZc + offW / 2, Math.PI);
-      lAdd(planeGeo(offD, 2.55), offWallM, rx + offD / 2, 1.275, winZc - offW / 2, 0);
-      const oFloor = lAdd(planeGeo(offD, offW), lam(0x7d7668), rx + offD / 2, 0.01, winZc);
+      lAdd(planeGeo(offW, 2.55), offWallM, winXc, 1.275, fz - offD, 0); // back office wall
+      lAdd(planeGeo(offD, 2.55), offWallM, winXc - offW / 2, 1.275, fz - offD / 2, Math.PI / 2); // left office wall
+      lAdd(planeGeo(offD, 2.55), offWallM, winXc + offW / 2, 1.275, fz - offD / 2, -Math.PI / 2); // right office wall
+      const oFloor = lAdd(planeGeo(offW, offD), lam(0x7d7668), winXc, 0.01, fz - offD / 2);
       oFloor.rotation.x = -Math.PI / 2;
-      const oCeil = lAdd(planeGeo(offD, offW), lam(0x9a9484), rx + offD / 2, 2.55, winZc);
+      const oCeil = lAdd(planeGeo(offW, offD), lam(0x9a9484), winXc, 2.55, fz - offD / 2);
       oCeil.rotation.x = Math.PI / 2;
 
-      const offLight = new THREE.PointLight(0xffe0a8, 2.4, 3.8);
-      offLight.position.set(rx + 0.78, 1.75, winZc);
+      const offLight = new THREE.PointLight(0xffe4b2, 3.0, 4.2);
+      offLight.position.set(winXc, 1.88, fz - 0.72);
       lobby.add(offLight);
 
-      lAdd(boxGeo(0.72, 0.05, 1.9), lam(0x7c6248), rx + 0.56, 0.76, winZc);
-      lAdd(boxGeo(0.68, 0.74, 0.42), lam(0x634d38), rx + 0.56, 0.37, winZc - 0.68);
-      lAdd(boxGeo(0.48, 1.32, 0.42), lam(0x7d8078), rx + 1.28, 0.66, winZc + 0.82);
-      lAdd(planeGeo(0.32, 0.24), new THREE.MeshBasicMaterial({ color: 0x3ef08a, fog: false }), rx + 0.55, 1.04, winZc - 0.15, -Math.PI / 2);
-      loadProp(`${import.meta.env.BASE_URL}models/props/crt.glb`, { place: { at: [rx + 0.7, winZc - 0.15], height: 0.42, rotateY: -Math.PI / 2, y: 0.78 }, tint: 0xeae4d6 }).then((m) => {
-        if (!m || !alive) return;
-        lobby.add(m);
-      });
+      // Office desk & filing cabinet behind the glass (Bob stands behind the desk facing +Z!)
+      lAdd(boxGeo(2.2, 0.05, 0.62), lam(0x7c6248), winXc, 0.76, fz - 0.36);
+      lAdd(boxGeo(0.45, 1.32, 0.45), lam(0x7d8078), winXc + 0.95, 0.66, fz - 1.28);
+      // Small glowing desktop CRT on Bob's left side of the desk
+      lAdd(boxGeo(0.36, 0.3, 0.32), lam(0xd4ccb8), winXc - 0.72, 0.94, fz - 0.36);
+      lAdd(planeGeo(0.28, 0.21), new THREE.MeshBasicMaterial({ color: 0x3ef08a, fog: false }), winXc - 0.72, 0.95, fz - 0.195, 0);
 
+      // Projecting laminate check-in counter ledge + brushed aluminum sliding window frame
       const alum = lam(0xb8bec6);
-      lAdd(boxGeo(0.38, 0.05, winW + 0.14), lam(0x8a6d4f), rx - 0.08, 0.945, winZc);
-      obstacles.push([rx - 0.32, rx + 0.2, winZ1 - 0.1, winZ0 + 0.1]);
-      lAdd(boxGeo(0.08, 0.04, winW + 0.04), alum, rx, 2.05, winZc);
-      lAdd(boxGeo(0.08, 0.03, winW + 0.04), alum, rx, 0.975, winZc);
-      lAdd(boxGeo(0.08, 1.1, 0.04), alum, rx, 1.51, winZ0);
-      lAdd(boxGeo(0.08, 1.1, 0.04), alum, rx, 1.51, winZ1);
+      lAdd(boxGeo(winW + 0.14, 0.05, 0.38), lam(0x8a6d4f), winXc, 0.945, fz + 0.08);
+      obstacles.push([winX0 - 0.1, winX1 + 0.1, fz - 0.1, fz + 0.32]);
+      lAdd(boxGeo(winW + 0.04, 0.04, 0.08), alum, winXc, 2.05, fz);
+      lAdd(boxGeo(winW + 0.04, 0.03, 0.08), alum, winXc, 0.975, fz);
+      lAdd(boxGeo(0.04, 1.1, 0.08), alum, winX0, 1.51, fz);
+      lAdd(boxGeo(0.04, 1.1, 0.08), alum, winX1, 1.51, fz);
 
-      const glassM = new THREE.MeshLambertMaterial({ color: 0xd8ece6, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
+      // Two overlapping frosted/tinted sliding glass panes — left pane slid open so Bob can talk to you!
+      const glassM = new THREE.MeshLambertMaterial({ color: 0xd8ece6, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
       const paneW = winW * 0.52;
-      lAdd(planeGeo(paneW, 1.04), glassM, rx - 0.015, 1.51, winZ0 - paneW / 2, -Math.PI / 2);
-      lAdd(boxGeo(0.015, 1.04, 0.025), alum, rx - 0.015, 1.51, winZ0 - paneW);
-      lAdd(planeGeo(paneW, 1.04), glassM, rx + 0.015, 1.51, winZ1 + paneW / 2 + 0.28, -Math.PI / 2);
-      lAdd(boxGeo(0.015, 1.04, 0.025), alum, rx + 0.015, 1.51, winZ1 + 0.28);
-      lAdd(boxGeo(0.02, 0.14, 0.025), alum, rx - 0.01, 1.48, winZ1 + 0.34);
+      lAdd(planeGeo(paneW, 1.04), glassM, winX1 - paneW / 2, 1.51, fz + 0.015, 0);
+      lAdd(boxGeo(0.025, 1.04, 0.015), alum, winX1 - paneW, 1.51, fz + 0.015);
+      lAdd(planeGeo(paneW, 1.04), glassM, winX0 + paneW / 2 + 0.38, 1.51, fz - 0.015, 0);
+      lAdd(boxGeo(0.025, 1.04, 0.015), alum, winX0 + 0.38, 1.51, fz - 0.015);
+      lAdd(boxGeo(0.025, 0.14, 0.02), alum, winX0 + 0.44, 1.48, fz + 0.01);
 
+      // "RECEPTION · CHECK IN HERE" sign on the right glass pane + clickable brass call bell on the ledge
       const recSignTex = canvasTexture(112, 64, (g, w, h) => {
         px(g, '#f4efd8', 0, 0, w, h);
         px(g, '#283645', 0, 0, w, 18);
@@ -416,17 +507,17 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.font = 'bold 10px monospace';
         g.textAlign = 'center';
         g.fillText('ARCHIVES DESK', w / 2, 13);
-        g.fillStyle = '#a32624';
+        g.fillStyle = '#1b5e3a';
         g.font = 'bold 12px monospace';
-        g.fillText('BACK IN 5 MIN', w / 2, 36);
+        g.fillText('CHECK IN HERE', w / 2, 36);
         g.fillStyle = '#2b2a26';
         g.font = 'bold 9px monospace';
         g.fillText('RING BELL FOR BOB', w / 2, 54);
       });
-      lAdd(planeGeo(0.46, 0.26), lam(0xffffff, { map: recSignTex }), rx - 0.03, 1.48, winZ0 - 0.52, -Math.PI / 2);
+      lAdd(planeGeo(0.46, 0.26), lam(0xffffff, { map: recSignTex }), winX1 - 0.52, 1.48, fz + 0.03, 0);
 
       const bellGroup = new THREE.Group();
-      bellGroup.position.set(rx - 0.16, 0.97, winZ1 + 0.22);
+      bellGroup.position.set(winX0 + 0.24, 0.97, fz + 0.16);
       lobby.add(bellGroup);
       const brassM = lam(0xd9a73e);
       const bellBase = new THREE.Mesh(boxGeo(0.11, 0.02, 0.11), lam(0x222328));
@@ -438,125 +529,72 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const bellPin = new THREE.Mesh(boxGeo(0.018, 0.018, 0.018), brassM);
       bellPin.position.y = 0.072;
       bellGroup.add(bellPin);
-      const recHit = new THREE.Mesh(boxGeo(0.4, 1.15, winW), new THREE.MeshBasicMaterial({ visible: false }));
-      recHit.position.set(rx - 0.12, 1.48, winZc);
+
+      // Click target covering the reception bell & counter ledge (leaves Bob directly clickable behind the open glass too!)
+      const recHit = new THREE.Mesh(boxGeo(winW, 0.28, 0.42), new THREE.MeshBasicMaterial({ visible: false }));
+      recHit.position.set(winXc, 1.04, fz + 0.14);
       lobby.add(recHit);
       heroToys.push({
         obj: recHit,
         hit: {
           kind: 'note',
-          label: 'Reception desk bell',
+          label: 'Check in with Bob',
           lines: [
-            '*DING!*',
-            'Behind the sliding glass, a beige CRT hums quietly. Nobody comes.',
-            'A yellowed sticky note on the window reads: "BACK IN 5 MIN (1998)."',
+            '*DING! — BZZZZT!*',
+            'Bob: "Name? Doesn\'t matter. You\'re checked in."',
+            'Bob: "I buzzed the Archives door open. Try not to step on the inchworm."',
           ],
         },
-        act: () => sfx.knock(),
+        act: () => {
+          checkIn();
+        },
       });
     }
 
-    // Front wall: return doorway back to the Employee Hall + green EXIT sign
-    const hallBack = lWall(LOBBY_W, 0, 0, Math.PI, -BACKLOG_ENTRY[0], 1.1, 0xd9d6cc);
-    if (hallBack) exits.push(hallBack);
-    const exitTex = canvasTexture(48, 16, (g, w, h) => {
-      px(g, '#0b1b0e', 0, 0, w, h);
-      g.fillStyle = '#46ff8a';
-      g.font = 'bold 12px monospace';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText('EXIT', w / 2, h / 2 + 1);
-    });
-    exits.push(lAdd(planeGeo(0.46, 0.16), new THREE.MeshBasicMaterial({ map: exitTex, fog: false }), BACKLOG_ENTRY[0], 2.34, -0.02, Math.PI));
-
-    // Far wall (z = -6.2): centered 1.6m archway into the Funneling Entry Wedge!
-    lWall(LOBBY_W, 0, -BACKLOG_LOBBY_D, 0, 0, 1.6, null);
-
-    // Ceiling troffers
+    // Two quiet warm fluorescent ceiling panels
     const lobbyTube = new THREE.MeshBasicMaterial({ color: 0xfef8e6, fog: false });
-    [-2.0, -4.4].forEach((tz) => {
+    [-2.0, -4.5].forEach((tz) => {
       const t = lAdd(planeGeo(1.4, 0.6), lobbyTube, 0, ROOM.h - 0.01, tz);
       t.rotation.x = Math.PI / 2;
     });
 
-    // 90s Black-Felt Letterboard Directory on far-left wall beside the archway
-    const dirTex = canvasTexture(180, 220, (g, w, h) => {
+    // ---- LEFT WALL (x = -4.2): Vending + Madame Poussière (front-left) | Directory HIGH UP over Coffee Bar (back-left) | Hanging CRT TV!
+    // Directory moved HIGH UP (y = 1.90, height = 0.96 -> bottom at 1.42m, well clear of the 0.95m wood wainscot trim!)
+    const dirTex = canvasTexture(180, 200, (g, w, h) => {
       px(g, '#523b26', 0, 0, w, h);
       px(g, '#16171a', 8, 8, w - 16, h - 16);
       for (let y = 14; y < h - 12; y += 6) px(g, '#1f2126', 10, y, w - 20, 1);
       g.fillStyle = '#ffd866';
       g.font = 'bold 13px monospace';
       g.textAlign = 'center';
-      g.fillText('THE ARCHIVES', w / 2, 28);
+      g.fillText('THE ARCHIVES', w / 2, 26);
       g.fillStyle = '#d4cfc2';
       g.font = 'bold 9px monospace';
-      g.fillText('ROTUNDA DIRECTORY', w / 2, 42);
-      px(g, '#8e794c', 18, 49, w - 36, 2);
+      g.fillText('ROTUNDA DIRECTORY', w / 2, 39);
+      px(g, '#8e794c', 18, 46, w - 36, 2);
       g.textAlign = 'left';
-      g.font = 'bold 9.5px monospace';
+      g.font = 'bold 9px monospace';
       const rows: Array<[string, string]> = [
+        ['RECEPTION (BOB)', 'DESK'],
         ['MADAME POUSSIERE', 'LOBBY'],
         ['LIBRARY ROTUNDA', 'CENTER'],
         ...years.map((y, idx) => [`WEDGE ${y}`, idx === 0 ? 'RECV' : idx < Math.ceil(N * 0.65) ? 'CLRN' : 'VAULT'] as [string, string]),
         ['PLANETARIUM', 'NORTH'],
       ];
       rows.slice(0, 9).forEach(([l, r], i) => {
-        const yy = 66 + i * 16;
-        g.fillStyle = i === 0 ? '#a3f7bf' : i === 1 ? '#ffd866' : i === rows.length - 1 ? '#5ac8fa' : '#f2efe6';
-        g.fillText(l, 15, yy);
+        const yy = 62 + i * 14.5;
+        g.fillStyle = i === 0 ? '#ffd866' : i === 1 ? '#a3f7bf' : i === rows.length - 1 ? '#5ac8fa' : '#f2efe6';
+        g.fillText(l, 14, yy);
         g.textAlign = 'right';
         g.fillStyle = '#b9b2a0';
-        g.fillText(r, w - 15, yy);
+        g.fillText(r, w - 14, yy);
         g.textAlign = 'left';
       });
     });
-    lAdd(planeGeo(1.05, 1.28), lam(0xffffff, { map: dirTex }), -1.95, 1.56, -BACKLOG_LOBBY_D + 0.02);
+    lAdd(planeGeo(1.1, 0.96), lam(0xffffff, { map: dirTex }), -LOBBY_W / 2 + 0.02, 1.9, -4.35, Math.PI / 2);
 
-    const archTex = canvasTexture(148, 26, (g, w, h) => {
-      px(g, '#2e241b', 0, 0, w, h);
-      g.strokeStyle = '#b89b5e';
-      g.lineWidth = 2;
-      g.strokeRect(2, 2, w - 4, h - 4);
-      g.fillStyle = '#f2ead4';
-      g.font = 'bold 11px monospace';
-      g.textAlign = 'center';
-      g.fillText('THE ROTUNDA', w / 2, 17);
-    });
-    lAdd(planeGeo(1.25, 0.22), lam(0xffffff, { map: archTex }), 0, 2.38, -BACKLOG_LOBBY_D + 0.02);
-
-    // Waiting-room props (new custom Lobby assets + reused props!)
-    const placeLobbyProp = (file: string, x: number, z: number, height: number, rotateY = 0, y = 0, rect?: Rect) => {
-      if (rect) obstacles.push(rect);
-      loadProp(`${import.meta.env.BASE_URL}models/props/${file}.glb`, { place: { at: [x, z], height, rotateY, y }, tint: 0xeee8dc }).then((m) => {
-        if (!m || !alive) return;
-        lobby.add(m);
-      });
-    };
-    // Left wall: Waiting Lounge (ficus, lobby bench, coffee table + newspaper, armchair, small wastebasket, framed art 1 & 2)
-    placeLobbyProp('ficus', -3.15, -0.95, 1.75, 0.4, 0, [-3.7, -2.6, -1.5, -0.45]);
-    placeLobbyProp('lobbybench', -3.28, -2.75, 0.85, Math.PI / 2, 0, [-3.75, -2.85, -3.7, -1.8]);
-    placeLobbyProp('lobbytable', -2.05, -2.75, 0.48, Math.PI / 2, 0, [-2.42, -1.68, -3.28, -2.22]);
-    placeLobbyProp('newspaper', -2.02, -2.72, 0.045, 0.35, 0.48);
-    placeLobbyProp('lobbychair', -3.18, -4.45, 0.88, Math.PI / 2 + 0.25, 0, [-3.65, -2.72, -4.9, -4.0]);
-    placeLobbyProp('smalltrashcan', -3.35, -5.3, 0.42, 0.2, 0, [-3.65, -3.05, -5.58, -5.02]);
-    // Framed waiting-room wall art on the left wall
-    placeLobbyProp('art1', -3.72, -2.35, 0.88, Math.PI / 2, 1.38);
-    placeLobbyProp('art2', -3.72, -4.25, 0.86, Math.PI / 2, 1.38);
-
-    // Hanging Corner CRT TV in the back-left corner (tilted down toward the waiting lounge)
+    // Real Hanging Corner CRT TV (using the exact store crt.glb ceiling mount + decal screen config!)
     {
-      const tvX = -3.1;
-      const tvY = 2.02;
-      const tvZ = -5.55;
-      const tvRot = Math.PI / 4;
-      // Ceiling mount bracket rod & shelf
-      lAdd(boxGeo(0.05, ROOM.h - tvY - 0.12, 0.05), lam(0x2a2b32), tvX, tvY + 0.12 + (ROOM.h - tvY - 0.12) / 2, tvZ);
-      lAdd(boxGeo(0.56, 0.03, 0.46), lam(0x2a2b32), tvX, tvY - 0.02, tvZ, tvRot);
-      loadProp(`${import.meta.env.BASE_URL}models/props/crt.glb`, { place: { at: [tvX, tvZ], height: 0.44, rotateY: tvRot, y: tvY }, tint: 0xe6e0d4 }).then((m) => {
-        if (!m || !alive) return;
-        lobby.add(m);
-      });
-      // Glowing cyan waiting-room CRT screen overlay
       const tvTex = canvasTexture(128, 96, (g, w, h) => {
         px(g, '#0c2330', 0, 0, w, h);
         for (let y = 0; y < h; y += 3) px(g, 'rgba(90,200,250,0.08)', 0, y, w, 1);
@@ -568,22 +606,52 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.font = 'bold 28px monospace';
         g.fillText('#004', w / 2, 56);
         g.fillStyle = '#a3f7bf';
-        g.font = 'bold 9px monospace';
-        g.fillText('PLEASE WAIT · ARCHIVES', w / 2, 80);
+        g.font = 'bold 8.5px monospace';
+        g.fillText('CHECK IN WITH BOB', w / 2, 80);
       });
-      const tvScreen = lAdd(planeGeo(0.36, 0.27), new THREE.MeshBasicMaterial({ map: tvTex, fog: false }), tvX + Math.sin(tvRot) * 0.21, tvY + 0.22, tvZ + Math.cos(tvRot) * 0.21, tvRot);
-      tvScreen.rotation.x = 0.08;
+      loadProp(`${import.meta.env.BASE_URL}models/props/crt.glb`, {
+        place: { at: [-3.55, -5.75], height: 0.88, y: ROOM.h - 0.88, rotateY: Math.PI / 4 },
+        screens: [{ center: [0.035, 0.595, 0.495], size: [0.75, 0.58], texture: tvTex, decal: 0.14 }],
+        tint: 0xe6e0d4,
+      }).then((m) => {
+        if (!m || !alive) return;
+        lobby.add(m);
+      });
     }
 
-    // Far-right wall: Lobby Coffee Bar + repurposed coffeemaker & mugs!
-    placeLobbyProp('lobbybar', 1.68, -5.68, 0.92, 0, 0, [0.85, 2.52, -6.15, -5.22]);
-    placeLobbyProp('coffeemaker', 1.24, -5.64, 0.36, 0.15, 0.92);
-    placeLobbyProp('mug1', 1.76, -5.54, 0.11, 0.4, 0.92);
-    placeLobbyProp('mug2', 2.04, -5.66, 0.11, -0.5, 0.92);
+    const placeLobbyProp = (file: string, x: number, z: number, height: number, rotateY = 0, y = 0, rect?: Rect) => {
+      if (rect) obstacles.push(rect);
+      loadProp(`${import.meta.env.BASE_URL}models/props/${file}.glb`, { place: { at: [x, z], height, rotateY, y }, tint: 0xeee8dc }).then((m) => {
+        if (!m || !alive) return;
+        lobby.add(m);
+      });
+    };
 
-    // Right wall: Vending Machine standing hilariously shoulder-to-shoulder with Madame Poussière!
-    placeLobbyProp('vending', 3.22, -4.32, 1.85, -Math.PI / 2, 0, [2.75, 3.75, -4.82, -3.82]);
-    placeLobbyProp('trashcan', 3.2, -0.8, 0.68, 0, 0, [2.8, 3.75, -1.2, -0.4]);
+    // LEFT WALL: Vending Machine next to Madame Poussière (front-left) + Coffee Bar directly under the Directory (back-left)!
+    placeLobbyProp('vending', -3.62, -1.02, 1.85, Math.PI / 2, 0, [-4.15, -3.12, -1.52, -0.52]);
+    // Coffee Bar directly underneath the Directory board (x = -3.72, z = -4.35)
+    placeLobbyProp('lobbybar', -3.72, -4.35, 0.92, Math.PI / 2, 0, [-4.18, -3.26, -5.22, -3.48]);
+    placeLobbyProp('coffeemaker', -3.68, -3.95, 0.36, Math.PI / 2 + 0.12, 0.92);
+    placeLobbyProp('mug1', -3.6, -4.45, 0.11, 0.4, 0.92);
+    placeLobbyProp('mug2', -3.7, -4.72, 0.11, -0.5, 0.92);
+
+    // RIGHT & FRONT-RIGHT CORNER: L-Shaped Waiting Lounge!
+    // Potted ficus in the intersecting front-right corner
+    placeLobbyProp('ficus', 3.55, -0.68, 1.75, -0.4, 0, [3.05, 4.15, -1.2, -0.18]);
+    // Bench 1 along front-right wall + Art 1 centered directly above it
+    placeLobbyProp('lobbybench', 1.95, -0.52, 0.85, Math.PI, 0, [1.05, 2.85, -0.92, -0.1]);
+    placeLobbyProp('art1', 1.95, -0.06, 0.86, Math.PI, 1.48);
+    // Bench 2 along right wall + Art 2 centered directly above it
+    placeLobbyProp('lobbybench', 3.68, -2.45, 0.85, -Math.PI / 2, 0, [3.28, 4.15, -3.35, -1.55]);
+    placeLobbyProp('art2', 4.14, -2.45, 0.86, -Math.PI / 2, 1.48);
+    // Coffee Table + Newspaper surrounded by the 2 benches & 2 additional chairs
+    placeLobbyProp('lobbytable', 2.05, -2.45, 0.48, 0, 0, [1.55, 2.55, -2.82, -2.08]);
+    placeLobbyProp('newspaper', 2.08, -2.42, 0.045, 0.35, 0.48);
+    placeLobbyProp('lobbychair', 0.88, -2.45, 0.88, Math.PI / 2 - 0.12, 0, [0.48, 1.28, -2.85, -2.05]);
+    placeLobbyProp('lobbychair', 2.05, -3.72, 0.88, 0.14, 0, [1.65, 2.45, -4.12, -3.32]);
+    // Spinning Magazine Rack & small wastebasket near the seating area
+    placeLobbyProp('spinnerrack', 3.52, -4.55, 1.65, -0.3, 0, [3.12, 3.95, -4.95, -4.15]);
+    placeLobbyProp('smalltrashcan', 3.65, -5.55, 0.42, 0.2, 0, [3.38, 3.95, -5.85, -5.25]);
   }
 
   // ============================================================================
@@ -1243,10 +1311,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     planetariumAt: { backZ: CZ - APOTHEM_OUT, doorX: 0 },
     fortunePlacement: {
       parent: lobby,
-      x: 3.18,
-      z: -5.42,
-      ry: -Math.PI / 2 - 0.14,
-      blockRect: [2.68, 3.75, -5.95, -4.88],
+      x: -3.62,
+      z: -2.18,
+      ry: Math.PI / 2,
+      blockRect: [-4.15, -3.12, -2.72, -1.64],
     },
   });
 
@@ -1285,7 +1353,16 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     if (z > -BACKLOG_LOBBY_D - 0.08) {
       if (Math.abs(x) > LOBBY_W / 2 - r) return true;
       if (z > -r && Math.abs(x - BACKLOG_ENTRY[0]) > 0.5) return true;
-      if (z < -BACKLOG_LOBBY_D + r && Math.abs(x) > 0.72) return true;
+      if (z < -BACKLOG_LOBBY_D + r) {
+        // Must check in with Bob before the Archives Hall door unlocks!
+        if (!checkedIn || Math.abs(x - HALL_DOOR_X) > 0.56) return true;
+      }
+      return false;
+    }
+    // 3b. Short Vestibule connecting Lobby Hall Door (z = -6.4) to Entry Wedge Arch (z = -8.2)
+    if (z > -BACKLOG_LOBBY_D - VESTIBULE_D - 0.06) {
+      if (x < -2.4 + r || x > 0.8 - r) return true;
+      if (z < -BACKLOG_LOBBY_D - VESTIBULE_D + r && Math.abs(x) > 0.72) return true;
       return false;
     }
     // 4. Planetarium Dome beyond North outer wall (z < CZ - APOTHEM_OUT)
@@ -1420,9 +1497,16 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     blocked,
     portal,
     roomOf,
+    checkIn,
+    isCheckedIn: () => checkedIn,
     focus,
     update(dt, t) {
       if (portalCooldown > 0) portalCooldown = Math.max(0, portalCooldown - dt);
+      if (hallDoorPivot && hallDoorT !== hallDoorTarget) {
+        hallDoorT = Math.min(1, hallDoorT + dt * 2.2);
+        const e = hallDoorT * hallDoorT * (3 - 2 * hallDoorT);
+        hallDoorPivot.rotation.y = e * Math.PI * 0.52;
+      }
       toyBox.update(dt, t);
       if (!opts.controlled) {
         const sway = Math.sin(t * 0.2) * 0.25;
