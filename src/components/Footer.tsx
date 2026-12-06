@@ -44,7 +44,7 @@ const Footer = () => {
   }
   
   return (
-    <footer className="relative z-10 mt-10 w-full border-t-[3px] border-[#2E352F] bg-[#070807] font-mono">
+    <footer className="relative z-10 w-full border-t-[3px] border-[#2E352F] bg-[#070807] font-mono">
       <div className="mx-auto flex max-w-[1240px] flex-col gap-4 px-4 py-6 md:flex-row md:items-center md:justify-between md:px-8">
         <p className="text-xs leading-relaxed tracking-wide text-[#6B756D]">
           NOT AFFILIATED WITH VALVE OR STEAM. YOUR BACKLOG IS YOUR OWN FAULT.

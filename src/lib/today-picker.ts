@@ -1,0 +1,217 @@
+import type { Inventory, StoreItem } from '@/store/data/inventory';
+import { fitsMood } from '@/store/lib/picker';
+import { safeStorage } from '@/lib/safe-storage';
+
+/**
+ * Classic Today's picker ("Tonight's pick"): the pool, the filters, the house rules and the pick
+ * history. Pure apart from the history helpers, so it can be tested. Draws from `inv.counted` (no hidden
+ * games, no extras), the same games every number counts.
+ */
+
+/** The moods: the same five the store's counter and the old picker use (utils/game-mapping). */
+export const MOODS: Array<{ id: string | null; label: string }> = [
+  { id: null, label: 'ANY' },
+  { id: 'quick', label: 'QUICK' },
+  { id: 'cozy', label: 'COZY' },
+  { id: 'story', label: 'STORY' },
+  { id: 'adventure', label: 'ADVENTURE' },
+  { id: 'challenge', label: 'CHALLENGE' },
+];
+/** The desktop row shows the first four (the board); phones get all of them in the MOOD menu. */
+export const DESKTOP_MOODS = MOODS.slice(0, 4);
+
+export type FilterGroupId = 'players' | 'vibe' | 'genre' | 'era' | 'critics';
+export type FilterSel = Partial<Record<FilterGroupId, string[]>>;
+
+export interface FilterGroup {
+  id: FilterGroupId;
+  cap: string;
+  /** critics: one value at a time */
+  single?: boolean;
+  opts: Array<[value: string, label: string]>;
+  test: (item: StoreItem, value: string) => boolean;
+}
+
+const hasTag = (item: StoreItem, tag: string) => {
+  const t = tag.toLowerCase();
+  return item.tags.some((x) => x.toLowerCase() === t) || item.genres.some((x) => x.toLowerCase() === t);
+};
+
+/** The decade a game came out in ("2010s"), or null when Steam has no date. */
+export const eraOf = (item: Pick<StoreItem, 'releaseDate'>): string | null => {
+  if (!item.releaseDate) return null;
+  const y = new Date(item.releaseDate).getFullYear();
+  return Number.isFinite(y) ? `${Math.floor(y / 10) * 10}s` : null;
+};
+
+/**
+ * Inside a group: any of (OR). Across groups: all of (AND). PLAYERS reads Steam's user tags
+ * (Singleplayer / Multiplayer / Co-op), which nearly every game carries.
+ */
+export const FILTER_GROUPS: FilterGroup[] = [
+  { id: 'players', cap: 'PLAYERS', opts: [['Singleplayer', 'SOLO'], ['Multiplayer', 'MULTI'], ['Co-op', 'CO-OP']], test: hasTag },
+  {
+    id: 'vibe',
+    cap: 'VIBE',
+    opts: [['Atmospheric', 'ATMOSPHERIC'], ['Story Rich', 'STORY'], ['Funny', 'FUNNY'], ['Horror', 'SPOOKY'], ['Relaxing', 'RELAXING'], ['Cute', 'CUTE']],
+    test: hasTag,
+  },
+  {
+    id: 'genre',
+    cap: 'GENRE',
+    opts: [['Action', 'ACTION'], ['Exploration', 'EXPLORE'], ['RPG', 'RPG'], ['Puzzle', 'PUZZLE'], ['Sci-fi', 'SCI-FI'], ['Open World', 'OPEN WORLD'], ['Building', 'BUILDING'], ['Roguelike', 'ROGUELIKE']],
+    test: hasTag,
+  },
+  { id: 'era', cap: 'ERA', opts: [['2020s', '2020s'], ['2010s', '2010s'], ['2000s', '2000s'], ['1990s', '1990s']], test: (i, v) => eraOf(i) === v },
+  {
+    id: 'critics',
+    cap: 'CRITICS',
+    single: true,
+    opts: [['85', '85+'], ['75', '75+'], ['none', 'NO SCORE']],
+    test: (i, v) => (v === 'none' ? !i.metacritic : (i.metacritic ?? 0) >= Number(v)),
+  },
+];
+
+export interface PoolRules {
+  /** HOUSE RULES · WHOLE LIBRARY: played games too (off by default: sealed only) */
+  whole: boolean;
+  mood: string | null;
+  filters?: FilterSel;
+  /** skip one group (to count what each option of that group would leave) */
+  skipGroup?: FilterGroupId;
+}
+
+export function fitsFilters(item: StoreItem, sel: FilterSel = {}, skip?: FilterGroupId): boolean {
+  return FILTER_GROUPS.every((g) => {
+    if (g.id === skip) return true;
+    const vals = sel[g.id] ?? [];
+    return !vals.length || vals.some((v) => g.test(item, v));
+  });
+}
+
+/** The games a shuffle can land on. */
+export function pickPool(inv: Inventory, rules: PoolRules): StoreItem[] {
+  return inv.counted.filter(
+    (i) => (rules.whole || !i.played) && (!rules.mood || fitsMood(i, rules.mood)) && fitsFilters(i, rules.filters, rules.skipGroup),
+  );
+}
+
+/** How many games each option of a group would leave, given everything else that's set. */
+export function optionCounts(inv: Inventory, rules: PoolRules, group: FilterGroup): number[] {
+  const base = pickPool(inv, { ...rules, skipGroup: group.id });
+  return group.opts.map(([v]) => base.filter((i) => group.test(i, v)).length);
+}
+
+/** NO REPEATS keeps this many recent picks out of the draw. */
+export const NO_REPEAT_WINDOW = 10;
+
+/**
+ * One pick from the pool, leaning toward dustier games like the store's PICK FOR ME. With NO REPEATS,
+ * recent picks sit out, unless that would empty the pool (a tiny library still gets a pick).
+ */
+export function pickTonight(pool: StoreItem[], opts: { noRepeats: boolean; recent: number[]; not?: number | null }, rand: () => number = Math.random): StoreItem | null {
+  const recent = new Set(opts.noRepeats ? opts.recent.slice(0, NO_REPEAT_WINDOW) : []);
+  if (opts.not != null) recent.add(opts.not);
+  const fresh = pool.filter((i) => !recent.has(i.appId));
+  const draw = fresh.length ? fresh : pool.filter((i) => i.appId !== opts.not);
+  const from = draw.length ? draw : pool;
+  if (!from.length) return null;
+  const weights = from.map((i) => 0.25 + i.dust);
+  let r = rand() * weights.reduce((s, w) => s + w, 0);
+  for (let k = 0; k < from.length; k++) {
+    r -= weights[k];
+    if (r <= 0) return from[k];
+  }
+  return from[from.length - 1];
+}
+
+export type Rarity = { label: 'LEGENDARY' | 'EPIC' | 'DUSTY' | 'RARE'; color: string };
+/** The label on the opened case: critics' darlings first, then the dustiest quarter. */
+export function rarityOf(item: Pick<StoreItem, 'metacritic' | 'dust'>): Rarity {
+  if ((item.metacritic ?? 0) >= 90) return { label: 'LEGENDARY', color: '#FFD866' };
+  if ((item.metacritic ?? 0) >= 80) return { label: 'EPIC', color: '#EF5DFF' };
+  if (item.dust >= 0.75) return { label: 'DUSTY', color: '#FF3C38' };
+  return { label: 'RARE', color: '#A3F7BF' };
+}
+
+// ---- pick history (this browser), for NO REPEATS and the LAST PICK strip
+
+export interface PickRecord {
+  appId: number;
+  /** ISO time of the pick */
+  at: string;
+  /** the first line of a helpful Steam review and Steam's score words, fetched once */
+  review?: { line: string; score: string } | null;
+}
+
+const HISTORY_MAX = 20;
+const historyKey = (userId: string) => `unplayed:picks:${userId}`;
+
+export function readPicks(userId: string): PickRecord[] {
+  try {
+    const raw = safeStorage.get(historyKey(userId));
+    const list = raw ? (JSON.parse(raw) as PickRecord[]) : [];
+    return Array.isArray(list) ? list.filter((p) => typeof p?.appId === 'number') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePicks(userId: string, list: PickRecord[]) {
+  try {
+    safeStorage.set(historyKey(userId), JSON.stringify(list.slice(0, HISTORY_MAX)));
+  } catch {
+    /* storage full or off: the history lasts this page */
+  }
+}
+
+/** Newest first. Picking the same game again moves it to the front. */
+export function recordPick(userId: string, appId: number, now = new Date()): PickRecord[] {
+  const list = [{ appId, at: now.toISOString() }, ...readPicks(userId).filter((p) => p.appId !== appId)];
+  writePicks(userId, list);
+  return list;
+}
+
+export function saveReview(userId: string, appId: number, review: PickRecord['review']): PickRecord[] {
+  const list = readPicks(userId).map((p) => (p.appId === appId ? { ...p, review } : p));
+  writePicks(userId, list);
+  return list;
+}
+
+/** The first sentence of a review, cleaned of Steam's BBCode and cut to fit one line. */
+export function firstLine(review: string, max = 140): string {
+  const plain = review
+    .replace(/\[\/?[a-z0-9*]+(=[^\]]*)?\]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const sentence = plain.match(/^.+?[.!?](\s|$)/)?.[0]?.trim() ?? plain;
+  return sentence.length > max ? `${sentence.slice(0, max - 1).trimEnd()}…` : sentence;
+}
+
+/**
+ * How many of the dustiest sealed games you'd need to open to reach the next grade up
+ * (bands on the average dust per title: A ≤ 10, B ≤ 20, C ≤ 35, D ≤ 50). Null at A.
+ * Opening a game takes its dust off (played games carry next to none).
+ */
+export function gamesToNextGrade(inv: Inventory): { n: number; grade: string } | null {
+  const counted = inv.counted;
+  if (!counted.length) return null;
+  const total = counted.reduce((t, i) => t + (i.dustScore ?? 0), 0);
+  const avg = total / counted.length;
+  const bands: Array<[number, string]> = [
+    [10, 'A'],
+    [20, 'B'],
+    [35, 'C'],
+    [50, 'D'],
+  ];
+  const nextIdx = bands.findIndex(([max]) => avg <= max) - 1;
+  const target = nextIdx === -2 ? bands[bands.length - 1] : nextIdx >= 0 ? bands[nextIdx] : null;
+  if (!target) return null;
+  const sealed = counted.filter((i) => !i.played).sort((a, b) => (b.dustScore ?? 0) - (a.dustScore ?? 0));
+  let left = total;
+  for (let n = 1; n <= sealed.length; n++) {
+    left -= sealed[n - 1].dustScore ?? 0;
+    if (left / counted.length <= target[0]) return { n, grade: target[1] };
+  }
+  return null;
+}

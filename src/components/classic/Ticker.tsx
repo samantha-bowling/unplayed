@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { isPlayed, useUserGames } from '@/hooks/use-user-games';
+import { isCounted } from '@/lib/library-rules';
 
 /**
  * The amber news ticker under the header: a few true lines from your library (last played, the oldest
@@ -10,7 +11,7 @@ export default function Ticker() {
   const { user } = useAuth();
   const { data } = useUserGames();
   const lines = useMemo(() => {
-    const rows = (data ?? []).filter((r) => r.games && !r.hidden);
+    const rows = (data ?? []).filter((r) => r.games && isCounted(r, r.games.name));
     if (!rows.length) return [];
     const out: string[] = [];
     const last = rows.filter((r) => r.last_played_date).sort((a, b) => Date.parse(b.last_played_date!) - Date.parse(a.last_played_date!))[0];
