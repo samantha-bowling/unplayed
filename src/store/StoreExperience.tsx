@@ -18,7 +18,7 @@ import { MembershipCard } from './ui/MembershipCard';
 import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
 import { setNeonHum, setSfxMuted, sfx } from './engine/sfx';
-import { createPadReader, PAD } from './engine/gamepad';
+import { connectedPads, createPadReader, PAD } from './engine/gamepad';
 import { arcadeName, dustTally, toBoard, type AttractTables, type Board, type BoardRow, type CleanParts } from './lib/arcade';
 import { ArcadeCabinet, type ArcadeData } from './ui/ArcadeCabinet';
 import { OptionsMenu } from './ui/OptionsMenu';
@@ -721,6 +721,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onClassic={onClassic}
           signedIn={!!user || !!sim}
           onSignIn={() => setSignInOpen(true)}
+          signInOpen={signInOpen}
+          onSignInClose={() => setSignInOpen(false)}
           delivery={stage === 'delivery' ? memberName : null}
           onEntered={onEntered}
           muted={muted}
@@ -1021,6 +1023,8 @@ function GameCanvas({
   onClassic,
   signedIn,
   onSignIn,
+  signInOpen,
+  onSignInClose,
   muted,
   onMuted,
   onOptions,
@@ -1034,6 +1038,9 @@ function GameCanvas({
   signedIn: boolean;
   /** The storefront's Become a member: sign in (Discord or Twitch), then the counter. */
   onSignIn: () => void;
+  /** The sign-in dialog is up: the controller leaves the store alone (B or Start closes it). */
+  signInOpen: boolean;
+  onSignInClose: () => void;
   muted: boolean;
   onMuted: (m: boolean) => void;
   onOptions: () => void;
@@ -1286,9 +1293,10 @@ function GameCanvas({
   // controller: left stick walks, right stick looks, A uses what's under the reticle, B backs out,
   // triggers zoom, X / Y are Ask SAM / Pick for me, LB / RB step through the jump-to views. With a
   // panel open, the d-pad moves between its buttons and A presses one (the kiosk gets arrow keys).
+  // On the storefront A goes in and Y signs up. The loop only runs while a pad is plugged in.
   const [padOn, setPadOn] = useState(false);
-  const padCtx = useRef({ place, overlay, closed, view, padOn, enter: () => {} });
-  padCtx.current = { place, overlay, closed, view, padOn, enter: () => enter() };
+  const padCtx = useRef({ place, overlay, closed, view, padOn, signedIn, signInOpen, enter: () => {}, signIn: () => {}, closeSignIn: () => {} });
+  padCtx.current = { place, overlay, closed, view, padOn, signedIn, signInOpen, enter: () => enter(), signIn: onSignIn, closeSignIn: onSignInClose };
   useEffect(() => {
     const reader = createPadReader();
     const centre = new THREE.Vector2(0, 0);
@@ -1310,14 +1318,24 @@ function GameCanvas({
       all[next].scrollIntoView({ block: 'nearest' });
     };
     const tick = (now: number) => {
-      raf = requestAnimationFrame(tick);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const f = reader.read();
       const c = padCtx.current;
       const api = apiRef.current;
-      if (!f) return api?.stick(0, 0);
+      if (!f) {
+        // last pad unplugged: stop polling until another one shows up
+        raf = 0;
+        return api?.stick(0, 0);
+      }
+      raf = requestAnimationFrame(tick);
       if (f.active && !c.padOn) setPadOn(true);
+      if (c.signInOpen) {
+        // the sign-in dialog is on top: nothing goes through to the store behind it
+        api?.stick(0, 0);
+        if (f.pressed(PAD.B) || f.pressed(PAD.START)) c.closeSignIn();
+        return;
+      }
       if (f.pressed(PAD.A)) radioRef.current?.start();
       if (f.pressed(PAD.START)) key('Escape'); // Options, or close whatever's open
       if (c.overlay !== 'none') {
@@ -1340,6 +1358,7 @@ function GameCanvas({
       }
       if (c.place === 'outside') {
         if (f.pressed(PAD.A)) c.enter();
+        else if (f.pressed(PAD.Y) && !c.signedIn) c.signIn();
         return;
       }
       if (c.place !== 'inside' || !api) return;
@@ -1363,9 +1382,28 @@ function GameCanvas({
         setHover(hitLabel(api.hit(centre)));
       }
     };
-    raf = requestAnimationFrame(tick);
+    const wake = () => {
+      setPadOn(true);
+      if (raf) return;
+      last = performance.now();
+      raf = requestAnimationFrame(tick);
+    };
+    const unplugged = () => {
+      // the loop stops itself on its next frame; hand the hints back to mouse and keys
+      if (!connectedPads().length) setPadOn(false);
+    };
+    window.addEventListener('gamepadconnected', wake);
+    window.addEventListener('gamepaddisconnected', unplugged);
+    // a pad already woken on an earlier page (browsers only list pads after a button press)
+    if (connectedPads().length) {
+      last = performance.now();
+      raf = requestAnimationFrame(tick);
+    }
     return () => {
+      window.removeEventListener('gamepadconnected', wake);
+      window.removeEventListener('gamepaddisconnected', unplugged);
       cancelAnimationFrame(raf);
+      reader.dispose();
       apiRef.current?.stick(0, 0);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1466,6 +1504,12 @@ function GameCanvas({
               </div>
               <p className="border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-[11px] text-[#f6f3ea]">Sign in with Discord or Twitch · or look around first with sample stock</p>
             </>
+          )}
+          {padOn && status !== 'error' && (
+            <p className="border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-[11px] uppercase text-[#f6f3ea]">
+              Controller ready · A {signedIn ? 'go inside' : 'look around'}
+              {!signedIn && ' · Y become a member'} · Start options
+            </p>
           )}
           {onClassic && signedIn && (
             <button onClick={onClassic} className="pointer-events-auto font-mono text-xs uppercase text-white/80 underline decoration-dotted underline-offset-4 hover:text-unplayed-mint">
