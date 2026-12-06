@@ -13,6 +13,8 @@ export interface ArcadeData {
   name: string;
   /** none: signed out, demo or a dev preview (can't join); ask: never asked; watching: said no or off. */
   join: 'none' | 'ask' | 'joined' | 'watching';
+  /** How you show on the boards right now (the profile's leaderboard_visibility). */
+  board: 'public' | 'anonymous' | 'off';
   setJoin: (v: 'public' | 'anonymous' | 'off') => Promise<void>;
 }
 
