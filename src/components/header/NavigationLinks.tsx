@@ -17,7 +17,7 @@ const NavigationLinks = () => {
         </>
       )}
       <NavLink href="/leaderboard" label="Leaderboard" />
-      {user && isStoreEnabled() && isDesktop() && <StoreLink />}
+      {isStoreEnabled() && isDesktop() && <StoreLink />}
     </>
   );
 };

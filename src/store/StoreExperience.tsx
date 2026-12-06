@@ -21,6 +21,8 @@ import { setNeonHum, setSfxMuted, sfx } from './engine/sfx';
 import { createPadReader, PAD } from './engine/gamepad';
 import { arcadeName, cleanTotal, dustTally, type AttractTables, type Board, type BoardRow, type CleanParts } from './lib/arcade';
 import { ArcadeCabinet, type ArcadeData } from './ui/ArcadeCabinet';
+import { OptionsMenu } from './ui/OptionsMenu';
+import AuthModal from '@/components/AuthModal';
 import { BoxBack } from './ui/BoxBack';
 import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
 import { Catalog } from './ui/Catalog';
@@ -67,7 +69,7 @@ const EGG_LABELS: Record<EggId, string> = {
   bob: 'Bob',
   spinner: 'Strategy guides',
 };
-type Panel = 'none' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'pizza' | 'arcade-dust' | 'arcade-clean';
+type Panel = 'none' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -154,6 +156,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       cleanParts,
       name: arcadeName(profile?.profile_username || profile?.steam_name || 'YOU', 10),
       join,
+      board: fixture ? (previewJoin === 'joined' ? 'anonymous' : 'off') : visibility,
       setJoin: async (v) => {
         if (fixture) return setPreviewJoin(v === 'off' ? 'watching' : 'joined');
         await updateProfileAsync({ leaderboard_visibility: v, leaderboard_prompt_shown: true, ...(v === 'off' ? { leaderboard_opted_out_explicitly: true } : {}) });
@@ -223,6 +226,9 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const pokes = useRef(new Map<EggId, number>());
   const stockroomKnocks = useRef(0);
   const [closedUp, setClosedUp] = useState(false);
+  // store sound (the PA and the little sounds), shared by the top bar's button and Options
+  const [muted, setMuted] = useState(radioStartsMuted);
+  const [signInOpen, setSignInOpen] = useState(false);
   const enteredAt = useRef(Date.now());
   const poke = useCallback(
     (id: EggId) => {
@@ -472,10 +478,20 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     if (panel !== 'pizza') api.current?.pizza(false);
   }, [panel]);
 
-  // Escape closes whatever is open
+  // Escape closes whatever is open; with nothing open (and the store open), it opens Options
+  const escState = useRef({ panel, held, closedUp, signInOpen });
+  escState.current = { panel, held, closedUp, signInOpen };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      const now = escState.current;
+      // that Esc belongs to someone else's dialog (the sign-in one): not ours to act on
+      const from = e.target as HTMLElement | null;
+      if (now.signInOpen || (from?.closest?.('[role="dialog"]') && !from.closest('[data-store-panels]'))) return;
+      if (now.panel === 'none' && !now.held && !now.closedUp) {
+        setPanel('options');
+        return;
+      }
       setClosedUp((c) => {
         if (c) api.current?.setClosed(false);
         return false;
@@ -517,12 +533,17 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onSay={say}
           onHit={onHit}
           apiRef={api}
-          inputBlocked={panel === 'ask' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean'}
+          inputBlocked={panel === 'ask' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean' || panel === 'options'}
           overlay={panel === 'catalog' ? 'catalog' : panel !== 'none' || held ? 'panel' : 'none'}
           highScores={highScores}
           libraryStats={libraryStats}
           closed={closedUp}
           onClassic={onClassic}
+          signedIn={!!user}
+          onSignIn={() => setSignInOpen(true)}
+          muted={muted}
+          onMuted={setMuted}
+          onOptions={() => setPanel('options')}
           onPanel={setPanel}
           sales={sales}
           status={status}
@@ -537,7 +558,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         <div className="pointer-events-auto flex items-center gap-2">
           {onClassic && (
             <button onClick={onClassic} className="border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
-              ◀ Classic view
+              {user ? '◀ Classic view' : 'What is this? Classic site ▸'}
             </button>
           )}
           {onExit && !onClassic && (
@@ -584,6 +605,20 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
               api.current?.lean(null);
               setPanel('none');
               say(['Find anything? No? Cool.']);
+            }}
+          />
+        )}
+        {panel === 'options' && (
+          <OptionsMenu
+            onClose={() => setPanel('none')}
+            onClassic={onClassic}
+            muted={muted}
+            onMuted={setMuted}
+            arcade={arcade}
+            signedIn={!!user}
+            onSignIn={() => {
+              setPanel('none');
+              setSignInOpen(true);
             }}
           />
         )}
@@ -731,6 +766,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         )}
       </div>
 
+      <AuthModal open={signInOpen} onOpenChange={setSignInOpen} />
+
       {/* SAM */}
       <div className="pointer-events-none fixed bottom-16 left-3 sm:left-6">
         <SpeechBubble lines={speech.lines} nonce={speech.nonce} />
@@ -768,7 +805,18 @@ function GameCanvas({
   libraryStats,
   closed,
   onClassic,
+  signedIn,
+  onSignIn,
+  muted,
+  onMuted,
+  onOptions,
 }: {
+  signedIn: boolean;
+  /** The storefront's Become a member: sign in (Discord or Twitch), then the counter. */
+  onSignIn: () => void;
+  muted: boolean;
+  onMuted: (m: boolean) => void;
+  onOptions: () => void;
   libraryStats: LibraryStats;
   onClassic?: () => void;
   highScores: AttractTables;
@@ -798,7 +846,6 @@ function GameCanvas({
   const [view, setView] = useState<string>('entrance');
   // the store PA: CC0 muzak through a ceiling-speaker filter (engine/storeRadio)
   const radioRef = useRef<StoreRadio | null>(null);
-  const [muted, setMuted] = useState(radioStartsMuted);
   const [track, setTrack] = useState<RadioTrack | null>(null);
   useEffect(() => {
     const r = createStoreRadio(STORE_TRACKS, setTrack);
@@ -806,6 +853,10 @@ function GameCanvas({
     return () => r.dispose();
   }, []);
   useEffect(() => radioRef.current?.setInside(place === 'inside'), [place]);
+  useEffect(() => {
+    radioRef.current?.setMuted(muted);
+    setSfxMuted(muted);
+  }, [muted]);
   // the sign hums while you're outside; browsers hold sound until the first click or key, so it
   // comes in then if it couldn't start on arrival
   useEffect(() => {
@@ -1039,6 +1090,7 @@ function GameCanvas({
       if (!f) return api?.stick(0, 0);
       if (f.active && !c.padOn) setPadOn(true);
       if (f.pressed(PAD.A)) radioRef.current?.start();
+      if (f.pressed(PAD.START)) key('Escape'); // Options, or close whatever's open
       if (c.overlay !== 'none') {
         api?.stick(0, 0);
         if (c.overlay === 'catalog') {
@@ -1126,12 +1178,16 @@ function GameCanvas({
           </span>
         )}
         <button
+          onClick={onOptions}
+          aria-label="Options"
+          className="border-2 border-black bg-unplayed-amber px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-[#f6f3ea]"
+        >
+          ☰ Options
+        </button>
+        <button
           onClick={() => {
-            const m = !muted;
-            setMuted(m);
             radioRef.current?.start();
-            radioRef.current?.setMuted(m);
-            setSfxMuted(m);
+            onMuted(!muted);
           }}
           aria-pressed={!muted}
           aria-label={muted ? 'Turn store sound on' : 'Turn store sound off'}
@@ -1156,7 +1212,7 @@ function GameCanvas({
                 Try again
               </button>
             </>
-          ) : (
+          ) : signedIn ? (
             <button
               onClick={enter}
               disabled={!ready}
@@ -1164,8 +1220,25 @@ function GameCanvas({
             >
               {ready ? '▶ Go inside' : 'Stocking shelves…'}
             </button>
+          ) : (
+            // the front door for visitors: sign up, or look around with sample stock first
+            <>
+              <div className="flex gap-3">
+                <button onClick={onSignIn} className="border-2 border-black bg-unplayed-amber px-4 py-1 font-vt text-3xl uppercase leading-none text-black shadow-[4px_4px_0_#000] hover:bg-[#f6f3ea]">
+                  ★ Become a member
+                </button>
+                <button
+                  onClick={enter}
+                  disabled={!ready}
+                  className="border-2 border-black bg-unplayed-mint px-4 py-1 font-vt text-3xl uppercase leading-none text-black shadow-[4px_4px_0_#000] hover:bg-unplayed-amber disabled:cursor-wait disabled:bg-[#f6f3ea]"
+                >
+                  {ready ? '▶ Look around' : 'Stocking shelves…'}
+                </button>
+              </div>
+              <p className="border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-[11px] text-[#f6f3ea]">Sign in with Discord or Twitch · or look around first with sample stock</p>
+            </>
           )}
-          {onClassic && (
+          {onClassic && signedIn && (
             <button onClick={onClassic} className="pointer-events-auto font-mono text-xs uppercase text-white/80 underline decoration-dotted underline-offset-4 hover:text-unplayed-mint">
               or use the classic view
             </button>

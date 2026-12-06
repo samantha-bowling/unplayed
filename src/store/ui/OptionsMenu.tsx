@@ -1,0 +1,133 @@
+import { useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { getHomeView, setHomeView } from '../index';
+import { sfx } from '../engine/sfx';
+import type { ArcadeData } from './ArcadeCabinet';
+
+interface Props {
+  onClose: () => void;
+  /** Back to the classic site (only where the store is this browser's home). */
+  onClassic?: () => void;
+  muted: boolean;
+  onMuted: (m: boolean) => void;
+  arcade: ArcadeData;
+  signedIn: boolean;
+  onSignIn: () => void;
+}
+
+const BOARD_LABEL = { public: 'PUBLIC', anonymous: 'ANON ???', off: 'NOT ON THE BOARDS' } as const;
+const NEXT_BOARD = { public: 'anonymous', anonymous: 'off', off: 'public' } as const;
+
+/**
+ * The store's Options, like a game's pause menu (top bar, Esc, or Start on a controller): the classic
+ * site first, then what was scattered around (sound, the arcade name), controls, and signing in or out.
+ */
+export function OptionsMenu({ onClose, onClassic, muted, onMuted, arcade, signedIn, onSignIn }: Props) {
+  const { signOut } = useAuth();
+  const [storeHome, setStoreHome] = useState(() => getHomeView() === 'store');
+  const [controls, setControls] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const row = 'flex w-full items-center justify-between gap-4 border-2 border-transparent px-2 py-1 text-left hover:border-black hover:bg-white/60 focus:border-black focus:bg-white/60 focus:outline-none';
+  const value = 'font-vt text-[1.35em] uppercase leading-none';
+
+  return (
+    <div className="pointer-events-auto fixed inset-0 z-40 grid place-items-center bg-black/55" role="dialog" aria-label="Options" onClick={onClose}>
+      <div
+        className="w-[min(92vw,560px)] border-[3px] border-black bg-[#f6f3ea] p-4 font-mono text-sm text-[#1b1c22] shadow-[6px_6px_0_#000]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-baseline justify-between font-vt leading-none">
+          <span className="text-4xl">OPTIONS</span>
+          <span className="text-xl text-[#8a6a1c]">PAUSED</span>
+        </div>
+        <div className="my-2 border-t-2 border-dashed border-[#1b1c22]" />
+        <div className="flex flex-col gap-1">
+          {onClassic && (
+            <button autoFocus className={`${row} !border-black bg-unplayed-mint hover:!bg-unplayed-amber`} onClick={onClassic}>
+              <span>▶ Classic site</span>
+              <span className="text-xs text-[#3b4a40]">the dashboard, same data</span>
+            </button>
+          )}
+          {onClassic && (
+            <button
+              className={row}
+              onClick={() => {
+                const next = !storeHome;
+                setStoreHome(next);
+                setHomeView(next ? 'store' : 'classic', { nextTime: true });
+                sfx.blip();
+              }}
+            >
+              <span>Open in the store next time</span>
+              <span className={value}>[{storeHome ? 'ON' : 'OFF'}]</span>
+            </button>
+          )}
+          <button autoFocus={!onClassic} className={row} onClick={() => onMuted(!muted)}>
+            <span>Store sound</span>
+            <span className={value}>[{muted ? 'OFF' : 'ON'}]</span>
+          </button>
+          {arcade.join !== 'none' && arcade.join !== 'ask' && (
+            <button
+              className={row}
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                try {
+                  await arcade.setJoin(NEXT_BOARD[arcade.board]);
+                  sfx.blip();
+                } finally {
+                  setSaving(false);
+                }
+              }}
+            >
+              <span>Leaderboard name</span>
+              <span className={value}>{saving ? '…' : arcade.board === 'public' ? arcade.name : BOARD_LABEL[arcade.board]}</span>
+            </button>
+          )}
+          <button className={row} onClick={() => setControls((c) => !c)} aria-expanded={controls}>
+            <span>Controls</span>
+            <span className={value}>{controls ? '▲' : 'MOUSE · KEYS · PAD ▼'}</span>
+          </button>
+          {controls && (
+            <div className="grid grid-cols-[auto_1fr_1fr] gap-x-3 gap-y-0.5 px-2 pb-1 text-xs">
+              <span />
+              <span className="font-bold">Mouse and keys</span>
+              <span className="font-bold">Controller</span>
+              <span>Walk</span><span>W A S D / arrows</span><span>Left stick</span>
+              <span>Look</span><span>Drag</span><span>Right stick</span>
+              <span>Use</span><span>Click</span><span>A</span>
+              <span>Back</span><span>Esc</span><span>B</span>
+              <span>Zoom</span><span>Scroll, + / -</span><span>Triggers</span>
+              <span>Jump to</span><span>Bottom buttons</span><span>LB / RB</span>
+              <span>Options</span><span>Esc</span><span>Start</span>
+            </div>
+          )}
+          {signedIn ? (
+            <button
+              className={row}
+              onClick={async () => {
+                onClose();
+                await signOut();
+              }}
+            >
+              <span>Sign out</span>
+              <span />
+            </button>
+          ) : (
+            <button className={row} onClick={onSignIn}>
+              <span>★ Become a member</span>
+              <span className="text-xs">Discord or Twitch</span>
+            </button>
+          )}
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[10px] uppercase text-[#6b6578]">
+          <span>Esc or Start to close</span>
+          <button onClick={onClose} className="border-2 border-black bg-white px-2 py-0.5 font-vt text-base text-black shadow-[2px_2px_0_#000]">
+            Back to the store
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

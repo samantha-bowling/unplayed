@@ -4,9 +4,10 @@ import { FEATURE_FLAGS } from '@/lib/feature-flags';
 /**
  * Unplayed, the store: the player's library as a walk-in retro rental store.
  *
- * Routing (App.tsx): on desktop, a signed-in player's home ("/") is the store; phones always get the
- * classic site. The storefront has a "Classic view" button, the classic header a "Store" link, and the
- * choice sticks per browser (useHomeView). All of it waits on isStoreEnabled().
+ * Routing (App.tsx): on desktop, "/" is the store, signed in or not (signed out, the storefront is the
+ * front door: Become a member, or look around with sample stock); phones and crawlers always get the
+ * classic site. The storefront and Options have a way to the classic site, the classic header a
+ * "The store" link, and the choice sticks per browser (useHomeView). All of it waits on isStoreEnabled().
  *
  * three.js only loads with this chunk, so the rest of the app doesn't pay for it.
  * Dev preview without routing: /store-preview.html (see src/store/preview/main.tsx).
@@ -48,13 +49,27 @@ function readView(): 'store' | 'classic' {
     return 'store';
   }
 }
-export function setHomeView(view: 'store' | 'classic') {
+/**
+ * Make the store or the classic site this browser's home. By default "/" switches right away; with
+ * `nextTime`, it's only saved (Options' "open in the store next time" shouldn't throw you out mid-visit).
+ */
+export function setHomeView(view: 'store' | 'classic', opts: { nextTime?: boolean } = {}) {
   try {
     localStorage.setItem(VIEW_KEY, view);
   } catch {
     /* private mode: the choice lasts this page only */
   }
-  listeners.forEach((l) => l());
+  if (!opts.nextTime) listeners.forEach((l) => l());
+}
+/** The saved home for this browser (the store unless "classic" was chosen). */
+export const getHomeView = readView;
+/**
+ * Search engines and link-preview fetchers: they get the classic landing (it's the page with the
+ * words), even where a person would get the storefront.
+ */
+export function isCrawler(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|whatsapp|telegram|discord|slack|lighthouse/i.test(navigator.userAgent);
 }
 /** Whether "/" should show the store for this browser right now. Re-renders when the choice changes. */
 export function useStoreIsHome(): boolean {

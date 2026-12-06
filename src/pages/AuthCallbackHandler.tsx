@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { devLog } from '../lib/dev-log';
 import { authErrorMessage, readAuthErrorFromUrl } from '@/lib/auth-errors';
 import { supabase } from '@/integrations/supabase/client';
+import { getHomeView, isDesktop, isStoreEnabled } from '@/store';
 
 /** How long to wait for the session before calling the sign-in failed. */
 const SESSION_WAIT_MS = 15_000;
@@ -70,10 +71,13 @@ const AuthCallbackHandler = () => {
         navigate(redirectTo, { replace: true });
         return;
       }
-      // Steam linked already: straight to the library; otherwise home, where linking starts.
+      // Steam linked already: straight to the library; otherwise home, where linking starts. Where the
+      // store is home (desktop), always home: the store picks up wherever you are (the counter, the
+      // delivery, or your shelves).
       const { data } = await supabase.from('users').select('steam_id').eq('id', user.id).maybeSingle();
       queryClient.invalidateQueries({ queryKey: ['profile', user.id] });
-      navigate(data?.steam_id ? '/library' : '/', { replace: true });
+      const storeHome = isStoreEnabled() && isDesktop() && getHomeView() === 'store';
+      navigate(data?.steam_id && !storeHome ? '/library' : '/', { replace: true });
     })();
   }, [status, user, errorCode, navigate, queryClient]);
 
