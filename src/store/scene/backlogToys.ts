@@ -147,7 +147,6 @@ export function addBacklogToys(o: ToyOptions) {
         const sectorSpan = Math.PI / 4; // 45° per wedge
         const totalArc = sectorAngles.length * sectorSpan; // 6 * 45° = 270° of real space folded into a continuous loop
         let headArc = rnd() * totalArc;
-        let lastRoom = -1; // the wedge the head was last in, so its colours only fade when it moves on
         const arcToWorld = (sArc: number): [number, number, number] => {
           const wrapped = ((sArc % totalArc) + totalArc) % totalArc;
           const sIdx = Math.floor(wrapped / sectorSpan) % sectorAngles.length;
