@@ -4,95 +4,120 @@ import { canvasTexture, coverTexture, px } from '../engine/textures';
 import { aisleSignTexture, carpetTexture, laminateTexture, pegboardTexture, repeatOf, wainscotTexture, wallPaintTexture } from '../engine/surfaces';
 import { loadCover } from '../engine/shelfArt';
 import { loadProp } from '../engine/props';
+import { sfx } from '../engine/sfx';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { addBacklogToys, type Toy } from './backlogToys';
 
 /**
- * The Backlog: past the hall's emergency exit, the store again, gone on too long. A chain of rooms, one
- * per release year of the player's unopened games, newest first; each doorway in the far wall leads to
- * an older year. The look is the store's own motif (teal paint, pink stripe, wood wainscot, confetti
- * carpet, pegboard gondolas) repeated past reason, and it fades the deeper you go: colour drains toward
- * a grey-lilac dust, the haze thickens, motes hang in the light, tubes start to die. How far it fades
- * comes from the player's dust grade (an A library keeps some colour at the back; an F goes grey).
- *
- * It has no time of day: the Backlog looks the same whenever you come.
- *
- * Rooms run down -z, each BACKLOG_ROOM.d deep; room 0 starts at z = 0, where you come in.
+ * The Backlog (Phase 2 Architecture):
+ * Employee Hall EXIT -> Non-descript 90s Liminal Lobby (Madame Poussière + Admin Reception Window)
+ * -> Funneling Entry Wedge (wide -> narrows toward the center)
+ * -> Octagonal Library-Card Rotunda (walls built from stacked game-box bricks of your Steam library)
+ * -> 6 Wedge-Shaped Year Rooms radiating around the Rotunda, connected in a Non-Euclidean Folded-Space
+ *    Ring where the Inchworm crawls endlessly in a circle
+ * -> North Planetarium Wedge & Dome (front-door EXIT).
  */
 export interface BacklogOptions {
   inventory: Inventory;
   seed?: number;
-  /** The store walks you around (camera, keys) instead of the preview's slow look. */
   controlled?: boolean;
-  /** At most this many rooms; years are sampled newest to oldest so the oldest is always last. */
   maxRooms?: number;
 }
 
 /** [x0, x1, z0, z1] on the floor. */
 type Rect = [number, number, number, number];
+/** Oriented bounding box on the floor (cx, cz, halfW, halfD, rotY). */
+type OBB = { cx: number; cz: number; hw: number; hd: number; cos: number; sin: number };
 
 export const BACKLOG_ROOM = { w: 9, d: 11, h: 2.7 };
 const ROOM = BACKLOG_ROOM;
-/** Depth of the non-descript Liminal Lobby between the Employee Hall exit and Room 0. */
 export const BACKLOG_LOBBY_D = 6.2;
 const LOBBY_W = 7.6;
-/** Where you come in: the doorway in the Lobby wall behind you, back to the hall. */
-export const BACKLOG_ENTRY: [number, number] = [-0.6, -0.85];
-/** Where Bob works: by the pallet at the far end of the first room. Nothing gets stacked here. */
-export const BACKLOG_BOB: [number, number] = [0.7, -8.5];
-/**
- * Where Bob can turn up in any room (room-local x, z): by the pallet, in the right-hand aisle, just
- * inside the doorway you came through, by the return slots, in the front corners either side of you,
- * between the gondolas. Kept clear of the floor towers.
- */
-export const BACKLOG_BOB_SPOTS: Array<[number, number]> = [BACKLOG_BOB, [3.4, -3.0], [-0.4, -2.2], [3.6, -7.2], [-3.4, -9.6], [-3.3, -1.1], [3.9, -1.1], [-0.35, -6.4]];
-/** Each room's shrink-wrapped pallet, by the far wall: in the first room, the one Bob tends. */
-export const BACKLOG_PALLET: [number, number] = [1.4, -ROOM.d + 1.1];
-/** The doorway through every far wall, on to the next (older) room. */
-const DOOR_X = -1.2;
-const DOOR_W = 1.3;
+
+// Polar Wheel Geometry (8 identical 45° sectors around (0, CZ))
+const APOTHEM_IN = 5.0; // inner octagonal Rotunda flat-wall distance
+const APOTHEM_OUT = 12.6; // outer ring flat-wall distance
+const R_IN = APOTHEM_IN / Math.cos(Math.PI / 8); // ~5.412m
+const R_OUT = APOTHEM_OUT / Math.cos(Math.PI / 8); // ~13.638m
+const R_RING = 9.1; // radial doorway & circular Inchworm ring radius
+const RING_DOOR_HALF = 0.92; // 1.84m wide radial doorways
+const ROT_H = 4.4; // soaring Octagonal Rotunda height
+const CZ = -BACKLOG_LOBBY_D - APOTHEM_OUT; // -18.8m (South outer wall sits flush at z = -6.2!)
+
+/** Where you enter the Backlog: inside the Liminal Lobby, centered on the Rotunda axis. */
+export const BACKLOG_ENTRY: [number, number] = [0, -0.85];
+/** Where Bob initially stands: inside the Rotunda near the first year doorway. */
+export const BACKLOG_BOB: [number, number] = [2.2, CZ + 2.1];
+export const BACKLOG_PALLET: [number, number] = [0, CZ];
+
+// 6 Year Room sector center angles (atan2(x, z - CZ)): SW, W, NW (newest->mid), NE, E, SE (mid->oldest)
+const YEAR_ANGLES = [-Math.PI / 4, -Math.PI / 2, (-3 * Math.PI) / 4, (3 * Math.PI) / 4, Math.PI / 2, Math.PI / 4];
+
+/** Bob spawn spots in world coords (1 in Rotunda + 1 inside each of the 6 year wedges). */
+export const BACKLOG_BOB_SPOTS: Array<[number, number]> = [
+  BACKLOG_BOB,
+  ...YEAR_ANGLES.map((a): [number, number] => [Math.sin(a) * 7.2, CZ + Math.cos(a) * 7.2]),
+];
 
 export interface BacklogStage extends Stage {
-  /** The first room's year (the newest). */
   year: string;
-  /** Every room's year, front to back. */
   years: string[];
   bounds: Rect;
-  /** Everything you'd walk into, as floor rectangles, including the walls between rooms. */
   obstacles: Rect[];
-  /** Click any of these to go back out to the hall. */
   exits: THREE.Object3D[];
-  /** The inchworm, the fortune machine, the dome, the viewer and the planetarium's EXIT. */
   toys: Toy[];
-  /** Walk into this (the planetarium's EXIT) and you're out the front of the store. */
   exitPoint: THREE.Vector2;
-  /** Where the viewer is (z), so only the nearby rooms draw. */
-  focus(z: number): void;
+  /** Analytic collision for the Lobby, Rotunda, 8 Wedges, and Planetarium. */
+  blocked(x: number, z: number, r: number): boolean;
+  /** Non-Euclidean fold-seam check: wraps pos across the North/South fold and returns camera yaw delta (radians). */
+  portal(pos: THREE.Vector3): number;
+  /** Which year room index (0..N-1) the player is in, or -1 if in Lobby / Entry / Rotunda / Planetarium. */
+  roomOf(x: number, z: number): number;
+  /** Update visibility & lighting for the player's current world position. */
+  focus(z: number, x?: number): void;
 }
 
 const DUST = new THREE.Color(0xa49fb2);
+const wrapAngle = (a: number) => {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a <= -Math.PI) a += Math.PI * 2;
+  return a;
+};
 
 export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const rnd = seeded(opts.seed ?? Date.now());
   const all = [...opts.inventory.shelved, ...opts.inventory.stockroom].filter((i) => !i.extra);
   const byYear = new Map<string, StoreItem[]>();
   all.forEach((i) => {
-    // rooms are release years: acquisition_date is the import time (randomised by the old importer),
-    // so it can't place a game in the year it was bought
     const y = i.releaseDate?.slice(0, 4);
     if (y) byYear.set(y, [...(byYear.get(y) ?? []), i]);
   });
-  // the years with unopened games, newest first (any years at all if nothing's sealed)
-  let years = [...byYear.entries()].filter(([, items]) => items.some((i) => !i.played)).map(([y]) => y);
-  if (!years.length) years = [...byYear.keys()];
-  if (!years.length) years = ['1997'];
-  years.sort((a, b) => b.localeCompare(a));
-  const cap = Math.max(1, opts.maxRooms ?? 6);
-  if (years.length > cap) years = Array.from({ length: cap }, (_, i) => years[Math.round((i * (years.length - 1)) / (cap - 1))]);
-  const N = years.length;
-  // how grey the back room gets: the dustier the library, the further the colour drains
+
+  // Group into up to 6 contiguous year buckets so large libraries never skip years!
+  let rawYears = [...byYear.entries()].filter(([, items]) => items.some((i) => !i.played)).map(([y]) => y);
+  if (!rawYears.length) rawYears = [...byYear.keys()];
+  if (!rawYears.length) rawYears = ['1997'];
+  rawYears.sort((a, b) => b.localeCompare(a));
+
+  const cap = Math.min(6, Math.max(1, opts.maxRooms ?? 6));
+  const buckets: Array<{ label: string; items: StoreItem[] }> = [];
+  if (rawYears.length <= cap) {
+    rawYears.forEach((y) => buckets.push({ label: y, items: byYear.get(y) ?? [] }));
+  } else {
+    for (let i = 0; i < cap; i++) {
+      const s = Math.floor((i * rawYears.length) / cap);
+      const e = Math.floor(((i + 1) * rawYears.length) / cap);
+      const slice = rawYears.slice(s, Math.max(s + 1, e));
+      const label = slice.length > 1 ? `${slice[slice.length - 1]}-${slice[0].slice(2)}` : slice[0];
+      const items = slice.flatMap((y) => byYear.get(y) ?? []);
+      buckets.push({ label, items });
+    }
+  }
+  const N = buckets.length;
+  const years = buckets.map((b) => b.label);
+
   const grade = opts.inventory.total ? dustGrade(opts.inventory) : null;
   const maxFade = { A: 0.55, B: 0.65, C: 0.75, D: 0.85, F: 0.95 }[grade?.grade ?? 'C'];
   const avgDust = Math.round(grade?.average ?? 0);
@@ -100,10 +125,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const scene = new THREE.Scene();
   const hazeCol = 0xb3aebf;
   scene.background = new THREE.Color(hazeCol);
-  scene.fog = new THREE.Fog(hazeCol, 8, 26);
+  scene.fog = new THREE.Fog(hazeCol, 9, 28);
   const lam = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
 
-  // fading: colours lose saturation and lean lilac; textures are redrawn desaturated with a lilac wash
   const fc = (hex: number, f: number) => {
     const c = new THREE.Color(hex);
     const hsl = { h: 0, s: 0, l: 0 };
@@ -143,6 +167,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   baseCeil.repeat.set(ROOM.w / 0.6, ROOM.d / 0.6);
 
   const obstacles: Rect[] = [];
+  const obbs: OBB[] = [];
+  const addOBB = (cx: number, cz: number, hw: number, hd: number, ry: number) => {
+    obbs.push({ cx, cz, hw, hd, cos: Math.cos(ry), sin: Math.sin(ry) });
+  };
   const exits: THREE.Object3D[] = [];
   const rooms: THREE.Group[] = [];
   const roomEras: Array<'receiving' | 'clearance' | 'archive'> = [];
@@ -157,9 +185,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   let alive = true;
   const WAINSCOT = 0.95;
 
-  // Shared geometry cache: reuses identical Box/Plane/Cone/Icosahedron buffers across all rooms
+  // Shared geometry cache
   const boxGeos = new Map<string, THREE.BoxGeometry>();
   const planeGeos = new Map<string, THREE.PlaneGeometry>();
+  const customGeos: THREE.BufferGeometry[] = [];
   const boxGeo = (w: number, h: number, d: number) => {
     const key = `${w.toFixed(3)}x${h.toFixed(3)}x${d.toFixed(3)}`;
     let g = boxGeos.get(key);
@@ -181,7 +210,27 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const sharedFlagGeo = new THREE.ConeGeometry(0.14, 0.28, 3);
   const sharedBunnyGeo = new THREE.IcosahedronGeometry(1, 0);
 
-  // Shared procedural cobweb texture for deep archive rooms
+  /** Builds a flat horizontal trapezoidal wedge quad (floor or ceiling) in local sector coords (+Z = outward from Rotunda). */
+  const wedgeQuad = (zIn: number, zOut: number, flipDown = false) => {
+    const t = Math.tan(Math.PI / 8);
+    const w0 = zIn * t;
+    const w1 = zOut * t;
+    const g = new THREE.BufferGeometry();
+    const verts = flipDown
+      ? new Float32Array([-w0, 0, zIn, w0, 0, zIn, w1, 0, zOut, -w0, 0, zIn, w1, 0, zOut, -w1, 0, zOut])
+      : new Float32Array([-w0, 0, zIn, w1, 0, zOut, w0, 0, zIn, -w0, 0, zIn, -w1, 0, zOut, w1, 0, zOut]);
+    const uvs = flipDown
+      ? new Float32Array([0.3, 0, 0.7, 0, 1, 1, 0.3, 0, 1, 1, 0, 1])
+      : new Float32Array([0.3, 0, 1, 1, 0.7, 0, 0.3, 0, 0, 1, 1, 1]);
+    g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    g.computeVertexNormals();
+    customGeos.push(g);
+    return g;
+  };
+  const wedgeFloorGeo = wedgeQuad(APOTHEM_IN, APOTHEM_OUT, false);
+  const wedgeCeilGeo = wedgeQuad(APOTHEM_IN, APOTHEM_OUT, true);
+
   const cobwebTex = canvasTexture(96, 96, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.strokeStyle = 'rgba(224,220,234,0.62)';
@@ -222,7 +271,28 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   });
   hazardTex.wrapS = hazardTex.wrapT = THREE.RepeatWrapping;
 
-  // ---- Non-descript 90s Liminal Lobby (z = 0 to -BACKLOG_LOBBY_D): waiting room & home of Madame Poussière
+  const getCoverMat = (item: StoreItem, f: number, tintHex: number) => {
+    const key = `${item.appId}:${Math.round(f * 10)}`;
+    let face = covers.get(key);
+    if (!face) {
+      const made = lam(tintHex, { map: ft(coverTexture(item, 0x6d6a7a), f) });
+      face = made;
+      covers.set(key, made);
+      loadCover(item, 40, 60).then((img) => {
+        if (!img || !alive) return;
+        made.map = canvasTexture(40, 60, (g) => {
+          g.filter = `saturate(${Math.max(0, 1 - f * 1.1)}) brightness(${1 + f * 0.15})`;
+          g.drawImage(img, 0, 0, 40, 60);
+        });
+        made.needsUpdate = true;
+      });
+    }
+    return face;
+  };
+
+  // ============================================================================
+  // 1. NON-DESCRIPT 90s LIMINAL LOBBY (z = 0 to -BACKLOG_LOBBY_D, x = -3.8..+3.8)
+  // ============================================================================
   const lobby = new THREE.Group();
   scene.add(lobby);
   {
@@ -266,7 +336,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       lAdd(planeGeo(len, 0.05), lRailM, cx, WAINSCOT + 0.025, cz, ry);
       lAdd(planeGeo(len, WAINSCOT), lWainsM(len), cx, WAINSCOT / 2, cz, ry);
     };
-    const lWall = (w: number, x: number, z: number, ry: number, gapAt?: number, gapW = DOOR_W, beyond: number | null = null) => {
+    const lWall = (w: number, x: number, z: number, ry: number, gapAt?: number, gapW = 1.6, beyond: number | null = null) => {
       const dir = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry));
       if (gapAt === undefined) {
         lWallSeg(w, x, z, ry);
@@ -276,21 +346,118 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const right = w / 2 - gapAt - gapW / 2;
       lWallSeg(left, x + dir.x * (-w / 2 + left / 2), z + dir.z * (-w / 2 + left / 2), ry);
       lWallSeg(right, x + dir.x * (w / 2 - right / 2), z + dir.z * (w / 2 - right / 2), ry);
-      lAdd(planeGeo(gapW, ROOM.h - 2.1), lPaintM(gapW, ROOM.h - 2.1), x + dir.x * gapAt, 2.1 + (ROOM.h - 2.1) / 2, z + dir.z * gapAt, ry);
+      lAdd(planeGeo(gapW, ROOM.h - 2.15), lPaintM(gapW, ROOM.h - 2.15), x + dir.x * gapAt, 2.15 + (ROOM.h - 2.15) / 2, z + dir.z * gapAt, ry);
       if (beyond === null) return null;
-      const through = lAdd(planeGeo(gapW, 2.1), new THREE.MeshBasicMaterial({ color: beyond }), 0, 1.05, 0, ry);
-      through.position.set(x + dir.x * gapAt + Math.sin(ry) * -2.5, 1.05, z + dir.z * gapAt + Math.cos(ry) * -2.5);
+      const through = lAdd(planeGeo(gapW, 2.15), new THREE.MeshBasicMaterial({ color: beyond }), 0, 1.075, 0, ry);
+      through.position.set(x + dir.x * gapAt + Math.sin(ry) * -2.5, 1.075, z + dir.z * gapAt + Math.cos(ry) * -2.5);
       return through;
     };
 
-    // Left & right walls (narrower than the 9m year rooms)
+    // Left wall (solid)
     lWall(BACKLOG_LOBBY_D, -LOBBY_W / 2, -BACKLOG_LOBBY_D / 2, Math.PI / 2);
-    lWall(BACKLOG_LOBBY_D, LOBBY_W / 2, -BACKLOG_LOBBY_D / 2, -Math.PI / 2);
-    obstacles.push([-ROOM.w / 2, -LOBBY_W / 2 + 0.05, -BACKLOG_LOBBY_D, 0.1]);
-    obstacles.push([LOBBY_W / 2 - 0.05, ROOM.w / 2, -BACKLOG_LOBBY_D, 0.1]);
+
+    // Right wall: split around the recessed Doctor's-Office / Admin Reception sliding glass window
+    const rx = LOBBY_W / 2;
+    const winZ0 = -1.5;
+    const winZ1 = -3.7;
+    const winZc = (winZ0 + winZ1) / 2;
+    const winW = winZ0 - winZ1;
+    lWallSeg(Math.abs(winZ0), rx, winZ0 / 2, -Math.PI / 2);
+    lWallSeg(BACKLOG_LOBBY_D - Math.abs(winZ1), rx, (winZ1 - BACKLOG_LOBBY_D) / 2, -Math.PI / 2);
+    lAdd(planeGeo(winW, WAINSCOT), lWainsM(winW), rx, WAINSCOT / 2, winZc, -Math.PI / 2);
+    lAdd(planeGeo(winW, ROOM.h - 2.05), lPaintM(winW, ROOM.h - 2.05), rx, 2.05 + (ROOM.h - 2.05) / 2, winZc, -Math.PI / 2);
+
+    // Recessed Admin Office behind the sliding glass window
+    {
+      const offD = 1.65;
+      const offW = 2.6;
+      const offWallM = lam(0xc8c0ae);
+      lAdd(planeGeo(offW, 2.55), offWallM, rx + offD, 1.275, winZc, -Math.PI / 2);
+      lAdd(planeGeo(offD, 2.55), offWallM, rx + offD / 2, 1.275, winZc + offW / 2, Math.PI);
+      lAdd(planeGeo(offD, 2.55), offWallM, rx + offD / 2, 1.275, winZc - offW / 2, 0);
+      const oFloor = lAdd(planeGeo(offD, offW), lam(0x7d7668), rx + offD / 2, 0.01, winZc);
+      oFloor.rotation.x = -Math.PI / 2;
+      const oCeil = lAdd(planeGeo(offD, offW), lam(0x9a9484), rx + offD / 2, 2.55, winZc);
+      oCeil.rotation.x = Math.PI / 2;
+
+      const offLight = new THREE.PointLight(0xffe0a8, 2.4, 3.8);
+      offLight.position.set(rx + 0.78, 1.75, winZc);
+      lobby.add(offLight);
+
+      lAdd(boxGeo(0.72, 0.05, 1.9), lam(0x7c6248), rx + 0.56, 0.76, winZc);
+      lAdd(boxGeo(0.68, 0.74, 0.42), lam(0x634d38), rx + 0.56, 0.37, winZc - 0.68);
+      lAdd(boxGeo(0.48, 1.32, 0.42), lam(0x7d8078), rx + 1.28, 0.66, winZc + 0.82);
+      lAdd(planeGeo(0.32, 0.24), new THREE.MeshBasicMaterial({ color: 0x3ef08a, fog: false }), rx + 0.55, 1.04, winZc - 0.15, -Math.PI / 2);
+      loadProp(`${import.meta.env.BASE_URL}models/props/crt.glb`, { place: { at: [rx + 0.7, winZc - 0.15], height: 0.42, rotateY: -Math.PI / 2, y: 0.78 }, tint: 0xeae4d6 }).then((m) => {
+        if (!m || !alive) return;
+        lobby.add(m);
+      });
+
+      const alum = lam(0xb8bec6);
+      lAdd(boxGeo(0.38, 0.05, winW + 0.14), lam(0x8a6d4f), rx - 0.08, 0.945, winZc);
+      obstacles.push([rx - 0.32, rx + 0.2, winZ1 - 0.1, winZ0 + 0.1]);
+      lAdd(boxGeo(0.08, 0.04, winW + 0.04), alum, rx, 2.05, winZc);
+      lAdd(boxGeo(0.08, 0.03, winW + 0.04), alum, rx, 0.975, winZc);
+      lAdd(boxGeo(0.08, 1.1, 0.04), alum, rx, 1.51, winZ0);
+      lAdd(boxGeo(0.08, 1.1, 0.04), alum, rx, 1.51, winZ1);
+
+      const glassM = new THREE.MeshLambertMaterial({ color: 0xd8ece6, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
+      const paneW = winW * 0.52;
+      lAdd(planeGeo(paneW, 1.04), glassM, rx - 0.015, 1.51, winZ0 - paneW / 2, -Math.PI / 2);
+      lAdd(boxGeo(0.015, 1.04, 0.025), alum, rx - 0.015, 1.51, winZ0 - paneW);
+      lAdd(planeGeo(paneW, 1.04), glassM, rx + 0.015, 1.51, winZ1 + paneW / 2 + 0.28, -Math.PI / 2);
+      lAdd(boxGeo(0.015, 1.04, 0.025), alum, rx + 0.015, 1.51, winZ1 + 0.28);
+      lAdd(boxGeo(0.02, 0.14, 0.025), alum, rx - 0.01, 1.48, winZ1 + 0.34);
+
+      const recSignTex = canvasTexture(112, 64, (g, w, h) => {
+        px(g, '#f4efd8', 0, 0, w, h);
+        px(g, '#283645', 0, 0, w, 18);
+        g.fillStyle = '#fffdf5';
+        g.font = 'bold 10px monospace';
+        g.textAlign = 'center';
+        g.fillText('ARCHIVES DESK', w / 2, 13);
+        g.fillStyle = '#a32624';
+        g.font = 'bold 12px monospace';
+        g.fillText('BACK IN 5 MIN', w / 2, 36);
+        g.fillStyle = '#2b2a26';
+        g.font = 'bold 9px monospace';
+        g.fillText('RING BELL FOR BOB', w / 2, 54);
+      });
+      lAdd(planeGeo(0.46, 0.26), lam(0xffffff, { map: recSignTex }), rx - 0.03, 1.48, winZ0 - 0.52, -Math.PI / 2);
+
+      const bellGroup = new THREE.Group();
+      bellGroup.position.set(rx - 0.16, 0.97, winZ1 + 0.22);
+      lobby.add(bellGroup);
+      const brassM = lam(0xd9a73e);
+      const bellBase = new THREE.Mesh(boxGeo(0.11, 0.02, 0.11), lam(0x222328));
+      bellBase.position.y = 0.01;
+      bellGroup.add(bellBase);
+      const bellDome = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), brassM);
+      bellDome.position.y = 0.02;
+      bellGroup.add(bellDome);
+      const bellPin = new THREE.Mesh(boxGeo(0.018, 0.018, 0.018), brassM);
+      bellPin.position.y = 0.072;
+      bellGroup.add(bellPin);
+      const recHit = new THREE.Mesh(boxGeo(0.4, 1.15, winW), new THREE.MeshBasicMaterial({ visible: false }));
+      recHit.position.set(rx - 0.12, 1.48, winZc);
+      lobby.add(recHit);
+      heroToys.push({
+        obj: recHit,
+        hit: {
+          kind: 'note',
+          label: 'Reception desk bell',
+          lines: [
+            '*DING!*',
+            'Behind the sliding glass, a beige CRT hums quietly. Nobody comes.',
+            'A yellowed sticky note on the window reads: "BACK IN 5 MIN (1998)."',
+          ],
+        },
+        act: () => sfx.knock(),
+      });
+    }
 
     // Front wall: return doorway back to the Employee Hall + green EXIT sign
-    const hallBack = lWall(LOBBY_W, 0, 0, Math.PI, -BACKLOG_ENTRY[0], 1.0, 0xd9d6cc);
+    const hallBack = lWall(LOBBY_W, 0, 0, Math.PI, -BACKLOG_ENTRY[0], 1.1, 0xd9d6cc);
     if (hallBack) exits.push(hallBack);
     const exitTex = canvasTexture(48, 16, (g, w, h) => {
       px(g, '#0b1b0e', 0, 0, w, h);
@@ -300,24 +467,22 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       g.textBaseline = 'middle';
       g.fillText('EXIT', w / 2, h / 2 + 1);
     });
-    exits.push(lAdd(planeGeo(0.46, 0.16), new THREE.MeshBasicMaterial({ map: exitTex, fog: false }), BACKLOG_ENTRY[0], 2.3, -0.02, Math.PI));
+    exits.push(lAdd(planeGeo(0.46, 0.16), new THREE.MeshBasicMaterial({ map: exitTex, fog: false }), BACKLOG_ENTRY[0], 2.34, -0.02, Math.PI));
 
-    // Far wall: open archway into the Backlog year rooms at DOOR_X = -1.2
-    lWall(LOBBY_W, 0, -BACKLOG_LOBBY_D, 0, DOOR_X, DOOR_W, null);
-    obstacles.push([-ROOM.w / 2, DOOR_X - DOOR_W / 2 + 0.05, -BACKLOG_LOBBY_D - 0.06, -BACKLOG_LOBBY_D + 0.06]);
-    obstacles.push([DOOR_X + DOOR_W / 2 - 0.05, ROOM.w / 2, -BACKLOG_LOBBY_D - 0.06, -BACKLOG_LOBBY_D + 0.06]);
+    // Far wall (z = -6.2): centered 1.6m archway into the Funneling Entry Wedge!
+    lWall(LOBBY_W, 0, -BACKLOG_LOBBY_D, 0, 0, 1.6, null);
 
-    // Two quiet warm fluorescent ceiling panels
+    // Ceiling troffers
     const lobbyTube = new THREE.MeshBasicMaterial({ color: 0xfef8e6, fog: false });
     [-2.0, -4.4].forEach((tz) => {
       const t = lAdd(planeGeo(1.4, 0.6), lobbyTube, 0, ROOM.h - 0.01, tz);
       t.rotation.x = Math.PI / 2;
     });
 
-    // 90s Black-Felt Letterboard Directory beside the archway ("THE ARCHIVES · DIRECTORY")
+    // 90s Black-Felt Letterboard Directory on far-left wall beside the archway
     const dirTex = canvasTexture(180, 220, (g, w, h) => {
-      px(g, '#523b26', 0, 0, w, h); // wood frame
-      px(g, '#16171a', 8, 8, w - 16, h - 16); // grooved black felt
+      px(g, '#523b26', 0, 0, w, h);
+      px(g, '#16171a', 8, 8, w - 16, h - 16);
       for (let y = 14; y < h - 12; y += 6) px(g, '#1f2126', 10, y, w - 20, 1);
       g.fillStyle = '#ffd866';
       g.font = 'bold 13px monospace';
@@ -325,41 +490,41 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       g.fillText('THE ARCHIVES', w / 2, 28);
       g.fillStyle = '#d4cfc2';
       g.font = 'bold 9px monospace';
-      g.fillText('DIRECTORY', w / 2, 42);
+      g.fillText('ROTUNDA DIRECTORY', w / 2, 42);
       px(g, '#8e794c', 18, 49, w - 36, 2);
       g.textAlign = 'left';
       g.font = 'bold 9.5px monospace';
       const rows: Array<[string, string]> = [
         ['MADAME POUSSIERE', 'LOBBY'],
-        ...years.map((y, idx) => [`AISLE ${y}`, idx === 0 ? 'RECV' : idx < Math.ceil(N * 0.65) ? 'CLRN' : 'VAULT'] as [string, string]),
-        ['PLANETARIUM', 'END'],
+        ['LIBRARY ROTUNDA', 'CENTER'],
+        ...years.map((y, idx) => [`WEDGE ${y}`, idx === 0 ? 'RECV' : idx < Math.ceil(N * 0.65) ? 'CLRN' : 'VAULT'] as [string, string]),
+        ['PLANETARIUM', 'NORTH'],
       ];
-      rows.slice(0, 8).forEach(([l, r], i) => {
-        const yy = 68 + i * 17;
-        g.fillStyle = i === 0 ? '#a3f7bf' : i === rows.length - 1 ? '#5ac8fa' : '#f2efe6';
-        g.fillText(l, 16, yy);
+      rows.slice(0, 9).forEach(([l, r], i) => {
+        const yy = 66 + i * 16;
+        g.fillStyle = i === 0 ? '#a3f7bf' : i === 1 ? '#ffd866' : i === rows.length - 1 ? '#5ac8fa' : '#f2efe6';
+        g.fillText(l, 15, yy);
         g.textAlign = 'right';
         g.fillStyle = '#b9b2a0';
-        g.fillText(r, w - 16, yy);
+        g.fillText(r, w - 15, yy);
         g.textAlign = 'left';
       });
     });
-    lAdd(planeGeo(1.05, 1.28), lam(0xffffff, { map: dirTex }), 1.05, 1.56, -BACKLOG_LOBBY_D + 0.02);
+    lAdd(planeGeo(1.05, 1.28), lam(0xffffff, { map: dirTex }), -1.95, 1.56, -BACKLOG_LOBBY_D + 0.02);
 
-    // Over-archway plaque ("THE BACKLOG")
-    const archTex = canvasTexture(128, 24, (g, w, h) => {
+    const archTex = canvasTexture(148, 26, (g, w, h) => {
       px(g, '#2e241b', 0, 0, w, h);
       g.strokeStyle = '#b89b5e';
       g.lineWidth = 2;
       g.strokeRect(2, 2, w - 4, h - 4);
       g.fillStyle = '#f2ead4';
-      g.font = 'bold 12px monospace';
+      g.font = 'bold 11px monospace';
       g.textAlign = 'center';
-      g.fillText('THE BACKLOG', w / 2, 16);
+      g.fillText('THE ROTUNDA', w / 2, 17);
     });
-    lAdd(planeGeo(1.05, 0.2), lam(0xffffff, { map: archTex }), DOOR_X, 2.34, -BACKLOG_LOBBY_D + 0.02);
+    lAdd(planeGeo(1.25, 0.22), lam(0xffffff, { map: archTex }), 0, 2.38, -BACKLOG_LOBBY_D + 0.02);
 
-    // Real 3D waiting-room props reused from public/models/props/
+    // Waiting-room props (new custom Lobby assets + reused props!)
     const placeLobbyProp = (file: string, x: number, z: number, height: number, rotateY = 0, y = 0, rect?: Rect) => {
       if (rect) obstacles.push(rect);
       loadProp(`${import.meta.env.BASE_URL}models/props/${file}.glb`, { place: { at: [x, z], height, rotateY, y }, tint: 0xeee8dc }).then((m) => {
@@ -367,26 +532,319 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         lobby.add(m);
       });
     };
-    placeLobbyProp('ficus', -3.05, -1.15, 1.75, 0.4, 0, [-3.65, -2.5, -1.7, -0.6]);
-    placeLobbyProp('chair', -3.15, -2.7, 0.86, Math.PI / 2, 0, [-3.75, -2.65, -3.1, -2.3]);
-    placeLobbyProp('table', -3.15, -3.7, 0.56, 0, 0, [-3.7, -2.65, -4.1, -3.3]);
-    placeLobbyProp('newspaper', -3.12, -3.68, 0.05, 0.35, 0.56);
-    placeLobbyProp('chair', -3.15, -4.7, 0.86, Math.PI / 2, 0, [-3.75, -2.65, -5.1, -4.3]);
-    placeLobbyProp('watercooler', 3.15, -5.35, 1.12, -Math.PI / 2, 0, [2.7, 3.75, -5.85, -4.85]);
-    placeLobbyProp('trashcan', 3.2, -1.25, 0.68, 0, 0, [2.8, 3.75, -1.65, -0.85]);
+    // Left wall: Waiting Lounge (ficus, lobby bench, coffee table + newspaper, armchair, small wastebasket, framed art 1 & 2)
+    placeLobbyProp('ficus', -3.15, -0.95, 1.75, 0.4, 0, [-3.7, -2.6, -1.5, -0.45]);
+    placeLobbyProp('lobbybench', -3.28, -2.75, 0.85, Math.PI / 2, 0, [-3.75, -2.85, -3.7, -1.8]);
+    placeLobbyProp('lobbytable', -2.05, -2.75, 0.48, Math.PI / 2, 0, [-2.42, -1.68, -3.28, -2.22]);
+    placeLobbyProp('newspaper', -2.02, -2.72, 0.045, 0.35, 0.48);
+    placeLobbyProp('lobbychair', -3.18, -4.45, 0.88, Math.PI / 2 + 0.25, 0, [-3.65, -2.72, -4.9, -4.0]);
+    placeLobbyProp('smalltrashcan', -3.35, -5.3, 0.42, 0.2, 0, [-3.65, -3.05, -5.58, -5.02]);
+    // Framed waiting-room wall art on the left wall
+    placeLobbyProp('art1', -3.72, -2.35, 0.88, Math.PI / 2, 1.38);
+    placeLobbyProp('art2', -3.72, -4.25, 0.86, Math.PI / 2, 1.38);
+
+    // Hanging Corner CRT TV in the back-left corner (tilted down toward the waiting lounge)
+    {
+      const tvX = -3.1;
+      const tvY = 2.02;
+      const tvZ = -5.55;
+      const tvRot = Math.PI / 4;
+      // Ceiling mount bracket rod & shelf
+      lAdd(boxGeo(0.05, ROOM.h - tvY - 0.12, 0.05), lam(0x2a2b32), tvX, tvY + 0.12 + (ROOM.h - tvY - 0.12) / 2, tvZ);
+      lAdd(boxGeo(0.56, 0.03, 0.46), lam(0x2a2b32), tvX, tvY - 0.02, tvZ, tvRot);
+      loadProp(`${import.meta.env.BASE_URL}models/props/crt.glb`, { place: { at: [tvX, tvZ], height: 0.44, rotateY: tvRot, y: tvY }, tint: 0xe6e0d4 }).then((m) => {
+        if (!m || !alive) return;
+        lobby.add(m);
+      });
+      // Glowing cyan waiting-room CRT screen overlay
+      const tvTex = canvasTexture(128, 96, (g, w, h) => {
+        px(g, '#0c2330', 0, 0, w, h);
+        for (let y = 0; y < h; y += 3) px(g, 'rgba(90,200,250,0.08)', 0, y, w, 1);
+        g.fillStyle = '#5ac8fa';
+        g.font = 'bold 11px monospace';
+        g.textAlign = 'center';
+        g.fillText('NOW SERVING', w / 2, 24);
+        g.fillStyle = '#ffd866';
+        g.font = 'bold 28px monospace';
+        g.fillText('#004', w / 2, 56);
+        g.fillStyle = '#a3f7bf';
+        g.font = 'bold 9px monospace';
+        g.fillText('PLEASE WAIT · ARCHIVES', w / 2, 80);
+      });
+      const tvScreen = lAdd(planeGeo(0.36, 0.27), new THREE.MeshBasicMaterial({ map: tvTex, fog: false }), tvX + Math.sin(tvRot) * 0.21, tvY + 0.22, tvZ + Math.cos(tvRot) * 0.21, tvRot);
+      tvScreen.rotation.x = 0.08;
+    }
+
+    // Far-right wall: Lobby Coffee Bar + repurposed coffeemaker & mugs!
+    placeLobbyProp('lobbybar', 1.68, -5.68, 0.92, 0, 0, [0.85, 2.52, -6.15, -5.22]);
+    placeLobbyProp('coffeemaker', 1.24, -5.64, 0.36, 0.15, 0.92);
+    placeLobbyProp('mug1', 1.76, -5.54, 0.11, 0.4, 0.92);
+    placeLobbyProp('mug2', 2.04, -5.66, 0.11, -0.5, 0.92);
+
+    // Right wall: Vending Machine standing hilariously shoulder-to-shoulder with Madame Poussière!
+    placeLobbyProp('vending', 3.22, -4.32, 1.85, -Math.PI / 2, 0, [2.75, 3.75, -4.82, -3.82]);
+    placeLobbyProp('trashcan', 3.2, -0.8, 0.68, 0, 0, [2.8, 3.75, -1.2, -0.4]);
   }
 
-  const buildRoom = (ri: number) => {
-    const year = years[ri];
+  // ============================================================================
+  // 2. OCTAGONAL LIBRARY-CARD ROTUNDA (centered at (0, CZ), radius R_IN, height 4.4m)
+  // ============================================================================
+  const rotunda = new THREE.Group();
+  rotunda.position.set(0, 0, CZ);
+  scene.add(rotunda);
+  {
+    const rAdd = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.y = ry;
+      rotunda.add(m);
+      return m;
+    };
+    // Compass-rose terrazzo floor medallion in the Rotunda center
+    const rotFloorTex = canvasTexture(256, 256, (g, w, h) => {
+      px(g, '#232433', 0, 0, w, h);
+      g.strokeStyle = '#b89b5e';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(w / 2, h / 2, w * 0.44, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = '#5a5f78';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(w / 2, h / 2, w * 0.28, 0, Math.PI * 2);
+      g.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        g.strokeStyle = i % 4 === 0 ? '#ffd866' : '#8e794c';
+        g.beginPath();
+        g.moveTo(w / 2, h / 2);
+        g.lineTo(w / 2 + Math.cos(a) * w * 0.44, h / 2 + Math.sin(a) * h * 0.44);
+        g.stroke();
+      }
+      g.fillStyle = '#ffd866';
+      g.beginPath();
+      g.arc(w / 2, h / 2, 10, 0, Math.PI * 2);
+      g.fill();
+    });
+    const rFloor = rAdd(new THREE.CircleGeometry(R_IN + 0.12, 8), lam(0xffffff, { map: rotFloorTex }), 0, 0.004, 0);
+    rFloor.rotation.x = -Math.PI / 2;
+    rFloor.rotation.z = Math.PI / 8;
+
+    // Soaring dark coffered ceiling + warm glowing oculus skylight
+    const rCeil = rAdd(new THREE.CircleGeometry(R_IN + 0.15, 8), lam(0x282430), 0, ROT_H, 0);
+    rCeil.rotation.x = Math.PI / 2;
+    rCeil.rotation.z = Math.PI / 8;
+    const oculus = rAdd(new THREE.CircleGeometry(1.75, 16), new THREE.MeshBasicMaterial({ color: 0xfff0cc, fog: false }), 0, ROT_H - 0.02, 0);
+    oculus.rotation.x = Math.PI / 2;
+
+    // 8 Octagonal Faces: walls built from staggered game-box bricks of the player's Steam library!
+    const faceW = 2 * APOTHEM_IN * Math.tan(Math.PI / 8); // ~4.14m
+    const doorW = 1.56;
+    const doorH = 2.25;
+    const pillarM = lam(0x2e2620);
+    const trimM = lam(0xb89b5e);
+    const brickPool = all.length ? all : [{ appId: '0', title: 'UNPLAYED', played: false, playtimeMinutes: 0 } as StoreItem];
+    const brickCaseM = lam(0x2b2934);
+    let bIdx = 0;
+
+    // Map each of the 8 faces (0=South Lobby, 1..3=West years, 4=North Planetarium, 5..7=East years)
+    const faceLabels: Array<{ label: string; accent: string; open: boolean }> = [
+      { label: 'ENTRY HALL', accent: '#d8ceb8', open: true },
+      ...Array.from({ length: 3 }, (_, i) => ({
+        label: years[i] ?? 'ARCHIVE',
+        accent: years[i] ? '#ffd866' : '#6c6878',
+        open: i < N,
+      })),
+      { label: 'PLANETARIUM', accent: '#5ac8fa', open: true },
+      ...Array.from({ length: 3 }, (_, i) => ({
+        label: years[3 + i] ?? 'ARCHIVE',
+        accent: years[3 + i] ? '#ffd866' : '#6c6878',
+        open: 3 + i < N,
+      })),
+    ];
+    // Sector angles corresponding to faces 0..7
+    const faceAngles = [0, -Math.PI / 4, -Math.PI / 2, (-3 * Math.PI) / 4, Math.PI, (3 * Math.PI) / 4, Math.PI / 2, Math.PI / 4];
+
+    for (let fi = 0; fi < 8; fi++) {
+      const ang = faceAngles[fi];
+      const info = faceLabels[fi];
+      const faceG = new THREE.Group();
+      faceG.rotation.y = ang;
+      rotunda.add(faceG);
+
+      // Corner wood-and-brass structural column at each octagon vertex
+      const col = new THREE.Mesh(boxGeo(0.24, ROT_H, 0.24), pillarM);
+      col.position.set(faceW / 2, ROT_H / 2, APOTHEM_IN);
+      faceG.add(col);
+
+      // Backing dark masonry behind the library-card bricks (left/right of doorway + header above)
+      const sideW = (faceW - doorW) / 2;
+      [-1, 1].forEach((sd) => {
+        const back = new THREE.Mesh(boxGeo(sideW, doorH, 0.14), pillarM);
+        back.position.set(sd * (doorW / 2 + sideW / 2), doorH / 2, APOTHEM_IN + 0.05);
+        faceG.add(back);
+      });
+      const header = new THREE.Mesh(boxGeo(faceW, ROT_H - doorH, 0.14), pillarM);
+      header.position.set(0, doorH + (ROT_H - doorH) / 2, APOTHEM_IN + 0.05);
+      faceG.add(header);
+      if (!info.open) {
+        const seal = new THREE.Mesh(boxGeo(doorW, doorH, 0.14), lam(0x232028));
+        seal.position.set(0, doorH / 2, APOTHEM_IN + 0.05);
+        faceG.add(seal);
+      }
+
+      // Brass archway lintel & glowing doorway label plaque
+      const lintel = new THREE.Mesh(boxGeo(doorW + 0.16, 0.09, 0.2), trimM);
+      lintel.position.set(0, doorH + 0.03, APOTHEM_IN);
+      faceG.add(lintel);
+      const plqTex = canvasTexture(144, 30, (g, w, h) => {
+        px(g, '#16171f', 0, 0, w, h);
+        g.strokeStyle = info.accent;
+        g.lineWidth = 3;
+        g.strokeRect(2, 2, w - 4, h - 4);
+        g.fillStyle = info.accent;
+        g.font = 'bold 14px monospace';
+        g.textAlign = 'center';
+        g.fillText(info.label, w / 2, 20);
+      });
+      const plq = new THREE.Mesh(planeGeo(1.32, 0.28), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }));
+      plq.position.set(0, doorH + 0.26, APOTHEM_IN - 0.04);
+      plq.rotation.y = Math.PI; // faces inward into the Rotunda
+      faceG.add(plq);
+
+      // Stacked staggered "Library-Card / Game-Box Bricks" lining the Rotunda wall!
+      const brickW = 0.34;
+      const brickH = 0.44;
+      const rows = 8;
+      for (let row = 0; row < rows; row++) {
+        const by = 0.26 + row * (brickH + 0.04);
+        if (by + brickH / 2 > ROT_H - 0.15) continue;
+        const stagger = (row % 2) * (brickW * 0.5);
+        for (let bx = -faceW / 2 + 0.28 + stagger; bx <= faceW / 2 - 0.28; bx += brickW + 0.04) {
+          // Leave doorway & plaque clear
+          if (info.open && Math.abs(bx) < doorW / 2 + 0.16 && by < doorH + 0.45) continue;
+          const item = brickPool[bIdx++ % brickPool.length];
+          const faceMat = getCoverMat(item, 0.08, 0xf2eee4);
+          const mats = [brickCaseM, brickCaseM, brickCaseM, brickCaseM, brickCaseM, faceMat];
+          const brick = new THREE.Mesh(boxGeo(brickW, brickH, 0.12), mats);
+          brick.position.set(bx, by, APOTHEM_IN - 0.04);
+          faceG.add(brick);
+        }
+      }
+    }
+  }
+
+  // ============================================================================
+  // 3. FUNNELING ENTRY WEDGE (Sector 0, angle = 0° South: wide at Lobby -> narrows to Rotunda!)
+  // ============================================================================
+  const entryWedge = new THREE.Group();
+  entryWedge.position.set(0, 0, CZ);
+  scene.add(entryWedge);
+  {
+    const eAdd = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.y = ry;
+      entryWedge.add(m);
+      return m;
+    };
+    const eFloor = eAdd(wedgeFloorGeo, lam(0xffffff, { map: baseCarpet }), 0, 0, 0);
+    const eCeil = eAdd(wedgeCeilGeo, lam(0xffffff, { map: baseCeil }), 0, ROOM.h, 0);
+    void eFloor;
+    void eCeil;
+
+    // Converging side walls along ±22.5° from APOTHEM_IN to APOTHEM_OUT
+    const sideLen = R_OUT - R_IN;
+    const midR = (R_IN + R_OUT) / 2;
+    [-1, 1].forEach((sd) => {
+      const a = sd * (Math.PI / 8);
+      const wx = Math.sin(a) * midR;
+      const wz = Math.cos(a) * midR;
+      const ry = a - sd * (Math.PI / 2); // faces inward into the Entry Wedge
+      eAdd(planeGeo(sideLen, ROOM.h - WAINSCOT - 0.06), lam(0xffffff, { map: repeatOf(basePaint, sideLen / 1.2, 1.5) }), wx, WAINSCOT + 0.06 + (ROOM.h - WAINSCOT - 0.06) / 2, wz, ry);
+      eAdd(planeGeo(sideLen, 0.06), lam(0xd9a73e), wx, WAINSCOT + 0.03, wz, ry);
+      eAdd(planeGeo(sideLen, WAINSCOT), lam(0xffffff, { map: repeatOf(baseWains, sideLen / 0.4, 1) }), wx, WAINSCOT / 2, wz, ry);
+    });
+    // Outer South wall (z = APOTHEM_OUT, flush with Lobby far wall!) with centered 1.6m opening
+    const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
+    const sW = (outW - 1.6) / 2;
+    [-1, 1].forEach((sd) => {
+      const cx = sd * (0.8 + sW / 2);
+      eAdd(planeGeo(sW, ROOM.h - WAINSCOT - 0.06), lam(0xffffff, { map: repeatOf(basePaint, sW / 1.2, 1.5) }), cx, WAINSCOT + 0.06 + (ROOM.h - WAINSCOT - 0.06) / 2, APOTHEM_OUT, Math.PI);
+      eAdd(planeGeo(sW, 0.06), lam(0xd9a73e), cx, WAINSCOT + 0.03, APOTHEM_OUT, Math.PI);
+      eAdd(planeGeo(sW, WAINSCOT), lam(0xffffff, { map: repeatOf(baseWains, sW / 0.4, 1) }), cx, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
+    });
+    eAdd(planeGeo(1.6, ROOM.h - 2.15), lam(0xffffff, { map: repeatOf(basePaint, 1.3, 0.5) }), 0, 2.15 + (ROOM.h - 2.15) / 2, APOTHEM_OUT, Math.PI);
+
+    // Recessed perspective-guiding ceiling light strips funneling your gaze toward the Rotunda!
+    const stripM = new THREE.MeshBasicMaterial({ color: 0xfff5dc, fog: false });
+    [6.6, 8.8, 11.0].forEach((rz) => {
+      const t = eAdd(planeGeo(1.2, 0.45), stripM, 0, ROOM.h - 0.01, rz);
+      t.rotation.x = Math.PI / 2;
+    });
+  }
+
+  // ============================================================================
+  // 4. NORTH PLANETARIUM WEDGE (Sector 4, angle = 180° North: connects Rotunda to Planetarium!)
+  // ============================================================================
+  const northWedge = new THREE.Group();
+  northWedge.position.set(0, 0, CZ);
+  northWedge.rotation.y = Math.PI;
+  scene.add(northWedge);
+  {
+    const nAdd = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.y = ry;
+      northWedge.add(m);
+      return m;
+    };
+    const darkFloor = new THREE.MeshBasicMaterial({ color: 0x16142a, fog: false });
+    const darkWall = new THREE.MeshBasicMaterial({ color: 0x1d1a38, fog: false });
+    nAdd(wedgeFloorGeo, darkFloor, 0, 0, 0);
+    nAdd(wedgeCeilGeo, new THREE.MeshBasicMaterial({ color: 0x0d0c1c, fog: false }), 0, ROOM.h, 0);
+    const sideLen = R_OUT - R_IN;
+    const midR = (R_IN + R_OUT) / 2;
+    [-1, 1].forEach((sd) => {
+      const a = sd * (Math.PI / 8);
+      const wx = Math.sin(a) * midR;
+      const wz = Math.cos(a) * midR;
+      const ry = a - sd * (Math.PI / 2);
+      nAdd(planeGeo(sideLen, ROOM.h), darkWall, wx, ROOM.h / 2, wz, ry);
+      nAdd(planeGeo(sideLen, 0.06), new THREE.MeshBasicMaterial({ color: 0x5ac8fa, fog: false }), wx, WAINSCOT + 0.03, wz, ry);
+    });
+    // Outer North wall with 1.3m opening into the Planetarium dome passage
+    const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
+    const sW = (outW - 1.3) / 2;
+    [-1, 1].forEach((sd) => {
+      nAdd(planeGeo(sW, ROOM.h), darkWall, sd * (0.65 + sW / 2), ROOM.h / 2, APOTHEM_OUT, Math.PI);
+    });
+    nAdd(planeGeo(1.3, ROOM.h - 2.1), darkWall, 0, 2.1 + (ROOM.h - 2.1) / 2, APOTHEM_OUT, Math.PI);
+  }
+
+  // ============================================================================
+  // 5. SIX WEDGE-SHAPED YEAR ROOMS (Sectors 1,2,3 West & 5,6,7 East)
+  // ============================================================================
+  const buildYearWedge = (ri: number) => {
+    const bucket = buckets[ri];
+    const year = bucket.label;
+    const ang = YEAR_ANGLES[ri];
     const depth = N > 1 ? ri / (N - 1) : 0;
     const era: 'receiving' | 'clearance' | 'archive' = depth < 0.25 ? 'receiving' : depth < 0.65 ? 'clearance' : 'archive';
     roomEras.push(era);
     const f = N > 1 ? (maxFade * ri) / (N - 1) : 0;
-    const oz = -BACKLOG_LOBBY_D - ri * ROOM.d;
+
     const room = new THREE.Group();
-    room.position.z = oz;
+    room.position.set(0, 0, CZ);
+    room.rotation.y = ang;
     scene.add(room);
     rooms.push(room);
+
+    const cosA = Math.cos(ang);
+    const sinA = Math.sin(ang);
+    /** Transform wedge-local (lx, lz) into world (wx, wz) for collision & Bob/pedestal placement. */
+    const toWorld = (lx: number, lz: number): [number, number] => [lx * cosA + lz * sinA, CZ - lx * sinA + lz * cosA];
+
     const add = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0) => {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z);
@@ -396,14 +854,16 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     };
     const box = (w: number, h: number, d: number, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0) =>
       add(boxGeo(w, h, d), mat, x, y, z, ry);
-    const block = (r: Rect) => obstacles.push([r[0], r[1], r[2] + oz, r[3] + oz]);
+    const blockLocal = (lx: number, lz: number, hw: number, hd: number, ry = 0) => {
+      const [wx, wz] = toWorld(lx, lz);
+      addOBB(wx, wz, hw, hd, ang + ry);
+    };
 
-    const bought = byYear.get(year) ?? [];
+    const bought = bucket.items;
     const sealed = bought.filter((i) => !i.played);
     const stock = sealed.length ? sealed : all.filter((i) => !i.played).slice(0, 24);
     if (!stock.length) stock.push(...all.slice(0, 24));
 
-    // Dominant genre of this year's unplayed stock drives the room's accent stripe, aisle sign & light cast
     const genreCounts = new Map<string, number>();
     (sealed.length ? sealed : bought).forEach((item) => {
       const g = item.genre?.trim();
@@ -415,64 +875,57 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const genreTintAmt = 0.28 * (1 - f * 0.35);
     roomGenreColors.push(genreHex);
 
-    // ---- surfaces
-    const floor = add(planeGeo(ROOM.w, ROOM.d), lam(0xffffff, { map: ft(baseCarpet, f) }), 0, 0, -ROOM.d / 2);
-    floor.rotation.x = -Math.PI / 2;
-    const ceil = add(planeGeo(ROOM.w, ROOM.d), lam(0xffffff, { map: ft(baseCeil, f) }), 0, ROOM.h, -ROOM.d / 2);
-    ceil.rotation.x = Math.PI / 2;
     const paint = ft(basePaint, f);
     const wains = ft(baseWains, f);
     const stripeM = lam(fc(genreHex, f * 0.85));
     const paintM = (len: number, h: number) => lam(0xffffff, { map: repeatOf(paint, len / 1.2, h / 1.2) });
 
-    // a wall: teal paint over a genre-tinted stripe over wood wainscot
-    const wallSeg = (len: number, cx: number, cz: number, ry: number) => {
-      if (len <= 0.01) return;
-      add(planeGeo(len, ROOM.h - WAINSCOT - 0.06), paintM(len, ROOM.h - WAINSCOT), cx, WAINSCOT + 0.06 + (ROOM.h - WAINSCOT - 0.06) / 2, cz, ry);
-      add(planeGeo(len, 0.06), stripeM, cx, WAINSCOT + 0.03, cz, ry);
-      add(planeGeo(len, WAINSCOT), lam(0xffffff, { map: repeatOf(wains, len / 0.4, 1) }), cx, WAINSCOT / 2, cz, ry);
-    };
-    /** A wall with a doorway at gapAt along it; `beyond` paints what's through it (null: really open). */
-    const wall = (w: number, x: number, z: number, ry: number, gapAt?: number, gapW = DOOR_W, beyond: number | null = null) => {
-      const dir = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry));
-      if (gapAt === undefined) {
-        wallSeg(w, x, z, ry);
-        return null;
-      }
-      const left = w / 2 + gapAt - gapW / 2;
-      const right = w / 2 - gapAt - gapW / 2;
-      wallSeg(left, x + dir.x * (-w / 2 + left / 2), z + dir.z * (-w / 2 + left / 2), ry);
-      wallSeg(right, x + dir.x * (w / 2 - right / 2), z + dir.z * (w / 2 - right / 2), ry);
-      add(planeGeo(gapW, ROOM.h - 2.1), paintM(gapW, ROOM.h - 2.1), x + dir.x * gapAt, 2.1 + (ROOM.h - 2.1) / 2, z + dir.z * gapAt, ry);
-      if (beyond === null) return null;
-      const through = add(planeGeo(gapW, 2.1), new THREE.MeshBasicMaterial({ color: beyond }), 0, 1.05, 0, ry);
-      through.position.set(x + dir.x * gapAt + Math.sin(ry) * -2.5, 1.05, z + dir.z * gapAt + Math.cos(ry) * -2.5);
-      return through;
-    };
-    wall(ROOM.d, -ROOM.w / 2, -ROOM.d / 2, Math.PI / 2); // left: the wall of return slots
-    wall(ROOM.d, ROOM.w / 2, -ROOM.d / 2, -Math.PI / 2); // right: solid (the side doorway onto a painted panel read as a glitch)
-    // far: the way on to an older year; the last room's doorway opens onto haze
-    wall(ROOM.w, 0, -ROOM.d, 0, DOOR_X, DOOR_W, null); // the last room's opens on the planetarium
-    // front: every year room connects cleanly at DOOR_X (room 0 connects to the Liminal Lobby)
-    wall(ROOM.w, 0, 0, Math.PI, -DOOR_X, DOOR_W, null);
-    if (ri > 0) {
-      // the wall between this room and the last: solid either side of the doorway
-      block([-ROOM.w / 2, DOOR_X - DOOR_W / 2 + 0.05, -0.06, 0.06]);
-      block([DOOR_X + DOOR_W / 2 - 0.05, ROOM.w / 2, -0.06, 0.06]);
-    }
-    // over the far doorway: SAM's hand-lettered sign for the next year back
-    if (ri < N - 1) {
-      const nt = canvasTexture(48, 16, (g, w, h) => {
+    // Wedge floor & ceiling
+    add(wedgeFloorGeo, lam(0xffffff, { map: ft(baseCarpet, f) }), 0, 0, 0);
+    add(wedgeCeilGeo, lam(0xffffff, { map: ft(baseCeil, f) }), 0, ROOM.h, 0);
+
+    // Outer faceted wall (z = APOTHEM_OUT, width ~10.44m, facing inward = Math.PI)
+    const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
+    add(planeGeo(outW, ROOM.h - WAINSCOT - 0.06), paintM(outW, ROOM.h - WAINSCOT), 0, WAINSCOT + 0.06 + (ROOM.h - WAINSCOT - 0.06) / 2, APOTHEM_OUT, Math.PI);
+    add(planeGeo(outW, 0.06), stripeM, 0, WAINSCOT + 0.03, APOTHEM_OUT, Math.PI);
+    add(planeGeo(outW, WAINSCOT), lam(0xffffff, { map: repeatOf(wains, outW / 0.4, 1) }), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
+
+    // Radial side walls along ±22.5°, each with an open Ring Doorway at r ∈ [R_RING - RING_DOOR_HALF, R_RING + RING_DOOR_HALF]
+    const drawRadialWall = (sd: -1 | 1) => {
+      const a = sd * (Math.PI / 8);
+      const ry = a - sd * (Math.PI / 2);
+      const d0 = R_RING - RING_DOOR_HALF;
+      const d1 = R_RING + RING_DOOR_HALF;
+      const seg = (rA: number, rB: number) => {
+        const len = rB - rA;
+        const rm = (rA + rB) / 2;
+        const wx = Math.sin(a) * rm;
+        const wz = Math.cos(a) * rm;
+        add(planeGeo(len, ROOM.h - WAINSCOT - 0.06), paintM(len, ROOM.h - WAINSCOT), wx, WAINSCOT + 0.06 + (ROOM.h - WAINSCOT - 0.06) / 2, wz, ry);
+        add(planeGeo(len, 0.06), stripeM, wx, WAINSCOT + 0.03, wz, ry);
+        add(planeGeo(len, WAINSCOT), lam(0xffffff, { map: repeatOf(wains, len / 0.4, 1) }), wx, WAINSCOT / 2, wz, ry);
+      };
+      seg(R_IN, d0);
+      seg(d1, R_OUT);
+      // Header over the radial doorway
+      const mx = Math.sin(a) * R_RING;
+      const mz = Math.cos(a) * R_RING;
+      add(planeGeo(d1 - d0, ROOM.h - 2.15), paintM(d1 - d0, ROOM.h - 2.15), mx, 2.15 + (ROOM.h - 2.15) / 2, mz, ry);
+      // Neighbor year sign above the radial doorway (including non-Euclidean folded neighbors!)
+      const nextIdx = (ri + (sd < 0 ? 1 : N - 1)) % N;
+      const nt = canvasTexture(72, 18, (g, w, h) => {
         px(g, '#b08a58', 0, 0, w, h);
         g.fillStyle = '#1b1c22';
         g.font = 'bold 11px monospace';
         g.textAlign = 'center';
-        g.fillText(`${years[ri + 1]} >`, w / 2, 12);
+        g.fillText(`${years[nextIdx]} >`, w / 2, 13);
       });
-      add(planeGeo(0.62, 0.2), lam(fc(0xffffff, f), { map: nt }), DOOR_X, 2.3, -ROOM.d + 0.02);
-    }
+      add(planeGeo(0.74, 0.2), lam(fc(0xffffff, f), { map: nt }), mx - Math.cos(a) * sd * 0.04, 2.34, mz + Math.sin(a) * sd * 0.04, ry);
+    };
+    drawRadialWall(-1);
+    drawRadialWall(1);
 
-    // ---- lights: a grid of troffers; receiving is crisp, clearance has a lazy flicker, archive sputters
+    // Ceiling troffers (era-specific flicker)
     const tubeOnHex = new THREE.Color(0xfffbf0).lerp(new THREE.Color(0xe9e4f2), f).lerp(genreCol, genreTintAmt * 0.65).getHex();
     const tubeOffHex = fc(0xb8b4a0, f);
     const tubeOn = new THREE.MeshBasicMaterial({ color: tubeOnHex, fog: false });
@@ -480,70 +933,53 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const deadChance = era === 'receiving' ? 0.04 : era === 'clearance' ? 0.16 + f * 0.2 : 0.32 + f * 0.35;
     let flickCount = 0;
     const maxFlick = era === 'receiving' ? 0 : era === 'clearance' ? 1 : 2;
-    for (let x = -3; x <= 3; x += 3)
-      for (let z = -1.8; z >= -ROOM.d + 1; z -= 3) {
-        let mat: THREE.MeshBasicMaterial;
-        if (rnd() < deadChance) {
-          mat = tubeOff;
-        } else if (flickCount < maxFlick && rnd() < (era === 'archive' ? 0.28 : 0.14)) {
-          flickCount++;
-          mat = new THREE.MeshBasicMaterial({ color: tubeOnHex, fog: false });
-          flickers.push({ mat, on: tubeOnHex, off: tubeOffHex, room, phase: rnd() * 20, rate: era === 'archive' ? 7.5 : 3.2, harsh: era === 'archive' });
-        } else {
-          mat = tubeOn;
-        }
-        const t = add(planeGeo(1.2, 0.6), mat, x, ROOM.h - 0.01, z);
-        t.rotation.x = Math.PI / 2;
-      }
-    // Archive rooms: one acoustic ceiling tile pushed ajar into the dark plenum above
+    [
+      [0, 6.8],
+      [-1.8, 10.6],
+      [1.8, 10.6],
+    ].forEach(([tx, tz]) => {
+      let mat: THREE.MeshBasicMaterial;
+      if (rnd() < deadChance) mat = tubeOff;
+      else if (flickCount < maxFlick && rnd() < (era === 'archive' ? 0.45 : 0.25)) {
+        flickCount++;
+        mat = new THREE.MeshBasicMaterial({ color: tubeOnHex, fog: false });
+        flickers.push({ mat, on: tubeOnHex, off: tubeOffHex, room, phase: rnd() * 20, rate: era === 'archive' ? 7.5 : 3.2, harsh: era === 'archive' });
+      } else mat = tubeOn;
+      const t = add(planeGeo(1.2, 0.55), mat, tx, ROOM.h - 0.01, tz);
+      t.rotation.x = Math.PI / 2;
+    });
     if (era === 'archive') {
-      const hole = add(planeGeo(0.62, 0.62), new THREE.MeshBasicMaterial({ color: 0x0c0b12 }), -1.5, ROOM.h - 0.004, -5.8);
+      const hole = add(planeGeo(0.62, 0.62), new THREE.MeshBasicMaterial({ color: 0x0c0b12 }), 1.2, ROOM.h - 0.004, 8.2);
       hole.rotation.x = Math.PI / 2;
-      const ajar = box(0.6, 0.025, 0.6, lam(fc(0xcac4b2, f)), -1.42, ROOM.h - 0.03, -5.72, 0.28);
+      const ajar = box(0.6, 0.025, 0.6, lam(fc(0xcac4b2, f)), 1.26, ROOM.h - 0.03, 8.26, 0.28);
       ajar.rotation.z = 0.16;
     }
 
-    // ---- the stock: covers on game boxes, real art when it loads, faded with the room
+    // Stock helpers
     const caseM = lam(fc(0x3a3644, f));
     const coverTint = new THREE.Color(0xffffff).lerp(new THREE.Color(0xc4bdd0), f * 0.85).getHex();
     const gameBox = (item: StoreItem, x: number, y: number, z: number, ry: number, scale = 1) => {
-      const key = `${item.appId}:${ri}`;
-      let face = covers.get(key);
-      if (!face) {
-        const made = lam(coverTint, { map: ft(coverTexture(item, 0x6d6a7a), f) });
-        face = made;
-        covers.set(key, made);
-        loadCover(item, 40, 60).then((img) => {
-          if (!img || !alive) return;
-          made.map = canvasTexture(40, 60, (g) => {
-            g.filter = `saturate(${Math.max(0, 1 - f * 1.1)}) brightness(${1 + f * 0.15})`;
-            g.drawImage(img, 0, 0, 40, 60);
-          });
-          made.needsUpdate = true;
-        });
-      }
-      const mats = [caseM, caseM, caseM, caseM, face, caseM];
-      return box(0.17 * scale, 0.24 * scale, 0.04 * scale, mats, x, y + 0.12 * scale, z, ry);
+      const face = getCoverMat(item, f, coverTint);
+      return box(0.17 * scale, 0.24 * scale, 0.04 * scale, [caseM, caseM, caseM, caseM, face, caseM], x, y + 0.12 * scale, z, ry);
     };
-    // shipping cartons stamped with the year
     const cartonTex = canvasTexture(32, 24, (g, w) => {
       px(g, '#b08a58', 0, 0, w, 24);
-      px(g, '#c8a46a', 0, 10, w, 4); // tape
+      px(g, '#c8a46a', 0, 10, w, 4);
       g.fillStyle = '#3a2614';
       g.font = 'bold 8px monospace';
-      g.fillText(year, 6, 22);
+      g.fillText(year.slice(0, 4), 6, 22);
     });
     const cartonM = lam(fc(0xffffff, f * 0.8), { map: ft(cartonTex, f) });
     const carton = (x: number, y: number, z: number, ry: number) => box(0.5, 0.36, 0.4, cartonM, x, y + 0.18, z, ry);
 
-    // ---- Era-specific gondola & architectural floorplans (keeping DOOR_X inchworm lane, Bob spots & Madame Poussière clear)
+    // Era-specific wedge shelving (keeps r ∈ [8.1, 10.1] radial ring completely clear for the Inchworm!)
     const peg = ft(basePeg, f);
     const lamTex = ft(baseLam, f);
     let k = 0;
-    const placeGondola = (gx: number, zc: number, ry = 0, tiers = 5, L = 2.4) => {
+    const placeGondola = (gx: number, gz: number, ry = 0, tiers = 5, L = 2.1) => {
       const H = 0.2 + tiers * 0.36 - 0.1;
       const g = new THREE.Group();
-      g.position.set(gx, 0, zc);
+      g.position.set(gx, 0, gz);
       g.rotation.y = ry;
       room.add(g);
       const gMesh = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, rY = 0) => {
@@ -555,18 +991,17 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       };
       gMesh(boxGeo(0.5, H, L), lam(0xffffff, { map: repeatOf(peg, L / 0.5, H / 0.5) }), 0, H / 2, 0);
       gMesh(boxGeo(0.92, H + 0.05, 0.06), lam(fc(0x5d5a68, f)), 0, (H + 0.05) / 2, L / 2 + 0.03);
-      // Conservative AABB collision footprint for straight or angled gondolas
-      const hw = 0.47 * Math.abs(Math.cos(ry)) + (L / 2 + 0.05) * Math.abs(Math.sin(ry));
-      const hd = 0.47 * Math.abs(Math.sin(ry)) + (L / 2 + 0.05) * Math.abs(Math.cos(ry));
-      block([gx - hw, gx + hw, zc - hd, zc + hd]);
+      blockLocal(gx, gz, 0.48, L / 2 + 0.06, ry);
+      // Data-driven density: sparse years leave more empty pegboard!
+      const emptyChance = Math.min(0.82, Math.max(0.1 + f * 0.3, 1 - sealed.length / 18));
       for (let sh = 0; sh < tiers; sh++) {
         const y = 0.2 + sh * 0.36;
         gMesh(boxGeo(0.9, 0.03, L), lam(0xffffff, { map: repeatOf(lamTex, 1, L / 0.6) }), 0, y, 0);
         [-1, 1].forEach((side) => {
-          for (let b = 0; b < 11; b++) {
-            if (rnd() < 0.1 + f * 0.35) continue;
+          for (let b = 0; b < 9; b++) {
+            if (rnd() < emptyChance) continue;
             const item = stock[k++ % stock.length];
-            const bz = -L / 2 + 0.12 + b * 0.21;
+            const bz = -L / 2 + 0.15 + b * 0.22;
             const m = gameBox(item, 0, 0, 0, side > 0 ? Math.PI / 2 : -Math.PI / 2);
             room.remove(m);
             m.position.set(side * 0.4, y + 0.015 + 0.12, bz);
@@ -577,350 +1012,51 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       return g;
     };
 
+    // Hanging genre-tinted Aisle Sign inside the wedge
     const signHex = '#' + genreCol.getHexString();
-    const SZ = -2.6 - 2.4 - 0.25;
+    const sign = add(planeGeo(1.15, 0.42), new THREE.MeshBasicMaterial({ map: ft(aisleSignTexture(`AISLE ${year}`, signHex), f * 0.85), side: THREE.DoubleSide }), 0, 2.24, 7.2, Math.PI);
+    sign.rotation.z = f * 0.12 * (ri % 2 === 0 ? 1 : -1);
+    [-0.42, 0.42].forEach((dx) => box(0.012, ROOM.h - 2.45, 0.012, lam(0x8a8794), dx, (2.45 + ROOM.h) / 2, 7.2));
+
     if (era === 'receiving') {
-      // Open Staging Floor: front-left gondola removed for an angled unloading pallet staging bay
-      placeGondola(-2.7, -6.7, 0, 5);
-      placeGondola(1.9, -3.8, 0, 5);
-      placeGondola(1.9, -6.7, 0, 5);
-      // Angled staging pallet in the open front-left bay (clear of Hero Pedestal, return slots & inchworm lane)
-      const sx = -2.8;
-      const sz = -4.1;
-      const sry = 0.28;
-      block([sx - 0.62, sx + 0.62, sz - 0.62, sz + 0.62]);
+      // Open Staging Wedge: single right-side shelf + angled shrink-wrapped staging pallet + overhead pennants
+      placeGondola(2.4, 11.1, 0.32, 5, 2.0);
+      const sx = -2.3;
+      const sz = 11.1;
+      const sry = -0.25;
+      blockLocal(sx, sz, 0.6, 0.55, sry);
       box(1.1, 0.12, 1.0, lam(fc(0x9a7a52, f)), sx, 0.06, sz, sry);
       for (let i = 0; i < 2; i++) {
-        carton(sx - 0.22 * Math.cos(sry), 0.12 + i * 0.36, sz + 0.22 * Math.sin(sry), sry);
-        carton(sx + 0.24 * Math.cos(sry), 0.12 + i * 0.36, sz - 0.24 * Math.sin(sry), sry + 0.08);
+        carton(sx - 0.24, 0.12 + i * 0.36, sz, sry);
+        carton(sx + 0.26, 0.12 + i * 0.36, sz, sry + 0.08);
       }
       box(1.12, 0.76, 0.86, new THREE.MeshLambertMaterial({ color: 0xe8f0f4, transparent: true, opacity: 0.3, depthWrite: false }), sx, 0.5, sz, sry);
-      [-2.7, 1.9].forEach((gx) => {
-        const sign = add(planeGeo(1.1, 0.4), new THREE.MeshBasicMaterial({ map: ft(aisleSignTexture(`AISLE ${year}`, signHex), f * 0.85) }), gx, 2.2, SZ);
-        sign.rotation.z = f * 0.12 * (gx < 0 ? 1 : -1);
-        [-0.42, 0.42].forEach((dx) => box(0.012, ROOM.h - 2.4, 0.012, lam(0x8a8794), gx + dx, (2.4 + ROOM.h) / 2, SZ));
-      });
-    } else if (era === 'clearance') {
-      // Cross-Aisle & Angled Clearance Islands: staggered liquidation floor
-      placeGondola(-2.95, -3.85, 0.12, 5, 2.2);
-      placeGondola(-2.75, -6.95, -0.18, 5, 2.2);
-      placeGondola(2.0, -3.85, -0.16, 5, 2.2);
-      placeGondola(1.9, -6.95, 0.14, 5, 2.2);
-      [-2.85, 1.95].forEach((gx) => {
-        const sign = add(planeGeo(1.1, 0.4), new THREE.MeshBasicMaterial({ map: ft(aisleSignTexture(`AISLE ${year}`, signHex), f * 0.85) }), gx, 2.2, SZ);
-        sign.rotation.z = f * 0.12 * (gx < 0 ? 1 : -1);
-        [-0.42, 0.42].forEach((dx) => box(0.012, ROOM.h - 2.4, 0.012, lam(0x8a8794), gx + dx, (2.4 + ROOM.h) / 2, SZ));
-      });
-    } else {
-      // Archive Vault: taller 6-tier high-stack gondolas pulled slightly inward + structural concrete pilasters & steel ceiling crossbeams
-      [-2.55, 1.65].forEach((gx) => {
-        placeGondola(gx, -3.8, 0, 6);
-        placeGondola(gx, -6.7, 0, 6);
-        const sign = add(planeGeo(1.1, 0.4), new THREE.MeshBasicMaterial({ map: ft(aisleSignTexture(`AISLE ${year}`, signHex), f * 0.85) }), gx, 2.38, SZ);
-        sign.rotation.z = f * 0.14 * (gx < 0 ? 1 : -1);
-        [-0.42, 0.42].forEach((dx) => box(0.012, ROOM.h - 2.55, 0.012, lam(0x8a8794), gx + dx, (2.55 + ROOM.h) / 2, SZ));
-      });
-      const concrete = lam(fc(0x8a8690, f));
-      const steelBeam = lam(fc(0x4a4852, f));
-      // Pilasters at z = -2.85 and -7.85: clear of return slots (-1.9/-4.2/-6.5/-8.8), Madame Poussière (-3.9/-5.2/-9.6) & posters (-2.15)
-      [-2.85, -7.85].forEach((pz) => {
-        box(0.34, ROOM.h, 0.34, concrete, -ROOM.w / 2 + 0.17, ROOM.h / 2, pz);
-        box(0.34, ROOM.h, 0.34, concrete, ROOM.w / 2 - 0.17, ROOM.h / 2, pz);
-        block([-ROOM.w / 2, -ROOM.w / 2 + 0.36, pz - 0.19, pz + 0.19]);
-        block([ROOM.w / 2 - 0.36, ROOM.w / 2, pz - 0.19, pz + 0.19]);
-        // Exposed overhead steel I-beam framing the vault ceiling
-        box(ROOM.w - 0.68, 0.24, 0.22, steelBeam, 0, ROOM.h - 0.12, pz);
-        box(ROOM.w - 0.68, 0.04, 0.3, steelBeam, 0, ROOM.h - 0.24, pz);
-      });
-    }
-
-    // the return-slot wall: brushed-steel drops set into the left wall, every one of them full;
-    // what came back piles up under each slot and nobody reshelved it
-    const steel = lam(fc(0xb8bcc4, f));
-    const slotLabel = ft(
-      canvasTexture(32, 8, (g, w, h) => {
-        px(g, '#ffd866', 0, 0, w, h);
-        g.fillStyle = '#1b1c22';
-        g.font = 'bold 7px monospace';
-        g.fillText('RETURNS', 2, 7);
-      }),
-      f,
-    );
-    for (let r = 0; r < 4; r++) {
-      const z = -1.9 - r * 2.3;
-      block([-ROOM.w / 2, -ROOM.w / 2 + 0.65, z - 0.45, z + 0.45]);
-      box(0.04, 0.34, 0.62, steel, -ROOM.w / 2 + 0.02, 1.15, z);
-      box(0.05, 0.07, 0.48, lam(0x0b0b0b), -ROOM.w / 2 + 0.03, 1.2, z);
-      add(planeGeo(0.36, 0.09), lam(fc(0xffffff, f), { map: slotLabel }), -ROOM.w / 2 + 0.05, 1.42, z, Math.PI / 2);
-      const pile = 4 + Math.floor(rnd() * 6);
-      for (let i = 0; i < pile; i++) {
-        const m = gameBox(stock[k++ % stock.length], -ROOM.w / 2 + 0.25 + rnd() * 0.3, 0, z + (rnd() - 0.5) * 0.6, rnd() * Math.PI, 1.5);
-        m.rotation.x = -Math.PI / 2;
-        m.position.y = 0.03 + i * 0.04;
-      }
-    }
-
-    // a shrink-wrapped pallet of the year's boxes, waiting since delivery
-    // (in the first room it's Bob's; it sits right of the doorway on, so the way through stays clear)
-    const palletZ = -ROOM.d + 1.1;
-    const px0 = BACKLOG_PALLET[0];
-    box(1.1, 0.12, 1.0, lam(fc(0x9a7a52, f)), px0, 0.06, palletZ);
-    block([px0 - 0.58, px0 + 0.58, palletZ - 0.52, palletZ + 0.52]);
-    for (let i = 0; i < 3; i++) for (let c = 0; c < 2; c++) carton(px0 - 0.26 + c * 0.52, 0.12 + i * 0.36, palletZ, 0);
-    box(1.12, 1.12, 0.84, new THREE.MeshLambertMaterial({ color: 0xe8f0f4, transparent: true, opacity: 0.32, depthWrite: false }), px0, 0.12 + 0.56, palletZ);
-
-    // towers on the floor: cartons stacked 1-3 high with the year's boxes leaning on them, face out,
-    // and a flat stack beside; crooked, and one fallen. Deeper back: dustier, fewer, more fallen.
-    const towers = 3 + Math.floor(rnd() * 2);
-    for (let t = 0; t < towers; t++) {
-      const tx = -1.6 + rnd() * 2.4;
-      const tz = -3.4 - rnd() * 5.6;
-      const ry = (rnd() - 0.5) * 0.5;
-      // Bob's spots stay clear (he turns up in any room), and so does the way through to the next room
-      if (BACKLOG_BOB_SPOTS.some(([bx, bz]) => Math.hypot(tx + 0.15 - bx, tz + 0.25 - bz) < 1.5)) continue;
-      if (Math.abs(tx - DOOR_X) < 1.2 && tz < -ROOM.d + 2.6) continue;
-      // nor the inchworm's lane, down the line of doorways
-      if (tx - 0.4 < DOOR_X + 0.5 && tx + 0.7 > DOOR_X - 0.5) continue;
-      block([tx - 0.4, tx + 0.7, tz - 0.3, tz + 0.75]);
-      const high = 1 + Math.floor(rnd() * 3);
-      for (let i = 0; i < high; i++) carton(tx + (rnd() - 0.5) * 0.08, i * 0.36, tz, ry + (rnd() - 0.5) * 0.25);
-      const lean = 2 + Math.floor(rnd() * 3);
-      for (let i = 0; i < lean; i++) {
-        const m = gameBox(stock[k++ % stock.length], tx - 0.18 + i * 0.19, 0, tz + 0.24, ry, 1.5);
-        m.rotation.x = -0.18;
-        m.position.y = 0.18;
-      }
-      const flat = 3 + Math.floor(rnd() * 6);
-      for (let i = 0; i < flat; i++) {
-        const m = gameBox(stock[k++ % stock.length], tx + 0.5, 0, tz + 0.05, ry + (rnd() - 0.5) * 0.3, 1.5);
-        m.rotation.x = -Math.PI / 2;
-        m.position.y = 0.035 + i * 0.062;
-      }
-      if (rnd() < 0.6 + f * 0.3) {
-        const m = gameBox(stock[k++ % stock.length], tx + 0.2, 0, tz + 0.6, rnd() * 3, 1.5);
-        m.rotation.x = -Math.PI / 2;
-        m.position.y = 0.03;
-      }
-    }
-
-    // ---- notes taped to the wall: the year's real numbers. Further back, the dust starts writing them.
-    const unopenedCents = sealed.reduce((t, i) => t + (i.priceCents ?? 0), 0);
-    const oldest = [...sealed].filter((i) => i.releaseDate).sort((a, b) => a.releaseDate!.localeCompare(b.releaseDate!))[0];
-    const days = oldest ? Math.floor((Date.now() - new Date(oldest.releaseDate!).getTime()) / 86_400_000) : 0;
-    const front = [
-      [`${year}:`, 'THE YEAR OF', 'THE BUNDLE'],
-      [`${bought.length} FROM ${year}.`, `${sealed.length} NEVER`, 'OPENED.'],
-      ['IF FOUND', 'PLEASE PLAY'],
-      ['DO NOT STACK', 'MORE THAN 6', '(WE DID)'],
-      [`$${Math.round(unopenedCents / 100)} OF`, 'SHRINKWRAP', '(TODAY $)'],
-    ];
-    const deep = [
-      [`${year}.`, `${sealed.length} STILL`, 'SEALED.'],
-      ['LAST DUSTED:', 'NEVER'],
-      [`AVG DUST`, `${avgDust}%`, 'AND RISING'],
-      oldest ? [oldest.title.split(':')[0].slice(0, 13).toUpperCase(), 'CAME OUT', `${days} DAYS AGO`] : ['IT WAITED'],
-      ['IT GETS', 'QUIETER', 'FURTHER IN'],
-    ];
-    const lines = f < 0.3 ? front : f < 0.6 ? [front[1], deep[1], front[2], deep[3], deep[2]] : deep;
-    // a lined index card, bigger than it was, every line sized to fit (no more clipped words)
-    const note = (ls: string[], x: number, y: number, z: number, ry: number) => {
-      const t = canvasTexture(120, 96, (g, w, h) => {
-        px(g, '#f4efd8', 0, 0, w, h);
-        px(g, '#e8dcae', 0, 0, w, 8);
-        for (let yy = 30; yy < h; yy += 20) px(g, '#d9d3bd', 4, yy + 4, w - 8, 1);
-        px(g, '#c8a46a', w / 2 - 10, 0, 20, 6); // tape
-        g.fillStyle = '#2a2a6a';
-        ls.forEach((l, i) => {
-          let size = 18;
-          g.font = `bold ${size}px monospace`;
-          while (size > 9 && g.measureText(l).width > w - 12) g.font = `bold ${--size}px monospace`;
-          g.fillText(l, 6, 30 + i * 20);
-        });
-      });
-      const m = add(planeGeo(0.82, 0.66), lam(fc(0xffffff, f * 0.7), { map: t }), x, y, z, ry);
-      m.rotation.z = (rnd() - 0.5) * (0.12 + f * 0.2);
-    };
-    // writing on the walls: a stencilled band up top (the room's numbers, painted by the store), and
-    // further back, marker on the paint (by someone who isn't the store)
-    const paintText = (text: string, x: number, y: number, z: number, ry: number, width: number, height: number, style: 'stencil' | 'marker', color: string) => {
-      const W = Math.round(width * 100);
-      const H = Math.round(height * 100);
-      const t = canvasTexture(W, H, (g, w, h) => {
-        g.clearRect(0, 0, w, h);
-        g.fillStyle = color;
-        g.textBaseline = 'middle';
-        if (style === 'stencil') {
-          let size = h * 0.8;
-          g.font = `bold ${size}px monospace`;
-          while (size > 8 && g.measureText(text).width > w * 0.96) g.font = `bold ${--size}px monospace`;
-          g.textAlign = 'center';
-          // stencil bridges: thin gaps through the letters
-          g.fillText(text, w / 2, h / 2);
-          g.globalCompositeOperation = 'destination-out';
-          for (let xx = 0; xx < w; xx += size * 0.6) g.fillRect(xx + size * 0.28, 0, Math.max(1, size * 0.06), h);
-          g.globalCompositeOperation = 'source-over';
-        } else {
-          let size = h * 0.7;
-          g.font = `italic bold ${size}px monospace`;
-          while (size > 8 && g.measureText(text).width > w * 0.94) g.font = `italic bold ${--size}px monospace`;
-          g.save();
-          g.translate(w * 0.03, h / 2);
-          g.rotate(-0.04);
-          g.fillText(text, 0, 0);
-          g.restore();
-        }
-      });
-      const m = add(planeGeo(width, height), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.25, opacity: style === 'stencil' ? 0.85 - f * 0.4 : 0.9 }), x, y, z, ry);
-      return m;
-    };
-    const ink = '#' + new THREE.Color(fc(0x2a3f3c, f)).getHexString();
-    paintText(`AISLE ${year}`, ROOM.w / 2 - 0.012, 2.32, -ROOM.d / 2, -Math.PI / 2, 5.4, 0.42, 'stencil', ink);
-    paintText(`${sealed.length} SEALED · ${bought.length - sealed.length} OPENED`, -ROOM.w / 2 + 0.012, 2.32, -ROOM.d / 2, Math.PI / 2, 5.4, 0.36, 'stencil', ink);
-    if (f > 0.25) {
-      const scrawls = [
-        'PLAY ME',
-        oldest ? `${oldest.title.split(':')[0].toUpperCase().slice(0, 22)} WAS HERE` : 'SOMEONE WAS HERE',
-        'WHO STACKED THIS',
-        `${year} NEVER ENDED`,
-        'BOB WAS HERE',
-        'IT GETS QUIETER',
-        'STILL IN THE WRAP',
-      ];
-      const pickS = () => scrawls.splice(Math.floor(rnd() * scrawls.length), 1)[0];
-      const marker = ['#c2321e', '#2a2a6a', '#3a3a3a'][Math.floor(rnd() * 3)];
-      // the far wall, either side of the doorway, above the notes; and low on the right wall
-      paintText(pickS(), -3.4, 2.05, -ROOM.d + 0.012, 0, 1.9, 0.34, 'marker', marker);
-      if (f > 0.45) paintText(pickS(), 2.2, 2.08, -ROOM.d + 0.012, 0, 2.0, 0.34, 'marker', marker);
-      if (f > 0.6) paintText(pickS(), ROOM.w / 2 - 0.012, 1.2, -2.6, -Math.PI / 2, 1.6, 0.3, 'marker', marker);
-    }
-    const spots: Array<[number, number, number, number]> = [
-      [1.2, 1.45, -ROOM.d + 0.01, 0],
-      [3.0, 1.6, -ROOM.d + 0.01, 0],
-      [ROOM.w / 2 - 0.01, 1.5, -6.6, -Math.PI / 2], // clear of the fortune machine's spots
-      [-2.8, 1.55, -ROOM.d + 0.01, 0],
-      [ROOM.w / 2 - 0.01, 1.4, -8.6, -Math.PI / 2],
-    ];
-    lines.forEach((ls, i) => spots[i] && note(ls, ...spots[i]));
-
-    // SAM's hand-lettered year sign, hanging on two strings; the further back, the more it's slipped
-    const yearTex = canvasTexture(64, 28, (g, w, h) => {
-      px(g, '#b08a58', 0, 0, w, h);
-      g.fillStyle = '#1b1c22';
-      g.font = 'bold 18px monospace';
-      g.textAlign = 'center';
-      g.fillText(year, w / 2, 21);
-    });
-    const yearSign = add(planeGeo(0.9, 0.4), lam(0xffffff, { map: ft(yearTex, f), side: THREE.DoubleSide }), 0.6, 2.15, -4.2);
-    yearSign.rotation.z = f * 0.35;
-    [-0.35, 0.35].forEach((dx, i) => box(0.01, ROOM.h - 2.35 + (i ? f * 0.3 : 0), 0.01, lam(0x2a2a2a), 0.6 + dx, (2.35 + ROOM.h) / 2, -4.2));
-
-    // ---- Era-specific personality props & retro Class-of-{year} wall poster
-    const crown =
-      [...sealed].filter((i) => i.metacritic).sort((a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0))[0] ??
-      oldest ??
-      stock[0];
-
-    // Right-wall "CLASS OF {year}" poster (z = -2.15: clear of Madame Poussière, notes, and Bob)
-    {
-      const posterTex = canvasTexture(160, 210, (g, w, h) => {
-        const bg = era === 'receiving' ? '#132436' : era === 'clearance' ? '#fff2b8' : '#e5ddc4';
-        const border = era === 'receiving' ? '#46ff8a' : era === 'clearance' ? '#c92a2a' : '#5e5648';
-        const headCol = era === 'receiving' ? '#ffd866' : era === 'clearance' ? '#c92a2a' : '#2f2b26';
-        const bodyCol = era === 'receiving' ? '#f4f0e4' : '#1f1d1a';
-        px(g, bg, 0, 0, w, h);
-        g.strokeStyle = border;
-        g.lineWidth = 6;
-        g.strokeRect(5, 5, w - 10, h - 10);
-        if (era === 'archive') {
-          // subtle coffee/water ring stain
-          g.strokeStyle = 'rgba(130,104,68,0.28)';
-          g.lineWidth = 4;
-          g.beginPath();
-          g.arc(w - 34, h - 42, 22, 0, Math.PI * 2);
-          g.stroke();
-        }
-        g.fillStyle = border;
-        g.fillRect(10, 12, w - 20, 22);
-        g.fillStyle = era === 'receiving' ? '#0e1b28' : '#fffdf5';
-        g.font = 'bold 11px monospace';
-        g.textAlign = 'center';
-        const tag = era === 'receiving' ? 'NEW ARRIVALS' : era === 'clearance' ? 'CLEARANCE ANNEX' : 'ARCHIVE VAULT';
-        g.fillText(tag, w / 2, 27);
-
-        g.fillStyle = headCol;
-        g.font = 'bold 34px monospace';
-        g.fillText(year, w / 2, 70);
-
-        g.fillStyle = bodyCol;
-        g.font = 'bold 10px monospace';
-        g.fillText(`TOP: ${topGenre.toUpperCase().slice(0, 14)}`, w / 2, 96);
-        g.fillText(`${sealed.length} SEALED / ${bought.length} TOTAL`, w / 2, 116);
-        g.fillText(`$${Math.round(unopenedCents / 100)} UNOPENED`, w / 2, 136);
-
-        g.strokeStyle = border;
-        g.lineWidth = 1.5;
-        g.beginPath();
-        g.moveTo(16, 150);
-        g.lineTo(w - 16, 150);
-        g.stroke();
-
-        g.fillStyle = headCol;
-        g.font = 'bold 9px monospace';
-        g.fillText(era === 'archive' ? 'OLDEST RELIC:' : 'CROWN JEWEL:', w / 2, 168);
-        g.fillStyle = bodyCol;
-        g.font = 'bold 10px monospace';
-        g.fillText((crown?.title.split(':')[0] ?? 'MYSTERY BOX').toUpperCase().slice(0, 17), w / 2, 186);
-      });
-      const poster = add(
-        planeGeo(0.92, 1.2),
-        lam(fc(0xffffff, f * 0.65), { map: ft(posterTex, f * 0.8) }),
-        ROOM.w / 2 - 0.014,
-        1.58,
-        -2.15,
-        -Math.PI / 2,
-      );
-      if (era === 'archive') poster.rotation.z = 0.09;
-    }
-
-    // Era 1: RECEIVING BAY — overhead 90s pennant banner + hazard tape around pallet + "JUST UNBOXED" starburst
-    if (era === 'receiving') {
-      const penZ = -1.9;
-      box(ROOM.w - 0.4, 0.012, 0.012, lam(0x2a2a30), 0, 2.42, penZ);
+      // Pennant banner strung across the wedge
+      box(4.6, 0.012, 0.012, lam(0x2a2a30), 0, 2.42, 6.4);
       const cols = [0x46ff8a, 0xffd866, 0xef5dff, 0x5ad7ff];
-      for (let i = 0; i < 14; i++) {
-        const x = -3.9 + i * 0.6;
-        const flag = add(sharedFlagGeo, lam(fc(cols[i % cols.length], f)), x, 2.27, penZ);
+      for (let i = 0; i < 9; i++) {
+        const flag = add(sharedFlagGeo, lam(fc(cols[i % cols.length], f)), -2.0 + i * 0.5, 2.27, 6.4);
         flag.rotation.x = Math.PI;
-        flag.rotation.z = Math.sin(i) * 0.06;
       }
-      // Hazard tape box on the floor around the delivery pallet
-      const hMat = lam(0xffffff, { map: repeatOf(hazardTex, 4, 1) });
-      const tape = (w: number, d: number, x: number, z: number) => {
-        const m = add(planeGeo(w, d), hMat, x, 0.006, z);
-        m.rotation.x = -Math.PI / 2;
-      };
-      tape(1.42, 0.07, px0, palletZ + 0.62);
-      tape(1.42, 0.07, px0, palletZ - 0.62);
-      tape(0.07, 1.3, px0 - 0.68, palletZ);
-      tape(0.07, 1.3, px0 + 0.68, palletZ);
-
-      const burstTex = canvasTexture(96, 48, (g, w, h) => {
-        px(g, '#ffd866', 0, 0, w, h);
-        g.strokeStyle = '#ef5dff';
-        g.lineWidth = 4;
-        g.strokeRect(3, 3, w - 6, h - 6);
-        g.fillStyle = '#1b1c22';
-        g.font = 'bold 13px monospace';
-        g.textAlign = 'center';
-        g.fillText('JUST UNBOXED!', w / 2, 22);
-        g.font = 'bold 11px monospace';
-        g.fillText(`FRESH ${year}`, w / 2, 38);
-      });
-      add(planeGeo(0.76, 0.38), lam(0xffffff, { map: burstTex }), 1.9, 1.48, -2.56);
-    }
-
-    // Era 2: CLEARANCE ANNEX — red/yellow sale endcap signs + open Bargain Dump Bin in front of right gondola
-    if (era === 'clearance') {
+    } else if (era === 'clearance') {
+      // Chevron-angled clearance islands flanking the outer bay + Bargain Dump Bin
+      placeGondola(-2.5, 11.0, -0.35, 5, 2.0);
+      placeGondola(2.5, 11.0, 0.35, 5, 2.0);
+      const bx = -1.6;
+      const bz = 7.3;
+      blockLocal(bx, bz, 0.48, 0.36, 0.2);
+      const binCarton = lam(fc(0xb08a58, f));
+      const binRim = lam(fc(0xc92a2a, f));
+      box(0.92, 0.58, 0.04, binCarton, bx, 0.29, bz + 0.32);
+      box(0.92, 0.58, 0.04, binCarton, bx, 0.29, bz - 0.32);
+      box(0.04, 0.58, 0.64, binCarton, bx - 0.44, 0.29, bz);
+      box(0.04, 0.58, 0.64, binCarton, bx + 0.44, 0.29, bz);
+      box(0.96, 0.06, 0.68, binRim, bx, 0.59, bz);
+      box(0.86, 0.36, 0.58, lam(fc(0x524538, f)), bx, 0.2, bz);
+      for (let i = 0; i < 6; i++) {
+        const m = gameBox(stock[k++ % stock.length], bx - 0.25 + (i % 3) * 0.24, 0.44, bz - 0.1 + Math.floor(i / 3) * 0.22, (rnd() - 0.5) * 1.4, 1.15);
+        m.rotation.x = -0.55;
+      }
       const saleTex = canvasTexture(96, 56, (g, w, h) => {
         px(g, '#ffd866', 0, 0, w, h);
         px(g, '#c92a2a', 0, 0, w, 20);
@@ -933,109 +1069,109 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.fillText('80% OFF!', w / 2, 39);
         g.fillStyle = '#1b1c22';
         g.font = 'bold 9px monospace';
-        g.fillText(`ALL ${year} STOCK`, w / 2, 51);
+        g.fillText(`ALL ${year}`, w / 2, 51);
       });
-      const saleMat = lam(fc(0xffffff, f * 0.6), { map: ft(saleTex, f * 0.7) });
-      // Hang the two clearance banners cleanly from the ceiling above the front angled islands
-      [[-2.95, 0.12], [2.0, -0.16]].forEach(([gx, ry]) => {
-        const m = add(planeGeo(0.76, 0.44), saleMat, gx, 2.28, -2.55, ry);
-        m.rotation.z = (gx < 0 ? -1 : 1) * 0.05;
+      add(planeGeo(0.76, 0.44), lam(fc(0xffffff, f * 0.6), { map: ft(saleTex, f * 0.7), side: THREE.DoubleSide }), 1.8, 2.24, 7.6, Math.PI);
+    } else {
+      // Archive Vault: taller 6-tier radial stacks + concrete pilasters + steel ceiling beam + cobwebs + dust bunnies
+      placeGondola(-2.45, 11.0, -0.22, 6, 2.1);
+      placeGondola(2.45, 11.0, 0.22, 6, 2.1);
+      const concrete = lam(fc(0x8a8690, f));
+      const steelBeam = lam(fc(0x4a4852, f));
+      box(0.32, ROOM.h, 0.32, concrete, -3.9, ROOM.h / 2, 12.2);
+      box(0.32, ROOM.h, 0.32, concrete, 3.9, ROOM.h / 2, 12.2);
+      box(6.4, 0.24, 0.22, steelBeam, 0, ROOM.h - 0.12, 10.6);
+      // Corner cobwebs & dust bunnies
+      [-4.6, 4.6].forEach((wx) => {
+        add(planeGeo(0.68, 0.68), cobwebMat, wx, ROOM.h - 0.34, APOTHEM_OUT - 0.04, Math.PI);
       });
-      // Open cardboard Bargain Dump Bin right in front of the right gondola (clear of Bob & doorway)
-      const bx = 1.9;
-      const bz = -1.75;
-      block([bx - 0.5, bx + 0.5, bz - 0.38, bz + 0.38]);
-      const binCarton = lam(fc(0xb08a58, f));
-      const binRim = lam(fc(0xc92a2a, f));
-      box(0.92, 0.58, 0.04, binCarton, bx, 0.29, bz + 0.32);
-      box(0.92, 0.58, 0.04, binCarton, bx, 0.29, bz - 0.32);
-      box(0.04, 0.58, 0.64, binCarton, bx - 0.44, 0.29, bz);
-      box(0.04, 0.58, 0.64, binCarton, bx + 0.44, 0.29, bz);
-      box(0.96, 0.06, 0.68, binRim, bx, 0.59, bz);
-      box(0.86, 0.36, 0.58, lam(fc(0x524538, f)), bx, 0.2, bz);
-      for (let i = 0; i < 7; i++) {
-        const m = gameBox(stock[k++ % stock.length], bx - 0.3 + (i % 4) * 0.19, 0.44, bz - 0.14 + Math.floor(i / 4) * 0.26, (rnd() - 0.5) * 1.4, 1.15);
-        m.rotation.x = -0.55 + (rnd() - 0.5) * 0.4;
-      }
-    }
-
-    // Era 3: ARCHIVE VAULT — corner cobwebs, dust bunny clusters, and "LONG-TERM STORAGE" doorway plaque
-    if (era === 'archive') {
-      const webSpots: Array<[number, number, number, number]> = [
-        [-ROOM.w / 2 + 0.03, ROOM.h - 0.34, -0.34, Math.PI / 2],
-        [ROOM.w / 2 - 0.03, ROOM.h - 0.34, -0.34, -Math.PI / 2],
-        [-ROOM.w / 2 + 0.03, ROOM.h - 0.34, -ROOM.d + 0.34, Math.PI / 2],
-        [ROOM.w / 2 - 0.03, ROOM.h - 0.34, -ROOM.d + 0.34, -Math.PI / 2],
-      ];
-      webSpots.forEach(([wx, wy, wz, ry]) => {
-        const w = add(planeGeo(0.68, 0.68), cobwebMat, wx, wy, wz, ry);
-        if (wz < -ROOM.d / 2) w.rotation.z = Math.PI / 2;
-      });
-      // Dust bunny clusters tucked along baseboard corners
       const bunnyMat = lam(fc(0xb8b2c4, f));
-      const bunnySpots: Array<[number, number]> = [
-        [-ROOM.w / 2 + 0.22, -0.45],
-        [ROOM.w / 2 - 0.24, -0.6],
-        [-ROOM.w / 2 + 0.28, -5.1],
-        [ROOM.w / 2 - 0.25, -7.4],
-        [ROOM.w / 2 - 0.25, -10.4],
-      ];
-      bunnySpots.forEach(([dx, dz]) => {
+      [
+        [-3.2, 12.2],
+        [3.3, 12.2],
+        [-1.8, 12.3],
+      ].forEach(([dx, dz]) => {
         for (let p = 0; p < 3; p++) {
           const r = 0.045 + rnd() * 0.035;
           const puff = add(sharedBunnyGeo, bunnyMat, dx + (rnd() - 0.5) * 0.14, r * 0.7, dz + (rnd() - 0.5) * 0.14);
           puff.scale.setScalar(r);
         }
       });
-      const plaqueTex = canvasTexture(128, 24, (g, w, h) => {
-        px(g, '#4a3d30', 0, 0, w, h);
-        g.strokeStyle = '#9c8a70';
-        g.lineWidth = 2;
-        g.strokeRect(2, 2, w - 4, h - 4);
-        g.fillStyle = '#dcd4c0';
-        g.font = 'bold 11px monospace';
-        g.textAlign = 'center';
-        g.fillText('LONG-TERM STORAGE', w / 2, 16);
-      });
-      add(planeGeo(1.05, 0.2), lam(fc(0xffffff, f * 0.6), { map: plaqueTex }), DOOR_X, 2.52, -ROOM.d + 0.025);
     }
 
-    // ---- Clickable "Hero Rescue" display pedestal in front of the left gondola
+    // CLASS OF {year} Poster on the outer wall
+    const unopenedCents = sealed.reduce((t, i) => t + (i.priceCents ?? 0), 0);
+    const oldest = [...sealed].filter((i) => i.releaseDate).sort((a, b) => a.releaseDate!.localeCompare(b.releaseDate!))[0];
+    const crown =
+      [...sealed].filter((i) => i.metacritic).sort((a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0))[0] ??
+      oldest ??
+      stock[0];
+    {
+      const posterTex = canvasTexture(160, 210, (g, w, h) => {
+        const bg = era === 'receiving' ? '#132436' : era === 'clearance' ? '#fff2b8' : '#e5ddc4';
+        const border = era === 'receiving' ? '#46ff8a' : era === 'clearance' ? '#c92a2a' : '#5e5648';
+        const headCol = era === 'receiving' ? '#ffd866' : era === 'clearance' ? '#c92a2a' : '#2f2b26';
+        const bodyCol = era === 'receiving' ? '#f4f0e4' : '#1f1d1a';
+        px(g, bg, 0, 0, w, h);
+        g.strokeStyle = border;
+        g.lineWidth = 6;
+        g.strokeRect(5, 5, w - 10, h - 10);
+        g.fillStyle = border;
+        g.fillRect(10, 12, w - 20, 22);
+        g.fillStyle = era === 'receiving' ? '#0e1b28' : '#fffdf5';
+        g.font = 'bold 11px monospace';
+        g.textAlign = 'center';
+        g.fillText(era === 'receiving' ? 'NEW ARRIVALS' : era === 'clearance' ? 'CLEARANCE ANNEX' : 'ARCHIVE VAULT', w / 2, 27);
+        g.fillStyle = headCol;
+        g.font = year.length > 4 ? 'bold 22px monospace' : 'bold 34px monospace';
+        g.fillText(year, w / 2, 68);
+        g.fillStyle = bodyCol;
+        g.font = 'bold 10px monospace';
+        g.fillText(`TOP: ${topGenre.toUpperCase().slice(0, 14)}`, w / 2, 96);
+        g.fillText(`${sealed.length} SEALED / ${bought.length} TOTAL`, w / 2, 116);
+        g.fillText(`$${Math.round(unopenedCents / 100)} UNOPENED`, w / 2, 136);
+        g.fillStyle = headCol;
+        g.font = 'bold 9px monospace';
+        g.fillText(era === 'archive' ? 'OLDEST RELIC:' : 'CROWN JEWEL:', w / 2, 166);
+        g.fillStyle = bodyCol;
+        g.font = 'bold 10px monospace';
+        g.fillText((crown?.title.split(':')[0] ?? 'MYSTERY BOX').toUpperCase().slice(0, 17), w / 2, 184);
+      });
+      const poster = add(planeGeo(0.95, 1.24), lam(fc(0xffffff, f * 0.65), { map: ft(posterTex, f * 0.8) }), 1.25, 1.58, APOTHEM_OUT - 0.02, Math.PI);
+      if (era === 'archive') poster.rotation.z = 0.08;
+    }
+
+    // Calacatta Marble Hero Rescue Display Pedestal at the outer focal center of the wedge (z = 11.4, facing Rotunda!)
     if (crown) {
-      const hx = -2.7;
-      const hz = -1.75;
-      block([hx - 0.28, hx + 0.28, hz - 0.28, hz + 0.28]);
+      const hx = 0;
+      const hz = 11.4;
+      blockLocal(hx, hz, 0.32, 0.32, 0);
       const plinth = lam(fc(0x262430, f * 0.7));
       const trimCol = new THREE.Color(genreHex).lerp(DUST, f * 0.45).getHex();
       const trimGlow = new THREE.MeshBasicMaterial({ color: trimCol, fog: false });
       const standGroup = new THREE.Group();
       standGroup.position.set(hx, 0, hz);
+      standGroup.rotation.y = Math.PI; // faces inward toward the Rotunda doorway
       room.add(standGroup);
 
-      // Procedural stand-in plinth, swapped out seamlessly once /models/props/pedestal.glb loads
       const fallback = new THREE.Group();
       standGroup.add(fallback);
       const fbPart = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
         const m = new THREE.Mesh(geo, mat);
         m.position.set(x, y, z);
         fallback.add(m);
-        return m;
       };
       fbPart(boxGeo(0.48, 0.08, 0.48), plinth, 0, 0.04, 0);
       fbPart(boxGeo(0.38, 0.82, 0.38), plinth, 0, 0.49, 0);
       fbPart(boxGeo(0.4, 0.03, 0.4), lam(fc(0x4b1d2f, f * 0.6)), 0, 0.945, 0);
       pedestalSlots.push({ group: standGroup, fallback });
 
-      // Glowing genre-tinted accent ring on top & front "RESCUE ME" placard
       const part = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
         const m = new THREE.Mesh(geo, mat);
         m.position.set(x, y, z);
         standGroup.add(m);
-        return m;
       };
       part(boxGeo(0.42, 0.025, 0.42), trimGlow, 0, 0.945, 0);
-
-      // Front "RESCUE ME" placard on the pedestal
       const badgeTex = canvasTexture(96, 64, (g, w, h) => {
         px(g, '#16171f', 0, 0, w, h);
         g.strokeStyle = '#' + new THREE.Color(trimCol).getHexString();
@@ -1047,31 +1183,31 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.fillText('RESCUE ME', w / 2, 19);
         g.fillStyle = '#f4f0e4';
         g.font = 'bold 10px monospace';
-        const sub = crown.metacritic ? `SCORE ${crown.metacritic}` : era === 'archive' ? 'OLDEST SEALED' : `TOP ${year}`;
-        g.fillText(sub, w / 2, 36);
+        g.fillText(crown.metacritic ? `SCORE ${crown.metacritic}` : era === 'archive' ? 'OLDEST SEALED' : `TOP ${year.slice(0, 4)}`, w / 2, 36);
         g.fillStyle = '#ffd866';
         g.font = 'bold 9px monospace';
         g.fillText('CLICK TO PICK', w / 2, 53);
       });
       part(planeGeo(0.3, 0.2), new THREE.MeshBasicMaterial({ map: badgeTex }), 0, 0.56, 0.215);
 
-      // Floating, slowly rotating oversized Hero Game Box (clickable!)
-      const heroBox = gameBox(crown, hx, 0, hz, 0, 1.85);
-      heroBox.position.set(0, 1.24, 0);
+      const heroBox = gameBox(crown, 0, 0, 0, 0, 1.85);
       room.remove(heroBox);
+      heroBox.position.set(0, 1.24, 0);
       standGroup.add(heroBox);
       heroStands.push({ box: heroBox, room, baseY: 1.24, phase: ri * 1.3 });
       heroToys.push({ obj: standGroup, hit: { kind: 'item', item: crown } });
     }
 
-    // ---- dust in the air: motes hanging in the light, thicker the further back
-    const n = Math.floor(f * 260);
-    if (n > 0) {
-      const p = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        p[i * 3] = (rnd() - 0.5) * (ROOM.w - 0.6);
+    // Floating dust motes inside the wedge
+    const nMotes = Math.floor((0.15 + f) * 140);
+    if (nMotes > 0) {
+      const p = new Float32Array(nMotes * 3);
+      for (let i = 0; i < nMotes; i++) {
+        const mz = APOTHEM_IN + 0.5 + rnd() * (APOTHEM_OUT - APOTHEM_IN - 1.0);
+        const maxW = mz * Math.tan(Math.PI / 8) - 0.4;
+        p[i * 3] = (rnd() - 0.5) * 2 * maxW;
         p[i * 3 + 1] = 0.3 + rnd() * (ROOM.h - 0.5);
-        p[i * 3 + 2] = -0.3 - rnd() * (ROOM.d - 0.6);
+        p[i * 3 + 2] = mz;
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(p.slice(), 3));
@@ -1080,9 +1216,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       motes.push({ pts, base: p });
     }
   };
-  for (let i = 0; i < N; i++) buildRoom(i);
+
+  for (let i = 0; i < N; i++) buildYearWedge(i);
   if (pedestalSlots.length) {
-    loadProp('/models/props/pedestal.glb', { place: { at: [0, 0], height: 0.94 }, tint: 0xf4f0e8 }).then((model) => {
+    loadProp(`${import.meta.env.BASE_URL}models/props/pedestal.glb`, { place: { at: [0, 0], height: 0.94 }, tint: 0xf4f0e8 }).then((model) => {
       if (!model || !alive) return;
       pedestalSlots.forEach(({ group, fallback }, idx) => {
         fallback.visible = false;
@@ -1090,6 +1227,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
     });
   }
+
+  // Toys: Circular Non-Euclidean Inchworm + Madame Poussière in Lobby + North Planetarium Dome!
   const toyBox = addBacklogToys({
     inventory: opts.inventory,
     rooms,
@@ -1099,88 +1238,202 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     rnd,
     obstacles,
     zOffset: -BACKLOG_LOBBY_D,
-    lane: { x: DOOR_X, z0: -BACKLOG_LOBBY_D - 1.6, z1: -BACKLOG_LOBBY_D - N * ROOM.d + 1.2 },
+    lane: { x: 0, z0: CZ + APOTHEM_IN, z1: CZ - APOTHEM_OUT },
+    ring: { cx: 0, cz: CZ, r: R_RING, sectorAngles: YEAR_ANGLES.slice(0, N) },
+    planetariumAt: { backZ: CZ - APOTHEM_OUT, doorX: 0 },
     fortunePlacement: {
       parent: lobby,
-      x: 2.95,
-      z: -3.3,
-      ry: -Math.PI / 2 - 0.16,
-      blockRect: [2.45, 3.65, -3.9, -2.7],
+      x: 3.18,
+      z: -5.42,
+      ry: -Math.PI / 2 - 0.14,
+      blockRect: [2.68, 3.75, -5.95, -4.88],
     },
   });
 
-  // ---- light: one ambient for the whole chain, three ceiling lights that follow you room to room
-  // (a fixed count, so walking between rooms never changes the light setup)
+  // ============================================================================
+  // 6. ANALYTIC POLAR COLLISION, NON-EUCLIDEAN SPACE-FOLD PORTAL & LIGHTING
+  // ============================================================================
+  const roomOf = (x: number, z: number): number => {
+    if (z > -BACKLOG_LOBBY_D) return -1;
+    const dx = x;
+    const dz = z - CZ;
+    const dist = Math.hypot(dx, dz);
+    if (dist < APOTHEM_IN || dist > R_OUT) return -1;
+    const ang = Math.atan2(dx, dz);
+    for (let i = 0; i < N; i++) {
+      if (Math.abs(wrapAngle(ang - YEAR_ANGLES[i])) <= Math.PI / 8 + 0.01) return i;
+    }
+    return -1;
+  };
+
+  const blocked = (x: number, z: number, r: number): boolean => {
+    // 1. Axis-aligned prop obstacles (Lobby props, Madame Poussière, Inchworm foot, Planetarium walls)
+    for (let i = 0; i < obstacles.length; i++) {
+      const [x0, x1, z0, z1] = obstacles[i];
+      if (x + r > x0 && x - r < x1 && z + r > z0 && z - r < z1) return true;
+    }
+    // 2. Oriented prop obstacles (angled gondolas, pallets, Hero pedestals)
+    for (let i = 0; i < obbs.length; i++) {
+      const o = obbs[i];
+      const dx = x - o.cx;
+      const dz = z - o.cz;
+      const lx = dx * o.cos - dz * o.sin;
+      const lz = dx * o.sin + dz * o.cos;
+      if (Math.abs(lx) < o.hw + r && Math.abs(lz) < o.hd + r) return true;
+    }
+    // 3. Liminal Lobby bounds (z >= -BACKLOG_LOBBY_D)
+    if (z > -BACKLOG_LOBBY_D - 0.08) {
+      if (Math.abs(x) > LOBBY_W / 2 - r) return true;
+      if (z > -r && Math.abs(x - BACKLOG_ENTRY[0]) > 0.5) return true;
+      if (z < -BACKLOG_LOBBY_D + r && Math.abs(x) > 0.72) return true;
+      return false;
+    }
+    // 4. Planetarium Dome beyond North outer wall (z < CZ - APOTHEM_OUT)
+    if (z < CZ - APOTHEM_OUT - 0.05) return false;
+
+    // 5. Octagonal Wheel Polar Walls around (0, CZ)
+    const dx = x;
+    const dz = z - CZ;
+    const dist = Math.hypot(dx, dz);
+    const ang = Math.atan2(dx, dz);
+    const sector = Math.round(ang / (Math.PI / 4)); // -4..+4
+    const localAng = wrapAngle(ang - sector * (Math.PI / 4));
+    const apothemDist = dist * Math.cos(localAng);
+
+    // Outer octagonal ring wall (open only at South Lobby arch & North Planetarium arch)
+    if (apothemDist > APOTHEM_OUT - r) {
+      const isSouthArch = sector === 0 && Math.abs(x) < 0.72;
+      const isNorthArch = Math.abs(sector) === 4 && Math.abs(x) < 0.62;
+      if (!isSouthArch && !isNorthArch) return true;
+    }
+
+    // Inner Rotunda octagonal wall (open at each doorway center |localAng| < 0.145)
+    if (Math.abs(apothemDist - APOTHEM_IN) < 0.12 + r) {
+      const isOpenDoor = Math.abs(localAng) < 0.145;
+      if (!isOpenDoor) return true;
+    }
+
+    // Radial dividing walls between sectors (at localAng = ±π/8)
+    if (apothemDist > APOTHEM_IN + 0.1) {
+      const seamAngDist = Math.PI / 8 - Math.abs(localAng);
+      const perpToSeam = dist * Math.sin(Math.max(0, seamAngDist));
+      if (perpToSeam < 0.08 + r) {
+        const inRingDoor = dist > R_RING - RING_DOOR_HALF + r && dist < R_RING + RING_DOOR_HALF - r;
+        // Entry Wedge (0) and Planetarium Wedge (±4) keep solid side walls from inside; Year Wedges have open ring doorways!
+        const isYearRoom = sector !== 0 && Math.abs(sector) !== 4;
+        if (!(isYearRoom && inRingDoor)) return true;
+      }
+    }
+    return false;
+  };
+
+  /**
+   * Non-Euclidean Folded-Space Portal:
+   * Stepping through Room 2 (NW, -135°) North doorway folds 45° straight into Room 3 (NE, +135°), skipping the Planetarium!
+   * Stepping through Room 5 (SE, +45°) South doorway folds 45° straight into Room 0 (SW, -45°), skipping the Entry Wedge!
+   */
+  let portalCooldown = 0;
+  const portal = (pos: THREE.Vector3): number => {
+    if (portalCooldown > 0 || N < 4) return 0;
+    const dx = pos.x;
+    const dz = pos.z - CZ;
+    const dist = Math.hypot(dx, dz);
+    if (dist < R_RING - RING_DOOR_HALF || dist > R_RING + RING_DOOR_HALF) return 0;
+    const ang = Math.atan2(dx, dz);
+    let rot = 0;
+    // Crossing into North Planetarium fold band (|ang| > 157.5° -> fold 45° across North!)
+    if (ang < (-7 * Math.PI) / 8 + 0.03) rot = -Math.PI / 4 - 0.08;
+    else if (ang > (7 * Math.PI) / 8 - 0.03) rot = Math.PI / 4 + 0.08;
+    // Crossing into South Entry fold band (|ang| < 22.5° from a year room -> fold 45° across South!)
+    else if (ang > -Math.PI / 8 - 0.03 && ang < -Math.PI / 8 + 0.08) rot = Math.PI / 4 + 0.08;
+    else if (ang < Math.PI / 8 + 0.03 && ang > Math.PI / 8 - 0.08) rot = -Math.PI / 4 - 0.08;
+
+    if (rot !== 0) {
+      const nextAng = wrapAngle(ang + rot);
+      pos.x = Math.sin(nextAng) * dist;
+      pos.z = CZ + Math.cos(nextAng) * dist;
+      portalCooldown = 0.6;
+      return -rot;
+    }
+    return 0;
+  };
+
+  // Lighting: Ambient + 3 dynamic ceiling pool lights (Lobby / Rotunda / Current Wedge)
   scene.add(new THREE.AmbientLight(0xfff6e8, 1.25));
-  const pools = [0, 1, 2].map(() => {
-    const l = new THREE.PointLight(0xfff4e0, 6, 10);
-    scene.add(l);
-    return l;
-  });
-  let shown = -2;
-  const focus = (z: number) => {
-    const inLobby = z > -BACKLOG_LOBBY_D;
-    const at = inLobby ? -1 : Math.max(0, Math.min(N - 1, Math.floor((-z - BACKLOG_LOBBY_D) / ROOM.d)));
+  const lobbyPool = new THREE.PointLight(0xf6edd8, 5.5, 11);
+  lobbyPool.position.set(0, ROOM.h - 0.3, -BACKLOG_LOBBY_D / 2);
+  scene.add(lobbyPool);
+  const rotundaPool = new THREE.PointLight(0xffeec8, 7.5, 14);
+  rotundaPool.position.set(0, ROT_H - 0.5, CZ);
+  scene.add(rotundaPool);
+  const wedgePool = new THREE.PointLight(0xfff4e0, 6.2, 12);
+  wedgePool.position.set(0, ROOM.h - 0.3, CZ + 9);
+  scene.add(wedgePool);
+
+  let shown = -99;
+  const focus = (z: number, x = 0) => {
+    const at = roomOf(x, z);
+    const inLobby = z > -BACKLOG_LOBBY_D - 2.5;
+    lobby.visible = inLobby || z > CZ + 2;
+    entryWedge.visible = z > CZ - 2;
+    northWedge.visible = z < CZ + 4;
+    rotunda.visible = z < -2;
+    // Keep current wedge + adjacent wedges visible for seamless doorway views
+    rooms.forEach((r, i) => {
+      r.visible = at < 0 ? true : Math.abs(i - at) <= 1 || (at === 0 && i === N - 1) || (at === N - 1 && i === 0);
+    });
     if (at === shown) return;
     shown = at;
     toyBox.focus(Math.max(0, at));
-    lobby.visible = at <= 0;
-    // only this room and its neighbours draw; the haze hides the rest, and thickens further back
-    rooms.forEach((r, i) => (r.visible = Math.abs(i - at) <= 1));
-    const fh = at < 0 ? 0 : N > 1 ? (maxFade * at) / (N - 1) : 0;
+    const fh = at < 0 ? 0.12 : N > 1 ? (maxFade * at) / (N - 1) : 0;
     const fog = scene.fog as THREE.Fog;
-    fog.near = 8 - fh * 6;
-    fog.far = 26 - fh * 12;
-    [at - 1, at, at + 1].forEach((ri, j) => {
-      const l = pools[j];
-      if (ri === -1) {
-        l.intensity = 5.5;
-        l.color.setHex(0xf6edd8);
-        l.position.set(0, ROOM.h - 0.3, -BACKLOG_LOBBY_D / 2);
-        return;
-      }
-      const ok = ri >= 0 && ri < N;
-      l.intensity = ok ? 6 : 0;
-      const f = N > 1 ? (maxFade * Math.max(0, ri)) / (N - 1) : 0;
-      const gCol = new THREE.Color(roomGenreColors[Math.max(0, Math.min(N - 1, ri))] ?? 0xef5dff);
-      l.color
-        .setHex(0xfff4e0)
-        .lerp(new THREE.Color(0xe9e4f2), f)
-        .lerp(gCol, 0.28 * (1 - f * 0.35));
-      l.position.set(0, ROOM.h - 0.3, -BACKLOG_LOBBY_D - Math.max(0, ri) * ROOM.d - ROOM.d / 2);
-    });
+    fog.near = 9 - fh * 5;
+    fog.far = 28 - fh * 11;
+    if (at >= 0) {
+      const a = YEAR_ANGLES[at];
+      const gCol = new THREE.Color(roomGenreColors[at] ?? 0xef5dff);
+      wedgePool.intensity = 6.2;
+      wedgePool.color.setHex(0xfff4e0).lerp(new THREE.Color(0xe9e4f2), fh).lerp(gCol, 0.28 * (1 - fh * 0.35));
+      wedgePool.position.set(Math.sin(a) * 9.0, ROOM.h - 0.3, CZ + Math.cos(a) * 9.0);
+    } else {
+      wedgePool.intensity = 3.5;
+      wedgePool.color.setHex(0xfff2dc);
+      wedgePool.position.set(0, ROOM.h - 0.3, CZ + 8.8);
+    }
   };
-  focus(BACKLOG_ENTRY[1]);
+  focus(BACKLOG_ENTRY[1], BACKLOG_ENTRY[0]);
 
-  // ---- camera: standing just inside the Lobby doorway, facing Madame Poussière & the Directory
-  const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 40);
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 42);
   camera.position.set(BACKLOG_ENTRY[0], 1.6, BACKLOG_ENTRY[1]);
-  camera.lookAt(0.4, 1.35, -BACKLOG_LOBBY_D + 0.5);
+  camera.lookAt(0, 1.35, -BACKLOG_LOBBY_D);
+
   return {
     scene,
     camera,
     year: years[0],
     years,
-    bounds: [-ROOM.w / 2, ROOM.w / 2, -BACKLOG_LOBBY_D - N * ROOM.d - toyBox.extraDepth, 0],
+    bounds: [-R_OUT - 1, R_OUT + 1, CZ - APOTHEM_OUT - toyBox.extraDepth, 0],
     exitPoint: toyBox.exitPoint,
     obstacles,
     exits,
     toys: [...toyBox.toys, ...heroToys],
+    blocked,
+    portal,
+    roomOf,
     focus,
     update(dt, t) {
+      if (portalCooldown > 0) portalCooldown = Math.max(0, portalCooldown - dt);
       toyBox.update(dt, t);
       if (!opts.controlled) {
         const sway = Math.sin(t * 0.2) * 0.25;
-        camera.lookAt(-0.2 + sway * 3, 1.25, -ROOM.d + 1);
+        camera.lookAt(sway * 2.5, 1.35, -BACKLOG_LOBBY_D);
       }
-      // floating Hero Rescue game boxes gently spin & bob above their pedestals
       for (let i = 0; i < heroStands.length; i++) {
         const hs = heroStands[i];
         if (!hs.room.visible) continue;
         hs.box.rotation.y = t * 0.75 + hs.phase;
         hs.box.position.y = hs.baseY + Math.sin(t * 2.1 + hs.phase) * 0.035;
       }
-      // flickering ceiling troffers in clearance & archive rooms
       for (let i = 0; i < flickers.length; i++) {
         const fl = flickers[i];
         if (!fl.room.visible) continue;
@@ -1188,12 +1441,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const dim = fl.harsh ? wave > 0.35 : wave > 0.72;
         fl.mat.color.setHex(dim ? fl.off : fl.on);
       }
-      // subtle overhead pool flutter when standing inside an archive room
       if (shown >= 0 && roomEras[shown] === 'archive') {
         const pulse = Math.sin(t * 7.5) * Math.sin(t * 17.3) > 0.62 ? 0.68 : 1;
-        pools[1].intensity = 6 * pulse;
+        wedgePool.intensity = 6.2 * pulse;
       }
-      // the motes drift, very slowly
       motes.forEach(({ pts, base }, j) => {
         if (!pts.parent?.visible) return;
         const a = pts.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -1212,6 +1463,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       sharedBunnyGeo.dispose();
       boxGeos.forEach((g) => g.dispose());
       planeGeos.forEach((g) => g.dispose());
+      customGeos.forEach((g) => g.dispose());
       disposeScene(scene);
     },
   };

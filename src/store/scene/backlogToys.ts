@@ -40,6 +40,10 @@ export interface ToyOptions {
   zOffset?: number;
   /** Optional custom placement for Madame Poussière (e.g. permanently stationed in the Liminal Lobby). */
   fortunePlacement?: { parent: THREE.Group; x: number; z: number; ry: number; blockRect: Rect };
+  /** Optional circular non-Euclidean ring path for the Inchworm through the 6 year wedges. */
+  ring?: { cx: number; cz: number; r: number; sectorAngles: number[] };
+  /** Optional explicit Planetarium threshold (center x, far wall z). */
+  planetariumAt?: { backZ: number; doorX: number };
 }
 
 /** The intercom barely reaches back here. */
@@ -136,6 +140,51 @@ export function addBacklogToys(o: ToyOptions) {
       const foot: Rect = [0, 0, 0, 0];
       o.obstacles.push(foot);
 
+      let lastRoom = -1;
+      // Circular folded-space ring mode: the inchworm glides endlessly around the 6 year wedges!
+      if (o.ring) {
+        const { cx, cz, r, sectorAngles } = o.ring;
+        const sectorSpan = Math.PI / 4; // 45° per wedge
+        const totalArc = sectorAngles.length * sectorSpan; // 6 * 45° = 270° of real space folded into a continuous loop
+        let headArc = rnd() * totalArc;
+        const arcToWorld = (sArc: number): [number, number, number] => {
+          const wrapped = ((sArc % totalArc) + totalArc) % totalArc;
+          const sIdx = Math.floor(wrapped / sectorSpan) % sectorAngles.length;
+          const local = wrapped - sIdx * sectorSpan - sectorSpan / 2;
+          const theta = sectorAngles[sIdx] + local;
+          return [cx + Math.sin(theta) * r, cz + Math.cos(theta) * r, theta];
+        };
+        const placeRing = (tNow: number) => {
+          let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+          parts.forEach((p, i) => {
+            const segArc = headArc - along[i] / r;
+            const [wx, wz, theta] = arcToWorld(segArc);
+            const hop = Math.max(0, Math.sin(tNow * 3.2 - i * 0.65)) * 0.08;
+            p.m.position.set(wx, p.r + hop, wz);
+            if (i === 0) head.rotation.y = theta + Math.PI / 2;
+            x0 = Math.min(x0, wx - p.r);
+            x1 = Math.max(x1, wx + p.r);
+            z0 = Math.min(z0, wz - p.r);
+            z1 = Math.max(z1, wz + p.r);
+          });
+          foot[0] = x0 - 0.08;
+          foot[1] = x1 + 0.08;
+          foot[2] = z0 - 0.08;
+          foot[3] = z1 + 0.08;
+          const sIdx = Math.floor((((headArc % totalArc) + totalArc) % totalArc) / sectorSpan) % N;
+          if (sIdx !== lastRoom) {
+            lastRoom = sIdx;
+            const f = o.fade(sIdx);
+            parts.forEach((p) => p.mat.color.setHex(o.dusty(p.color, Math.min(0.75, f * 0.2 + p.sealed * 0.6))));
+          }
+        };
+        placeRing(0);
+        ticks.push((dt, tNow) => {
+          headArc = (headArc + (dt * 0.65) / r) % totalArc;
+          feelers.rotation.x = Math.sin(tNow * 5) * 0.14;
+          placeRing(tNow);
+        });
+      } else {
       // the gait: the tail catches up (the body loops up off the floor), then the head reaches out
       // (it lies flat again): a step of 35% of its length a cycle. p runs along the lane, 0 at the front.
       const span = o.lane.z0 - o.lane.z1;
@@ -148,7 +197,6 @@ export function addBacklogToys(o: ToyOptions) {
       if (dir < 0) anchor += L; // facing the front: the tail's the deeper end
       let c = rnd();
       let turn = -1; // seconds into turning round, or -1
-      let lastRoom = -1;
 
       // the loop's height for a body of length L whose ends are `chord` apart (a sine arch)
       const archLen = (chord: number, h: number) => {
@@ -281,6 +329,7 @@ export function addBacklogToys(o: ToyOptions) {
         }
         place();
       });
+      }
     }
   }
 
@@ -430,8 +479,8 @@ export function addBacklogToys(o: ToyOptions) {
   const PR = 4.2; // the room's radius
   const WALL_H = 2.2;
   const PASSAGE = 0.9;
-  const backZ = zOff - N * o.roomDepth; // the last room's far wall
-  const doorX = o.lane.x;
+  const backZ = o.planetariumAt ? o.planetariumAt.backZ : zOff - N * o.roomDepth; // the last room's far wall
+  const doorX = o.planetariumAt ? o.planetariumAt.doorX : o.lane.x;
   const edgeAt = Math.sqrt(PR * PR - doorX * doorX); // how far the circle's edge is from its centre, in line with the doorway
   const centre = new THREE.Vector3(0, 0, backZ - PASSAGE - edgeAt);
   const extraDepth = PASSAGE + edgeAt + PR + 0.1;

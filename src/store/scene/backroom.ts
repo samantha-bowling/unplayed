@@ -5,7 +5,7 @@ import { canvasTexture } from '../engine/textures';
 import { createNavGrid } from '../engine/nav';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
-import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_LOBBY_D, BACKLOG_PALLET, BACKLOG_ROOM, buildBacklog, type BacklogStage } from './backlog';
+import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_PALLET, buildBacklog, type BacklogStage } from './backlog';
 import type { LibraryStats } from '../lib/libraryStats';
 import { buildHall, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, type HallHit, type HallStage } from './hall';
 
@@ -265,7 +265,7 @@ export function createBackroom(deps: BackroomDeps) {
     bobYaw = bobTurn = rest;
     bob.holder.rotation.y = rest;
   };
-  const roomOf = (z: number) => Math.max(0, Math.min((stage?.years.length ?? 1) - 1, Math.floor((-z - BACKLOG_LOBBY_D) / BACKLOG_ROOM.d)));
+  const roomOf = (x: number, z: number) => (stage ? stage.roomOf(x, z) : -1);
   /** Could you see (x, z) from here, looking any way within the view plus a wide margin? Walls don't count. */
   const inView = (x: number, z: number) => {
     const dx = x - pos.x;
@@ -280,23 +280,21 @@ export function createBackroom(deps: BackroomDeps) {
    * view (now and then, right behind you), never somewhere you'd see him appear.
    */
   const bobMaybeTurnsUp = (r: number) => {
-    if (!stage || !bob || visit || r === bobRoom || Math.random() > 0.65) return;
-    const oz = -BACKLOG_LOBBY_D - r * BACKLOG_ROOM.d;
+    if (!stage || !bob || visit || r < 0 || r === bobRoom || Math.random() > 0.65) return;
     const ok = (x: number, z: number) => Math.hypot(x - pos.x, z - pos.z) > 1.3 && !inView(x, z) && !blocked(x, z);
     // right behind you, facing your back
     fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
     const bx = pos.x - fwd.x * 1.5;
     const bz = pos.z - fwd.z * 1.5;
-    if (Math.random() < 0.3 && roomOf(bz) === r && ok(bx, bz)) {
+    if (Math.random() < 0.3 && roomOf(bx, bz) === r && ok(bx, bz)) {
       const face = Math.atan2(pos.x - bx, pos.z - bz);
       placeBob(bx, bz, face, face);
     } else {
-      const spots = BACKLOG_BOB_SPOTS.map(([x, z]) => [x, z + oz] as [number, number]).filter(([x, z]) => ok(x, z));
-      if (!spots.length) return;
-      const [x, z] = pick(spots);
-      // turned to the shelves, mostly; he glances at the doorway you came through
-      const rest = Math.atan2(BACKLOG_PALLET[0] - x, BACKLOG_PALLET[1] + oz - z) + (Math.random() - 0.5) * 1.2;
-      placeBob(x, z, rest, Math.atan2(-1.2 - x, oz - z));
+      const spot = BACKLOG_BOB_SPOTS[r + 1] ?? BACKLOG_BOB;
+      if (!ok(spot[0], spot[1])) return;
+      const [x, z] = spot;
+      const rest = Math.atan2(BACKLOG_PALLET[0] - x, BACKLOG_PALLET[1] - z) + (Math.random() - 0.5) * 1.0;
+      placeBob(x, z, rest, Math.atan2(BACKLOG_PALLET[0] - x, BACKLOG_PALLET[1] - z));
     }
     bobRoom = r;
     greeted = false;
@@ -393,13 +391,9 @@ export function createBackroom(deps: BackroomDeps) {
   // ---- walking
   const blocked = (x: number, z: number) => {
     if (!stage) return true;
-    const [x0, x1, z0] = stage.bounds;
-    if (x < x0 + 0.3 || x > x1 - 0.3 || z < z0 + 0.3) return true;
-    // the doorway is the only way out the front
-    if (z > -0.35 && Math.abs(x - BACKLOG_ENTRY[0]) > 0.45) return true;
     if (bob?.holder.parent === stage.scene && Math.hypot(x - bobAt.x, z - bobAt.y) < 0.45) return true;
     if (visit && Math.hypot(x - sam.position.x, z - sam.position.z) < 0.45) return true;
-    return stage.obstacles.some(([a, b, c, d]) => x > a - R && x < b + R && z > c - R && z < d + R);
+    return stage.blocked(x, z, R);
   };
   const hallBlocked = (x: number, z: number) => {
     if (!hall) return true;
@@ -474,9 +468,7 @@ export function createBackroom(deps: BackroomDeps) {
     ensureBob();
     // somehow already here, by the first room's pallet
     stage.scene.add(bob!.holder);
-    const bobZ0 = BACKLOG_BOB[1] - BACKLOG_LOBBY_D;
-    const palZ0 = BACKLOG_PALLET[1] - BACKLOG_LOBBY_D;
-    placeBob(BACKLOG_BOB[0], bobZ0, Math.atan2(BACKLOG_PALLET[0] - BACKLOG_BOB[0], palZ0 - bobZ0), Math.atan2(BACKLOG_ENTRY[0] - BACKLOG_BOB[0], BACKLOG_ENTRY[1] - bobZ0), true);
+    placeBob(BACKLOG_BOB[0], BACKLOG_BOB[1], Math.atan2(BACKLOG_PALLET[0] - BACKLOG_BOB[0], BACKLOG_PALLET[1] - BACKLOG_BOB[1]), Math.atan2(BACKLOG_ENTRY[0] - BACKLOG_BOB[0], BACKLOG_ENTRY[1] - BACKLOG_BOB[1]), true);
     bobRoom = youRoom = 0;
     greeted = true; // the first room has its own hello
     bobNext = 4;
@@ -658,7 +650,7 @@ export function createBackroom(deps: BackroomDeps) {
         return;
       }
       if (!stage) return;
-      stage.focus(pos.z);
+      stage.focus(pos.z, pos.x);
       stage.update(dt, t);
       // walking: same speed and keys as the sales floor
       fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
@@ -672,6 +664,8 @@ export function createBackroom(deps: BackroomDeps) {
         const stuck = blocked(pos.x, pos.z);
         if (stuck || !blocked(nx, pos.z)) pos.x = nx;
         if (stuck || !blocked(pos.x, nz)) pos.z = nz;
+        const yawDelta = stage.portal(pos);
+        if (yawDelta) yaw += yawDelta;
         if (Math.hypot(pos.x - stage.exitPoint.x, pos.z - stage.exitPoint.y) < 1.0) deps.onExitFront();
         if (pos.z > -0.05) {
           // back out through the door you came in by: the emergency exit, into the hall
@@ -683,8 +677,8 @@ export function createBackroom(deps: BackroomDeps) {
       camera.lookAt(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch));
 
       // you've walked into another room: maybe Bob's already in it
-      const r = roomOf(pos.z);
-      if (r !== youRoom) {
+      const r = roomOf(pos.x, pos.z);
+      if (r >= 0 && r !== youRoom) {
         youRoom = r;
         bobMaybeTurnsUp(r);
       }
