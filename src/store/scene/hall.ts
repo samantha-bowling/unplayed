@@ -109,7 +109,25 @@ export function buildHall(opts: HallOptions): HallStage {
   const block = (cx: number, cz: number, w: number, d: number) => obstacles.push([cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2]);
   type Click = { obj: THREE.Object3D; hit: Exclude<HallHit, null> };
   const clickables: Click[] = [];
-  const click = (obj: THREE.Object3D, hit: Exclude<HallHit, null>) => clickables.push({ obj, hit });
+  const click = (obj: THREE.Object3D, hit: Exclude<HallHit, null>) => {
+    // SAM's on the intercom: blink the hall intercom LED only when the player actually clicks (not on hover)
+    if (hit.kind === 'note' && hit.lines.some((l) => l.startsWith('(intercom)'))) {
+      const prev = hit.act;
+      const dur = 1.2 + 1.3 * hit.lines.length;
+      clickables.push({
+        obj,
+        hit: {
+          ...hit,
+          act: () => {
+            talking = Math.max(talking, dur);
+            prev?.();
+          },
+        },
+      });
+      return;
+    }
+    clickables.push({ obj, hit });
+  };
   const note = (label: string, ...lines: string[]): HallHit => ({ kind: 'note', label, lines });
   // the break room's pizza box: its lid (the stand-in's and the model's) opens when you click it, and stays open
   const ease = (t: number) => t * t * (3 - 2 * t);
@@ -618,6 +636,8 @@ export function buildHall(opts: HallOptions): HallStage {
       if (!alive) return t.dispose();
       t.colorSpace = THREE.SRGBColorSpace;
       t.magFilter = THREE.NearestFilter;
+      t.minFilter = THREE.NearestFilter;
+      t.generateMipmaps = false;
       (face.material as THREE.MeshLambertMaterial).map = t;
       (face.material as THREE.MeshLambertMaterial).needsUpdate = true;
     });
@@ -1541,11 +1561,7 @@ export function buildHall(opts: HallOptions): HallStage {
         let o: THREE.Object3D | null = h.object;
         while (o) {
           const c = clickables.find((k) => k.obj === o);
-          if (c) {
-            // SAM's on the intercom: its light blinks while she talks
-            if (c.hit?.kind === 'note' && c.hit.lines.some((l) => l.startsWith('(intercom)'))) talking = 1.2 + 1.3 * c.hit.lines.length;
-            return c.hit;
-          }
+          if (c) return c.hit;
           o = o.parent;
         }
         return null;

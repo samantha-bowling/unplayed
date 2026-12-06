@@ -39,6 +39,7 @@ import { loadProp } from '../engine/props';
 import { dressGuideRack, type GuideRack } from './guideRack';
 import { ShelfArt } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
+import { lifetimeReceipt } from '../lib/receipt';
 import type { LibraryStats } from '../lib/libraryStats';
 
 /**
@@ -59,6 +60,7 @@ export type InteriorHit =
   | { kind: 'openbox' }
   | { kind: 'kiosk' }
   | { kind: 'pos' }
+  | { kind: 'printer' }
   | { kind: 'grade' }
   | { kind: 'lights' }
   | { kind: 'card' }
@@ -134,6 +136,8 @@ export interface InteriorStage extends Stage {
   lean(target: 'kiosk' | 'photo' | null): void;
   /** In the break room: open the pizza box and lean over it, or stand back up. */
   pizza(open: boolean): void;
+  /** Zip the counter's dot-matrix printer head and advance its green-bar paper. */
+  printReceipt(): void;
   /** Where the pie sits on screen (NDC: its centre, a point on its rim, a point in each slice) while you're leaning over it. */
   pizzaAnchors(): { centre: [number, number]; rim: [number, number]; slices: Array<[number, number]> } | null;
   /** Through EMPLOYEES ONLY into the Backlog (Bob's room), or back out to the sales floor. */
@@ -272,6 +276,8 @@ const PROP_URL = {
   camera: `${import.meta.env.BASE_URL}models/props/camera.glb`,
   pos: `${import.meta.env.BASE_URL}models/props/pos.glb`,
   spinner: `${import.meta.env.BASE_URL}models/props/spinnerrack.glb`,
+  floormat: `${import.meta.env.BASE_URL}models/props/floormat.glb`,
+  dotmatrix: `${import.meta.env.BASE_URL}models/props/dotmatrix.glb`,
 };
 
 export function buildInterior(opts: InteriorOptions): InteriorStage {
@@ -324,15 +330,62 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
 
   // ---- room: confetti carpet, drop ceiling, panelled walls (painted textures: engine/surfaces)
   add(new THREE.PlaneGeometry(W, D), lam(0xffffff, { map: carpetTexture(W, D) }), 0, 0, -D / 2).rotation.x = -Math.PI / 2;
-  // the worn track customers walk: door to counter, and up the middle aisle
-  const wornM = lam(0xffffff, { map: wornPathTexture(), transparent: true, depthWrite: false });
-  const track = (x0: number, z0: number, x1: number, z1: number, w: number) => {
-    const m = add(new THREE.PlaneGeometry(w, Math.hypot(x1 - x0, z1 - z0)), wornM, (x0 + x1) / 2, 0.004, (z0 + z1) / 2);
+  // the worn track customers walk: door to counter, plus dynamic per-genre aisle wear
+  // driven by your actual playtime (most-played aisles wear threadbare; untouched ones gather dust bunnies)
+  const wornTex = wornPathTexture();
+  const wornM = lam(0xffffff, { map: wornTex, transparent: true, depthWrite: false });
+  const track = (x0: number, z0: number, x1: number, z1: number, w: number, mat: THREE.Material = wornM) => {
+    const m = add(new THREE.PlaneGeometry(w, Math.hypot(x1 - x0, z1 - z0)), mat, (x0 + x1) / 2, 0.004, (z0 + z1) / 2);
     m.rotation.order = 'YXZ';
     m.rotation.set(-Math.PI / 2, Math.atan2(-(x1 - x0), -(z1 - z0)), 0);
   };
   track(0, -0.2, 3.1, -2.6, 1.1);
-  track(-0.1, -0.2, -0.2, -(D - 2.5), 1.0);
+  // Dynamic carpet wear per genre aisle (playtimeMinutes -> opacity & path width; zero-playtime -> dust bunnies)
+  const aislePlaytime = pairs.flatMap(([a, b], k) => {
+    const x = GONDOLA_X[k];
+    const sides: Array<[Aisle, 1 | -1]> = b ? [[a, 1], [b, -1]] : [[a, -1]];
+    const L = Math.max(...sides.map(([aisle]) => sideLayout(aisle.items.length).len));
+    return sides.map(([aisle, s]) => ({
+      aisle,
+      x: x + s * 0.88,
+      edgeX: x + s * 0.54,
+      L,
+      mins: aisle.items.reduce((t, i) => t + i.playtimeMinutes, 0),
+    }));
+  });
+  const maxAisleMins = Math.max(0, ...aislePlaytime.map((a) => a.mins));
+  if (maxAisleMins > 0) {
+    const dustM = lam(0x7e7a86);
+    const dustGeo = new THREE.IcosahedronGeometry(0.042, 0);
+    aislePlaytime.forEach(({ x, edgeX, L, mins }) => {
+      const ratio = mins / maxAisleMins;
+      if (ratio >= 0.06) {
+        const mat = lam(0xffffff, {
+          map: wornTex,
+          transparent: true,
+          opacity: 0.18 + ratio * 0.82,
+          depthWrite: false,
+        });
+        track(x, Z0 + 0.55, x, Z0 - L - 0.35, 0.48 + ratio * 0.52, mat);
+      } else {
+        // Untouched aisle: a couple of dust bunnies tucked along the gondola kick-plate
+        for (let i = 0; i < 3; i++) {
+          const b = add(dustGeo, dustM, edgeX + (rnd() - 0.5) * 0.14, 0.025, Z0 - 0.3 - rnd() * (L - 0.5), rnd() * Math.PI);
+          b.scale.set(0.8 + rnd() * 0.7, 0.5 + rnd() * 0.3, 0.8 + rnd() * 0.7);
+        }
+      }
+    });
+  } else {
+    // Fallback when no playtime is logged yet
+    track(-0.1, -0.2, -0.2, -(D - 2.5), 1.0);
+  }
+  // Sam's WELCOME TO UNPLAYED rubber entrance mat, just inside the front glass doors
+  // (sits at y = 0.005 so it clears the worn-path plane at 0.004, snapRes: 0 avoids floor z-fighting)
+  loadProp(PROP_URL.floormat, { place: { at: [0, -0.68], height: 0.011, rotateY: 0, y: 0.005 }, snapRes: 0 }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    scene.add(model);
+  });
 
   const ceiling = add(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ map: ceilingTexture(W, D), color: 0xb0aa9c }), 0, H, -D / 2);
   ceiling.rotation.x = Math.PI / 2;
@@ -1368,6 +1421,94 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     scene.add(model);
     clickables.push({ obj: model, hit: { kind: 'pos' } });
   });
+  // Sam's 90s dot-matrix printer on the counter return beside the POS:
+  // prints your live lifetime receipt onto green-bar tractor-feed paper; PrintHead & PaperSheet animate on click
+  let printHead: THREE.Object3D | null = null;
+  let printHeadBase: THREE.Vector3 | null = null;
+  let paperSheet: THREE.Object3D | null = null;
+  let paperSheetBase: THREE.Vector3 | null = null;
+  let printing = false;
+  const printReceipt = () => {
+    if (printing || reduce || !printHead || !printHeadBase || !paperSheet || !paperSheetBase) return;
+    printing = true;
+    const head = printHead;
+    const h0 = printHeadBase;
+    const paper = paperSheet;
+    const p0 = paperSheetBase;
+    const ang = (18 * Math.PI) / 180;
+    const dy = Math.cos(ang);
+    const dz = -Math.sin(ang);
+    let t = 0;
+    anims.push((dt) => {
+      t += dt;
+      let hx = -0.115;
+      let step = 0;
+      if (t < 0.45) { hx = -0.115 + (t / 0.45) * 0.23; step = 0; }
+      else if (t < 0.55) { hx = 0.115; step = ((t - 0.45) / 0.1) * 0.014; }
+      else if (t < 1.0) { hx = 0.115 - ((t - 0.55) / 0.45) * 0.23; step = 0.014; }
+      else if (t < 1.1) { hx = -0.115; step = 0.014 + ((t - 1.0) / 0.1) * 0.014; }
+      else if (t < 1.55) { hx = -0.115 + ((t - 1.1) / 0.45) * 0.23; step = 0.028; }
+      else if (t < 1.65) { hx = 0.115; step = 0.028 + ((t - 1.55) / 0.1) * 0.014; }
+      else if (t < 2.1) { hx = 0.115 - ((t - 1.65) / 0.45) * 0.23; step = 0.042; }
+      else if (t < 2.4) { hx = -0.115; step = 0.042 * (1 - (t - 2.1) / 0.3); }
+      else {
+        head.position.copy(h0);
+        paper.position.copy(p0);
+        printing = false;
+        return false;
+      }
+      head.position.set(hx, h0.y, h0.z);
+      paper.position.set(p0.x, p0.y + step * dy, p0.z + step * dz);
+      return true;
+    });
+  };
+  const receiptPaperTex = canvasTexture(256, 256, (g, w, h) => {
+    px(g, '#f4f2ea', 0, 0, w, h);
+    const sw = 20;
+    for (let r = 0; r < 16; r++) if (r % 2 === 1) px(g, '#daecdc', sw + 2, r * 16, w - sw * 2 - 4, 16);
+    for (let y = 8; y < h; y += 16) {
+      px(g, '#484a4e', 7, y - 3, 6, 6);
+      px(g, '#484a4e', w - 13, y - 3, 6, 6);
+    }
+    g.fillStyle = '#24262c';
+    g.font = 'bold 8px monospace';
+    g.fillText('UNPLAYED · BACKLOG AUDIT', sw + 6, 14);
+    px(g, '#24262c', sw + 6, 18, w - sw * 2 - 12, 1);
+    const rLines = lifetimeReceipt(inventory).filter((l) => l.label.trim()).slice(0, 14);
+    g.font = '7px monospace';
+    rLines.forEach((l, i) => {
+      const yy = 30 + i * 15;
+      g.fillStyle = l.note ? '#6a6c74' : '#24262c';
+      g.fillText(l.label.slice(0, 22), sw + 6, yy);
+      if (l.value) {
+        g.textAlign = 'right';
+        g.fillText(l.value.slice(0, 12), w - sw - 6, yy);
+        g.textAlign = 'left';
+      }
+    });
+  });
+  receiptPaperTex.flipY = false;
+  loadProp(PROP_URL.dotmatrix, { place: { at: [4.85, -4.02], height: 0.35, y: 1.11, rotateY: 0 } }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    printHead = model.getObjectByName('PrintHead') ?? null;
+    paperSheet = model.getObjectByName('PaperSheet') ?? null;
+    if (printHead) printHeadBase = printHead.position.clone();
+    if (paperSheet) {
+      paperSheetBase = paperSheet.position.clone();
+      paperSheet.traverse((o) => {
+        const m = o as THREE.Mesh;
+        const mat = m.material as THREE.MeshLambertMaterial | undefined;
+        if (m.isMesh && mat && mat.name === 'Mat_GreenBarPaper') {
+          mat.map?.dispose();
+          mat.map = receiptPaperTex;
+          mat.needsUpdate = true;
+        }
+      });
+    }
+    scene.add(model);
+    clickables.push({ obj: model, hit: { kind: 'printer' } });
+  });
   const candyTex = canvasTexture(16, 14, (g, w) => {
     px(g, '#2a2a2a', 0, 0, w, 14);
     const bars = ['#ff3c38', '#ffd866', '#5ac8fa', '#ef5dff', '#ff9f43', '#2ed3b7', '#f6f3ea'];
@@ -2300,6 +2441,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       if (open) zoomT = 1;
       backroom.pizza(open);
     },
+    printReceipt,
     pizzaAnchors: () => (backroom.active ? backroom.pizzaAnchors() : null),
     lean(target) {
       zoomT = 1;
@@ -2501,6 +2643,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       window.clearInterval(skyClock);
       shelfArt.dispose();
       guideRack?.dispose();
+      receiptPaperTex.dispose();
       backroom.dispose();
       clerk.dispose();
       alive = false;

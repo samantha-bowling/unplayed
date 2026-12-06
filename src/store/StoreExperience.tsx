@@ -367,12 +367,18 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setPanel('dust');
         const g = dustGrade(inventory);
         say([g.grade === 'A' ? 'An A. Suspicious.' : g.grade === 'F' ? 'An F. The inspector cried a little.' : `A ${g.grade}. The inspector's coming back.`]);
-      } else if (hit.kind === 'pos') {
+      } else if (hit.kind === 'pos' || hit.kind === 'printer') {
         setHeld(null);
         setPanel('receipt');
-        sfx.drawer();
+        api.current?.printReceipt();
+        if (hit.kind === 'printer') sfx.whirr();
+        else sfx.drawer();
         api.current?.react('cocky');
-        say(['Printing your lifetime receipt.', "Don't read it in public."]);
+        say(
+          hit.kind === 'printer'
+            ? ['Printing your lifetime backlog audit.', 'Green-bar paper. The good stuff.']
+            : ['Printing your lifetime receipt.', "Don't read it in public."],
+        );
       } else if (hit.kind === 'egg') {
         poke(hit.egg);
       } else if (hit.kind === 'clerk') {
@@ -644,7 +650,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
 /** What the cursor (or the controller's reticle) is over, for the label at the top of the screen. */
 const hitLabel = (h: InteriorHit): string | null =>
-  h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+  h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
 
 const VIEWS: Array<[ViewName, string]> = [
   ['entrance', 'Entrance'],
