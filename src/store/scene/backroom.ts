@@ -406,7 +406,7 @@ export function createBackroom(deps: BackroomDeps) {
   /** Bob, wherever he is: back to what he was looking at, a glance round now and then, turns to whoever's close. */
   const tickBob = (dt: number, t: number) => {
     if (!bob || !bob.holder.parent) return;
-    if (showWhenSafe && bob.loaded && (place !== 'backlog' || !inView(bobAt.x, bobAt.y))) {
+    if (showWhenSafe && bob.loaded && (place !== 'backlog' || !stage?.isCheckedIn() || !inView(bobAt.x, bobAt.y))) {
       bob.holder.visible = true;
       showWhenSafe = false;
     }
@@ -463,18 +463,28 @@ export function createBackroom(deps: BackroomDeps) {
     nav = navFor(stage);
     place = 'backlog';
     pos.set(BACKLOG_ENTRY[0], EYE, BACKLOG_ENTRY[1]);
-    yaw = Math.atan2(0.4, 9.3); // down the room, toward Bob's corner
+    yaw = 0; // straight ahead at the Archives door (left) and Bob's reception window (right)
     pitch = -0.04;
     ensureBob();
-    // somehow already here, by the first room's pallet
+    // Bob is manning the reception desk behind the sliding-glass window
     stage.scene.add(bob!.holder);
-    placeBob(BACKLOG_BOB[0], BACKLOG_BOB[1], Math.atan2(BACKLOG_PALLET[0] - BACKLOG_BOB[0], BACKLOG_PALLET[1] - BACKLOG_BOB[1]), Math.atan2(BACKLOG_ENTRY[0] - BACKLOG_BOB[0], BACKLOG_ENTRY[1] - BACKLOG_BOB[1]), true);
-    bobRoom = youRoom = 0;
-    greeted = true; // the first room has its own hello
+    placeBob(BACKLOG_BOB[0], BACKLOG_BOB[1], 0, Math.atan2(BACKLOG_ENTRY[0] - BACKLOG_BOB[0], BACKLOG_ENTRY[1] - BACKLOG_BOB[1]), true);
+    bobRoom = youRoom = -1; // in the Lobby until you check in and enter the Archives
+    greeted = true;
     bobNext = 4;
     // SAM drops by on some visits (never the first: Bob gets the room to himself)
     visitIn = n > 0 && !deps.closed() && Math.random() < 0.6 ? 14 + Math.random() * 18 : Infinity;
-    window.setTimeout(() => stage && say('bob', n === 0 ? 'Oh. Hey. Nobody comes back here.' : pick(['You again.', 'Beat you here.', 'Took you long enough.'])), 2200);
+    window.setTimeout(
+      () =>
+        stage &&
+        say(
+          'bob',
+          n === 0
+            ? 'Hey. Reception desk. Check in with me before you head into the Archives.'
+            : pick(['Back again? Check in at the window.', 'You know the drill. Ring the bell or talk to me.', 'Reception is open. Unfortunately.']),
+        ),
+      1800,
+    );
   };
   const leaveBacklogRoom = () => {
     if (!stage) return;
@@ -569,6 +579,20 @@ export function createBackroom(deps: BackroomDeps) {
     pokeBob() {
       if (!bob || !place) return;
       bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
+      if (place === 'backlog' && stage && !stage.isCheckedIn()) {
+        stage.checkIn();
+        bob.react('acknowledge');
+        say(
+          'bob',
+          pick([
+            "Name? Doesn't matter. Door's buzzed open — don't feed the inchworm.",
+            "All checked in. Archives door's unlocked. Mind the loop.",
+            "Clipped your card. Door on the left is open — mind the cobwebs.",
+          ]),
+        );
+        bobNext = 6;
+        return;
+      }
       bob.react(pick<ClerkClip>(['acknowledge', 'look-away', 'whatever', 'nod-sarcastic', 'sigh']));
       if (place === 'hall') say('bob', breakLines[bobPokes++ % breakLines.length]);
       else if (stage) say('bob', bobLines(stage.years[bobRoom] ?? stage.year)[bobPokes++ % 7]);
