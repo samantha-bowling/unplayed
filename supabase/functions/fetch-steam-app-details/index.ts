@@ -9,6 +9,7 @@ import {
   refreshLibraryCapsules,
   saveLibraryCapsules,
 } from "../shared/steam-capsules.ts";
+import { decodeHtmlEntities } from "../shared/html-entities.ts";
 
 // Supabase's edge runtime exposes waitUntil as a global; Deno's type library does not declare it.
 declare const EdgeRuntime: { waitUntil: (promise: Promise<unknown>) => void } | undefined;
@@ -111,7 +112,8 @@ function processAppDetails(appId: string | number, details: any) {
     
     return {
       id: appId,
-      name: details.data.name,
+      // Steam's store data sends some titles with HTML entities ("Sex &amp; Coffee")
+      name: decodeHtmlEntities(details.data.name),
       // Short blurb only. detailed_description is the full store-page HTML (10-50 KB per game)
       // and was the largest contributor to the database going over the free-plan quota.
       description: details.data.short_description || null,
