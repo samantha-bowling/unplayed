@@ -141,13 +141,59 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const obstacles: Rect[] = [];
   const exits: THREE.Object3D[] = [];
   const rooms: THREE.Group[] = [];
+  const roomEras: Array<'receiving' | 'clearance' | 'archive'> = [];
   const motes: Array<{ pts: THREE.Points; base: Float32Array }> = [];
+  const flickers: Array<{ mat: THREE.MeshBasicMaterial; on: number; off: number; room: THREE.Group; phase: number; rate: number; harsh: boolean }> = [];
   const covers = new Map<string, THREE.MeshLambertMaterial>();
   let alive = true;
   const WAINSCOT = 0.95;
 
+  // Shared procedural cobweb texture for deep archive rooms
+  const cobwebTex = canvasTexture(96, 96, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(224,220,234,0.62)';
+    g.lineWidth = 1.2;
+    for (let i = 0; i <= 6; i++) {
+      const a = (i / 6) * (Math.PI / 2);
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(Math.cos(a) * w, Math.sin(a) * h);
+      g.stroke();
+    }
+    for (let r = 16; r < w; r += 16) {
+      g.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const a = (i / 6) * (Math.PI / 2);
+        const sag = i % 2 === 1 ? r * 0.88 : r;
+        const x = Math.cos(a) * sag;
+        const y = Math.sin(a) * sag;
+        if (i === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+  });
+  const cobwebMat = new THREE.MeshBasicMaterial({ map: cobwebTex, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+  const hazardTex = canvasTexture(64, 16, (g, w, h) => {
+    px(g, '#f2c738', 0, 0, w, h);
+    g.fillStyle = '#1b1c22';
+    for (let x = -16; x < w + 16; x += 16) {
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x + 8, 0);
+      g.lineTo(x + 2, h);
+      g.lineTo(x - 6, h);
+      g.closePath();
+      g.fill();
+    }
+  });
+  hazardTex.wrapS = hazardTex.wrapT = THREE.RepeatWrapping;
+
   const buildRoom = (ri: number) => {
     const year = years[ri];
+    const depth = N > 1 ? ri / (N - 1) : 0;
+    const era: 'receiving' | 'clearance' | 'archive' = depth < 0.25 ? 'receiving' : depth < 0.65 ? 'clearance' : 'archive';
+    roomEras.push(era);
     const f = N > 1 ? (maxFade * ri) / (N - 1) : 0;
     const oz = -ri * ROOM.d;
     const room = new THREE.Group();
@@ -240,14 +286,36 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       add(new THREE.PlaneGeometry(0.62, 0.2), lam(fc(0xffffff, f), { map: nt }), DOOR_X, 2.3, -ROOM.d + 0.02);
     }
 
-    // ---- lights: a grid of troffers; the further back, the more of them have died
-    const tubeOn = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfffbf0).lerp(new THREE.Color(0xe9e4f2), f).getHex(), fog: false });
-    const tubeOff = new THREE.MeshBasicMaterial({ color: fc(0xb8b4a0, f) });
+    // ---- lights: a grid of troffers; receiving is crisp, clearance has a lazy flicker, archive sputters
+    const tubeOnHex = new THREE.Color(0xfffbf0).lerp(new THREE.Color(0xe9e4f2), f).getHex();
+    const tubeOffHex = fc(0xb8b4a0, f);
+    const tubeOn = new THREE.MeshBasicMaterial({ color: tubeOnHex, fog: false });
+    const tubeOff = new THREE.MeshBasicMaterial({ color: tubeOffHex });
+    const deadChance = era === 'receiving' ? 0.04 : era === 'clearance' ? 0.16 + f * 0.2 : 0.32 + f * 0.35;
+    let flickCount = 0;
+    const maxFlick = era === 'receiving' ? 0 : era === 'clearance' ? 1 : 2;
     for (let x = -3; x <= 3; x += 3)
       for (let z = -1.8; z >= -ROOM.d + 1; z -= 3) {
-        const t = add(new THREE.PlaneGeometry(1.2, 0.6), rnd() < f * 0.45 ? tubeOff : tubeOn, x, ROOM.h - 0.01, z);
+        let mat: THREE.MeshBasicMaterial;
+        if (rnd() < deadChance) {
+          mat = tubeOff;
+        } else if (flickCount < maxFlick && rnd() < (era === 'archive' ? 0.28 : 0.14)) {
+          flickCount++;
+          mat = new THREE.MeshBasicMaterial({ color: tubeOnHex, fog: false });
+          flickers.push({ mat, on: tubeOnHex, off: tubeOffHex, room, phase: rnd() * 20, rate: era === 'archive' ? 7.5 : 3.2, harsh: era === 'archive' });
+        } else {
+          mat = tubeOn;
+        }
+        const t = add(new THREE.PlaneGeometry(1.2, 0.6), mat, x, ROOM.h - 0.01, z);
         t.rotation.x = Math.PI / 2;
       }
+    // Archive rooms: one acoustic ceiling tile pushed ajar into the dark plenum above
+    if (era === 'archive') {
+      const hole = add(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ color: 0x0c0b12 }), -1.5, ROOM.h - 0.004, -5.8);
+      hole.rotation.x = Math.PI / 2;
+      const ajar = box(0.6, 0.025, 0.6, lam(fc(0xcac4b2, f)), -1.42, ROOM.h - 0.03, -5.72, 0.28);
+      ajar.rotation.z = 0.16;
+    }
 
     // ---- the stock: covers on game boxes, real art when it loads, faded with the room
     const caseM = lam(fc(0x3a3644, f));
@@ -494,6 +562,197 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     yearSign.rotation.z = f * 0.35;
     [-0.35, 0.35].forEach((dx, i) => box(0.01, ROOM.h - 2.35 + (i ? f * 0.3 : 0), 0.01, lam(0x2a2a2a), 0.6 + dx, (2.35 + ROOM.h) / 2, -4.2));
 
+    // ---- Era-specific personality props & retro Class-of-{year} wall poster
+    const genreCounts = new Map<string, number>();
+    (sealed.length ? sealed : bought).forEach((item) => {
+      const g = item.genre?.trim();
+      if (g) genreCounts.set(g, (genreCounts.get(g) ?? 0) + 1);
+    });
+    const topGenre = [...genreCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'Mixed';
+    const crown =
+      [...sealed].filter((i) => i.metacritic).sort((a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0))[0] ??
+      oldest ??
+      stock[0];
+
+    // Right-wall "CLASS OF {year}" poster (z = -2.15: clear of Madame Poussière, notes, and Bob)
+    {
+      const posterTex = canvasTexture(160, 210, (g, w, h) => {
+        const bg = era === 'receiving' ? '#132436' : era === 'clearance' ? '#fff2b8' : '#e5ddc4';
+        const border = era === 'receiving' ? '#46ff8a' : era === 'clearance' ? '#c92a2a' : '#5e5648';
+        const headCol = era === 'receiving' ? '#ffd866' : era === 'clearance' ? '#c92a2a' : '#2f2b26';
+        const bodyCol = era === 'receiving' ? '#f4f0e4' : '#1f1d1a';
+        px(g, bg, 0, 0, w, h);
+        g.strokeStyle = border;
+        g.lineWidth = 6;
+        g.strokeRect(5, 5, w - 10, h - 10);
+        if (era === 'archive') {
+          // subtle coffee/water ring stain
+          g.strokeStyle = 'rgba(130,104,68,0.28)';
+          g.lineWidth = 4;
+          g.beginPath();
+          g.arc(w - 34, h - 42, 22, 0, Math.PI * 2);
+          g.stroke();
+        }
+        g.fillStyle = border;
+        g.fillRect(10, 12, w - 20, 22);
+        g.fillStyle = era === 'receiving' ? '#0e1b28' : '#fffdf5';
+        g.font = 'bold 11px monospace';
+        g.textAlign = 'center';
+        const tag = era === 'receiving' ? 'NEW ARRIVALS' : era === 'clearance' ? 'CLEARANCE ANNEX' : 'ARCHIVE VAULT';
+        g.fillText(tag, w / 2, 27);
+
+        g.fillStyle = headCol;
+        g.font = 'bold 34px monospace';
+        g.fillText(year, w / 2, 70);
+
+        g.fillStyle = bodyCol;
+        g.font = 'bold 10px monospace';
+        g.fillText(`TOP: ${topGenre.toUpperCase().slice(0, 14)}`, w / 2, 96);
+        g.fillText(`${sealed.length} SEALED / ${bought.length} TOTAL`, w / 2, 116);
+        g.fillText(`$${Math.round(unopenedCents / 100)} UNOPENED`, w / 2, 136);
+
+        g.strokeStyle = border;
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(16, 150);
+        g.lineTo(w - 16, 150);
+        g.stroke();
+
+        g.fillStyle = headCol;
+        g.font = 'bold 9px monospace';
+        g.fillText(era === 'archive' ? 'OLDEST RELIC:' : 'CROWN JEWEL:', w / 2, 168);
+        g.fillStyle = bodyCol;
+        g.font = 'bold 10px monospace';
+        g.fillText((crown?.title.split(':')[0] ?? 'MYSTERY BOX').toUpperCase().slice(0, 17), w / 2, 186);
+      });
+      const poster = add(
+        new THREE.PlaneGeometry(0.92, 1.2),
+        lam(fc(0xffffff, f * 0.65), { map: ft(posterTex, f * 0.8) }),
+        ROOM.w / 2 - 0.014,
+        1.58,
+        -2.15,
+        -Math.PI / 2,
+      );
+      if (era === 'archive') poster.rotation.z = 0.09;
+    }
+
+    // Era 1: RECEIVING BAY — overhead 90s pennant banner + hazard tape around pallet + "JUST UNBOXED" starburst
+    if (era === 'receiving') {
+      const penZ = -1.9;
+      box(ROOM.w - 0.4, 0.012, 0.012, lam(0x2a2a30), 0, 2.42, penZ);
+      const cols = [0x46ff8a, 0xffd866, 0xef5dff, 0x5ad7ff];
+      for (let i = 0; i < 14; i++) {
+        const x = -3.9 + i * 0.6;
+        const flagGeo = new THREE.ConeGeometry(0.14, 0.28, 3);
+        const flag = add(flagGeo, lam(fc(cols[i % cols.length], f)), x, 2.27, penZ);
+        flag.rotation.x = Math.PI;
+        flag.rotation.z = Math.sin(i) * 0.06;
+      }
+      // Hazard tape box on the floor around the delivery pallet
+      const hMat = lam(0xffffff, { map: repeatOf(hazardTex, 4, 1) });
+      const tape = (w: number, d: number, x: number, z: number) => {
+        const m = add(new THREE.PlaneGeometry(w, d), hMat, x, 0.006, z);
+        m.rotation.x = -Math.PI / 2;
+      };
+      tape(1.42, 0.07, px0, palletZ + 0.62);
+      tape(1.42, 0.07, px0, palletZ - 0.62);
+      tape(0.07, 1.3, px0 - 0.68, palletZ);
+      tape(0.07, 1.3, px0 + 0.68, palletZ);
+
+      const burstTex = canvasTexture(96, 48, (g, w, h) => {
+        px(g, '#ffd866', 0, 0, w, h);
+        g.strokeStyle = '#ef5dff';
+        g.lineWidth = 4;
+        g.strokeRect(3, 3, w - 6, h - 6);
+        g.fillStyle = '#1b1c22';
+        g.font = 'bold 13px monospace';
+        g.textAlign = 'center';
+        g.fillText('JUST UNBOXED!', w / 2, 22);
+        g.font = 'bold 11px monospace';
+        g.fillText(`FRESH ${year}`, w / 2, 38);
+      });
+      add(new THREE.PlaneGeometry(0.76, 0.38), lam(0xffffff, { map: burstTex }), -2.7, 1.48, -2.56);
+    }
+
+    // Era 2: CLEARANCE ANNEX — red/yellow sale endcap signs + open Bargain Dump Bin in front of right gondola
+    if (era === 'clearance') {
+      const saleTex = canvasTexture(96, 56, (g, w, h) => {
+        px(g, '#ffd866', 0, 0, w, h);
+        px(g, '#c92a2a', 0, 0, w, 20);
+        g.fillStyle = '#fffdf5';
+        g.font = 'bold 12px monospace';
+        g.textAlign = 'center';
+        g.fillText('CLEARANCE', w / 2, 14);
+        g.fillStyle = '#c92a2a';
+        g.font = 'bold 18px monospace';
+        g.fillText('80% OFF!', w / 2, 39);
+        g.fillStyle = '#1b1c22';
+        g.font = 'bold 9px monospace';
+        g.fillText(`ALL ${year} STOCK`, w / 2, 51);
+      });
+      const saleMat = lam(fc(0xffffff, f * 0.6), { map: ft(saleTex, f * 0.7) });
+      [-2.7, 1.9].forEach((gx) => {
+        const m = add(new THREE.PlaneGeometry(0.76, 0.44), saleMat, gx, 1.48, -2.56);
+        m.rotation.z = (gx < 0 ? -1 : 1) * 0.05;
+      });
+      // Open cardboard Bargain Dump Bin right in front of the right gondola (clear of Bob & doorway)
+      const bx = 1.9;
+      const bz = -1.75;
+      block([bx - 0.5, bx + 0.5, bz - 0.38, bz + 0.38]);
+      const binCarton = lam(fc(0xb08a58, f));
+      const binRim = lam(fc(0xc92a2a, f));
+      box(0.92, 0.58, 0.04, binCarton, bx, 0.29, bz + 0.32);
+      box(0.92, 0.58, 0.04, binCarton, bx, 0.29, bz - 0.32);
+      box(0.04, 0.58, 0.64, binCarton, bx - 0.44, 0.29, bz);
+      box(0.04, 0.58, 0.64, binCarton, bx + 0.44, 0.29, bz);
+      box(0.96, 0.06, 0.68, binRim, bx, 0.59, bz);
+      box(0.86, 0.36, 0.58, lam(fc(0x524538, f)), bx, 0.2, bz);
+      for (let i = 0; i < 7; i++) {
+        const m = gameBox(stock[k++ % stock.length], bx - 0.3 + (i % 4) * 0.19, 0.44, bz - 0.14 + Math.floor(i / 4) * 0.26, (rnd() - 0.5) * 1.4, 1.15);
+        m.rotation.x = -0.55 + (rnd() - 0.5) * 0.4;
+      }
+    }
+
+    // Era 3: ARCHIVE VAULT — corner cobwebs, dust bunny clusters, and "LONG-TERM STORAGE" doorway plaque
+    if (era === 'archive') {
+      const webSpots: Array<[number, number, number, number]> = [
+        [-ROOM.w / 2 + 0.03, ROOM.h - 0.34, -0.34, Math.PI / 2],
+        [ROOM.w / 2 - 0.03, ROOM.h - 0.34, -0.34, -Math.PI / 2],
+        [-ROOM.w / 2 + 0.03, ROOM.h - 0.34, -ROOM.d + 0.34, Math.PI / 2],
+        [ROOM.w / 2 - 0.03, ROOM.h - 0.34, -ROOM.d + 0.34, -Math.PI / 2],
+      ];
+      webSpots.forEach(([wx, wy, wz, ry]) => {
+        const w = add(new THREE.PlaneGeometry(0.68, 0.68), cobwebMat, wx, wy, wz, ry);
+        if (wz < -ROOM.d / 2) w.rotation.z = Math.PI / 2;
+      });
+      // Dust bunny clusters tucked along baseboard corners
+      const bunnyMat = lam(fc(0xb8b2c4, f));
+      const bunnySpots: Array<[number, number]> = [
+        [-ROOM.w / 2 + 0.22, -0.45],
+        [ROOM.w / 2 - 0.24, -0.6],
+        [-ROOM.w / 2 + 0.28, -5.1],
+        [ROOM.w / 2 - 0.25, -7.4],
+        [ROOM.w / 2 - 0.25, -10.4],
+      ];
+      bunnySpots.forEach(([dx, dz]) => {
+        for (let p = 0; p < 3; p++) {
+          const r = 0.045 + rnd() * 0.035;
+          add(new THREE.IcosahedronGeometry(r, 0), bunnyMat, dx + (rnd() - 0.5) * 0.14, r * 0.7, dz + (rnd() - 0.5) * 0.14);
+        }
+      });
+      const plaqueTex = canvasTexture(128, 24, (g, w, h) => {
+        px(g, '#4a3d30', 0, 0, w, h);
+        g.strokeStyle = '#9c8a70';
+        g.lineWidth = 2;
+        g.strokeRect(2, 2, w - 4, h - 4);
+        g.fillStyle = '#dcd4c0';
+        g.font = 'bold 11px monospace';
+        g.textAlign = 'center';
+        g.fillText('LONG-TERM STORAGE', w / 2, 16);
+      });
+      add(new THREE.PlaneGeometry(1.05, 0.2), lam(fc(0xffffff, f * 0.6), { map: plaqueTex }), DOOR_X, 2.52, -ROOM.d + 0.025);
+    }
+
     // ---- dust in the air: motes hanging in the light, thicker the further back
     const n = Math.floor(f * 260);
     if (n > 0) {
@@ -573,6 +832,19 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       if (!opts.controlled) {
         const sway = Math.sin(t * 0.2) * 0.25;
         camera.lookAt(-0.2 + sway * 3, 1.25, -ROOM.d + 1);
+      }
+      // flickering ceiling troffers in clearance & archive rooms
+      for (let i = 0; i < flickers.length; i++) {
+        const fl = flickers[i];
+        if (!fl.room.visible) continue;
+        const wave = Math.sin(t * fl.rate + fl.phase) * Math.sin(t * (fl.rate * 2.37) + fl.phase * 1.7);
+        const dim = fl.harsh ? wave > 0.35 : wave > 0.72;
+        fl.mat.color.setHex(dim ? fl.off : fl.on);
+      }
+      // subtle overhead pool flutter when standing inside an archive room
+      if (shown >= 0 && roomEras[shown] === 'archive') {
+        const pulse = Math.sin(t * 7.5) * Math.sin(t * 17.3) > 0.62 ? 0.68 : 1;
+        pools[1].intensity = 6 * pulse;
       }
       // the motes drift, very slowly
       motes.forEach(({ pts, base }, j) => {
