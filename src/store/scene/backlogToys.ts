@@ -140,6 +140,7 @@ export function addBacklogToys(o: ToyOptions) {
       const foot: Rect = [0, 0, 0, 0];
       o.obstacles.push(foot);
 
+      let lastRoom = -1;
       // Circular folded-space ring mode: the inchworm glides endlessly around the 6 year wedges!
       if (o.ring) {
         const { cx, cz, r, sectorAngles } = o.ring;
@@ -197,7 +198,6 @@ export function addBacklogToys(o: ToyOptions) {
       if (dir < 0) anchor += L; // facing the front: the tail's the deeper end
       let c = rnd();
       let turn = -1; // seconds into turning round, or -1
-      let lastRoom = -1;
 
       // the loop's height for a body of length L whose ends are `chord` apart (a sine arch)
       const archLen = (chord: number, h: number) => {
