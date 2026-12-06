@@ -5,7 +5,6 @@ import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
 import { useAuthPermission } from '@/hooks/use-auth-permission';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,50 +23,49 @@ const UserDropdown = () => {
 
   if (!user || !profile) {
     return (
-      <Button 
+      <button
         onClick={() => navigate('/auth')}
-        variant="outline"
-        className="flex items-center gap-2 bg-black/50 border-gray-700 hover:bg-black/70"
+        className="flex min-h-[44px] items-center gap-2 border-[3px] border-black bg-unplayed-mint px-3.5 font-mono text-sm font-bold tracking-wide text-[#0B0C0B] shadow-[inset_-4px_-4px_0_rgba(0,0,0,0.35),inset_4px_4px_0_rgba(255,255,255,0.35),4px_4px_0_#000] active:translate-x-[2px] active:translate-y-[2px]"
       >
         <LogIn size={16} />
-        <span>Sign In</span>
-      </Button>
+        <span>SIGN IN WITH STEAM</span>
+      </button>
     );
   }
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="p-0 h-auto flex items-center space-x-2 hover:bg-transparent">
-          <Avatar className="border border-unplayed-mint/30 cursor-pointer">
+        <button
+          aria-label={`Account menu for ${profile.steam_name || 'you'}`}
+          className="flex min-h-[44px] items-center gap-1.5 font-mono text-[#9AA59C] hover:text-unplayed-mint"
+        >
+          <Avatar className="h-9 w-9 cursor-pointer rounded-none border-2 border-black shadow-[3px_3px_0_#000]">
             {profile.steam_avatar ? (
               <AvatarImage src={profile.steam_avatar} alt={profile.steam_name} />
             ) : (
-              <AvatarFallback className="bg-gray-800 text-unplayed-mint">
+              <AvatarFallback className="rounded-none bg-[#1C211D] text-unplayed-mint">
                 {profile?.steam_name?.substring(0, 2) || 'UN'}
               </AvatarFallback>
             )}
           </Avatar>
-          <div className="flex items-center">
-            <span className="text-gray-300">{profile.steam_name || 'User'}</span>
-            <ChevronDown className="h-4 w-4 ml-1 text-gray-400" />
-          </div>
-        </Button>
+          <ChevronDown className="h-4 w-4" />
+        </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56 bg-gray-900 border-gray-800 text-gray-200">
+      <DropdownMenuContent align="end" className="w-56 rounded-none border-[3px] border-black bg-[#0B0C0B] font-mono text-[#E8EEE9] shadow-[4px_4px_0_#000]">
         {isAdmin ? (
           <>
             <DropdownMenuLabel>
               <div className="flex flex-col">
-                <span className="text-unplayed-mint">Admin Controls</span>
-                <span className="text-xs text-gray-400">Manage system settings</span>
+                <span className="text-unplayed-mint">{profile.steam_name || 'Member'}</span>
+                <span className="text-xs text-[#6B756D]">Admin</span>
               </div>
             </DropdownMenuLabel>
-            <DropdownMenuSeparator className="bg-gray-700" />
+            <DropdownMenuSeparator className="bg-[#2E352F]" />
             
             <DropdownMenuGroup>
               <DropdownMenuItem 
-                className="cursor-pointer hover:bg-gray-800 focus:bg-gray-800"
+                className="cursor-pointer rounded-none hover:bg-[#1C211D] focus:bg-[#1C211D]"
                 onClick={() => navigate('/admin/dashboard')}
               >
                 <LayoutDashboard className="mr-2 h-4 w-4 text-unplayed-mint" />
@@ -79,33 +77,33 @@ const UserDropdown = () => {
           <>
             <DropdownMenuLabel>
               <div className="flex flex-col">
-                <span className="text-unplayed-mint">User Settings</span>
-                <span className="text-xs text-gray-400">Manage your account</span>
+                <span className="text-unplayed-mint">{profile.steam_name || 'Member'}</span>
+                <span className="text-xs text-[#6B756D]">Member</span>
               </div>
             </DropdownMenuLabel>
           </>
         )}
         
-        <DropdownMenuSeparator className="bg-gray-700" />
+        <DropdownMenuSeparator className="bg-[#2E352F]" />
         
         <DropdownMenuGroup>
           <DropdownMenuItem 
-            className="cursor-pointer hover:bg-gray-800 focus:bg-gray-800"
-            onClick={() => navigate(`/profile/${user.id}`)}
+            className="cursor-pointer rounded-none hover:bg-[#1C211D] focus:bg-[#1C211D]"
+            onClick={() => navigate(`/u/${user.id}`)}
           >
             <User className="mr-2 h-4 w-4 text-unplayed-mint" />
-            <span>My Profile</span>
+            <span>Member file</span>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         
-        <DropdownMenuSeparator className="bg-gray-700" />
+        <DropdownMenuSeparator className="bg-[#2E352F]" />
         
         <DropdownMenuItem 
-          className="cursor-pointer hover:bg-gray-800 focus:bg-gray-800"
+          className="cursor-pointer rounded-none hover:bg-[#1C211D] focus:bg-[#1C211D]"
           onClick={signOut}
         >
           <LogIn className="mr-2 h-4 w-4 rotate-180" />
-          <span>Logout</span>
+          <span>Log out</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

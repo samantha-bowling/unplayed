@@ -122,8 +122,9 @@
   }
   
   /* Add header spacing utility class */
+  /* the header is in the page's flow now (Classic v2), so pages only need breathing room under it */
   .header-spacing {
-    @apply pt-24;
+    @apply pt-8;
   }
 }
 
@@ -527,6 +528,12 @@ body.fullscreen-mode {
 
 @layer utilities {
   .navbar-offset {
-    @apply pt-24;
+    @apply pt-8;
   }
+}
+
+/* Classic v2 header ticker */
+@keyframes classic-tick {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
 }

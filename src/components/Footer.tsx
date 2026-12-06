@@ -6,7 +6,6 @@ import PrivacyPolicyDialog from "./PrivacyPolicyDialog";
 import TermsOfServiceDialog from "./TermsOfServiceDialog";
 import AboutDialog from "./AboutDialog";
 import AccountDeletionModal from "./AccountDeletionModal";
-import { Link } from "react-router-dom";
 
 
 const Footer = () => {
@@ -45,43 +44,21 @@ const Footer = () => {
   }
   
   return (
-    <footer className="w-full relative z-10">
-      <div className="max-w-7xl mx-auto p-6 mt-6">
-        <div className="flex flex-col md:flex-row justify-between items-center">
-          <div className="mb-4 md:mb-0">
-            <Link to="/" className="text-xl font-space font-bold">
-              <span className="text-unplayed-mint">unplayed</span>
-              <span className="text-unplayed-pink">.wtf</span>
-            </Link>
-            <p className="text-gray-400 text-sm mt-1">Your Steam library backlog tamer</p>
-          </div>
-          
-          <div className="flex flex-col md:flex-row items-center space-y-0 md:space-y-0 md:space-x-6">
-            {/* Show Delete Account for authenticated users first */}
-            {user && (
-              <button className="text-unplayed-red hover:text-red-400 transition-colors text-sm py-2 md:py-0 bg-transparent border-none cursor-pointer" onClick={openDeletionModal}>
-                Delete Account
-              </button>
-            )}
-            <button className="text-gray-400 hover:text-unplayed-mint transition-colors text-sm py-2 md:py-0 bg-transparent border-none cursor-pointer" onClick={openPrivacyPolicy}>
-              Privacy Policy
-            </button>
-            <button className="text-gray-400 hover:text-unplayed-mint transition-colors text-sm py-2 md:py-0 bg-transparent border-none cursor-pointer" onClick={openTermsOfService}>
-              Terms of Service
-            </button>
-            <button className="text-gray-400 hover:text-unplayed-mint transition-colors text-sm py-2 md:py-0 bg-transparent border-none cursor-pointer" onClick={openAbout}>
-              About
-            </button>
-          </div>
-        </div>
-        
-        <div className="border-t border-gray-800 mt-6 pt-6 text-center text-gray-500 text-sm">
-          <p>
-            Not affiliated with Valve Corporation or Steam. All game images are property of their respective owners.
-          </p>
-          <p className="mt-2">
-            © {new Date().getFullYear()} unplayed - All rights reserved
-          </p>
+    <footer className="relative z-10 mt-10 w-full border-t-[3px] border-[#2E352F] bg-[#070807] font-mono">
+      <div className="mx-auto flex max-w-[1240px] flex-col gap-4 px-4 py-6 md:flex-row md:items-center md:justify-between md:px-8">
+        <p className="text-xs leading-relaxed tracking-wide text-[#6B756D]">
+          NOT AFFILIATED WITH VALVE OR STEAM. YOUR BACKLOG IS YOUR OWN FAULT.
+          <span className="block text-[#4A524C]">© {new Date().getFullYear()} unplayed.wtf</span>
+        </p>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs tracking-wide">
+          <FooterButton onClick={openAbout}>ABOUT &amp; FAQ</FooterButton>
+          <FooterButton onClick={openPrivacyPolicy}>PRIVACY</FooterButton>
+          <FooterButton onClick={openTermsOfService}>TERMS</FooterButton>
+          {user && (
+            <FooterButton onClick={openDeletionModal} danger>
+              DELETE ACCOUNT
+            </FooterButton>
+          )}
         </div>
       </div>
 
@@ -93,5 +70,24 @@ const Footer = () => {
     </footer>
   );
 };
+
+const FooterButton = ({
+  onClick,
+  danger,
+  children,
+}: {
+  onClick: (e: React.MouseEvent) => void;
+  danger?: boolean;
+  children: React.ReactNode;
+}) => (
+  <button
+    onClick={onClick}
+    className={`min-h-[44px] cursor-pointer border-none bg-transparent ${
+      danger ? 'text-[#FF6B6B] hover:text-[#FF9B9B]' : 'text-[#9AA59C] hover:text-unplayed-mint'
+    }`}
+  >
+    {children}
+  </button>
+);
 
 export default Footer;
