@@ -80,6 +80,8 @@ export type InteriorHit =
   | { kind: 'front-exit' }
   // the break room's pizza box: open it and lean over it (the store shows the pie chart)
   | { kind: 'pizza' }
+  /** A new member's first delivery: their Steam library on a pallet inside the door. */
+  | { kind: 'delivery' }
   // the arcade: DUST DYNASTY (the dust leaderboard) or CLEAN SWEEP (the clean one); the store plays it
   | { kind: 'arcade'; which: 'dust' | 'clean' }
   | null;
@@ -108,6 +110,8 @@ export interface InteriorOptions {
   onView?: (view: ViewName | 'ask') => void;
   /** A quick cut to black and back (going through the stockroom door); the swap happens mid-blink. */
   onBlink?: () => void;
+  /** A new member's Steam library, still on the pallet: the shipping label's name. */
+  delivery?: { shipTo: string };
 }
 
 export interface InteriorStage extends Stage {
@@ -143,6 +147,8 @@ export interface InteriorStage extends Stage {
   pizza(open: boolean): void;
   /** Zip the counter's dot-matrix printer head and advance its green-bar paper. */
   printReceipt(): void;
+  /** The delivery pallet unpacks as the import lands: the share of cartons still on it, 0..1. */
+  setDelivery(left: number): void;
   /** Where the pie sits on screen (NDC: its centre, a point on its rim, a point in each slice) while you're leaning over it. */
   pizzaAnchors(): { centre: [number, number]; rim: [number, number]; slices: Array<[number, number]> } | null;
   /** Through EMPLOYEES ONLY into the Backlog (Bob's room), or back out to the sales floor. */
@@ -1407,6 +1413,80 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   tent.rotation.y = 0.15;
   scene.add(tent);
   clickables.push({ obj: tent, hit: { kind: 'card' } });
+
+  // ---- a new member's delivery: their library, boxed on a pallet just inside the door. The cartons
+  // come off as the import lands (setDelivery); the shelves fill in one go when it's done.
+  const cartons: THREE.Mesh[] = [];
+  if (opts.delivery) {
+    const pallet = new THREE.Group();
+    const wood = lam(0xa8864f);
+    const slat = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wood);
+      m.position.set(x, y, z);
+      pallet.add(m);
+    };
+    [-0.48, 0, 0.48].forEach((x) => slat(0.1, 0.09, 0.9, x, 0.045, 0));
+    [-0.38, -0.13, 0.13, 0.38].forEach((z) => slat(1.06, 0.025, 0.16, 0, 0.1, z));
+    const cardboard = canvasTexture(32, 32, (g, w, h) => {
+      px(g, '#b9925e', 0, 0, w, h);
+      for (let i = 0; i < 40; i++) px(g, i % 2 ? '#a9824f' : '#c49d68', (i * 13) % w, (i * 7) % h, 2, 1);
+      px(g, '#d9c08f', 0, h / 2 - 2, w, 4); // packing tape
+    });
+    const boxM = lam(0xffffff, { map: cardboard });
+    const label = canvasTexture(128, 64, (g, w, h) => {
+      px(g, '#f6f3ea', 0, 0, w, h);
+      g.fillStyle = '#1b1430';
+      g.font = 'bold 9px monospace';
+      g.fillText('SHIP TO:', 6, 13);
+      g.font = 'bold 13px monospace';
+      g.fillText(opts.delivery!.shipTo.slice(0, 14).toUpperCase(), 6, 30);
+      g.font = 'bold 9px monospace';
+      g.fillText('VIA STEAM · FRAGILE', 6, 44);
+      for (let x = 6; x < w - 6; x += 3) if ((x * 7) % 5 < 3) px(g, '#1b1430', x, 50, 2, 9);
+    });
+    // three layers of cartons, a little uneven; the top layer is just the front row, with the label
+    const spots: Array<[number, number, number]> = [];
+    for (let layer = 0; layer < 3; layer++)
+      for (let i = layer === 2 ? 2 : 0; i < 4; i++) spots.push([(i % 2) - 0.5, layer, Math.floor(i / 2) - 0.5]);
+    spots.forEach(([cx, layer, cz], i) => {
+      const s = 0.44 + ((i * 7) % 3) * 0.02;
+      const faces = [boxM, boxM, boxM, boxM, boxM, boxM];
+      if (layer === 2 && cx < 0) faces[4] = lam(0xffffff, { map: label });
+      const m = new THREE.Mesh(new THREE.BoxGeometry(s, 0.32, s), faces);
+      m.position.set(cx * 0.5, 0.29 + layer * 0.33, cz * 0.44);
+      m.rotation.y = (((i * 37) % 7) - 3) * 0.02;
+      pallet.add(m);
+      cartons.push(m);
+    });
+    pallet.position.set(-1.0, 0, -4.1);
+    pallet.rotation.y = 0.18;
+    scene.add(pallet);
+    clickables.push({ obj: pallet, hit: { kind: 'delivery' } });
+    block(-1.0, -4.1, 1.15, 1.0);
+  }
+  let cartonsShown = cartons.length;
+  const setDelivery = (left: number) => {
+    const want = left <= 0 ? 0 : Math.max(1, Math.ceil(Math.min(1, left) * cartons.length));
+    // take them off the top: the last ones stacked go first
+    while (cartonsShown > want) {
+      const m = cartons[--cartonsShown];
+      let t = 0;
+      const s0 = m.scale.x;
+      if (reduce) {
+        m.visible = false;
+        continue;
+      }
+      anims.push((dt) => {
+        t += dt;
+        const k = Math.max(0, 1 - t / 0.3);
+        m.scale.setScalar(s0 * k);
+        m.position.y += dt * 0.6;
+        if (k > 0) return true;
+        m.visible = false;
+        return false;
+      });
+    }
+  };
   // the counter itself is the click target (the Picker); on top: just the POS and the snack rack
   counterParts.forEach((obj) => clickables.push({ obj, hit: { kind: 'counter' } }));
   // register, service bell and a candy rack
@@ -2457,6 +2537,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       backroom.pizza(open);
     },
     printReceipt,
+    setDelivery,
     pizzaAnchors: () => (backroom.active ? backroom.pizzaAnchors() : null),
     lean(target) {
       zoomT = 1;

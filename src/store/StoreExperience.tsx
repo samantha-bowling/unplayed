@@ -22,6 +22,8 @@ import { createPadReader, PAD } from './engine/gamepad';
 import { arcadeName, cleanTotal, dustTally, type AttractTables, type Board, type BoardRow, type CleanParts } from './lib/arcade';
 import { ArcadeCabinet, type ArcadeData } from './ui/ArcadeCabinet';
 import { OptionsMenu } from './ui/OptionsMenu';
+import { DeliveryProblem, MembershipApplication, UnpackingHud } from './ui/NewMember';
+import { useLibraryImport } from './data/useLibraryImport';
 import AuthModal from '@/components/AuthModal';
 import { BoxBack } from './ui/BoxBack';
 import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
@@ -54,8 +56,33 @@ export interface StoreExperienceProps {
    * Dev preview only: exported library rows and a saved get-sales response, instead of the live ones;
    * optionally sample leaderboards and clean score for the arcade cabinets (there's no sign-in there).
    */
-  fixture?: { rows: UserGame[]; sales?: GetSalesResponse; arcade?: { dust?: Board; clean?: Board; cleanParts?: CleanParts; join?: ArcadeData['join'] } };
+  fixture?: {
+    rows: UserGame[];
+    sales?: GetSalesResponse;
+    arcade?: { dust?: Board; clean?: Board; cleanParts?: CleanParts; join?: ArcadeData['join'] };
+    /** Walk through a new member's first visit: no Steam yet, Steam but nothing imported, or a private library. */
+    newMember?: 'new' | 'linked' | 'private';
+  };
 }
+
+// a new member's first visit leaves a couple of notes for this browser (an unpacking left halfway, the card printed)
+const note = {
+  get: (k: string) => {
+    try {
+      return window.localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set: (k: string, v: string | null) => {
+    try {
+      if (v === null) window.localStorage.removeItem(k);
+      else window.localStorage.setItem(k, v);
+    } catch {
+      /* private mode: the notes just don't stick */
+    }
+  },
+};
 
 type Held = { item: StoreItem; via: 'shelf' | 'search' | 'pick' };
 const EGG_LABELS: Record<EggId, string> = {
@@ -69,7 +96,7 @@ const EGG_LABELS: Record<EggId, string> = {
   bob: 'Bob',
   spinner: 'Strategy guides',
 };
-type Panel = 'none' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
+type Panel = 'none' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -87,9 +114,13 @@ function defaultMode(): 'game' | 'lite' {
  * Data comes only from useUserGames() via useStoreInventory().
  */
 export default function StoreExperience({ demo = false, mode: forcedMode, startInside = false, phase = 'auto', onExit, onClassic, fixture }: StoreExperienceProps) {
-  const stock = useStoreInventory({ demo, rows: fixture?.rows });
+  // dev previews (no sign-in) can walk through a new member's first visit: the shelves stay empty until the pretend import lands
+  const sim = fixture?.newMember;
+  const [simLinked, setSimLinked] = useState(sim === 'linked' || sim === 'private');
+  const [simStocked, setSimStocked] = useState(!sim);
+  const stock = useStoreInventory({ demo, rows: fixture ? (simStocked ? fixture.rows : []) : undefined });
   const { inventory, status, isDemo } = stock;
-  const { user } = useAuth();
+  const { user, signInWithProvider } = useAuth();
   const { profile, updateProfileAsync } = useProfile();
   const membership = useMemo(
     () =>
@@ -191,6 +222,133 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const pizzaAnchors = useCallback(() => api.current?.pizzaAnchors() ?? null, []);
 
   const say = useCallback((lines: string[]) => setSpeech((s) => ({ lines, nonce: s.nonce + 1 })), []);
+
+  // ---- a new member's first visit, from where their account is: no Steam yet → the application at
+  // the counter; Steam but nothing imported → their delivery on a pallet inside the door, which
+  // unpacks as the import lands (real counts); then SAM prints their card
+  const steamLinked = sim ? simLinked : !!profile?.steam_id;
+  const stage: 'apply' | 'delivery' | null =
+    sim || (!isDemo && !fixture && user && profile && (status === 'ready' || status === 'empty')) ? (!steamLinked ? 'apply' : !inventory.total ? 'delivery' : null) : null;
+  const memberName = sim ? 'New member' : profile?.profile_username || profile?.steam_name || (user?.user_metadata?.full_name as string | undefined) || 'New member';
+  const simulate = useMemo(() => (sim ? { total: fixture!.rows.length, empty: sim === 'private' } : undefined), [sim, fixture]);
+  const importer = useLibraryImport({ userId: user?.id, steamId: profile?.steam_id ?? undefined, simulate });
+  const noteKey = useCallback((k: string) => `unplayed:${k}:${user?.id ?? 'preview'}`, [user?.id]);
+  const [linking, setLinking] = useState(false);
+
+  const signWithSteam = useCallback(() => {
+    if (sim) {
+      setSimLinked(true);
+      setPanel('none');
+      api.current?.setView('entrance');
+      say(['Signed. Welcome to Unplayed.', "Your delivery's by the door. Click it and I'll unpack."]);
+      return;
+    }
+    // Steam's own page, then back to /auth/steam-callback, then home (the store): the pallet's waiting
+    setLinking(true);
+    void signInWithProvider('steam', { redirectTo: `${window.location.origin}/auth/steam-callback` }).then(() => window.setTimeout(() => setLinking(false), 8000));
+  }, [sim, say, signInWithProvider]);
+
+  const unpack = useCallback(() => {
+    if (importer.phase === 'running') return;
+    setPanel('none');
+    note.set(noteKey('unpacking'), '1');
+    api.current?.react('nod-sarcastic');
+    sfx.drawer();
+    say(['Here we go.', 'Shelving them as they come off the truck.']);
+    void importer.start();
+  }, [importer, noteKey, say]);
+
+  const sync = useCallback(() => {
+    if (importer.phase === 'running') return;
+    setPanel('none');
+    if (sim) return say(['Checking Steam for anything new.', 'Nothing. Your backlog thanks you.']);
+    say(['Checking Steam for anything new.']);
+    void importer.start();
+  }, [importer, say, sim]);
+
+  // the pallet comes apart as the rows land
+  useEffect(() => {
+    if (importer.phase !== 'running') return;
+    const span = (importer.total ?? 0) - importer.before;
+    api.current?.setDelivery(span > 0 ? 1 - (importer.shelved - importer.before) / span : 1);
+  }, [importer.phase, importer.shelved, importer.total, importer.before]);
+
+  const printCard = useCallback(() => {
+    note.set(noteKey('card-printed'), '1');
+    setHeld(null);
+    setPanel('card');
+    say(["Here. Your card. Laminated it myself.", "Don't lose it."]);
+  }, [noteKey, say]);
+
+  // how the import ended: the shelves fill (one rebuild, behind a blink) and SAM prints the card;
+  // or the delivery came back empty, short, or not at all
+  useEffect(() => {
+    const p = importer.phase;
+    if (p === 'done') {
+      note.set(noteKey('unpacking'), null);
+      if (sim) setSimStocked(true);
+      const added = importer.shelved - importer.before;
+      if (importer.before > 0) {
+        // a sync from Options
+        say([added > 0 ? `${added.toLocaleString()} new. They're on the shelves.` : 'Nothing new on Steam. Your backlog thanks you.']);
+        importer.reset();
+        return;
+      }
+      api.current?.setDelivery(0);
+      const firstCard = !note.get(noteKey('card-printed'));
+      const t1 = window.setTimeout(() => {
+        api.current?.setView('counter');
+        api.current?.react('cocky');
+        if (firstCard) {
+          api.current?.printReceipt();
+          sfx.whirr();
+        }
+        say([`${added.toLocaleString()} games. Shelved.`, firstCard ? 'Hold still. Printing your card.' : 'Welcome back to your backlog.']);
+      }, 900);
+      const t2 = window.setTimeout(() => {
+        importer.reset();
+        if (firstCard) printCard();
+      }, 3600);
+      return () => {
+        window.clearTimeout(t1);
+        window.clearTimeout(t2);
+      };
+    }
+    if (p === 'empty' || p === 'late' || p === 'error') {
+      if (p !== 'late') note.set(noteKey('unpacking'), null);
+      setHeld(null);
+      setPanel('delivery');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [importer.phase]);
+
+  // what the store says as you walk in, when it's a new member's visit (false: the usual welcome)
+  const onEntered = useCallback((): boolean => {
+    if (stage === 'apply') {
+      say(['New face. Membership is free.', "The application's at the counter. I'll wait."]);
+      window.setTimeout(() => api.current?.setView('counter'), prefersReducedMotion() ? 0 : 1400);
+      window.setTimeout(() => setPanel((p) => (p === 'none' ? 'apply' : p)), prefersReducedMotion() ? 200 : 2600);
+      return true;
+    }
+    if (stage === 'delivery') {
+      say(note.get(noteKey('unpacking')) ? ['Your delivery came back. The truck had a moment.', 'Click the pallet and I\'ll try again.'] : ["Delivery for you. It's heavy.", "Click the pallet and I'll start unpacking."]);
+      return true;
+    }
+    if (inventory.total && note.get(noteKey('unpacking'))) {
+      // left while it was unpacking: the import finished without them
+      note.set(noteKey('unpacking'), null);
+      const firstCard = !note.get(noteKey('card-printed'));
+      say(['You missed the fun part.', firstCard ? "I shelved them anyway. Here's your card." : 'I shelved them anyway.']);
+      if (firstCard)
+        window.setTimeout(() => {
+          api.current?.setView('counter');
+          api.current?.printReceipt();
+          window.setTimeout(printCard, 2400);
+        }, 1600);
+      return true;
+    }
+    return false;
+  }, [stage, say, noteKey, inventory.total, printCard]);
   const colorFor = useMemo(() => {
     const m = new Map(inventory.aisles.map((a) => [a.genre, a.color]));
     return (genre: string) => m.get(genre) ?? 0xc9b79c;
@@ -302,6 +460,18 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const onHit = useCallback(
     (hit: InteriorHit) => {
       if (!hit) return;
+      if (hit.kind === 'delivery') {
+        setHeld(null);
+        if (importer.phase === 'running') say([pick([`${(importer.shelved - importer.before).toLocaleString()} down. Keep your shirt on.`, "I'm going as fast as Steam goes."])]);
+        else unpack();
+        return;
+      }
+      if (stage === 'apply' && (hit.kind === 'counter' || hit.kind === 'clerk' || hit.kind === 'card' || hit.kind === 'pos')) {
+        setHeld(null);
+        setPanel('apply');
+        say([pick(['Sign at the bottom.', "It's one line. I believe in you."])]);
+        return;
+      }
       if (hit.kind === 'item') {
         setPanel('none');
         setHeld({ item: hit.item, via: 'shelf' });
@@ -469,7 +639,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         ]);
       }
     },
-    [inventory, say, sales, poke, closedUp],
+    [inventory, say, sales, poke, closedUp, stage, importer.phase, importer.shelved, importer.before, unpack],
   );
 
 
@@ -533,14 +703,16 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onSay={say}
           onHit={onHit}
           apiRef={api}
-          inputBlocked={panel === 'ask' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean' || panel === 'options'}
+          inputBlocked={panel === 'ask' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean' || panel === 'options' || panel === 'apply' || panel === 'delivery'}
           overlay={panel === 'catalog' ? 'catalog' : panel !== 'none' || held ? 'panel' : 'none'}
           highScores={highScores}
           libraryStats={libraryStats}
           closed={closedUp}
           onClassic={onClassic}
-          signedIn={!!user}
+          signedIn={!!user || !!sim}
           onSignIn={() => setSignInOpen(true)}
+          delivery={stage === 'delivery' ? memberName : null}
+          onEntered={onEntered}
           muted={muted}
           onMuted={setMuted}
           onOptions={() => setPanel('options')}
@@ -587,6 +759,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         )}
       </div>
 
+      {importer.phase === 'running' && mode === 'game' && (
+        <UnpackingHud shelved={importer.shelved - importer.before} total={importer.total !== null ? importer.total - importer.before : null} />
+      )}
+
       {/* panels */}
       <div data-store-panels className="pointer-events-none fixed inset-x-0 bottom-16 flex flex-col items-center gap-3 px-3 sm:items-end sm:pr-6">
         {panel === 'catalog' && (
@@ -615,7 +791,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             muted={muted}
             onMuted={setMuted}
             arcade={arcade}
-            signedIn={!!user}
+            signedIn={!!user || !!sim}
+            steam={steamLinked && !stage ? { lastSync: sim ? new Date().toISOString() : (profile?.last_sync ?? null), busy: importer.phase === 'running', onSync: sync } : undefined}
             onSignIn={() => {
               setPanel('none');
               setSignInOpen(true);
@@ -644,6 +821,33 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           />
         )}
         {panel === 'card' && membership && <MembershipCard membership={membership} onClose={() => setPanel('none')} />}
+        {panel === 'apply' && (
+          <MembershipApplication
+            name={memberName}
+            linking={linking}
+            onSign={signWithSteam}
+            onClose={() => {
+              setPanel('none');
+              say(['Take your time. The shelves will wait. They have practice.']);
+            }}
+          />
+        )}
+        {panel === 'delivery' && (importer.phase === 'empty' || importer.phase === 'late' || importer.phase === 'error') && (
+          <DeliveryProblem
+            kind={importer.phase}
+            shelved={importer.shelved - importer.before}
+            total={importer.total !== null ? importer.total - importer.before : null}
+            message={importer.error}
+            onRetry={() => {
+              importer.reset();
+              unpack();
+            }}
+            onClose={() => {
+              setPanel('none');
+              importer.reset();
+            }}
+          />
+        )}
         {panel === 'fortune' && (
           <FortuneCard
             inventory={inventory}
@@ -778,7 +982,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
 /** What the cursor (or the controller's reticle) is over, for the label at the top of the screen. */
 const hitLabel = (h: InteriorHit): string | null =>
-  h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+  h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
 
 const VIEWS: Array<[ViewName, string]> = [
   ['entrance', 'Entrance'],
@@ -810,7 +1014,13 @@ function GameCanvas({
   muted,
   onMuted,
   onOptions,
+  delivery,
+  onEntered,
 }: {
+  /** A new member's delivery inside the door (the name on the shipping label), until it's unpacked. */
+  delivery: string | null;
+  /** Walked in: a new member's visit has its own greeting (true when it said something). */
+  onEntered: () => boolean;
   signedIn: boolean;
   /** The storefront's Become a member: sign in (Discord or Twitch), then the counter. */
   onSignIn: () => void;
@@ -872,8 +1082,9 @@ function GameCanvas({
     };
   }, [place]);
   const deals = useMemo(() => sales.items.map((d) => ({ item: d.item, discountPercent: d.sale.discountPercent })), [sales]);
-  const latest = useRef({ onSay, onHit, inputBlocked, deals, highScores });
-  latest.current = { onSay, onHit, inputBlocked, deals, highScores };
+  const latest = useRef({ onSay, onHit, inputBlocked, deals, highScores, onEntered });
+  latest.current = { onSay, onHit, inputBlocked, deals, highScores, onEntered };
+  const builtTotal = useRef<number | null>(null);
   useEffect(() => apiRef.current?.setHighScores(highScores), [highScores, apiRef]);
   useEffect(() => apiRef.current?.setStats(libraryStats), [libraryStats, apiRef]);
 
@@ -927,6 +1138,7 @@ function GameCanvas({
       bargains: latest.current.deals,
       overdue: overdue(inventory),
       openBox: openBox(inventory),
+      delivery: delivery ? { shipTo: delivery } : undefined,
       onSay: (l) => latest.current.onSay(l),
       onView: (v) => setView(v),
       onBlink: () => {
@@ -941,14 +1153,21 @@ function GameCanvas({
     if (firstTime) {
       setPlace('inside');
       setFade(false);
-      onSay(
-        inventory.total
-          ? ['Welcome to Unplayed.', `${inventory.total.toLocaleString()} titles. All yours. Most of them still sealed.`]
-          : ["Shelves are empty. Import your Steam library and I'll stock them.", 'Eventually.'],
-      );
+      if (!latest.current.onEntered())
+        onSay(
+          inventory.total
+            ? ['Welcome to Unplayed.', `${inventory.total.toLocaleString()} titles. All yours. Most of them still sealed.`]
+            : ["Shelves are empty. Link Steam and I'll stock them.", 'Eventually.'],
+        );
+    } else if (builtTotal.current !== null && builtTotal.current !== inventory.total && !prefersReducedMotion()) {
+      // the shelves restocked while you were in here (a delivery unpacked, a sync): a blink covers the swap
+      setBlink(true);
+      window.setTimeout(() => setBlink(false), 260);
     }
+    builtTotal.current = inventory.total;
+    setHover(null); // whatever was under the pointer may be gone (the pallet, unpacked)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inventory, place === 'outside', ready]);
+  }, [inventory, place === 'outside', ready, delivery]);
 
   // sales arrive after the store is built: restock the bin in place (no rebuild, no camera reset)
   useEffect(() => {

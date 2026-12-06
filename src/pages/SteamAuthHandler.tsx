@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import AuthErrorHandler from '@/components/AuthErrorHandler';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { getHomeView, isDesktop, isStoreEnabled } from '@/store';
 
 /**
  * Steam sends the browser back here after the Steam sign-in, with its reply in the
@@ -51,10 +52,12 @@ const SteamAuthHandler = () => {
 
     const onLinked = () => {
       queryClient.invalidateQueries({ queryKey: ['profile'] });
+      // where the store is home, the import is a delivery waiting inside the door
+      const storeHome = isStoreEnabled() && isDesktop() && getHomeView() === 'store';
       toast.success('Steam account linked successfully!', {
-        description: 'Import your library from the home page to see your numbers.',
+        description: storeHome ? "Your delivery's waiting inside the store." : 'Import your library from the home page to see your numbers.',
       });
-      // Home has the import button; Library is empty until the first import.
+      // Home has the import (the classic button, or the store's delivery); Library is empty until the first import.
       navigate('/', { replace: true });
     };
 

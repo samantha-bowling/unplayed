@@ -8,6 +8,8 @@
  *   and, if present, fixtures.local/<name>-sales.json (a saved get-sales response) and <name>-arcade.json
  *   (sample leaderboards and clean score for the arcade cabinets). fixtures.local/ is
  *   gitignored (*.local): real libraries never go in the repo.
+ *   ?member=new|linked|private (with a fixture) walks through a new member's first visit: the application,
+ *   the delivery and a pretend import that fills the shelves with the fixture, or a private library.
  * Signed in on the same origin? You'll see your own library.
  */
 import { Suspense } from 'react';
@@ -37,7 +39,9 @@ async function loadFixture() {
     return r.json().catch(() => undefined);
   };
   const rows = await get('library');
-  return rows ? { rows, sales: await get('sales'), arcade: await get('arcade') } : undefined;
+  const member = params.get('member');
+  const newMember = member === 'new' || member === 'linked' || member === 'private' ? (member as 'new' | 'linked' | 'private') : undefined;
+  return rows ? { rows, sales: await get('sales'), arcade: await get('arcade'), newMember } : undefined;
 }
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false } } });
