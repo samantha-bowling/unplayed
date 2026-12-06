@@ -5,6 +5,7 @@
  */
 
 import { getErrorMessage } from './error-utils.ts';
+import { decodeHtmlEntities } from './html-entities.ts';
 
 export interface SteamLibraryOptions {
   includeAppInfo?: boolean;
@@ -86,7 +87,8 @@ export async function fetchCompleteSteamLibrary(
   // Validate and enhance game data
   const processedGames = allGames.map(game => ({
     appid: game.appid,
-    name: game.name || `Unknown Game ${game.appid}`,
+    // Steam sends some titles with HTML entities ("Sex &amp; Coffee")
+    name: decodeHtmlEntities(game.name) || `Unknown Game ${game.appid}`,
     playtime_forever: game.playtime_forever || 0,
     img_icon_url: game.img_icon_url || '',
     img_logo_url: game.img_logo_url || '',
