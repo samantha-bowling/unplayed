@@ -5,7 +5,8 @@
  *
  * Query params: ?demo=1 (invented stock) · ?mode=game|lite · ?inside=1 · ?phase=dawn|day|dusk|night · ?rows=380 (pixel size)
  *   ?fixture=<name> loads fixtures.local/<name>-library.json (exported user_games rows, UserGame shape)
- *   and, if present, fixtures.local/<name>-sales.json (a saved get-sales response). fixtures.local/ is
+ *   and, if present, fixtures.local/<name>-sales.json (a saved get-sales response) and <name>-arcade.json
+ *   (sample leaderboards and clean score for the arcade cabinets). fixtures.local/ is
  *   gitignored (*.local): real libraries never go in the repo.
  * Signed in on the same origin? You'll see your own library.
  */
@@ -36,7 +37,7 @@ async function loadFixture() {
     return r.json().catch(() => undefined);
   };
   const rows = await get('library');
-  return rows ? { rows, sales: await get('sales') } : undefined;
+  return rows ? { rows, sales: await get('sales'), arcade: await get('arcade') } : undefined;
 }
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false } } });
