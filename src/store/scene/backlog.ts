@@ -4,6 +4,7 @@ import { canvasTexture, coverTexture, px } from '../engine/textures';
 import { aisleSignTexture, carpetTexture, laminateTexture, pegboardTexture, repeatOf, wainscotTexture, wallPaintTexture } from '../engine/surfaces';
 import { loadCover } from '../engine/shelfArt';
 import { loadProp } from '../engine/props';
+import { sfx } from '../engine/sfx';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
@@ -283,9 +284,120 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       return through;
     };
 
-    // Left & right walls (narrower than the 9m year rooms)
+    // Left wall (solid)
     lWall(BACKLOG_LOBBY_D, -LOBBY_W / 2, -BACKLOG_LOBBY_D / 2, Math.PI / 2);
-    lWall(BACKLOG_LOBBY_D, LOBBY_W / 2, -BACKLOG_LOBBY_D / 2, -Math.PI / 2);
+    // Right wall: split around the recessed Doctor's-Office / Admin Reception sliding glass window (z = -1.5..-3.7, y = 0.95..2.05)
+    const rx = LOBBY_W / 2;
+    const winZ0 = -1.5;
+    const winZ1 = -3.7;
+    const winZc = (winZ0 + winZ1) / 2; // -2.6
+    const winW = winZ0 - winZ1; // 2.2
+    lWallSeg(Math.abs(winZ0), rx, winZ0 / 2, -Math.PI / 2); // front segment (0..-1.5)
+    lWallSeg(BACKLOG_LOBBY_D - Math.abs(winZ1), rx, (winZ1 - BACKLOG_LOBBY_D) / 2, -Math.PI / 2); // back segment (-3.7..-6.2)
+    // Below & above the reception window opening
+    lAdd(planeGeo(winW, WAINSCOT), lWainsM(winW), rx, WAINSCOT / 2, winZc, -Math.PI / 2);
+    lAdd(planeGeo(winW, ROOM.h - 2.05), lPaintM(winW, ROOM.h - 2.05), rx, 2.05 + (ROOM.h - 2.05) / 2, winZc, -Math.PI / 2);
+
+    // ---- Recessed 90s Admin / Doctor's-Office Reception Area behind the sliding glass window
+    {
+      const offD = 1.65; // depth behind right wall (x = 3.8..5.45)
+      const offW = 2.6;
+      const offWallM = lam(0xc8c0ae);
+      const offDarkM = lam(0x7d7668);
+      // Office interior enclosure (back wall, side walls, floor, ceiling)
+      lAdd(planeGeo(offW, 2.55), offWallM, rx + offD, 1.275, winZc, -Math.PI / 2);
+      lAdd(planeGeo(offD, 2.55), offWallM, rx + offD / 2, 1.275, winZc + offW / 2, Math.PI);
+      lAdd(planeGeo(offD, 2.55), offWallM, rx + offD / 2, 1.275, winZc - offW / 2, 0);
+      const oFloor = lAdd(planeGeo(offD, offW), offDarkM, rx + offD / 2, 0.01, winZc);
+      oFloor.rotation.x = -Math.PI / 2;
+      const oCeil = lAdd(planeGeo(offD, offW), lam(0x9a9484), rx + offD / 2, 2.55, winZc);
+      oCeil.rotation.x = Math.PI / 2;
+
+      // Dim warm desk lamp glow inside the abandoned admin office
+      const offLight = new THREE.PointLight(0xffe0a8, 2.4, 3.8);
+      offLight.position.set(rx + 0.78, 1.75, winZc);
+      lobby.add(offLight);
+
+      // Office desk & beige filing cabinet behind the glass
+      lAdd(boxGeo(0.72, 0.05, 1.9), lam(0x7c6248), rx + 0.56, 0.76, winZc);
+      lAdd(boxGeo(0.68, 0.74, 0.42), lam(0x634d38), rx + 0.56, 0.37, winZc - 0.68);
+      lAdd(boxGeo(0.48, 1.32, 0.42), lam(0x7d8078), rx + 1.28, 0.66, winZc + 0.82); // metal filing cabinet
+      // Glowing green CRT monitor screen inside the office (plus real crt.glb)
+      lAdd(planeGeo(0.32, 0.24), new THREE.MeshBasicMaterial({ color: 0x3ef08a, fog: false }), rx + 0.55, 1.04, winZc - 0.15, -Math.PI / 2);
+      loadProp(`${import.meta.env.BASE_URL}models/props/crt.glb`, { place: { at: [rx + 0.7, winZc - 0.15], height: 0.42, rotateY: -Math.PI / 2, y: 0.78 }, tint: 0xeae4d6 }).then((m) => {
+        if (!m || !alive) return;
+        lobby.add(m);
+      });
+
+      // Projecting laminate check-in counter ledge + brushed aluminum sliding window frame
+      const alum = lam(0xb8bec6);
+      const ledgeM = lam(0x8a6d4f);
+      lAdd(boxGeo(0.38, 0.05, winW + 0.14), ledgeM, rx - 0.08, 0.945, winZc);
+      obstacles.push([rx - 0.32, ROOM.w / 2, winZ1 - 0.1, winZ0 + 0.1]);
+      lAdd(boxGeo(0.08, 0.04, winW + 0.04), alum, rx, 2.05, winZc); // top track
+      lAdd(boxGeo(0.08, 0.03, winW + 0.04), alum, rx, 0.975, winZc); // bottom track
+      lAdd(boxGeo(0.08, 1.1, 0.04), alum, rx, 1.51, winZ0); // front jamb
+      lAdd(boxGeo(0.08, 1.1, 0.04), alum, rx, 1.51, winZ1); // back jamb
+
+      // Two overlapping sliding glass panes — right pane slid slightly ajar!
+      const glassM = new THREE.MeshLambertMaterial({ color: 0xd8ece6, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
+      const paneW = winW * 0.52;
+      lAdd(planeGeo(paneW, 1.04), glassM, rx - 0.015, 1.51, winZ0 - paneW / 2, -Math.PI / 2); // closed left/front pane
+      lAdd(boxGeo(0.015, 1.04, 0.025), alum, rx - 0.015, 1.51, winZ0 - paneW, 0); // vertical aluminum stile
+      lAdd(planeGeo(paneW, 1.04), glassM, rx + 0.015, 1.51, winZ1 + paneW / 2 + 0.28, -Math.PI / 2); // slid-ajar pane!
+      lAdd(boxGeo(0.015, 1.04, 0.025), alum, rx + 0.015, 1.51, winZ1 + 0.28, 0);
+      lAdd(boxGeo(0.02, 0.14, 0.025), alum, rx - 0.01, 1.48, winZ1 + 0.34); // sliding pull handle
+
+      // "RECEPTION / BACK IN 5 MIN" laminated sign taped to the glass + brass call bell on the ledge
+      const recSignTex = canvasTexture(112, 64, (g, w, h) => {
+        px(g, '#f4efd8', 0, 0, w, h);
+        px(g, '#283645', 0, 0, w, 18);
+        g.fillStyle = '#fffdf5';
+        g.font = 'bold 10px monospace';
+        g.textAlign = 'center';
+        g.fillText('ARCHIVES DESK', w / 2, 13);
+        g.fillStyle = '#a32624';
+        g.font = 'bold 12px monospace';
+        g.fillText('BACK IN 5 MIN', w / 2, 36);
+        g.fillStyle = '#2b2a26';
+        g.font = 'bold 9px monospace';
+        g.fillText('RING BELL FOR BOB', w / 2, 54);
+      });
+      lAdd(planeGeo(0.46, 0.26), lam(0xffffff, { map: recSignTex }), rx - 0.03, 1.48, winZ0 - 0.52, -Math.PI / 2);
+
+      // Tiny brass desk call bell on the check-in counter ledge (clickable!)
+      const bellGroup = new THREE.Group();
+      bellGroup.position.set(rx - 0.16, 0.97, winZ1 + 0.22);
+      lobby.add(bellGroup);
+      const brassM = lam(0xd9a73e);
+      const bellBase = new THREE.Mesh(boxGeo(0.11, 0.02, 0.11), lam(0x222328));
+      bellBase.position.y = 0.01;
+      bellGroup.add(bellBase);
+      const bellDome = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), brassM);
+      bellDome.position.y = 0.02;
+      bellGroup.add(bellDome);
+      const bellPin = new THREE.Mesh(boxGeo(0.018, 0.018, 0.018), brassM);
+      bellPin.position.y = 0.072;
+      bellGroup.add(bellPin);
+      // Invisible generous click target covering the bell & check-in window
+      const recHit = new THREE.Mesh(boxGeo(0.4, 1.15, winW), new THREE.MeshBasicMaterial({ visible: false }));
+      recHit.position.set(rx - 0.12, 1.48, winZc);
+      lobby.add(recHit);
+      heroToys.push({
+        obj: recHit,
+        hit: {
+          kind: 'note',
+          label: 'Reception desk bell',
+          lines: [
+            '*DING!*',
+            'Behind the sliding glass, a beige CRT hums quietly. Nobody comes.',
+            'A yellowed sticky note on the window reads: "BACK IN 5 MIN (1998)."',
+          ],
+        },
+        act: () => sfx.knock(),
+      });
+    }
+
     obstacles.push([-ROOM.w / 2, -LOBBY_W / 2 + 0.05, -BACKLOG_LOBBY_D, 0.1]);
     obstacles.push([LOBBY_W / 2 - 0.05, ROOM.w / 2, -BACKLOG_LOBBY_D, 0.1]);
 
@@ -368,12 +480,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
     };
     placeLobbyProp('ficus', -3.05, -1.15, 1.75, 0.4, 0, [-3.65, -2.5, -1.7, -0.6]);
-    placeLobbyProp('chair', -3.15, -2.7, 0.86, Math.PI / 2, 0, [-3.75, -2.65, -3.1, -2.3]);
-    placeLobbyProp('table', -3.15, -3.7, 0.56, 0, 0, [-3.7, -2.65, -4.1, -3.3]);
-    placeLobbyProp('newspaper', -3.12, -3.68, 0.05, 0.35, 0.56);
-    placeLobbyProp('chair', -3.15, -4.7, 0.86, Math.PI / 2, 0, [-3.75, -2.65, -5.1, -4.3]);
-    placeLobbyProp('watercooler', 3.15, -5.35, 1.12, -Math.PI / 2, 0, [2.7, 3.75, -5.85, -4.85]);
-    placeLobbyProp('trashcan', 3.2, -1.25, 0.68, 0, 0, [2.8, 3.75, -1.65, -0.85]);
+    placeLobbyProp('chair', -3.15, -2.55, 0.86, Math.PI / 2, 0, [-3.75, -2.65, -2.95, -2.15]);
+    placeLobbyProp('table', -3.15, -3.5, 0.56, 0, 0, [-3.7, -2.65, -3.9, -3.1]);
+    placeLobbyProp('newspaper', -3.12, -3.48, 0.05, 0.35, 0.56);
+    placeLobbyProp('chair', -3.15, -4.45, 0.86, Math.PI / 2, 0, [-3.75, -2.65, -4.85, -4.05]);
+    placeLobbyProp('watercooler', -3.15, -5.5, 1.12, Math.PI / 2, 0, [-3.75, -2.7, -5.95, -5.05]);
+    placeLobbyProp('trashcan', 3.2, -0.8, 0.68, 0, 0, [2.8, 3.75, -1.2, -0.4]);
   }
 
   const buildRoom = (ri: number) => {
@@ -1102,10 +1214,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     lane: { x: DOOR_X, z0: -BACKLOG_LOBBY_D - 1.6, z1: -BACKLOG_LOBBY_D - N * ROOM.d + 1.2 },
     fortunePlacement: {
       parent: lobby,
-      x: 2.95,
-      z: -3.3,
-      ry: -Math.PI / 2 - 0.16,
-      blockRect: [2.45, 3.65, -3.9, -2.7],
+      x: 2.85,
+      z: -5.2,
+      ry: -Math.PI / 4,
+      blockRect: [2.35, 3.55, -5.8, -4.6],
     },
   });
 
