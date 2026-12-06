@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { OTHER_AISLE, type Inventory, type StoreItem } from '@/store/data/inventory';
-import { supabase } from '@/integrations/supabase/client';
+import { bcp47, canTranslate, fetchReasons, languageName, steamLanguage, translateText, type Reason } from '@/lib/steam-reasons';
 import { safeStorage } from '@/lib/safe-storage';
 import {
   DESKTOP_MOODS,
@@ -10,6 +10,7 @@ import {
   optionCounts,
   pickPool,
   pickTonight,
+  SHUFFLE_QUIPS,
   rarityOf,
   readPicks,
   releaseYear,
@@ -21,8 +22,18 @@ import {
 } from '@/lib/today-picker';
 
 const REROLLS = 3;
+/** how long the cases shuffle before one opens (the shell game in index.css runs this long) */
+const SHUFFLE_MS = 1300;
 const RULES_KEY = 'unplayed:house-rules';
 type Phase = 'sealed' | 'shuffling' | 'open';
+interface ReasonState {
+  appId: number | null;
+  status: 'idle' | 'loading' | 'ok' | 'none' | 'error';
+  list: Reason[];
+  idx: number;
+  /** the language the reasons came back in (Steam's code) */
+  language: string;
+}
 
 function readRules(): { whole: boolean; noRepeats: boolean } {
   try {
@@ -62,6 +73,10 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
   const [history, setHistory] = useState<PickRecord[]>(() => readPicks(userId));
   const [menu, setMenu] = useState<FilterGroupId | 'mood' | 'rules' | null>(null);
   const [lastOpen, setLastOpen] = useState(false);
+  const [quip, setQuip] = useState<string>(SHUFFLE_QUIPS[0]);
+  const [translations, setTranslations] = useState<Record<string, { status: 'working' | 'done' | 'failed'; text: string; showing: boolean }>>({});
+  const [translatable, setTranslatable] = useState(false);
+  const [reason, setReason] = useState<ReasonState>({ appId: null, status: 'idle', list: [], idx: 0, language: 'english' });
   const timer = useRef<number>();
   const playRef = useRef<HTMLAnchorElement>(null);
 
@@ -90,6 +105,7 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
       const next = pickTonight(pool, { noRepeats: rules.noRepeats, recent: history.map((h) => h.appId), not });
       if (!next) return;
       setMenu(null);
+      setQuip(SHUFFLE_QUIPS[Math.floor(Math.random() * SHUFFLE_QUIPS.length)]);
       setPhase('shuffling');
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(
@@ -98,7 +114,7 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
           setPhase('open');
           setHistory(recordPick(userId, next.appId));
         },
-        reducedMotion() ? 0 : 650,
+        reducedMotion() ? 0 : SHUFFLE_MS,
       );
     },
     [pool, rules.noRepeats, history, userId],
@@ -134,13 +150,11 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
   useEffect(() => {
     if (!last || last.review !== undefined) return;
     let gone = false;
-    supabase.functions
-      .invoke('fetch-steam-reviews', { body: { gameId: last.appId, fallbackLevel: 0 } })
-      .then(({ data, error }) => {
+    fetchReasons(last.appId)
+      .then(({ reasons, scoreDesc }) => {
         if (gone) return;
-        const top = !error && data?.success ? data.data?.reviews?.[0] : null;
-        const review = top?.review ? { line: firstLine(top.review), score: String(data.data.query_summary?.review_score_desc ?? '').toUpperCase() } : null;
-        setHistory(saveReview(userId, last.appId, review));
+        const top = reasons[0];
+        setHistory(saveReview(userId, last.appId, top ? { line: firstLine(top.text), score: (scoreDesc ?? '').toUpperCase() } : null));
       })
       .catch(() => {
         if (!gone) setHistory(saveReview(userId, last.appId, null));
@@ -150,23 +164,40 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
     };
   }, [last?.appId, last?.review, userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const reasonLang = pick && reason.appId === pick.appId && reason.status === 'ok' ? reason.list[reason.idx]?.language : null;
+  useEffect(() => {
+    let gone = false;
+    setTranslatable(false);
+    if (reasonLang && reasonLang !== steamLanguage()) void canTranslate(reasonLang, steamLanguage()).then((ok) => !gone && setTranslatable(ok));
+    return () => {
+      gone = true;
+    };
+  }, [reasonLang]);
+
   const none = pool.length === 0;
   const rarity = pick ? rarityOf(pick) : null;
   const open = phase === 'open' && pick && rarity;
 
+  const shuffling = phase === 'shuffling' && !reducedMotion();
   const cases = (size: 'lg' | 'sm') => (
-    <div aria-live="polite" className={`flex justify-center ${size === 'lg' ? 'gap-3.5' : 'gap-3'}`}>
+    <div
+      aria-live="polite"
+      className={`flex justify-center ${size === 'lg' ? 'gap-3.5' : 'gap-3'}`}
+      style={{ ['--case-gap' as string]: size === 'lg' ? '14px' : '12px' }}
+    >
       {[0, 1, 2].map((n) => {
         const winner = open && n === 1;
         return (
           <div
             key={n}
-            className={`classic-case ${size === 'lg' ? 'h-[188px] w-[132px]' : 'h-[110px] w-[78px]'} transition-[opacity,transform] duration-300 ${
-              phase === 'shuffling' ? 'motion-safe:animate-[classic-wobble_0.32s_ease-in-out_infinite]' : ''
-            }`}
-            style={{ opacity: open && !winner ? 0.35 : 1, transform: winner ? 'scale(1.1)' : 'none', animationDelay: `${n * 80}ms` }}
+            className={`classic-case ${size === 'lg' ? 'h-[188px] w-[132px]' : 'h-[110px] w-[78px]'} transition-opacity duration-300`}
+            style={{
+              opacity: open && !winner ? 0.35 : 1,
+              animation: shuffling ? `classic-shell-${n} ${SHUFFLE_MS}ms ease-in-out both` : undefined,
+              zIndex: n === 1 ? 2 : 1,
+            }}
           >
-            <div className="classic-case-flip" style={{ transform: winner ? 'rotateY(180deg)' : 'none' }}>
+            <div className="classic-case-flip" style={{ transform: winner ? 'scale(1.1) rotateY(180deg)' : 'none' }}>
               <div className="classic-case-face flex flex-col items-center justify-center gap-2.5 bg-[repeating-linear-gradient(0deg,#1C1F1C_0_7px,#222622_7px_14px)]">
                 <span className={`font-pixel text-unplayed-pink [text-shadow:3px_3px_0_#000] ${size === 'lg' ? 'text-4xl' : 'text-2xl'}`}>?</span>
                 <span className={`font-pixel text-[#A8B2A8] ${size === 'lg' ? 'text-[8px]' : 'text-[7px]'}`}>SEALED</span>
@@ -181,6 +212,11 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
         );
       })}
     </div>
+  );
+  const quipLine = (
+    <p aria-live="polite" className="m-0 min-h-[40px] text-center text-sm font-bold italic text-unplayed-amber">
+      {quip}
+    </p>
   );
 
   const moodButton = (m: (typeof MOODS)[number]) => {
@@ -214,6 +250,84 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
     unsettle();
   };
   const toggleRepeats = () => setRules((r) => ({ ...r, noRepeats: !r.noRepeats }));
+
+  // "GIVE ME A REASON": the newest positive Steam reviews in the reader's language (English if none)
+  const myReason = pick && reason.appId === pick.appId ? reason : null;
+  const askReason = async () => {
+    if (!pick) return;
+    const appId = pick.appId;
+    if (myReason?.status === 'ok' && myReason.list.length > 1) {
+      setReason({ ...myReason, idx: (myReason.idx + 1) % myReason.list.length });
+      return;
+    }
+    setReason({ appId, status: 'loading', list: [], idx: 0, language: steamLanguage() });
+    try {
+      const { reasons, language } = await fetchReasons(appId);
+      setReason((r) => (r.appId === appId ? { appId, status: reasons.length ? 'ok' : 'none', list: reasons, idx: 0, language } : r));
+    } catch {
+      setReason((r) => (r.appId === appId ? { ...r, status: 'error' } : r));
+    }
+  };
+  const shown = myReason?.status === 'ok' ? myReason.list[myReason.idx] : null;
+  const wanted = steamLanguage();
+  const foreign = !!shown && shown.language !== wanted;
+  const translated = shown ? translations[shown.text] : undefined;
+  const translate = async () => {
+    if (!shown) return;
+    const key = shown.text;
+    setTranslations((t) => ({ ...t, [key]: { status: 'working', text: '', showing: true } }));
+    try {
+      const text = await translateText(shown.text, shown.language, wanted);
+      setTranslations((t) => ({ ...t, [key]: { status: 'done', text, showing: true } }));
+    } catch {
+      setTranslations((t) => ({ ...t, [key]: { status: 'failed', text: '', showing: false } }));
+    }
+  };
+  const reasonBlock = pick && (
+    <div className="flex flex-col gap-2 pt-1">
+      {shown && (
+        <figure className="m-0 flex flex-col gap-1.5 border-l-4 border-unplayed-amber bg-[#0B0C0B] px-3.5 py-3">
+          <blockquote className="m-0 text-[15px] leading-snug text-[#E8EDE8]" lang={translated?.showing && translated.status === 'done' ? undefined : bcp47(shown.language)}>
+            “{translated?.showing && translated.status === 'done' ? translated.text : shown.text}”
+          </blockquote>
+          <figcaption className="text-xs font-bold text-[#A8B2A8]">
+            A STEAM REVIEWER{shown.hours != null ? ` · ${shown.hours.toLocaleString()} H ON RECORD` : ''} · {shortDate(new Date(shown.at).toISOString())}
+            {foreign && !(translated?.showing && translated.status === 'done') && (
+              <span className="font-normal"> · in {languageName(shown.language)}: none in {languageName(wanted)} yet</span>
+            )}
+            {translated?.showing && translated.status === 'done' && <span className="font-normal"> · translated by your browser</span>}
+          </figcaption>
+          {foreign && translatable && (
+            <div className="flex gap-3 text-xs font-bold">
+              {translated?.status === 'done' ? (
+                <button
+                  onClick={() => setTranslations((t) => ({ ...t, [shown.text]: { ...translated, showing: !translated.showing } }))}
+                  className="min-h-[32px] bg-transparent p-0 text-unplayed-mint hover:text-unplayed-amber"
+                >
+                  {translated.showing ? 'SHOW ORIGINAL' : `SHOW IN ${languageName(wanted).toUpperCase()}`}
+                </button>
+              ) : (
+                <button onClick={translate} disabled={translated?.status === 'working'} className="min-h-[32px] bg-transparent p-0 text-unplayed-mint hover:text-unplayed-amber disabled:opacity-60">
+                  {translated?.status === 'working' ? 'TRANSLATING…' : translated?.status === 'failed' ? "COULDN'T TRANSLATE. TRY AGAIN" : `TRANSLATE TO ${languageName(wanted).toUpperCase()}`}
+                </button>
+              )}
+            </div>
+          )}
+        </figure>
+      )}
+      {myReason?.status === 'none' && <p className="m-0 text-sm text-[#A8B2A8]">The reviewers are quiet on this one. You'll have to be the first.</p>}
+      {myReason?.status === 'error' && <p className="m-0 text-sm text-[#A8B2A8]">Couldn't reach Steam's reviews. Try again in a moment.</p>}
+      {(!myReason || myReason.status === 'error' || (myReason.status === 'ok' && myReason.list.length > 1) || myReason.status === 'loading') && (
+        <button
+          onClick={askReason}
+          disabled={myReason?.status === 'loading'}
+          className="min-h-[44px] self-start border-[3px] border-unplayed-amber bg-transparent px-3.5 text-sm font-bold tracking-wide text-unplayed-amber hover:bg-unplayed-amber hover:text-[#0B0C0B] disabled:cursor-wait disabled:opacity-60"
+        >
+          {myReason?.status === 'loading' ? 'ASKING THE REVIEWERS…' : shown ? 'ANOTHER REASON ▸' : 'GIVE ME A REASON'}
+        </button>
+      )}
+    </div>
+  );
 
   const revealed = open && (
     <div className="flex flex-col gap-2.5 md:gap-3.5">
@@ -253,6 +367,7 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
           <span className="hidden md:inline">not tonight</span>
         </button>
       </div>
+      {reasonBlock}
     </div>
   );
 
@@ -375,7 +490,7 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
   return (
     <section
       aria-labelledby="pick-h"
-      className="classic-panel flex min-w-0 flex-[999_1_640px] flex-col gap-3 px-3 pb-4 pt-[26px] md:flex-row md:flex-wrap md:items-center md:gap-7 md:px-7 md:pb-7 md:pt-[38px]"
+      className="classic-panel flex min-w-0 flex-[999_1_640px] flex-col gap-3 px-3 pb-4 pt-[26px] md:flex-row md:flex-wrap md:items-start md:gap-7 md:px-7 md:pb-7 md:pt-[38px]"
     >
       <h1 id="pick-h" className="classic-tab bg-unplayed-mint text-[10px] md:text-xs">
         TONIGHT'S PICK
@@ -431,9 +546,14 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
       <div className="flex flex-none flex-col items-center gap-4">
         <div className="md:hidden">{cases('sm')}</div>
         <div className="hidden md:block">{cases('lg')}</div>
-        <div role="group" aria-label="Mood" className="hidden gap-1.5 md:flex">
-          {DESKTOP_MOODS.map(moodButton)}
-        </div>
+        {phase === 'shuffling' ? (
+          <div className="hidden md:block">{quipLine}</div>
+        ) : (
+          <div role="group" aria-label="Mood" className="hidden gap-1.5 md:flex">
+            {DESKTOP_MOODS.map(moodButton)}
+          </div>
+        )}
+        {phase === 'shuffling' && <div className="md:hidden">{quipLine}</div>}
       </div>
 
       {/* phone: shuffle + last line, or the pick */}

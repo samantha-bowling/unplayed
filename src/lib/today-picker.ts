@@ -221,3 +221,19 @@ export function gamesToNextGrade(inv: Inventory): { n: number; grade: string } |
   }
   return null;
 }
+
+/** What SAM mutters while the cases shuffle (one per shuffle). */
+export const SHUFFLE_QUIPS = [
+  'Shuffling the cases…',
+  'Keep your eye on the middle one…',
+  'No peeking.',
+  'Consulting the backlog spirits…',
+  'Dusting off the good stuff…',
+  'Spinning up the regret engine…',
+  'Filtering out the 300-hour RPG. You\'re welcome.',
+  'Checking which one you\'ve ignored longest…',
+  'Shuffling bytes and broken promises…',
+  'Rebooting your impulse control…',
+  'Defragmenting expectations…',
+  'One of these is tonight. Maybe.',
+] as const;
