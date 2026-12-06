@@ -43,7 +43,7 @@ export interface BackroomDeps {
   stats: LibraryStats;
 }
 
-export type BackroomHit = { kind: 'backlog-exit' } | { kind: 'bob' } | { kind: 'telescope' } | { kind: 'front-exit' } | Exclude<HallHit, null> | null;
+export type BackroomHit = { kind: 'backlog-exit' } | { kind: 'bob' } | { kind: 'fortune'; act?: () => void } | { kind: 'telescope' } | { kind: 'front-exit' } | Exclude<HallHit, null> | null;
 
 type Speaker = 'sam' | 'bob';
 type Beat = [Speaker, string, ClerkClip];
@@ -566,8 +566,8 @@ export function createBackroom(deps: BackroomDeps) {
         let o: THREE.Object3D | null = h.object;
         while (o && !toyObjs.includes(o) && o !== bob?.holder) o = o.parent;
         const toy = o ? stage.toys.find((t) => t.obj === o) : undefined;
-        // a toy that does something (the fortune machine) does it when the note is shown, not on hover
-        if (toy) return toy.hit.kind === 'note' && toy.act ? { ...toy.hit, act: toy.act } : toy.hit;
+        // a toy that does something (Madame Poussière) does it on click, not on hover
+        if (toy) return (toy.hit.kind === 'note' || toy.hit.kind === 'fortune') && toy.act ? { ...toy.hit, act: toy.act } : toy.hit;
         return { kind: 'bob' };
       }
       return null;
