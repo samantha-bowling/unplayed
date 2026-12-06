@@ -1265,6 +1265,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      is_extra_title: { Args: { p_name: string }; Returns: boolean }
       is_profile_public: { Args: { check_user_id: string }; Returns: boolean }
       list_price_cents: {
         Args: { p_catalog_price_cents: number; p_game_id: number }
