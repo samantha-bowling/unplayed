@@ -643,7 +643,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const doorH = 2.25;
     const pillarM = lam(0x2e2620);
     const trimM = lam(0xb89b5e);
-    const brickPool = all.length ? all : [{ appId: '0', title: 'UNPLAYED', played: false, playtimeMinutes: 0 } as StoreItem];
+    const brickPool = all.length ? all : [{ appId: '0', title: 'UNPLAYED', played: false, playtimeMinutes: 0 } as unknown as StoreItem];
     const brickCaseM = lam(0x2b2934);
     let bIdx = 0;
 
