@@ -4,7 +4,7 @@ import { canvasTexture, px } from '../engine/textures';
 import { sfx } from '../engine/sfx';
 import { buildMembership } from '../lib/membership';
 import { galaxy, wormSegments } from '../lib/libraryStats';
-import type { Inventory } from '../data/inventory';
+import type { Inventory, StoreItem } from '../data/inventory';
 
 /**
  * The classic site's charts, grown up and left in the Backlog: the rainbow genre inchworm, inching
@@ -13,7 +13,7 @@ import type { Inventory } from '../data/inventory';
  * shows your library as a night sky (the Genre Galaxy; the store draws the view).
  */
 
-export type ToyHit = { kind: 'note'; label: string; lines: string[] } | { kind: 'fortune'; act?: () => void } | { kind: 'telescope' } | { kind: 'front-exit' };
+export type ToyHit = { kind: 'note'; label: string; lines: string[] } | { kind: 'fortune'; act?: () => void } | { kind: 'item'; item: StoreItem } | { kind: 'telescope' } | { kind: 'front-exit' };
 export interface Toy {
   obj: THREE.Object3D;
   hit: ToyHit;

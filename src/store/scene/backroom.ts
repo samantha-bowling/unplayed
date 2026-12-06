@@ -43,7 +43,7 @@ export interface BackroomDeps {
   stats: LibraryStats;
 }
 
-export type BackroomHit = { kind: 'backlog-exit' } | { kind: 'bob' } | { kind: 'fortune'; act?: () => void } | { kind: 'telescope' } | { kind: 'front-exit' } | Exclude<HallHit, null> | null;
+export type BackroomHit = { kind: 'backlog-exit' } | { kind: 'bob' } | { kind: 'fortune'; act?: () => void } | { kind: 'item'; item: StoreItem } | { kind: 'telescope' } | { kind: 'front-exit' } | Exclude<HallHit, null> | null;
 
 type Speaker = 'sam' | 'bob';
 type Beat = [Speaker, string, ClerkClip];

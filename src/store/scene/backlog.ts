@@ -146,6 +146,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const aisleColorByGenre = new Map(opts.inventory.aisles.map((a) => [a.genre, a.color]));
   const motes: Array<{ pts: THREE.Points; base: Float32Array }> = [];
   const flickers: Array<{ mat: THREE.MeshBasicMaterial; on: number; off: number; room: THREE.Group; phase: number; rate: number; harsh: boolean }> = [];
+  const heroStands: Array<{ box: THREE.Object3D; room: THREE.Group; baseY: number; phase: number }> = [];
+  const heroToys: Toy[] = [];
   const covers = new Map<string, THREE.MeshLambertMaterial>();
   let alive = true;
   const WAINSCOT = 0.95;
@@ -762,6 +764,59 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       add(new THREE.PlaneGeometry(1.05, 0.2), lam(fc(0xffffff, f * 0.6), { map: plaqueTex }), DOOR_X, 2.52, -ROOM.d + 0.025);
     }
 
+    // ---- Clickable "Hero Rescue" display pedestal in front of the left gondola
+    if (crown) {
+      const hx = -2.7;
+      const hz = -1.75;
+      block([hx - 0.28, hx + 0.28, hz - 0.28, hz + 0.28]);
+      const plinth = lam(fc(0x262430, f * 0.7));
+      const trimCol = new THREE.Color(genreHex).lerp(DUST, f * 0.45).getHex();
+      const trimGlow = new THREE.MeshBasicMaterial({ color: trimCol, fog: false });
+      const standGroup = new THREE.Group();
+      standGroup.position.set(hx, 0, hz);
+      room.add(standGroup);
+
+      // Pedestal column, base step, velvet top & glowing genre-tinted collar ring
+      const part = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        standGroup.add(m);
+        return m;
+      };
+      part(new THREE.BoxGeometry(0.48, 0.08, 0.48), plinth, 0, 0.04, 0);
+      part(new THREE.BoxGeometry(0.38, 0.82, 0.38), plinth, 0, 0.49, 0);
+      part(new THREE.BoxGeometry(0.44, 0.04, 0.44), trimGlow, 0, 0.91, 0);
+      part(new THREE.BoxGeometry(0.4, 0.03, 0.4), lam(fc(0x4b1d2f, f * 0.6)), 0, 0.945, 0);
+
+      // Front "RESCUE ME" placard on the pedestal
+      const badgeTex = canvasTexture(96, 64, (g, w, h) => {
+        px(g, '#16171f', 0, 0, w, h);
+        g.strokeStyle = '#' + new THREE.Color(trimCol).getHexString();
+        g.lineWidth = 4;
+        g.strokeRect(3, 3, w - 6, h - 6);
+        g.fillStyle = '#' + new THREE.Color(trimCol).getHexString();
+        g.font = 'bold 11px monospace';
+        g.textAlign = 'center';
+        g.fillText('RESCUE ME', w / 2, 19);
+        g.fillStyle = '#f4f0e4';
+        g.font = 'bold 10px monospace';
+        const sub = crown.metacritic ? `SCORE ${crown.metacritic}` : era === 'archive' ? 'OLDEST SEALED' : `TOP ${year}`;
+        g.fillText(sub, w / 2, 36);
+        g.fillStyle = '#ffd866';
+        g.font = 'bold 9px monospace';
+        g.fillText('CLICK TO PICK', w / 2, 53);
+      });
+      part(new THREE.PlaneGeometry(0.34, 0.22), new THREE.MeshBasicMaterial({ map: badgeTex }), 0, 0.68, 0.195);
+
+      // Floating, slowly rotating oversized Hero Game Box (clickable!)
+      const heroBox = gameBox(crown, hx, 0, hz, 0, 1.85);
+      heroBox.position.set(0, 1.24, 0);
+      room.remove(heroBox);
+      standGroup.add(heroBox);
+      heroStands.push({ box: heroBox, room, baseY: 1.24, phase: ri * 1.3 });
+      heroToys.push({ obj: standGroup, hit: { kind: 'item', item: crown } });
+    }
+
     // ---- dust in the air: motes hanging in the light, thicker the further back
     const n = Math.floor(f * 260);
     if (n > 0) {
@@ -838,13 +893,20 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     exitPoint: toyBox.exitPoint,
     obstacles,
     exits,
-    toys: toyBox.toys,
+    toys: [...toyBox.toys, ...heroToys],
     focus,
     update(dt, t) {
       toyBox.update(dt, t);
       if (!opts.controlled) {
         const sway = Math.sin(t * 0.2) * 0.25;
         camera.lookAt(-0.2 + sway * 3, 1.25, -ROOM.d + 1);
+      }
+      // floating Hero Rescue game boxes gently spin & bob above their pedestals
+      for (let i = 0; i < heroStands.length; i++) {
+        const hs = heroStands[i];
+        if (!hs.room.visible) continue;
+        hs.box.rotation.y = t * 0.75 + hs.phase;
+        hs.box.position.y = hs.baseY + Math.sin(t * 2.1 + hs.phase) * 0.035;
       }
       // flickering ceiling troffers in clearance & archive rooms
       for (let i = 0; i < flickers.length; i++) {
