@@ -3,6 +3,7 @@ import { disposeScene, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, coverTexture, px } from '../engine/textures';
 import { aisleSignTexture, carpetTexture, laminateTexture, pegboardTexture, repeatOf, wainscotTexture, wallPaintTexture } from '../engine/surfaces';
 import { loadCover } from '../engine/shelfArt';
+import { loadProp } from '../engine/props';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
@@ -148,6 +149,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const flickers: Array<{ mat: THREE.MeshBasicMaterial; on: number; off: number; room: THREE.Group; phase: number; rate: number; harsh: boolean }> = [];
   const heroStands: Array<{ box: THREE.Object3D; room: THREE.Group; baseY: number; phase: number }> = [];
   const heroToys: Toy[] = [];
+  const pedestalSlots: Array<{ group: THREE.Group; fallback: THREE.Group }> = [];
   const covers = new Map<string, THREE.MeshLambertMaterial>();
   let alive = true;
   const WAINSCOT = 0.95;
@@ -800,17 +802,28 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       standGroup.position.set(hx, 0, hz);
       room.add(standGroup);
 
-      // Pedestal column, base step, velvet top & glowing genre-tinted collar ring
+      // Procedural stand-in plinth, swapped out seamlessly once /models/props/pedestal.glb loads
+      const fallback = new THREE.Group();
+      standGroup.add(fallback);
+      const fbPart = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        fallback.add(m);
+        return m;
+      };
+      fbPart(boxGeo(0.48, 0.08, 0.48), plinth, 0, 0.04, 0);
+      fbPart(boxGeo(0.38, 0.82, 0.38), plinth, 0, 0.49, 0);
+      fbPart(boxGeo(0.4, 0.03, 0.4), lam(fc(0x4b1d2f, f * 0.6)), 0, 0.945, 0);
+      pedestalSlots.push({ group: standGroup, fallback });
+
+      // Glowing genre-tinted accent ring on top & front "RESCUE ME" placard
       const part = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
         const m = new THREE.Mesh(geo, mat);
         m.position.set(x, y, z);
         standGroup.add(m);
         return m;
       };
-      part(boxGeo(0.48, 0.08, 0.48), plinth, 0, 0.04, 0);
-      part(boxGeo(0.38, 0.82, 0.38), plinth, 0, 0.49, 0);
-      part(boxGeo(0.44, 0.04, 0.44), trimGlow, 0, 0.91, 0);
-      part(boxGeo(0.4, 0.03, 0.4), lam(fc(0x4b1d2f, f * 0.6)), 0, 0.945, 0);
+      part(boxGeo(0.42, 0.025, 0.42), trimGlow, 0, 0.945, 0);
 
       // Front "RESCUE ME" placard on the pedestal
       const badgeTex = canvasTexture(96, 64, (g, w, h) => {
@@ -830,7 +843,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.font = 'bold 9px monospace';
         g.fillText('CLICK TO PICK', w / 2, 53);
       });
-      part(planeGeo(0.34, 0.22), new THREE.MeshBasicMaterial({ map: badgeTex }), 0, 0.68, 0.195);
+      part(planeGeo(0.3, 0.2), new THREE.MeshBasicMaterial({ map: badgeTex }), 0, 0.56, 0.215);
 
       // Floating, slowly rotating oversized Hero Game Box (clickable!)
       const heroBox = gameBox(crown, hx, 0, hz, 0, 1.85);
@@ -858,6 +871,15 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     }
   };
   for (let i = 0; i < N; i++) buildRoom(i);
+  if (pedestalSlots.length) {
+    loadProp('/models/props/pedestal.glb', { place: { at: [0, 0], height: 0.94 }, tint: 0xf4f0e8 }).then((model) => {
+      if (!model || !alive) return;
+      pedestalSlots.forEach(({ group, fallback }, idx) => {
+        fallback.visible = false;
+        group.add(idx === 0 ? model : model.clone());
+      });
+    });
+  }
   const toyBox = addBacklogToys({
     inventory: opts.inventory,
     rooms,
