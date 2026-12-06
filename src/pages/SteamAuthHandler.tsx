@@ -55,9 +55,10 @@ const SteamAuthHandler = () => {
       // where the store is home, the import is a delivery waiting inside the door
       const storeHome = isStoreEnabled() && isDesktop() && getHomeView() === 'store';
       toast.success('Steam account linked successfully!', {
-        description: storeHome ? "Your delivery's waiting inside the store." : 'Import your library from the home page to see your numbers.',
+        // the import starts on its own now (LibraryAutoImport)
+        description: storeHome ? "Your delivery's on its way. Head inside." : 'Importing your library now. Your numbers fill in as it lands.',
       });
-      // Home has the import (the classic button, or the store's delivery); Library is empty until the first import.
+      // Home shows the import as it lands (the classic progress bar, or the store's delivery pallet).
       navigate('/', { replace: true });
     };
 

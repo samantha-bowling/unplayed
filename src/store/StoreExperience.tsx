@@ -251,12 +251,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const unpack = useCallback(() => {
     if (importer.phase === 'running') return;
     setPanel('none');
-    note.set(noteKey('unpacking'), '1');
     api.current?.react('nod-sarcastic');
     sfx.drawer();
     say(['Here we go.', 'Shelving them as they come off the truck.']);
     void importer.start();
-  }, [importer, noteKey, say]);
+  }, [importer, say]);
 
   const sync = useCallback(() => {
     if (importer.phase === 'running') return;
@@ -265,6 +264,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     say(['Checking Steam for anything new.']);
     void importer.start();
   }, [importer, say, sim]);
+
+  // a first import running (started here, or on its own right after Steam was linked): if they
+  // leave before it lands, the next visit says so
+  useEffect(() => {
+    if (importer.phase === 'running' && !importer.quiet && importer.before === 0) note.set(noteKey('unpacking'), '1');
+  }, [importer.phase, importer.quiet, importer.before, noteKey]);
 
   // the pallet comes apart as the rows land
   useEffect(() => {
@@ -284,9 +289,13 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   // or the delivery came back empty, short, or not at all
   useEffect(() => {
     const p = importer.phase;
+    // the daily sync started on its own: the app's toast covers it, the store stays quiet
+    if (importer.quiet) return;
     if (p === 'done') {
-      note.set(noteKey('unpacking'), null);
       if (sim) setSimStocked(true);
+      // not inside the store (the storefront, or another page): the card waits for the next walk-in
+      if (!api.current) return;
+      note.set(noteKey('unpacking'), null);
       const added = importer.shelved - importer.before;
       if (importer.before > 0) {
         // a sync from Options
@@ -331,14 +340,23 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       return true;
     }
     if (stage === 'delivery') {
-      say(note.get(noteKey('unpacking')) ? ['Your delivery came back. The truck had a moment.', 'Click the pallet and I\'ll try again.'] : ["Delivery for you. It's heavy.", "Click the pallet and I'll start unpacking."]);
+      // the import starts on its own once Steam is linked, so the pallet is usually already coming apart
+      say(
+        importer.phase === 'running'
+          ? ["Delivery for you. Steam's still loading the truck.", "I'm unpacking. Watch the count."]
+          : note.get(noteKey('unpacking'))
+            ? ['Your delivery came back. The truck had a moment.', "Click the pallet and I'll try again."]
+            : ["Delivery for you. It's heavy.", "Click the pallet and I'll start unpacking."],
+      );
       return true;
     }
-    if (inventory.total && note.get(noteKey('unpacking'))) {
-      // left while it was unpacking: the import finished without them
+    const firstCard = !note.get(noteKey('card-printed'));
+    if (inventory.total && ((user && !isDemo) || sim) && (note.get(noteKey('unpacking')) || firstCard)) {
+      // the import landed while they were out (or this is their first walk-in since it did): shelves are
+      // full, and SAM has their card
+      const missed = !!note.get(noteKey('unpacking'));
       note.set(noteKey('unpacking'), null);
-      const firstCard = !note.get(noteKey('card-printed'));
-      say(['You missed the fun part.', firstCard ? "I shelved them anyway. Here's your card." : 'I shelved them anyway.']);
+      say(missed ? ['You missed the fun part.', firstCard ? "I shelved them anyway. Here's your card." : 'I shelved them anyway.'] : ['Oh. A member.', 'Your card came in. Laminated it myself.']);
       if (firstCard)
         window.setTimeout(() => {
           api.current?.setView('counter');
@@ -348,7 +366,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       return true;
     }
     return false;
-  }, [stage, say, noteKey, inventory.total, printCard]);
+  }, [stage, say, noteKey, inventory.total, printCard, importer.phase, user, isDemo, sim]);
   const colorFor = useMemo(() => {
     const m = new Map(inventory.aisles.map((a) => [a.genre, a.color]));
     return (genre: string) => m.get(genre) ?? 0xc9b79c;
@@ -759,7 +777,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         )}
       </div>
 
-      {importer.phase === 'running' && mode === 'game' && (
+      {importer.phase === 'running' && !importer.quiet && mode === 'game' && (
         <UnpackingHud shelved={importer.shelved - importer.before} total={importer.total !== null ? importer.total - importer.before : null} />
       )}
 

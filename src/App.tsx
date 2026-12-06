@@ -7,6 +7,7 @@ import SteamLoader from "@/components/SteamLoader";
 import { Suspense, lazy } from "react";
 import { UserRole } from "@/utils/auth-utils";
 import { StoreHome, isCrawler, isDesktop, isStoreEnabled, useStoreIsHome } from "@/store";
+import LibraryAutoImport from "@/components/LibraryAutoImport";
 
 // Eager-loaded (common entry points)
 import Index from "./pages/Index";
@@ -54,6 +55,7 @@ const App = () => {
 
   return (
     <HelmetProvider>
+      <LibraryAutoImport />
       <Suspense fallback={
         <div className="flex items-center justify-center h-screen">
           <SteamLoader message="Loading content..." size="md" variant="secondary" />
