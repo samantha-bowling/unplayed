@@ -9,12 +9,12 @@ import { isFutureDate, parseDateOnly } from './date-only';
 /**
  * Transforms user game data into a structured format for the dashboard.
  * Uses enhanced dust score and clean score calculations.
- * Hidden and removed games are left out of every number and the picker.
+ * Hidden, removed and extra titles (demos, soundtracks…) are left out of every number and the picker.
  */
 export const transformUserGameData = (
   allUserGames: any[]
 ): UnplayedDataType => {
-  const userGamesData = allUserGames.filter(isCounted);
+  const userGamesData = allUserGames.filter((game) => isCounted(game));
 
   // Initialize accumulators
   let totalPlaytime = 0;

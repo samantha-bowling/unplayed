@@ -5,7 +5,7 @@ const PAGE_SIZE = 1000;
 /**
  * Fetches ALL of a user's games still in their Steam library (removed games are
  * skipped), paginating in chunks of 1000 to avoid the Supabase default row limit.
- * Hidden games are included; filter with isCounted() for numbers.
+ * Hidden games and extras (demos, soundtracks…) are included; filter with isCounted() for numbers.
  */
 export async function fetchAllUserGames(
   userId: string,

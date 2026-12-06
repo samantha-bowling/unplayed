@@ -72,7 +72,9 @@ const DustPage = () => {
   // Process data for components - use correct data sources
   const processedData = {
     dustScore: userMetrics?.totalDustScore || 0,
-    dustScoreBreakdown: userMetrics ? {
+    // Averages over the per-game rows; none yet (still calculating) shows the placeholder,
+    // not a breakdown of zeros.
+    dustScoreBreakdown: userMetrics && dustBreakdowns?.length ? {
       qualityScore: Math.round((dustBreakdowns?.reduce((sum, game) => sum + game.qualityScore, 0) || 0) / Math.max(dustBreakdowns?.length || 1, 1)),
       priceScore: Math.round((dustBreakdowns?.reduce((sum, game) => sum + game.priceScore, 0) || 0) / Math.max(dustBreakdowns?.length || 1, 1)),
       ageScore: Math.round((dustBreakdowns?.reduce((sum, game) => sum + game.ageScore, 0) || 0) / Math.max(dustBreakdowns?.length || 1, 1)),

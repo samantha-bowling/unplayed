@@ -94,7 +94,8 @@ const wrapAngle = (a: number) => {
 
 export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const rnd = seeded(opts.seed ?? Date.now());
-  const all = [...opts.inventory.shelved, ...opts.inventory.stockroom].filter((i) => !i.extra);
+  // counted games only: hidden ones stay in the stockroom, and extras aren't games
+  const all = opts.inventory.counted;
   const byYear = new Map<string, StoreItem[]>();
   all.forEach((i) => {
     const y = i.releaseDate?.slice(0, 4);

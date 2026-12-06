@@ -1,6 +1,8 @@
 
 import type { UserMetrics } from '@/hooks/use-user-metrics';
 import type { GenreStat } from '@/hooks/use-genre-stats';
+import { MAX_GAME_DUST } from '@/lib/library-rules';
+import { isFutureDate, parseDateOnly } from '@/utils/date-only';
 
 export interface DNADimension {
   key: string;
@@ -84,7 +86,8 @@ function calcHoarder(metrics: UserMetrics): { score: number; stat: string; desc:
   const { unplayedGames, totalGames, averageDustScore } = metrics;
   if (!totalGames) return { score: 0, stat: '0% unplayed', desc: 'Nothing to hoard yet', explanation: 'No library data yet.' };
   const unplayedPct = (unplayedGames / totalGames) * 100;
-  const dustNorm = Math.min(100, (averageDustScore / 80) * 100);
+  // a game carries at most MAX_GAME_DUST, so an all-dust library scores 100 here
+  const dustNorm = Math.min(100, (averageDustScore / MAX_GAME_DUST) * 100);
   const score = clamp(unplayedPct * 0.7 + dustNorm * 0.3);
   const stat = `${Math.round(unplayedPct)}% unplayed`;
   const tiers: [number, string][] = [
@@ -134,6 +137,27 @@ function calcBargainHunter(spending: SpendingData): { score: number; stat: strin
 interface GameAgeData {
   avgYearsOld: number;
   vintagePct: number; // % of games 11+ years old
+}
+
+/**
+ * Retro Gamer's inputs from a list of release dates: average age in calendar years and the share
+ * 11+ years old, over games with a known, past release date. One version for the classic Library
+ * DNA and the membership card, so the two agree.
+ */
+export function gameAgeData(releaseDates: Array<string | null | undefined>, now = new Date()): GameAgeData {
+  let total = 0;
+  let n = 0;
+  let vintage = 0;
+  for (const value of releaseDates) {
+    // a local calendar date; skip invalid dates and upcoming releases
+    const released = parseDateOnly(value);
+    if (!released || isFutureDate(released, now)) continue;
+    const age = now.getFullYear() - released.getFullYear();
+    total += age;
+    n++;
+    if (age >= 11) vintage++;
+  }
+  return { avgYearsOld: n ? total / n : 0, vintagePct: n ? (vintage / n) * 100 : 0 };
 }
 
 function calcRetroGamer(ageData: GameAgeData): { score: number; stat: string; desc: string; explanation: string } {
@@ -192,7 +216,14 @@ function detectArchetype(dims: DNADimension[]): { name: string; description: str
 
 // --- Surprising stat ---
 
-function findSurprisingStat(metrics: UserMetrics, genreStats: GenreStat[], spending: SpendingData): string {
+/** A stable 0..1 from a string (FNV-1a), so a seeded pick is the same every time. */
+function unitFrom(seed: string): number {
+  let h = 2166136261;
+  for (let k = 0; k < seed.length; k++) h = Math.imul(h ^ seed.charCodeAt(k), 16777619);
+  return (h >>> 0) / 4294967296;
+}
+
+function findSurprisingStat(metrics: UserMetrics, genreStats: GenreStat[], spending: SpendingData, seed?: string): string {
   const candidates: string[] = [];
   if (metrics.unplayedGames > 50)
     candidates.push(`You own ${metrics.unplayedGames} games you've played for under 30 minutes`);
@@ -208,7 +239,7 @@ function findSurprisingStat(metrics: UserMetrics, genreStats: GenreStat[], spend
     candidates.push(`Your collection is worth over $${(spending.totalSpentCents / 100).toFixed(0)} at regular prices`);
 
   return candidates.length
-    ? candidates[Math.floor(Math.random() * candidates.length)]
+    ? candidates[Math.floor((seed ? unitFrom(seed) : Math.random()) * candidates.length)]
     : `You own ${metrics.totalGames} games across ${genreStats.length} genres`;
 }
 
@@ -224,10 +255,12 @@ export interface GameDNAInput {
     total_games: number;
   } | null;
   gameAgeData: GameAgeData;
+  /** When given, the surprising stat is picked from it (the same one every time), not at random. */
+  seed?: string;
 }
 
 export function buildGameDNA(input: GameDNAInput): DNAProfile {
-  const { metrics, genreStats, spendingMetrics, gameAgeData } = input;
+  const { metrics, genreStats, spendingMetrics, gameAgeData, seed } = input;
 
   const spending: SpendingData = {
     totalSpentCents: spendingMetrics?.total_spent_cents ?? 0,
@@ -254,7 +287,7 @@ export function buildGameDNA(input: GameDNAInput): DNAProfile {
   ];
 
   const archetype = detectArchetype(dimensions);
-  const surprisingStat = findSurprisingStat(metrics, genreStats, spending);
+  const surprisingStat = findSurprisingStat(metrics, genreStats, spending, seed);
 
   return {
     dimensions,

@@ -45,6 +45,34 @@ type LeaderboardQueryResult = {
 
 const DEFAULT_PAGE_SIZE = 10;
 
+/** Your own line on one board, from a single snapshot row. */
+export type OwnEntry = {
+  rank: number;
+  score: number;
+  /** Places moved since the snapshot before (positive = up). Dust board only; null when unknown. */
+  move: number | null;
+};
+
+type OwnRow = {
+  ranking: number | null;
+  clean_ranking: number | null;
+  previous_ranking: number | null;
+  dust_score: number | null;
+  clean_score: number | null;
+};
+
+/** Your line on the dust or clean board, from your snapshot row. Null when that board has no rank for you. */
+export function ownEntry(row: OwnRow, type: LeaderboardType): OwnEntry | null {
+  const rank = type === 'dust' ? row.ranking : row.clean_ranking;
+  if (rank == null) return null;
+  return {
+    rank,
+    score: (type === 'dust' ? row.dust_score : row.clean_score) ?? 0,
+    // the nightly snapshot keeps the previous dust rank only
+    move: type === 'dust' && row.previous_ranking != null && row.ranking != null ? row.previous_ranking - row.ranking : null,
+  };
+}
+
 export const useLeaderboardData = (type: LeaderboardType) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -208,25 +236,26 @@ export const useLeaderboardData = (type: LeaderboardType) => {
     devLog('Timeframe changes ignored for all-time leaderboard');
   };
 
-  // Your own rank on the latest board, whether or not you're on the page shown.
-  const rankColumn = type === 'dust' ? 'ranking' : 'clean_ranking';
+  // Your own line on the latest board, whether or not you're on the page shown: the rank and
+  // the score from the same snapshot, so the two always agree.
   const ownRankQuery = useQuery({
     queryKey: ['leaderboard-own-rank', type, user?.id, lastUpdatedQuery.data],
-    queryFn: async () => {
+    queryFn: async (): Promise<OwnEntry | null> => {
       if (!user || !lastUpdatedQuery.data) return null;
       const { data, error } = await supabase
         .from(LEADERBOARD_VIEW)
-        .select('ranking, clean_ranking')
+        .select('ranking, clean_ranking, previous_ranking, dust_score, clean_score')
         .eq('user_id', user.id)
         .eq('snapshot_date', lastUpdatedQuery.data)
         .maybeSingle();
       if (error) throw error;
-      return (data?.[rankColumn] as number | null | undefined) ?? null;
+      return data ? ownEntry(data, type) : null;
     },
     enabled: !!user && !!lastUpdatedQuery.data,
     staleTime: 60 * 1000,
   });
-  const userRank = ownRankQuery.data ?? null;
+  const userEntry = ownRankQuery.data ?? null;
+  const userRank = userEntry?.rank ?? null;
   const leaderboardEntries = queryResult.data?.data || [];
 
   // Update total items when query data changes
@@ -247,6 +276,8 @@ export const useLeaderboardData = (type: LeaderboardType) => {
     timeframe,
     setTimeframe: changeTimeframe,
     userRank: userRank && userRank > 0 ? userRank : null,
+    /** Your rank, score and places moved on this board (latest snapshot), or null if you're not on it. */
+    userEntry: userEntry && userEntry.rank > 0 ? userEntry : null,
     lastUpdated: {
       date: lastUpdatedQuery.data,
       isLoading: lastUpdatedQuery.isLoading,

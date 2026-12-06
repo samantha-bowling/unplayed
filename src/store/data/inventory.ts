@@ -1,4 +1,5 @@
 import { isPlayed, type UserGame } from '@/hooks/use-user-games';
+import { isExtraTitle } from '@/lib/library-rules';
 
 /**
  * Turns the player's library (useUserGames rows) into store stock: genre aisles,
@@ -54,18 +55,29 @@ export interface Inventory {
   aisles: Aisle[];
   /** Hidden games. They live behind the Employees Only door. */
   stockroom: StoreItem[];
-  /** Every shelved game (not hidden). */
+  /** Every shelved game (not hidden), extras included: they sit on the shelves but never count. */
   shelved: StoreItem[];
+  /**
+   * The games that count (src/lib/library-rules.ts): shelved and not an extra. Every number the
+   * store shows comes from these, so it matches the classic site.
+   */
+  counted: StoreItem[];
+  /** counted.length: the number of titles the store quotes. */
   total: number;
+  /** Counted games played 30+ minutes. */
   playedCount: number;
+  /**
+   * Every row, hidden and extras included. Only for "has anything been imported?" checks and for
+   * seeds (so a store's layout doesn't move when a game is hidden). Never shown as a number.
+   */
+  owned: number;
 }
 
 /** Status tags rather than genres: they never get an aisle of their own. (Steam's casing varies: "Free To Play".) */
 const NOT_AISLES = new Set(['free to play', 'early access']);
 const isAisleTag = (g: string) => !NOT_AISLES.has(g.toLowerCase());
 
-/** Demos, test servers and the like: shelved, but never picked, postered or featured. */
-const NOT_A_GAME = /\b(demo|public test server|test server|playtest|dedicated server|soundtrack|sdk)\b/i;
+/** Demos, test servers and the like (isExtraTitle): shelved, but never counted, picked, postered or featured. */
 export const OTHER_AISLE = 'Other';
 const MAX_NAMED_AISLES = 7;
 
@@ -174,7 +186,7 @@ export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
       dust: dust.get(r.id) ?? 0,
       dustScore: r.dust_score ?? null,
       hidden: Boolean(r.hidden),
-      extra: NOT_A_GAME.test(g.name || ''),
+      extra: isExtraTitle(g.name),
       coverUrl: steamCoverUrl(g.id),
       capsuleUrl: capsuleUrlFor(g.id, (g as { library_capsule?: string | null }).library_capsule),
       headerUrl: g.header_image && g.header_image.startsWith('http') ? g.header_image : steamHeaderUrl(g.id),
@@ -205,6 +217,7 @@ export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
   }
 
   const shelved = items.filter((i) => !i.hidden);
+  const counted = shelved.filter((i) => !i.extra);
   const byGenre = new Map<string, StoreItem[]>();
   shelved.forEach((i) => {
     const list = byGenre.get(i.genre) ?? [];
@@ -223,8 +236,10 @@ export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
     aisles,
     stockroom: sortShelf(items.filter((i) => i.hidden)),
     shelved,
-    total: items.length,
-    playedCount: items.filter((i) => i.played).length,
+    counted,
+    total: counted.length,
+    playedCount: counted.filter((i) => i.played).length,
+    owned: items.length,
   };
 }
 

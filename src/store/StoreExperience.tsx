@@ -19,7 +19,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
 import { setNeonHum, setSfxMuted, sfx } from './engine/sfx';
 import { createPadReader, PAD } from './engine/gamepad';
-import { arcadeName, cleanTotal, dustTally, type AttractTables, type Board, type BoardRow, type CleanParts } from './lib/arcade';
+import { arcadeName, dustTally, toBoard, type AttractTables, type Board, type BoardRow, type CleanParts } from './lib/arcade';
 import { ArcadeCabinet, type ArcadeData } from './ui/ArcadeCabinet';
 import { OptionsMenu } from './ui/OptionsMenu';
 import { DeliveryProblem, MembershipApplication, UnpackingHud } from './ui/NewMember';
@@ -126,7 +126,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const { profile, updateProfileAsync } = useProfile();
   const membership = useMemo(
     () =>
-      inventory.total
+      inventory.owned
         ? buildMembership(inventory, {
             id: user?.id,
             // the photo-ID card: the Steam name and avatar first
@@ -156,8 +156,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   }, [isDemo, fixture, cleanQ.data, dustQ.data]);
   // ---- the arcade: DUST DYNASTY (the dust leaderboard) and CLEAN SWEEP (the clean one), the same
   // tables as the classic Leaderboard page, plus your own numbers for each cabinet's bonus round
-  const { data: dustRows, userRank: dustRank } = useLeaderboardData('dust');
-  const { data: cleanRows, userRank: cleanRank } = useLeaderboardData('clean');
+  const { data: dustRows, userEntry: dustOwn } = useLeaderboardData('dust');
+  const { data: cleanRows, userEntry: cleanOwn } = useLeaderboardData('clean');
   const visibility = profile?.leaderboard_visibility ?? 'off';
   // dev previews have no sign-in: their join choice lives here for the visit
   const [previewJoin, setPreviewJoin] = useState<ArcadeData['join']>(fixture?.arcade?.join ?? 'none');
@@ -166,23 +166,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     const tally = dustTally(inventory, live && dustQ.data?.length ? dustQ.data : null);
     const c = cleanQ.data;
     const cleanParts: CleanParts | null = fixture?.arcade?.cleanParts ?? (live && c ? { conversion: c.backlogConversionScore, recency: c.recencyScore, depth: c.sessionDepthScore, diversity: c.diversityScore, streakDays: c.cleanStreakDays } : null);
-    const toBoard = (entries: typeof dustRows, userRank: number | null, kind: 'dust' | 'clean', mine: number | null): Board => {
-      const rows: BoardRow[] = (entries ?? []).slice(0, 10).map((e, i) => ({
-        rank: (kind === 'dust' ? e.ranking : e.clean_ranking) ?? i + 1,
-        name: e.is_anonymous || !e.username ? '???' : arcadeName(e.username),
-        score: kind === 'dust' ? e.dust_score : e.clean_score,
-        // the nightly snapshot keeps last time's dust rank; clean has no history
-        move: kind === 'dust' && e.previous_ranking != null && e.ranking != null ? e.previous_ranking - e.ranking : null,
-      }));
-      const rank = live && visibility !== 'off' ? userRank : null;
-      const own = rank ? (entries ?? []).find((e) => e.user_id === user?.id) : undefined;
-      const you: BoardRow | null = rank
-        ? { rank, name: 'YOU', score: own ? (kind === 'dust' ? own.dust_score : own.clean_score) : (mine ?? 0), move: own && kind === 'dust' && own.previous_ranking != null && own.ranking != null ? own.previous_ranking - own.ranking : null }
-        : null;
-      return { rows, you };
-    };
-    const dust = fixture?.arcade?.dust ?? toBoard(dustRows, dustRank, 'dust', tally.total);
-    const clean = fixture?.arcade?.clean ?? toBoard(cleanRows, cleanRank, 'clean', cleanParts ? cleanTotal(cleanParts) : null);
+    // your line: rank and score from your own snapshot row, so they always agree
+    const onBoard = live && visibility !== 'off';
+    const dust = fixture?.arcade?.dust ?? toBoard(dustRows, onBoard ? dustOwn : null, 'dust');
+    const clean = fixture?.arcade?.clean ?? toBoard(cleanRows, onBoard ? cleanOwn : null, 'clean');
     // joining: asked once, on whichever cabinet you play first; never again once you've said no
     const join: ArcadeData['join'] = fixture ? previewJoin : !live || !profile ? 'none' : visibility !== 'off' ? 'joined' : profile.leaderboard_prompt_shown || profile.leaderboard_opted_out_explicitly ? 'watching' : 'ask';
     return {
@@ -198,7 +185,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         await updateProfileAsync({ leaderboard_visibility: v, leaderboard_prompt_shown: true, ...(v === 'off' ? { leaderboard_opted_out_explicitly: true } : {}) });
       },
     };
-  }, [isDemo, fixture, user, inventory, dustQ.data, cleanQ.data, dustRows, dustRank, cleanRows, cleanRank, visibility, profile, updateProfileAsync, previewJoin]);
+  }, [isDemo, fixture, user, inventory, dustQ.data, cleanQ.data, dustRows, dustOwn, cleanRows, cleanOwn, visibility, profile, updateProfileAsync, previewJoin]);
   // what the two cabinets show between plays: the top of each board (your own hours if the dust board is empty)
   const highScores = useMemo<AttractTables>(() => {
     const line = (r: BoardRow, dust: boolean) => ({ name: r.name, score: dust && r.score >= 10000 ? `${(r.score / 1000).toFixed(1)}K` : String(r.score) }); // no commas: the cabinet's screen is narrow
@@ -206,7 +193,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       ? { title: 'HIGH SCORES', rows: arcade.dust.rows.slice(0, 4).map((r) => line(r, true)), you: arcade.dust.you ? line(arcade.dust.you, true) : null }
       : {
           title: 'YOUR HOURS',
-          rows: inventory.shelved.filter((i) => i.played).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, 4).map((i) => ({ name: arcadeName(i.title.split(' ')[0], 9), score: `${Math.round(i.playtimeMinutes / 60)}H` })),
+          rows: inventory.counted.filter((i) => i.played).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, 4).map((i) => ({ name: arcadeName(i.title.split(' ')[0], 9), score: `${Math.round(i.playtimeMinutes / 60)}H` })),
           you: null,
         };
     const clean = arcade.clean.rows.length >= 3 ? { title: 'CLEANEST', rows: arcade.clean.rows.slice(0, 4).map((r) => line(r, false)), you: arcade.clean.you ? line(arcade.clean.you, false) : null } : null;
@@ -233,7 +220,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   // unpacks as the import lands (real counts); then SAM prints their card
   const steamLinked = sim ? simLinked : !!profile?.steam_id;
   const stage: 'apply' | 'delivery' | null =
-    sim || (!isDemo && !fixture && user && profile && (status === 'ready' || status === 'empty')) ? (!steamLinked ? 'apply' : !inventory.total ? 'delivery' : null) : null;
+    sim || (!isDemo && !fixture && user && profile && (status === 'ready' || status === 'empty')) ? (!steamLinked ? 'apply' : !inventory.owned ? 'delivery' : null) : null;
   const memberName = sim ? 'New member' : profile?.profile_username || profile?.steam_name || (user?.user_metadata?.full_name as string | undefined) || 'New member';
   const simulate = useMemo(() => (sim ? { total: fixture!.rows.length, empty: sim === 'private' } : undefined), [sim, fixture]);
   const importer = useLibraryImport({ userId: user?.id, steamId: profile?.steam_id ?? undefined, simulate });
@@ -356,7 +343,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       return true;
     }
     const firstCard = !note.get(noteKey('card-printed'));
-    if (inventory.total && ((user && !isDemo) || sim) && (note.get(noteKey('unpacking')) || firstCard)) {
+    if (inventory.owned && ((user && !isDemo) || sim) && (note.get(noteKey('unpacking')) || firstCard)) {
       // the import landed while they were out (or this is their first walk-in since it did): shelves are
       // full, and SAM has their card
       const missed = !!note.get(noteKey('unpacking'));
@@ -371,7 +358,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       return true;
     }
     return false;
-  }, [stage, say, noteKey, inventory.total, printCard, importer.phase, user, isDemo, sim]);
+  }, [stage, say, noteKey, inventory.owned, printCard, importer.phase, user, isDemo, sim]);
   const colorFor = useMemo(() => {
     const m = new Map(inventory.aisles.map((a) => [a.genre, a.color]));
     return (genre: string) => m.get(genre) ?? 0xc9b79c;
@@ -417,7 +404,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       pokes.current.set(id, n);
       const res = api.current?.poke(id);
       if (id === 'bob') return; // Bob talks for himself, in the back
-      const shelved = inventory.shelved.filter((i) => !i.extra);
+      const shelved = inventory.counted;
       const sealed = shelved.filter((i) => !i.played).length;
       const nth = <T,>(xs: T[]) => xs[(n - 1) % xs.length];
       switch (id) {
@@ -557,7 +544,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         sfx.drawer(); // the coin going in
         say([
           hit.which === 'dust'
-            ? pick(["That one's rigged. Highest score wins, and the score is how much you haven't played.", 'Dust Dynasty. Bob says he holds the record. Bob is not on the board.', `It costs a quarter. You've got ${inventory.shelved.filter((i) => !i.played).length} games you haven't opened. Go ahead.`])
+            ? pick(["That one's rigged. Highest score wins, and the score is how much you haven't played.", 'Dust Dynasty. Bob says he holds the record. Bob is not on the board.', `It costs a quarter. You've got ${inventory.counted.filter((i) => !i.played).length} games you haven't opened. Go ahead.`])
             : pick(['Clean Sweep. Somebody plays their games. Weird.', "The clean one. Nobody plays it. That's kind of the joke.", 'High score is a clean shelf. Good luck.']),
         ]);
         window.setTimeout(() => setPanel(hit.which === 'dust' ? 'arcade-dust' : 'arcade-clean'), prefersReducedMotion() ? 0 : 650);
@@ -651,7 +638,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         poke(hit.egg);
       } else if (hit.kind === 'clerk') {
         api.current?.react(pick(['whatever', 'look-away', 'cocky', 'sigh', 'nod-sarcastic'] as const));
-        const unplayed = inventory.shelved.filter((i) => !i.played).length;
+        const unplayed = inventory.counted.filter((i) => !i.played).length;
         say([
           pick([
             `You own ${inventory.total.toLocaleString()} games. ${unplayed.toLocaleString()} still sealed. I'm not judging. Out loud.`,
@@ -1182,12 +1169,12 @@ function GameCanvas({
             ? ['Welcome to Unplayed.', `${inventory.total.toLocaleString()} titles. All yours. Most of them still sealed.`]
             : ["Shelves are empty. Link Steam and I'll stock them.", 'Eventually.'],
         );
-    } else if (builtTotal.current !== null && builtTotal.current !== inventory.total && !prefersReducedMotion()) {
+    } else if (builtTotal.current !== null && builtTotal.current !== inventory.owned && !prefersReducedMotion()) {
       // the shelves restocked while you were in here (a delivery unpacked, a sync): a blink covers the swap
       setBlink(true);
       window.setTimeout(() => setBlink(false), 260);
     }
-    builtTotal.current = inventory.total;
+    builtTotal.current = inventory.owned;
     setHover(null); // whatever was under the pointer may be gone (the pallet, unpacked)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inventory, place === 'outside', ready, delivery]);

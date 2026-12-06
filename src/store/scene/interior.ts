@@ -294,7 +294,8 @@ const PROP_URL = {
 export function buildInterior(opts: InteriorOptions): InteriorStage {
   const { inventory } = opts;
   const say = (lines: string[]) => opts.onSay?.(lines);
-  const rnd = seeded(inventory.total * 31 + inventory.playedCount + 11);
+  // every row, hidden and extras too, so hiding a game doesn't reshuffle the store
+  const rnd = seeded(inventory.owned * 31 + [...inventory.shelved, ...inventory.stockroom].filter((i) => i.played).length + 11);
   const reduce = prefersReducedMotion();
 
   // ---- gondola layout first: the room's depth follows it
@@ -1787,7 +1788,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   box(0.05, 0.75, 0.05, lam(0x3b3848), BIN.x, 0.95, BIN.z - 0.38);
   const binSign = sign('BARGAIN BIN', 1.1, 0.22, '#ffd866', '#d7392f', BIN.x, 1.38, BIN.z - 0.34, 0, 18);
   const binColors = [lam(0x8a8794), lam(0x9a8f7a), lam(0x7d8a8a)];
-  const binRnd = seeded(inventory.total + 5);
+  const binRnd = seeded(inventory.owned + 5);
   const clearBin = () => {
     bin.children.slice().forEach((c) => {
       bin.remove(c);

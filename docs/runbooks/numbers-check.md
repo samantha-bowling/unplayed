@@ -1,7 +1,7 @@
 # Numbers check (December 2026)
 
 Every number the site shows, traced to where it's calculated, against the rules:
-- **Counted:** not hidden, still in the Steam library.
+- **Counted:** not hidden, still in the Steam library, and not an extra (demo, soundtrack, test server…; since `numbers-fixes-2026-12.md`).
 - **Unplayed:** under 30 minutes.
 - **Value:** regular US price.
 - **Dust:** fades after 30 minutes and is 0 at 6 hours.
@@ -85,6 +85,7 @@ with live as (
   from public.user_games ug
   join public.games g on g.id = ug.game_id
   where coalesce(ug.hidden, false) = false and ug.removed_at is null
+    and not public.is_extra_title(g.name) -- since numbers-fixes-2026-12.md
   group by ug.user_id
 ), gdb as (
   select user_id, sum(current_dust_score)::int as dust, count(*)::int as n

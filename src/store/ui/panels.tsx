@@ -74,7 +74,7 @@ export function Terminal({
   const strip = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const raf = useRef(0);
-  const unplayed = inventory.shelved.filter((i) => !i.played).length;
+  const unplayed = inventory.counted.filter((i) => !i.played).length;
   const colorOf = (item: StoreItem) => inventory.aisles.find((a) => a.genre === item.genre)?.color ?? 0x5d5a68;
   const title = useDecode(pick?.title.toUpperCase() ?? '', phase === 'landed' && !prefersReducedMotion());
 
@@ -366,7 +366,7 @@ export function Receipt({ inventory, onClose }: { inventory: Inventory; onClose:
       </button>
       <div className="text-center">
         <div className="font-vt text-2xl leading-none">UNPLAYED VIDEO</div>
-        <div className="opacity-70">STORE #{String(inventory.total).padStart(4, '0')} · LIFETIME RECEIPT</div>
+        <div className="opacity-70">STORE #{String(inventory.owned).padStart(4, '0')} · LIFETIME RECEIPT</div>
         <div className="opacity-70">{stamp}</div>
       </div>
       <div className="my-2 border-t border-dashed border-[#26232c]/60" />

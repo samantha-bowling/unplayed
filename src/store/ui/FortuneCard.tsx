@@ -72,7 +72,7 @@ export function FortuneCard({ inventory, onPick, onClose }: Props) {
 
   const data = useMemo(() => {
     const dna = buildMembership(inventory, {}).dna;
-    const all = [...inventory.shelved, ...inventory.stockroom].filter((i) => !i.extra);
+    const all = inventory.counted;
     const sealed = all.filter((i) => !i.played);
     const grade = inventory.total ? dustGrade(inventory) : null;
     const hours = Math.round(all.reduce((t, i) => t + i.playtimeMinutes, 0) / 60);

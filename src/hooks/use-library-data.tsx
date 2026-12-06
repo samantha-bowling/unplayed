@@ -233,10 +233,10 @@ export function useLibraryData() {
     return result;
   }, [data, filters, sortBy, sortDirection]);
 
-  // Games that count toward numbers (not hidden), regardless of the list filters.
-  // Stats and charts use this; the game list uses `games`.
+  // Games that count toward numbers (not hidden, not a demo/soundtrack/test server),
+  // regardless of the list filters. Stats and charts use this; the game list uses `games`.
   const countedGames = useMemo(
-    () => (data ?? []).filter(game => isCounted(game.userGame)),
+    () => (data ?? []).filter(game => isCounted(game.userGame, game.name)),
     [data]
   );
 

@@ -79,7 +79,8 @@ const DustScoreBreakdown = ({ totalScore, breakdown }: DustScoreBreakdownProps) 
   const priceScore = breakdown.priceScore || 0;
   const ageScore = breakdown.ageScore || 0;
   const genreScore = breakdown.genreScore || 0;
-  const playtimeFactor = breakdown.playtimeFactor || 1.0;
+  // 0 is real: every game played 6+ hours carries no dust (`||` showed it as 1.00x)
+  const playtimeFactor = breakdown.playtimeFactor ?? 1;
   
   // Calculate percentages for the visualizations based on real data
   const rawTotal = qualityScore + priceScore + ageScore + genreScore;

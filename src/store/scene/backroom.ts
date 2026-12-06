@@ -86,7 +86,7 @@ export function createBackroom(deps: BackroomDeps) {
   // numbers for the talk
   const sealed = inventory.shelved.filter((i) => !i.played && !i.extra).length;
   const hidden = inventory.stockroom.length;
-  const top: StoreItem | undefined = [...inventory.shelved].sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
+  const top: StoreItem | undefined = [...inventory.counted].sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
   const topHours = top ? Math.round(top.playtimeMinutes / 60) : 0;
 
   const talks = (year: string): Beat[][] => {

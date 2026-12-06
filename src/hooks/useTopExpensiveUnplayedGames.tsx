@@ -4,7 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { queryKeys } from '@/hooks/use-query-keys';
 import { devLog } from '../lib/dev-log';
-import { NOT_HIDDEN_OR_FILTER, UNPLAYED_OR_FILTER } from '@/lib/library-rules';
+import { NOT_HIDDEN_OR_FILTER, UNPLAYED_OR_FILTER, isExtraTitle } from '@/lib/library-rules';
 
 export interface TopExpensiveGame {
   id: number;
@@ -98,7 +98,7 @@ export const useTopExpensiveUnplayedGames = () => {
       }
 
       const result: TopExpensiveGame[] = unplayedGames
-        .filter(row => (listPrice.get(row.game_id) ?? 0) > 0)
+        .filter(row => !isExtraTitle(row.games.name) && (listPrice.get(row.game_id) ?? 0) > 0)
         .sort((a, b) => listPrice.get(b.game_id)! - listPrice.get(a.game_id)! || a.game_id - b.game_id)
         .slice(0, 3)
         .map(row => ({

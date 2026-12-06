@@ -36,7 +36,7 @@ export function useStoreInventory({ demo = false, rows }: { demo?: boolean; rows
     if (authLoading) status = 'loading';
     else if (query.isError) status = 'error';
     else if (query.isLoading) status = 'loading';
-    else if (!inventory.total) status = 'empty';
+    else if (!inventory.owned) status = 'empty';
   }
 
   return { inventory, status, isDemo: useDemo, refetch: () => void query.refetch() };
