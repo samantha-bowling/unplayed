@@ -138,6 +138,7 @@ export function dressGuideRack(model: THREE.Object3D, guides: StoreItem[], color
     const g = canvas.getContext('2d')!;
     g.imageSmoothingQuality = 'high';
     g.drawImage(base.image as CanvasImageSource, 0, 0, SIZE, SIZE);
+    base.dispose();
     const tex = new THREE.CanvasTexture(canvas);
     tex.flipY = base.flipY;
     tex.colorSpace = THREE.SRGBColorSpace;
