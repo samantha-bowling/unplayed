@@ -34,6 +34,7 @@ import { gradeCardTexture } from '../engine/gradeCard';
 import { sfx } from '../engine/sfx';
 import { assetUrl } from '../engine/assets';
 import type { DustGrade } from '../lib/dustGrade';
+import type { AttractTables } from '../lib/arcade';
 import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { loadProp } from '../engine/props';
 import { dressGuideRack, type GuideRack } from './guideRack';
@@ -77,6 +78,8 @@ export type InteriorHit =
   | { kind: 'front-exit' }
   // the break room's pizza box: open it and lean over it (the store shows the pie chart)
   | { kind: 'pizza' }
+  // the arcade: DUST DYNASTY (the dust leaderboard) or CLEAN SWEEP (the clean one); the store plays it
+  | { kind: 'arcade'; which: 'dust' | 'clean' }
   | null;
 
 /** Little things to poke at in the front of the store. */
@@ -124,8 +127,8 @@ export interface InteriorStage extends Stage {
   setBargains(deals: Array<{ item: StoreItem; discountPercent: number }>): void;
   /** Play an easter egg's in-world bit (a flicker, a sway, a channel change). */
   poke(egg: EggId): PokeResult;
-  /** HIGH SCORES rows for the Turbo Dust cabinet's attract loop (the leaderboard, or your own hours). */
-  setHighScores(title: string, rows: Array<{ name: string; score: string }>): void;
+  /** The high score tables the two cabinets show between plays (DUST DYNASTY's, and CLEAN SWEEP's when there is one). */
+  setHighScores(tables: AttractTables): void;
   /** Clean score and dust factors, as they load (the back of house reads them when you go back). */
   setStats(stats: LibraryStats): void;
   /** Put this game on the TV (its trailer, next). */
@@ -133,7 +136,7 @@ export interface InteriorStage extends Stage {
   /** Closing time: lights out, SAM's gone home, and the unplayed titles drift through the dark aisles. */
   setClosed(closed: boolean): void;
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
-  lean(target: 'kiosk' | 'photo' | null): void;
+  lean(target: 'kiosk' | 'photo' | 'arcade-dust' | 'arcade-clean' | null): void;
   /** In the break room: open the pizza box and lean over it, or stand back up. */
   pizza(open: boolean): void;
   /** Zip the counter's dot-matrix printer head and advance its green-bar paper. */
@@ -1886,18 +1889,22 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     (stockDoor.material as THREE.Material).visible = false;
     if (ourSign) ourSign.visible = false;
   });
-  const highScores: { title: string; rows: Array<{ name: string; score: string }> } = { title: 'HIGH SCORES', rows: [] };
-  // Arcade cabinets: Sam's models with live marquees (invented titles) and attract-mode screens.
+  const highScores: AttractTables = { dust: { title: 'HIGH SCORES', rows: [], you: null }, clean: null };
+  // Arcade cabinets: Sam's models with live marquees and attract-mode screens. DUST DYNASTY plays the
+  // dust leaderboard, CLEAN SWEEP the clean one: click either and the store leans you in to play it.
   // The code-built cabinets stand in until (or if) a model doesn't load.
   // screen angles measured off the models (proptools/screenplane.mjs): an area-weighted normal of the glass
   const CABINETS = [
-    { x: -5.2, color: 0xa3f7bf, title: 'MALL RATS 2000', url: PROP_URL.arcade2, marquee: { center: [0, 1.785, 0.152], size: [0.56, 0.19] }, screen: { center: [0, 1.291, 0.038], size: [0.5, 0.375], tilt: -0.5, corner: 0.022 } },
-    { x: -4.2, color: 0xef5dff, title: 'TURBO DUST', url: PROP_URL.arcade1, marquee: { center: [0, 1.78, 0.225], size: [0.61, 0.17] }, screen: { center: [0, 1.2627, 0.099], size: [0.548, 0.408], tilt: -0.37, corner: 0.028 } },
+    { which: 'clean', x: -5.2, color: 0xa3f7bf, title: 'CLEAN SWEEP', url: PROP_URL.arcade2, marquee: { center: [0, 1.785, 0.152], size: [0.56, 0.19] }, screen: { center: [0, 1.291, 0.038], size: [0.5, 0.375], tilt: -0.5, corner: 0.022 } },
+    { which: 'dust', x: -4.2, color: 0xef5dff, title: 'DUST DYNASTY', url: PROP_URL.arcade1, marquee: { center: [0, 1.78, 0.225], size: [0.61, 0.17] }, screen: { center: [0, 1.2627, 0.099], size: [0.548, 0.408], tilt: -0.37, corner: 0.028 } },
   ] as const;
+  /** Where you lean in to play each cabinet: just in front of its screen. */
+  const arcadeView = Object.fromEntries(CABINETS.map((cab) => [cab.which, { at: new THREE.Vector3(cab.x, 1.27, -D + 0.75), normal: new THREE.Vector3(0, 0, 1) }])) as Record<'dust' | 'clean', { at: THREE.Vector3; normal: THREE.Vector3 }>;
   CABINETS.forEach((cab, k) => {
-    const { x, color: c, title } = cab;
+    const { x, color: c, title, which } = cab;
     const standIn = new THREE.Group();
     scene.add(standIn);
+    clickables.push({ obj: standIn, hit: { kind: 'arcade', which } });
     const body = lam(0x1b1c22);
     const art = lam(0xffffff, { map: arcadeSideTexture(hex(c)) });
     const part = (m: THREE.Mesh) => standIn.add(m);
@@ -1910,25 +1917,27 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     l.position.set(x, 1.4, -D + 1.6);
     scene.add(l);
 
-    // attract mode: title, a sprite running across, INSERT COIN blinking
+    // attract mode: title, a sprite, INSERT COIN blinking; six seconds in fifteen on the high score table
     const attract = canvasTexture(96, 72, () => {});
     const drawAttract = (t: number) => {
       const g = (attract.image as HTMLCanvasElement).getContext('2d')!;
       px(g, '#07060d', 0, 0, 96, 72);
-      // TURBO DUST spends a third of its loop on the HIGH SCORES table, like a real attract mode
-      if (k === 1 && highScores.rows.length && t % 15 > 10) {
+      const table = which === 'dust' ? highScores.dust : highScores.clean;
+      if (table && table.rows.length && t % 15 > 9) {
         g.fillStyle = hex(c);
         g.font = 'bold 8px monospace';
         g.textAlign = 'center';
-        g.fillText(highScores.title, 48, 11);
+        g.fillText(table.title, 48, 11);
         g.font = '7px monospace';
-        highScores.rows.slice(0, 5).forEach((r, i) => {
-          g.fillStyle = i === 0 ? '#ffd866' : '#f6f3ea';
+        const line = (r: { name: string; score: string }, i: number, y: number, color: string) => {
+          g.fillStyle = color;
           g.textAlign = 'left';
-          g.fillText(`${i + 1} ${r.name.toUpperCase().slice(0, 9)}`, 6, 24 + i * 10);
+          g.fillText(`${i ? `${i} ` : ''}${r.name.slice(0, 9)}`, 6, y);
           g.textAlign = 'right';
-          g.fillText(r.score, 90, 24 + i * 10);
-        });
+          g.fillText(r.score, 90, y);
+        };
+        table.rows.slice(0, 4).forEach((r, i) => line(r, i + 1, 24 + i * 10, i === 0 ? '#ffd866' : '#f6f3ea'));
+        if (table.you && Math.floor(t * 2) % 2 === 0) line(table.you, 0, 67, '#a3f7bf');
         attract.needsUpdate = true;
         return;
       }
@@ -1939,12 +1948,15 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       g.fillText(title.split(' ')[0], 48, 16);
       g.fillText(title.split(' ').slice(1).join(' '), 48, 28);
       const sx = Math.floor((t * 30 + k * 40) % 120) - 12;
-      if (k === 0) {
-        px(g, '#c9c6bb', sx, 44, 10, 5); px(g, '#c9c6bb', sx + 8, 41, 4, 4); px(g, '#ef5dff', sx - 4, 46, 4, 1); // rat on a board
-        px(g, '#ffd866', sx - 1, 50, 12, 2);
+      if (which === 'clean') {
+        // a broom sweeping a trail of dust off the screen
+        px(g, '#ffd866', sx + 6, 36, 2, 12); px(g, '#ff9f43', sx + 2, 47, 10, 4); // handle, bristles
+        for (let d = 1; d < 5; d++) px(g, '#8e88a8', sx + 12 + d * 5, 49 - (d % 2), 2, 2); // dust, swept ahead
       } else {
-        px(g, '#ef5dff', sx, 44, 12, 5); px(g, '#5ac8fa', sx + 3, 41, 5, 3); // car
-        for (let d = 1; d < 4; d++) px(g, 'rgba(255,216,102,' + (0.6 - d * 0.15) + ')', sx - d * 4, 47 + (d % 2), 3, 2); // dust
+        // a crown on a rising pile of dust
+        px(g, '#8e88a8', sx - 2, 46, 16, 5); px(g, '#a49fb2', sx + 1, 43, 10, 3);
+        px(g, '#ffd866', sx + 1, 38, 10, 4); px(g, '#ffd866', sx + 1, 35, 2, 3); px(g, '#ffd866', sx + 5, 35, 2, 3); px(g, '#ffd866', sx + 9, 35, 2, 3);
+        for (let d = 1; d < 4; d++) px(g, 'rgba(164,159,178,' + (0.7 - d * 0.18) + ')', sx + 4 + ((d * 7) % 6), 34 - d * 4, 2, 2); // dust rising
       }
       px(g, '#3a3650', 0, 52, 96, 1);
       if (Math.floor(t * 1.6) % 2 === 0) {
@@ -1967,6 +1979,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       if (!alive) return disposeScene(model);
       standIn.visible = false;
       scene.add(model);
+      clickables.push({ obj: model, hit: { kind: 'arcade', which } });
       let last = -1;
       screenTicks.push((t) => {
         const f = Math.floor(t * 8); // 8 fps, like the real thing
@@ -2433,9 +2446,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     setStats(next) {
       Object.assign(stats, next);
     },
-    setHighScores(title, rows) {
-      highScores.title = title;
-      highScores.rows = rows;
+    setHighScores(tables) {
+      highScores.dust = tables.dust;
+      highScores.clean = tables.clean;
     },
     pizza(open) {
       if (open) zoomT = 1;
@@ -2446,12 +2459,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     lean(target) {
       zoomT = 1;
       if (target) {
-        // up close to the kiosk glass, or to the framed photo behind the counter
-        const v = target === 'kiosk' ? kioskGlass : photoView;
+        // up close to the kiosk glass, the framed photo behind the counter, or a cabinet's screen
+        const v = target === 'kiosk' ? kioskGlass : target === 'photo' ? photoView : arcadeView[target === 'arcade-dust' ? 'dust' : 'clean'];
         if (!leanFrom) leanFrom = { p: tPos.clone(), t: tLook.clone() };
         ask = null;
         settleLook();
-        tPos.copy(v.at).addScaledVector(v.normal, target === 'kiosk' ? 0.42 : 0.72).setY(v.at.y + 0.04);
+        tPos.copy(v.at).addScaledVector(v.normal, target === 'kiosk' ? 0.42 : target === 'photo' ? 0.72 : 0.62).setY(v.at.y + 0.04);
         tLook.copy(v.at);
       } else if (leanFrom) {
         tPos.copy(leanFrom.p);

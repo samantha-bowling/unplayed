@@ -19,6 +19,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
 import { setNeonHum, setSfxMuted, sfx } from './engine/sfx';
 import { createPadReader, PAD } from './engine/gamepad';
+import { arcadeName, cleanTotal, dustTally, type AttractTables, type Board, type BoardRow, type CleanParts } from './lib/arcade';
+import { ArcadeCabinet, type ArcadeData } from './ui/ArcadeCabinet';
 import { BoxBack } from './ui/BoxBack';
 import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
 import { Catalog } from './ui/Catalog';
@@ -45,8 +47,11 @@ export interface StoreExperienceProps {
   onExit?: () => void;
   /** As the app's home: a "Classic view" button on the storefront and top bar, back to the old site. */
   onClassic?: () => void;
-  /** Dev preview only: exported library rows and a saved get-sales response, instead of the live ones. */
-  fixture?: { rows: UserGame[]; sales?: GetSalesResponse };
+  /**
+   * Dev preview only: exported library rows and a saved get-sales response, instead of the live ones;
+   * optionally sample leaderboards and clean score for the arcade cabinets (there's no sign-in there).
+   */
+  fixture?: { rows: UserGame[]; sales?: GetSalesResponse; arcade?: { dust?: Board; clean?: Board; cleanParts?: CleanParts; join?: ArcadeData['join'] } };
 }
 
 type Held = { item: StoreItem; via: 'shelf' | 'search' | 'pick' };
@@ -61,7 +66,7 @@ const EGG_LABELS: Record<EggId, string> = {
   bob: 'Bob',
   spinner: 'Strategy guides',
 };
-type Panel = 'none' | 'galaxy' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'pizza';
+type Panel = 'none' | 'galaxy' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'pizza' | 'arcade-dust' | 'arcade-clean';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -82,7 +87,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const stock = useStoreInventory({ demo, rows: fixture?.rows });
   const { inventory, status, isDemo } = stock;
   const { user } = useAuth();
-  const { profile } = useProfile();
+  const { profile, updateProfileAsync } = useProfile();
   const membership = useMemo(
     () =>
       inventory.total
@@ -95,18 +100,6 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         : null,
     [inventory, user?.id, profile],
   );
-  // the Turbo Dust cabinet's HIGH SCORES: the real dust leaderboard when it loads, your own hours until then
-  const board = useLeaderboardData('dust');
-  const highScores = useMemo(() => {
-    const top = (board.data ?? []).slice(0, 5);
-    if (top.length >= 3)
-      return {
-        title: 'TOP DUSTERS',
-        rows: top.map((e) => ({ name: e.is_anonymous || !e.username ? 'ANON' : e.username, score: e.dust_score >= 10000 ? `${(e.dust_score / 1000).toFixed(1)}K` : String(e.dust_score) })),
-      };
-    const mine = inventory.shelved.filter((i) => i.played).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, 5);
-    return { title: 'YOUR HOURS', rows: mine.map((i) => ({ name: i.title.replace(/[^\w ]/g, '').split(' ')[0], score: `${Math.round(i.playtimeMinutes / 60)}H` })) };
-  }, [board.data, inventory]);
   const sales = useStoreSales(inventory, isDemo, fixture?.sales);
   // the Dust page's two tables (signed in only): the back of house's cleaning log and dust jars
   const cleanQ = useCleanScoreBreakdowns();
@@ -122,6 +115,64 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         : null,
     };
   }, [isDemo, fixture, cleanQ.data, dustQ.data]);
+  // ---- the arcade: DUST DYNASTY (the dust leaderboard) and CLEAN SWEEP (the clean one), the same
+  // tables as the classic Leaderboard page, plus your own numbers for each cabinet's bonus round
+  const { data: dustRows, userRank: dustRank } = useLeaderboardData('dust');
+  const { data: cleanRows, userRank: cleanRank } = useLeaderboardData('clean');
+  const visibility = profile?.leaderboard_visibility ?? 'off';
+  // dev previews have no sign-in: their join choice lives here for the visit
+  const [previewJoin, setPreviewJoin] = useState<ArcadeData['join']>(fixture?.arcade?.join ?? 'none');
+  const arcade = useMemo<ArcadeData>(() => {
+    const live = !isDemo && !fixture && !!user;
+    const tally = dustTally(inventory, live && dustQ.data?.length ? dustQ.data : null);
+    const c = cleanQ.data;
+    const cleanParts: CleanParts | null = fixture?.arcade?.cleanParts ?? (live && c ? { conversion: c.backlogConversionScore, recency: c.recencyScore, depth: c.sessionDepthScore, diversity: c.diversityScore, streakDays: c.cleanStreakDays } : null);
+    const toBoard = (entries: typeof dustRows, userRank: number | null, kind: 'dust' | 'clean', mine: number | null): Board => {
+      const rows: BoardRow[] = (entries ?? []).slice(0, 10).map((e, i) => ({
+        rank: (kind === 'dust' ? e.ranking : e.clean_ranking) ?? i + 1,
+        name: e.is_anonymous || !e.username ? '???' : arcadeName(e.username),
+        score: kind === 'dust' ? e.dust_score : e.clean_score,
+        // the nightly snapshot keeps last time's dust rank; clean has no history
+        move: kind === 'dust' && e.previous_ranking != null && e.ranking != null ? e.previous_ranking - e.ranking : null,
+      }));
+      const rank = live && visibility !== 'off' ? userRank : null;
+      const own = rank ? (entries ?? []).find((e) => e.user_id === user?.id) : undefined;
+      const you: BoardRow | null = rank
+        ? { rank, name: 'YOU', score: own ? (kind === 'dust' ? own.dust_score : own.clean_score) : (mine ?? 0), move: own && kind === 'dust' && own.previous_ranking != null && own.ranking != null ? own.previous_ranking - own.ranking : null }
+        : null;
+      return { rows, you };
+    };
+    const dust = fixture?.arcade?.dust ?? toBoard(dustRows, dustRank, 'dust', tally.total);
+    const clean = fixture?.arcade?.clean ?? toBoard(cleanRows, cleanRank, 'clean', cleanParts ? cleanTotal(cleanParts) : null);
+    // joining: asked once, on whichever cabinet you play first; never again once you've said no
+    const join: ArcadeData['join'] = fixture ? previewJoin : !live || !profile ? 'none' : visibility !== 'off' ? 'joined' : profile.leaderboard_prompt_shown || profile.leaderboard_opted_out_explicitly ? 'watching' : 'ask';
+    return {
+      dust,
+      clean,
+      tally,
+      cleanParts,
+      name: arcadeName(profile?.profile_username || profile?.steam_name || 'YOU', 10),
+      join,
+      setJoin: async (v) => {
+        if (fixture) return setPreviewJoin(v === 'off' ? 'watching' : 'joined');
+        await updateProfileAsync({ leaderboard_visibility: v, leaderboard_prompt_shown: true, ...(v === 'off' ? { leaderboard_opted_out_explicitly: true } : {}) });
+      },
+    };
+  }, [isDemo, fixture, user, inventory, dustQ.data, cleanQ.data, dustRows, dustRank, cleanRows, cleanRank, visibility, profile, updateProfileAsync, previewJoin]);
+  // what the two cabinets show between plays: the top of each board (your own hours if the dust board is empty)
+  const highScores = useMemo<AttractTables>(() => {
+    const line = (r: BoardRow, dust: boolean) => ({ name: r.name, score: dust && r.score >= 10000 ? `${(r.score / 1000).toFixed(1)}K` : String(r.score) }); // no commas: the cabinet's screen is narrow
+    const dust = arcade.dust.rows.length >= 3
+      ? { title: 'HIGH SCORES', rows: arcade.dust.rows.slice(0, 4).map((r) => line(r, true)), you: arcade.dust.you ? line(arcade.dust.you, true) : null }
+      : {
+          title: 'YOUR HOURS',
+          rows: inventory.shelved.filter((i) => i.played).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, 4).map((i) => ({ name: arcadeName(i.title.split(' ')[0], 9), score: `${Math.round(i.playtimeMinutes / 60)}H` })),
+          you: null,
+        };
+    const clean = arcade.clean.rows.length >= 3 ? { title: 'CLEANEST', rows: arcade.clean.rows.slice(0, 4).map((r) => line(r, false)), you: arcade.clean.you ? line(arcade.clean.you, false) : null } : null;
+    return { dust, clean };
+  }, [arcade, inventory]);
+
   const canGame = useMemo(() => webglAvailable(), []);
   const [mode, setMode] = useState<'game' | 'lite'>(() => forcedMode ?? defaultMode());
   const [held, setHeld] = useState<Held | null>(null);
@@ -298,6 +349,18 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         api.current?.leaveBacklog();
       } else if (hit.kind === 'front-exit') {
         api.current?.exitToFront();
+      } else if (hit.kind === 'arcade') {
+        // lean in to the cabinet, then its screen takes over (like the kiosk)
+        setHeld(null);
+        setPanel('none');
+        api.current?.lean(hit.which === 'dust' ? 'arcade-dust' : 'arcade-clean');
+        sfx.drawer(); // the coin going in
+        say([
+          hit.which === 'dust'
+            ? pick(["That one's rigged. Highest score wins, and the score is how much you haven't played.", 'Dust Dynasty. Bob says he holds the record. Bob is not on the board.', `It costs a quarter. You've got ${inventory.shelved.filter((i) => !i.played).length} games you haven't opened. Go ahead.`])
+            : pick(['Clean Sweep. Somebody plays their games. Weird.', "The clean one. Nobody plays it. That's kind of the joke.", 'High score is a clean shelf. Good luck.']),
+        ]);
+        window.setTimeout(() => setPanel(hit.which === 'dust' ? 'arcade-dust' : 'arcade-clean'), prefersReducedMotion() ? 0 : 650);
       } else if (hit.kind === 'pizza') {
         // the lid goes up, then you lean over the box: the pie chart takes over
         setHeld(null);
@@ -415,6 +478,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       setPanel((p) => {
         if (p === 'photo') api.current?.lean(null);
         if (p === 'pizza') api.current?.pizza(false);
+        if (p === 'arcade-dust' || p === 'arcade-clean') api.current?.lean(null);
         return p === 'catalog' ? p : 'none';
       });
       setHeld((h) => {
@@ -447,7 +511,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onSay={say}
           onHit={onHit}
           apiRef={api}
-          inputBlocked={panel === 'ask' || panel === 'catalog'}
+          inputBlocked={panel === 'ask' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean'}
           overlay={panel === 'catalog' ? 'catalog' : panel !== 'none' || held ? 'panel' : 'none'}
           highScores={highScores}
           libraryStats={libraryStats}
@@ -514,6 +578,16 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
               api.current?.lean(null);
               setPanel('none');
               say(['Find anything? No? Cool.']);
+            }}
+          />
+        )}
+        {(panel === 'arcade-dust' || panel === 'arcade-clean') && (
+          <ArcadeCabinet
+            which={panel === 'arcade-dust' ? 'dust' : 'clean'}
+            data={arcade}
+            onClose={() => {
+              api.current?.lean(null);
+              setPanel('none');
             }}
           />
         )}
@@ -650,7 +724,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
 /** What the cursor (or the controller's reticle) is over, for the label at the top of the screen. */
 const hitLabel = (h: InteriorHit): string | null =>
-  h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+  h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
 
 const VIEWS: Array<[ViewName, string]> = [
   ['entrance', 'Entrance'],
@@ -680,7 +754,7 @@ function GameCanvas({
 }: {
   libraryStats: LibraryStats;
   onClassic?: () => void;
-  highScores: { title: string; rows: Array<{ name: string; score: string }> };
+  highScores: AttractTables;
   closed: boolean;
   inventory: Inventory;
   ready: boolean;
@@ -732,7 +806,7 @@ function GameCanvas({
   const deals = useMemo(() => sales.items.map((d) => ({ item: d.item, discountPercent: d.sale.discountPercent })), [sales]);
   const latest = useRef({ onSay, onHit, inputBlocked, deals, highScores });
   latest.current = { onSay, onHit, inputBlocked, deals, highScores };
-  useEffect(() => apiRef.current?.setHighScores(highScores.title, highScores.rows), [highScores, apiRef]);
+  useEffect(() => apiRef.current?.setHighScores(highScores), [highScores, apiRef]);
   useEffect(() => apiRef.current?.setStats(libraryStats), [libraryStats, apiRef]);
 
   // renderer + storefront
@@ -794,7 +868,7 @@ function GameCanvas({
     });
     exteriorRef.current = null;
     apiRef.current = interior;
-    interior.setHighScores(latest.current.highScores.title, latest.current.highScores.rows);
+    interior.setHighScores(latest.current.highScores);
     r.setStage(interior);
     if (firstTime) {
       setPlace('inside');
