@@ -13,6 +13,19 @@ interface Props {
   arcade: ArcadeData;
   signedIn: boolean;
   onSignIn: () => void;
+  /** Members with Steam linked: check Steam for games bought since (the same import as the first one). */
+  steam?: { lastSync: string | null; busy: boolean; onSync: () => void };
+}
+
+function ago(iso: string | null) {
+  if (!iso) return 'never';
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (!Number.isFinite(mins)) return 'never';
+  if (mins < 2) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const h = Math.round(mins / 60);
+  if (h < 36) return `${h} hr ago`;
+  return `${Math.round(h / 24)} days ago`;
 }
 
 const BOARD_LABEL = { public: 'PUBLIC', anonymous: 'ANON ???', off: 'NOT ON THE BOARDS' } as const;
@@ -22,7 +35,7 @@ const NEXT_BOARD = { public: 'anonymous', anonymous: 'off', off: 'public' } as c
  * The store's Options, like a game's pause menu (top bar, Esc, or Start on a controller): the classic
  * site first, then what was scattered around (sound, the arcade name), controls, and signing in or out.
  */
-export function OptionsMenu({ onClose, onClassic, muted, onMuted, arcade, signedIn, onSignIn }: Props) {
+export function OptionsMenu({ onClose, onClassic, muted, onMuted, arcade, signedIn, onSignIn, steam }: Props) {
   const { signOut } = useAuth();
   const [storeHome, setStoreHome] = useState(() => getHomeView() === 'store');
   const [controls, setControls] = useState(false);
@@ -83,6 +96,21 @@ export function OptionsMenu({ onClose, onClassic, muted, onMuted, arcade, signed
             >
               <span>Leaderboard name</span>
               <span className={value}>{saving ? '…' : arcade.board === 'public' ? arcade.name : BOARD_LABEL[arcade.board]}</span>
+            </button>
+          )}
+          {steam && (
+            <button
+              className={row}
+              disabled={steam.busy}
+              onClick={() => {
+                sfx.blip();
+                steam.onSync();
+              }}
+            >
+              <span>
+                Steam library <span className="text-xs text-[#5b5a55]">· synced {ago(steam.lastSync)}</span>
+              </span>
+              <span className={value}>{steam.busy ? 'SYNCING…' : 'SYNC ↻'}</span>
             </button>
           )}
           <button className={row} onClick={() => setControls((c) => !c)} aria-expanded={controls}>
