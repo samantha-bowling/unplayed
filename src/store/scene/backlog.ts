@@ -392,38 +392,103 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const cartonM = lam(fc(0xffffff, f * 0.8), { map: ft(cartonTex, f) });
     const carton = (x: number, y: number, z: number, ry: number) => box(0.5, 0.36, 0.4, cartonM, x, y + 0.18, z, ry);
 
-    // the store's gondolas, two rows running off toward the far wall, this year's boxes face out
+    // ---- Era-specific gondola & architectural floorplans (keeping DOOR_X inchworm lane, Bob spots & Madame Poussière clear)
     const peg = ft(basePeg, f);
     const lamTex = ft(baseLam, f);
     let k = 0;
-    [-2.7, 1.9].forEach((gx) => {
-      const L = 2.4;
-      for (let seg = 0; seg < 2; seg++) {
-        const zc = -2.6 - seg * (L + 0.5) - L / 2;
-        box(0.5, 1.9, L, lam(0xffffff, { map: repeatOf(peg, L / 0.5, 1.9 / 0.5) }), gx, 0.95, zc);
-        box(0.92, 1.95, 0.06, lam(fc(0x5d5a68, f)), gx, 0.975, zc + L / 2 + 0.03);
-        block([gx - 0.47, gx + 0.47, zc - L / 2, zc + L / 2 + 0.07]);
-        for (let sh = 0; sh < 5; sh++) {
-          const y = 0.2 + sh * 0.36;
-          box(0.9, 0.03, L, lam(0xffffff, { map: repeatOf(lamTex, 1, L / 0.6) }), gx, y, zc);
-          [-1, 1].forEach((side) => {
-            for (let b = 0; b < 11; b++) {
-              // further back, more of the facings stand empty
-              if (rnd() < 0.1 + f * 0.35) continue;
-              const item = stock[k++ % stock.length];
-              const bz = zc - L / 2 + 0.12 + b * 0.21;
-              gameBox(item, gx + side * 0.4, y + 0.015, bz, side > 0 ? Math.PI / 2 : -Math.PI / 2);
-            }
-          });
-        }
+    const placeGondola = (gx: number, zc: number, ry = 0, tiers = 5, L = 2.4) => {
+      const H = 0.2 + tiers * 0.36 - 0.1;
+      const g = new THREE.Group();
+      g.position.set(gx, 0, zc);
+      g.rotation.y = ry;
+      room.add(g);
+      const gMesh = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, rY = 0) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        m.rotation.y = rY;
+        g.add(m);
+        return m;
+      };
+      gMesh(boxGeo(0.5, H, L), lam(0xffffff, { map: repeatOf(peg, L / 0.5, H / 0.5) }), 0, H / 2, 0);
+      gMesh(boxGeo(0.92, H + 0.05, 0.06), lam(fc(0x5d5a68, f)), 0, (H + 0.05) / 2, L / 2 + 0.03);
+      // Conservative AABB collision footprint for straight or angled gondolas
+      const hw = 0.47 * Math.abs(Math.cos(ry)) + (L / 2 + 0.05) * Math.abs(Math.sin(ry));
+      const hd = 0.47 * Math.abs(Math.sin(ry)) + (L / 2 + 0.05) * Math.abs(Math.cos(ry));
+      block([gx - hw, gx + hw, zc - hd, zc + hd]);
+      for (let sh = 0; sh < tiers; sh++) {
+        const y = 0.2 + sh * 0.36;
+        gMesh(boxGeo(0.9, 0.03, L), lam(0xffffff, { map: repeatOf(lamTex, 1, L / 0.6) }), 0, y, 0);
+        [-1, 1].forEach((side) => {
+          for (let b = 0; b < 11; b++) {
+            if (rnd() < 0.1 + f * 0.35) continue;
+            const item = stock[k++ % stock.length];
+            const bz = -L / 2 + 0.12 + b * 0.21;
+            const m = gameBox(item, 0, 0, 0, side > 0 ? Math.PI / 2 : -Math.PI / 2);
+            room.remove(m);
+            m.position.set(side * 0.4, y + 0.015 + 0.12, bz);
+            g.add(m);
+          }
+        });
       }
-      // a hanging aisle sign, in the store's style, tinted by this year's dominant genre
-      const SZ = -2.6 - 2.4 - 0.25;
-      const signHex = '#' + genreCol.getHexString();
-      const sign = add(planeGeo(1.1, 0.4), new THREE.MeshBasicMaterial({ map: ft(aisleSignTexture(`AISLE ${year}`, signHex), f * 0.85) }), gx, 2.2, SZ);
-      sign.rotation.z = f * 0.12 * (gx < 0 ? 1 : -1); // further back, the signs hang crooked
-      [-0.42, 0.42].forEach((dx) => box(0.012, ROOM.h - 2.4, 0.012, lam(0x8a8794), gx + dx, (2.4 + ROOM.h) / 2, SZ));
-    });
+      return g;
+    };
+
+    const signHex = '#' + genreCol.getHexString();
+    const SZ = -2.6 - 2.4 - 0.25;
+    if (era === 'receiving') {
+      // Open Staging Floor: front-left gondola removed for an angled unloading pallet staging bay
+      placeGondola(-2.7, -6.7, 0, 5);
+      placeGondola(1.9, -3.8, 0, 5);
+      placeGondola(1.9, -6.7, 0, 5);
+      // Angled staging pallet in the open front-left bay (clear of Hero Pedestal, return slots & inchworm lane)
+      const sx = -2.8;
+      const sz = -4.1;
+      const sry = 0.28;
+      block([sx - 0.62, sx + 0.62, sz - 0.62, sz + 0.62]);
+      box(1.1, 0.12, 1.0, lam(fc(0x9a7a52, f)), sx, 0.06, sz, sry);
+      for (let i = 0; i < 2; i++) {
+        carton(sx - 0.22 * Math.cos(sry), 0.12 + i * 0.36, sz + 0.22 * Math.sin(sry), sry);
+        carton(sx + 0.24 * Math.cos(sry), 0.12 + i * 0.36, sz - 0.24 * Math.sin(sry), sry + 0.08);
+      }
+      box(1.12, 0.76, 0.86, new THREE.MeshLambertMaterial({ color: 0xe8f0f4, transparent: true, opacity: 0.3, depthWrite: false }), sx, 0.5, sz, sry);
+      [-2.7, 1.9].forEach((gx) => {
+        const sign = add(planeGeo(1.1, 0.4), new THREE.MeshBasicMaterial({ map: ft(aisleSignTexture(`AISLE ${year}`, signHex), f * 0.85) }), gx, 2.2, SZ);
+        sign.rotation.z = f * 0.12 * (gx < 0 ? 1 : -1);
+        [-0.42, 0.42].forEach((dx) => box(0.012, ROOM.h - 2.4, 0.012, lam(0x8a8794), gx + dx, (2.4 + ROOM.h) / 2, SZ));
+      });
+    } else if (era === 'clearance') {
+      // Cross-Aisle & Angled Clearance Islands: staggered liquidation floor
+      placeGondola(-2.95, -3.85, 0.12, 5, 2.2);
+      placeGondola(-2.75, -6.95, -0.18, 5, 2.2);
+      placeGondola(2.0, -3.85, -0.16, 5, 2.2);
+      placeGondola(1.9, -6.95, 0.14, 5, 2.2);
+      [-2.85, 1.95].forEach((gx) => {
+        const sign = add(planeGeo(1.1, 0.4), new THREE.MeshBasicMaterial({ map: ft(aisleSignTexture(`AISLE ${year}`, signHex), f * 0.85) }), gx, 2.2, SZ);
+        sign.rotation.z = f * 0.12 * (gx < 0 ? 1 : -1);
+        [-0.42, 0.42].forEach((dx) => box(0.012, ROOM.h - 2.4, 0.012, lam(0x8a8794), gx + dx, (2.4 + ROOM.h) / 2, SZ));
+      });
+    } else {
+      // Archive Vault: taller 6-tier high-stack gondolas pulled slightly inward + structural concrete pilasters & steel ceiling crossbeams
+      [-2.55, 1.65].forEach((gx) => {
+        placeGondola(gx, -3.8, 0, 6);
+        placeGondola(gx, -6.7, 0, 6);
+        const sign = add(planeGeo(1.1, 0.4), new THREE.MeshBasicMaterial({ map: ft(aisleSignTexture(`AISLE ${year}`, signHex), f * 0.85) }), gx, 2.38, SZ);
+        sign.rotation.z = f * 0.14 * (gx < 0 ? 1 : -1);
+        [-0.42, 0.42].forEach((dx) => box(0.012, ROOM.h - 2.55, 0.012, lam(0x8a8794), gx + dx, (2.55 + ROOM.h) / 2, SZ));
+      });
+      const concrete = lam(fc(0x8a8690, f));
+      const steelBeam = lam(fc(0x4a4852, f));
+      // Pilasters at z = -2.85 and -7.85: clear of return slots (-1.9/-4.2/-6.5/-8.8), Madame Poussière (-3.9/-5.2/-9.6) & posters (-2.15)
+      [-2.85, -7.85].forEach((pz) => {
+        box(0.34, ROOM.h, 0.34, concrete, -ROOM.w / 2 + 0.17, ROOM.h / 2, pz);
+        box(0.34, ROOM.h, 0.34, concrete, ROOM.w / 2 - 0.17, ROOM.h / 2, pz);
+        block([-ROOM.w / 2, -ROOM.w / 2 + 0.36, pz - 0.19, pz + 0.19]);
+        block([ROOM.w / 2 - 0.36, ROOM.w / 2, pz - 0.19, pz + 0.19]);
+        // Exposed overhead steel I-beam framing the vault ceiling
+        box(ROOM.w - 0.68, 0.24, 0.22, steelBeam, 0, ROOM.h - 0.12, pz);
+        box(ROOM.w - 0.68, 0.04, 0.3, steelBeam, 0, ROOM.h - 0.24, pz);
+      });
+    }
 
     // the return-slot wall: brushed-steel drops set into the left wall, every one of them full;
     // what came back piles up under each slot and nobody reshelved it
@@ -707,7 +772,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.font = 'bold 11px monospace';
         g.fillText(`FRESH ${year}`, w / 2, 38);
       });
-      add(planeGeo(0.76, 0.38), lam(0xffffff, { map: burstTex }), -2.7, 1.48, -2.56);
+      add(planeGeo(0.76, 0.38), lam(0xffffff, { map: burstTex }), 1.9, 1.48, -2.56);
     }
 
     // Era 2: CLEARANCE ANNEX — red/yellow sale endcap signs + open Bargain Dump Bin in front of right gondola
@@ -727,8 +792,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.fillText(`ALL ${year} STOCK`, w / 2, 51);
       });
       const saleMat = lam(fc(0xffffff, f * 0.6), { map: ft(saleTex, f * 0.7) });
-      [-2.7, 1.9].forEach((gx) => {
-        const m = add(planeGeo(0.76, 0.44), saleMat, gx, 1.48, -2.56);
+      // Hang the two clearance banners cleanly from the ceiling above the front angled islands
+      [[-2.95, 0.12], [2.0, -0.16]].forEach(([gx, ry]) => {
+        const m = add(planeGeo(0.76, 0.44), saleMat, gx, 2.28, -2.55, ry);
         m.rotation.z = (gx < 0 ? -1 : 1) * 0.05;
       });
       // Open cardboard Bargain Dump Bin right in front of the right gondola (clear of Bob & doorway)
