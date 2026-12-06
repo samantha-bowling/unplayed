@@ -1,6 +1,6 @@
 
 import { safeStorage } from '@/lib/safe-storage';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
 import { Helmet } from "react-helmet-async";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
@@ -38,13 +38,11 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { RefreshCw, Import, AlertCircle, Clock } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { devWarn } from '../lib/dev-log';
+import { getImportState, resetImport, startImport, subscribeImport } from '@/lib/library-import';
 
 const Index = () => {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [onboardingModalOpen, setOnboardingModalOpen] = useState(false);
-  const [isImporting, setIsImporting] = useState(false);
-  const [importProgress, setImportProgress] = useState<string>("Preparing to import...");
-  const [importPercentage, setImportPercentage] = useState(0);
   
   const isMounted = useIsMounted();
   const navigate = useNavigate();
@@ -70,22 +68,71 @@ const Index = () => {
     cleanTier: unplayedData?.cleanTier || null
   };
 
+  // The Steam library import: the shared one (lib/library-import), which also starts on its own
+  // right after Steam is linked and once a day on a visit (LibraryAutoImport). Progress is real: the
+  // count of your games as they land.
+  const importState = useSyncExternalStore(subscribeImport, getImportState);
+  const myImport = user && importState.userId === user.id ? importState : null;
+  const isImporting = myImport?.phase === 'running' && !myImport.quiet;
+  const importSpan = myImport?.total != null ? myImport.total - myImport.before : null;
+  const importLanded = myImport ? myImport.shelved - myImport.before : 0;
+  const importPercentage = importSpan ? Math.max(5, Math.min(100, Math.round((importLanded / importSpan) * 100))) : 5;
+  const importProgress = importSpan ? `Importing: ${importLanded.toLocaleString()} of ${importSpan.toLocaleString()} games` : "Asking Steam for your library...";
+
+  const importSteamLibrary = () => {
+    if (!user || !profile?.steam_id) {
+      toast.error("Steam account not linked");
+      return;
+    }
+    void startImport({ userId: user.id, steamId: profile.steam_id });
+  };
+
+  // how a (non-quiet) import ended
+  useEffect(() => {
+    if (!myImport || myImport.quiet) return;
+    const added = myImport.shelved - myImport.before;
+    if (myImport.phase === 'done') {
+      toast.success(added > 0 ? `Imported ${added.toLocaleString()} game${added === 1 ? '' : 's'} from Steam` : "Your library is up to date", {
+        description: "Your dashboard will update shortly.",
+      });
+      refreshProfile(true);
+      resetImport();
+    } else if (myImport.phase === 'empty') {
+      toast.error("Steam sent back an empty library", {
+        description: "Set Game details to Public in Steam (Profile > Edit Profile > Privacy Settings), then import again.",
+      });
+      resetImport();
+    } else if (myImport.phase === 'late') {
+      toast.warning(`${added.toLocaleString()} games made it so far`, { description: "The rest is still on its way. Import again to pick up where it stopped." });
+      resetImport();
+    } else if (myImport.phase === 'error') {
+      toast.error(`Import failed: ${myImport.error ?? 'please try again'}`);
+      resetImport();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myImport?.phase]);
+
   // Check if we should show onboarding modal
   useEffect(() => {
     // Skip while loading or after a failed fetch: the empty placeholder data
     // returned in those states does not mean the library is empty.
     if (user && profile?.steam_id && !dataLoading && !dataError && safeData.totalGames === 0 && !isImporting) {
-      // Check if user has dismissed the onboarding modal
-      try {
-        const dismissed = safeStorage.get('unplayed_onboarding_dismissed');
-        if (!dismissed) {
+      // The import starts on its own once Steam is linked (LibraryAutoImport): give it a moment, and
+      // only offer the modal if nothing started (it failed earlier this session, say).
+      const t = window.setTimeout(() => {
+        if (getImportState().phase !== 'idle') return;
+        try {
+          const dismissed = safeStorage.get('unplayed_onboarding_dismissed');
+          if (!dismissed) {
+            setOnboardingModalOpen(true);
+          }
+        } catch (error) {
+          devWarn('Failed to check onboarding preference:', error);
+          // Show modal anyway if localStorage fails
           setOnboardingModalOpen(true);
         }
-      } catch (error) {
-        devWarn('Failed to check onboarding preference:', error);
-        // Show modal anyway if localStorage fails
-        setOnboardingModalOpen(true);
-      }
+      }, 3000);
+      return () => window.clearTimeout(t);
     }
   }, [user, profile?.steam_id, dataLoading, dataError, safeData.totalGames, isImporting]);
 
@@ -128,88 +175,6 @@ const Index = () => {
     }
   };
   
-  // Function to import Steam library with progress updates
-  const importSteamLibrary = async () => {
-    if (!profile?.steam_id) {
-      toast.error("Steam account not linked");
-      return;
-    }
-    
-    // Start import process
-    setIsImporting(true);
-    setImportProgress("Connecting to Steam...");
-    setImportPercentage(10);
-    
-    toast.loading("Importing your Steam library...", {
-      description: "This may take a few minutes for large libraries."
-    });
-    
-    try {
-      // Call import-library edge function directly via Supabase
-      const data = await callSupabaseFunction('import-library', {
-        steamId: profile.steam_id,
-      });
-
-      
-      
-      // If the server is processing in the background
-      if (data.processing === "background") {
-        // Show progress updates to user
-        setImportProgress("Fetching game details...");
-        setImportPercentage(30);
-        
-        // Poll for completion status or simulate progress
-        let progressCounter = 30;
-        const progressInterval = setInterval(() => {
-          progressCounter += 5;
-          if (progressCounter >= 90) {
-            clearInterval(progressInterval);
-          }
-          setImportPercentage(progressCounter);
-          setImportProgress(`Processing games (${progressCounter}%)...`);
-        }, 2000);
-        
-        // Wait a reasonable amount of time, then assume processing is done
-        // In a production app, you'd poll a status endpoint instead
-        setTimeout(() => {
-          clearInterval(progressInterval);
-          setImportPercentage(100);
-          setImportProgress("Import complete!");
-          toast.success(`Steam library import completed!`, {
-            description: "Your dashboard will update shortly."
-          });
-          
-          refreshAllData();
-          refreshProfile(true);
-          
-          setTimeout(() => {
-            setIsImporting(false);
-          }, 1000);
-        }, 20000);
-      } else {
-        toast.success(`Successfully imported ${data.imported || 0} games!`, {
-          description: "Your dashboard will update shortly."
-        });
-        
-        setImportPercentage(100);
-        setImportProgress("Import complete!");
-        
-        refreshAllData();
-        refreshProfile(true);
-        
-        setTimeout(() => {
-          setIsImporting(false);
-        }, 1000);
-      }
-    } catch (err) {
-      console.error("Import failed", err);
-      toast.error(`Import failed: ${err.message}`);
-      setIsImporting(false);
-      setImportProgress("Import failed");
-      setImportPercentage(0);
-    }
-  };
-
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
