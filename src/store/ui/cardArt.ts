@@ -10,6 +10,7 @@ const MINT = '#a3f7bf';
 const PINK = '#ef5dff';
 const AMBER = '#ffd866';
 const INK = '#1b1430';
+export const SIGNATURE_FONT = '"Cedarville Cursive"';
 
 function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   g.beginPath();
@@ -218,8 +219,8 @@ export function drawCard(g: CanvasRenderingContext2D, m: Membership, side: 'fron
       g.stroke();
     }
     g.fillStyle = '#1d3f8a';
-    g.font = 'italic 28px "Brush Script MT", "Segoe Script", cursive';
-    g.fillText(m.name.slice(0, 24), 44, 142);
+    // signed in ballpoint (Cedarville Cursive, loaded with the page's fonts; the card view waits for it)
+    fitText(g, m.name, 44, 142, 352, 30, `${SIGNATURE_FONT}, "Segoe Script", "Brush Script MT", cursive`);
     g.fillStyle = '#c9c3d8';
     g.font = '11px "IBM Plex Mono", monospace';
     g.fillText('AUTHORIZED SIGNATURE', 30, 170);

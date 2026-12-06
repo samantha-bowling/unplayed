@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Membership } from '../lib/membership';
 import { sfx } from '../engine/sfx';
-import { drawCard, H, W } from './cardArt';
+import { drawCard, H, SIGNATURE_FONT, W } from './cardArt';
 
 /** A 90s rental-store membership card, drawn on a canvas so the same pixels are the share image. */
 export function MembershipCard({ membership, onClose }: { membership: Membership; onClose: () => void }) {
@@ -35,8 +35,9 @@ export function MembershipCard({ membership, onClose }: { membership: Membership
       drawCard(g, membership, side, photo);
     };
     draw();
-    // redraw once the store's fonts are in
+    // redraw once the store's fonts are in (a canvas doesn't ask for fonts itself, so the signature's is loaded by name)
     document.fonts?.ready.then(draw);
+    document.fonts?.load(`30px ${SIGNATURE_FONT}`).then(draw, () => undefined);
     return () => {
       live = false;
     };
