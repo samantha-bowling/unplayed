@@ -30,6 +30,7 @@ import { prefersReducedMotion } from './engine/timeOfDay';
 import { SpeechBubble } from './ui/SpeechBubble';
 import { GalaxyView } from './ui/GalaxyView';
 import { PizzaChart } from './ui/PizzaChart';
+import { FortuneCard } from './ui/FortuneCard';
 import { useCleanScoreBreakdowns } from '@/hooks/use-clean-score-breakdowns';
 import { useDustBreakdowns } from '@/hooks/use-dust-breakdowns';
 import type { LibraryStats } from './lib/libraryStats';
@@ -68,7 +69,7 @@ const EGG_LABELS: Record<EggId, string> = {
   bob: 'Bob',
   spinner: 'Strategy guides',
 };
-type Panel = 'none' | 'galaxy' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
+type Panel = 'none' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -377,6 +378,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           pizzaSeen.current = true;
           say(['(intercom) That pizza was delivered in 2019.', "(intercom) Slices are what you haven't opened. Bob says it's his. It's yours."]);
         }
+      } else if (hit.kind === 'fortune') {
+        setHeld(null);
+        hit.act?.();
+        setPanel('fortune');
+        say(['(intercom, faintly) Oh no. Not Madame Poussière.', '(intercom, faintly) She charged Bob fifty cents once.']);
       } else if (hit.kind === 'telescope') {
         setHeld(null);
         sfx.knock();
@@ -638,6 +644,17 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           />
         )}
         {panel === 'card' && membership && <MembershipCard membership={membership} onClose={() => setPanel('none')} />}
+        {panel === 'fortune' && (
+          <FortuneCard
+            inventory={inventory}
+            onPick={(item) => {
+              setPanel('none');
+              setHeld({ item, via: 'shelf' });
+              say([`(intercom, faintly) Madame Poussière picked ${item.title}?`, '(intercom, faintly) Better listen to her. She gets weird if you ignore it.']);
+            }}
+            onClose={() => setPanel('none')}
+          />
+        )}
         {panel === 'galaxy' && (
           <GalaxyView
             inventory={inventory}
@@ -761,7 +778,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
 /** What the cursor (or the controller's reticle) is over, for the label at the top of the screen. */
 const hitLabel = (h: InteriorHit): string | null =>
-  h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+  h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
 
 const VIEWS: Array<[ViewName, string]> = [
   ['entrance', 'Entrance'],
