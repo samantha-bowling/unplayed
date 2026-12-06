@@ -36,6 +36,10 @@ export interface ToyOptions {
   obstacles: Rect[];
   /** The inchworm's lane: down the line of doorways, x, from z0 (front) to z1 (back), world z. */
   lane: { x: number; z0: number; z1: number };
+  /** World-z offset of room 0 (e.g. -BACKLOG_LOBBY_D when preceded by the Liminal Lobby). */
+  zOffset?: number;
+  /** Optional custom placement for Madame Poussière (e.g. permanently stationed in the Liminal Lobby). */
+  fortunePlacement?: { parent: THREE.Group; x: number; z: number; ry: number; blockRect: Rect };
 }
 
 /** The intercom barely reaches back here. */
@@ -54,7 +58,8 @@ export function addBacklogToys(o: ToyOptions) {
     parent.add(m);
     return m;
   };
-  const block = (ri: number, r: Rect) => o.obstacles.push([r[0], r[1], r[2] - ri * o.roomDepth, r[3] - ri * o.roomDepth]);
+  const zOff = o.zOffset ?? 0;
+  const block = (ri: number, r: Rect) => o.obstacles.push([r[0], r[1], r[2] + zOff - ri * o.roomDepth, r[3] + zOff - ri * o.roomDepth]);
   /** Sam's model in place of the stand-in when it lands: scaled evenly to height h (its own proportions), centred, base on the floor, front +z turned by `turn`. */
   const model = (name: string, holder: THREE.Object3D, standIn: THREE.Object3D, h: number, turn = 0, onLand?: () => void) => {
     void loadProp(`${import.meta.env.BASE_URL}models/props/${name}.glb`, { place: { at: [0, 0], height: h, rotateY: turn } }).then((m) => {
@@ -243,7 +248,7 @@ export function addBacklogToys(o: ToyOptions) {
         foot[2] = z0 - 0.1;
         foot[3] = z1 + 0.1;
         // dustier the deeper it goes, on top of each genre's own sealed dust
-        const room = Math.max(0, Math.min(N - 1, Math.floor(-(z0 + z1) / 2 / o.roomDepth)));
+        const room = Math.max(0, Math.min(N - 1, Math.floor((zOff - (z0 + z1) / 2) / o.roomDepth)));
         if (room !== lastRoom) {
           lastRoom = room;
           const f = o.fade(room);
@@ -279,16 +284,17 @@ export function addBacklogToys(o: ToyOptions) {
     }
   }
 
-  // ---- DUSTRADAMUS: a fortune machine against the right-hand wall. Six dials, one per Library DNA
-  // dimension; drop a coin and they spin up to your scores, the ball lights, and it reads you.
+  // ---- MADAME POUSSIÈRE: fortune teller cabinet (permanently stationed in the Liminal Lobby when provided)
   {
     const dna = buildMembership(o.inventory, {}).dna;
-    const room = rooms[fortuneRoom];
+    const fp = o.fortunePlacement;
+    const room = fp ? fp.parent : rooms[fortuneRoom];
     const holder = new THREE.Group();
-    holder.position.set(3.95, 0, fortuneZ);
-    holder.rotation.y = -Math.PI / 2; // facing into the room
+    holder.position.set(fp ? fp.x : 3.95, 0, fp ? fp.z : fortuneZ);
+    holder.rotation.y = fp ? fp.ry : -Math.PI / 2;
     room.add(holder);
-    block(fortuneRoom, [3.4, 4.5, fortuneZ - 0.55, fortuneZ + 0.55]);
+    if (fp) o.obstacles.push(fp.blockRect);
+    else block(fortuneRoom, [3.4, 4.5, fortuneZ - 0.55, fortuneZ + 0.55]);
     const standIn = new THREE.Group();
     holder.add(standIn);
     const wood = lam(0x6a1f2a);
@@ -424,7 +430,7 @@ export function addBacklogToys(o: ToyOptions) {
   const PR = 4.2; // the room's radius
   const WALL_H = 2.2;
   const PASSAGE = 0.9;
-  const backZ = -N * o.roomDepth; // the last room's far wall
+  const backZ = zOff - N * o.roomDepth; // the last room's far wall
   const doorX = o.lane.x;
   const edgeAt = Math.sqrt(PR * PR - doorX * doorX); // how far the circle's edge is from its centre, in line with the doorway
   const centre = new THREE.Vector3(0, 0, backZ - PASSAGE - edgeAt);

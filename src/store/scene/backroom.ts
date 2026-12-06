@@ -5,7 +5,7 @@ import { canvasTexture } from '../engine/textures';
 import { createNavGrid } from '../engine/nav';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
-import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_PALLET, BACKLOG_ROOM, buildBacklog, type BacklogStage } from './backlog';
+import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_LOBBY_D, BACKLOG_PALLET, BACKLOG_ROOM, buildBacklog, type BacklogStage } from './backlog';
 import type { LibraryStats } from '../lib/libraryStats';
 import { buildHall, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, type HallHit, type HallStage } from './hall';
 
@@ -265,7 +265,7 @@ export function createBackroom(deps: BackroomDeps) {
     bobYaw = bobTurn = rest;
     bob.holder.rotation.y = rest;
   };
-  const roomOf = (z: number) => Math.max(0, Math.min((stage?.years.length ?? 1) - 1, Math.floor(-z / BACKLOG_ROOM.d)));
+  const roomOf = (z: number) => Math.max(0, Math.min((stage?.years.length ?? 1) - 1, Math.floor((-z - BACKLOG_LOBBY_D) / BACKLOG_ROOM.d)));
   /** Could you see (x, z) from here, looking any way within the view plus a wide margin? Walls don't count. */
   const inView = (x: number, z: number) => {
     const dx = x - pos.x;
@@ -281,7 +281,7 @@ export function createBackroom(deps: BackroomDeps) {
    */
   const bobMaybeTurnsUp = (r: number) => {
     if (!stage || !bob || visit || r === bobRoom || Math.random() > 0.65) return;
-    const oz = -r * BACKLOG_ROOM.d;
+    const oz = -BACKLOG_LOBBY_D - r * BACKLOG_ROOM.d;
     const ok = (x: number, z: number) => Math.hypot(x - pos.x, z - pos.z) > 1.3 && !inView(x, z) && !blocked(x, z);
     // right behind you, facing your back
     fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
@@ -474,7 +474,9 @@ export function createBackroom(deps: BackroomDeps) {
     ensureBob();
     // somehow already here, by the first room's pallet
     stage.scene.add(bob!.holder);
-    placeBob(BACKLOG_BOB[0], BACKLOG_BOB[1], Math.atan2(BACKLOG_PALLET[0] - BACKLOG_BOB[0], BACKLOG_PALLET[1] - BACKLOG_BOB[1]), Math.atan2(BACKLOG_ENTRY[0] - BACKLOG_BOB[0], BACKLOG_ENTRY[1] - BACKLOG_BOB[1]), true);
+    const bobZ0 = BACKLOG_BOB[1] - BACKLOG_LOBBY_D;
+    const palZ0 = BACKLOG_PALLET[1] - BACKLOG_LOBBY_D;
+    placeBob(BACKLOG_BOB[0], bobZ0, Math.atan2(BACKLOG_PALLET[0] - BACKLOG_BOB[0], palZ0 - bobZ0), Math.atan2(BACKLOG_ENTRY[0] - BACKLOG_BOB[0], BACKLOG_ENTRY[1] - bobZ0), true);
     bobRoom = youRoom = 0;
     greeted = true; // the first room has its own hello
     bobNext = 4;
