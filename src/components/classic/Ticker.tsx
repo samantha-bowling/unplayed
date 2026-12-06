@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { isPlayed, useUserGames } from '@/hooks/use-user-games';
+import { isCounted } from '@/lib/library-rules';
+import { parseDateOnly } from '@/utils/date-only';
 
 /**
  * The amber news ticker under the header: a few true lines from your library (last played, the oldest
@@ -10,13 +12,13 @@ export default function Ticker() {
   const { user } = useAuth();
   const { data } = useUserGames();
   const lines = useMemo(() => {
-    const rows = (data ?? []).filter((r) => r.games && !r.hidden);
+    const rows = (data ?? []).filter((r) => r.games && isCounted(r, r.games.name));
     if (!rows.length) return [];
     const out: string[] = [];
     const last = rows.filter((r) => r.last_played_date).sort((a, b) => Date.parse(b.last_played_date!) - Date.parse(a.last_played_date!))[0];
     if (last) out.push(`LAST PLAYED: ${last.games!.name.toUpperCase()}, ${new Date(last.last_played_date!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).toUpperCase()}`);
     const oldest = rows.filter((r) => !isPlayed(r) && r.games!.release_date).sort((a, b) => Date.parse(a.games!.release_date!) - Date.parse(b.games!.release_date!))[0];
-    if (oldest) out.push(`OLDEST IN THE WRAP: ${oldest.games!.name.toUpperCase()} (${new Date(oldest.games!.release_date!).getFullYear()})`);
+    if (oldest) out.push(`OLDEST IN THE WRAP: ${oldest.games!.name.toUpperCase()} (${parseDateOnly(oldest.games!.release_date)?.getFullYear()})`);
     const top = rows.slice().sort((a, b) => (b.playtime_minutes ?? 0) - (a.playtime_minutes ?? 0))[0];
     if (top && (top.playtime_minutes ?? 0) >= 60) out.push(`${top.games!.name.toUpperCase()}: ${Math.round(top.playtime_minutes! / 60)} HOURS AND COUNTING`);
     const sealed = rows.filter((r) => !isPlayed(r)).length;

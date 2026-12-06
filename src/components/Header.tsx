@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useFullScreenMode } from '@/context/FullScreenModeContext';
-import { isDesktop, isStoreEnabled, setHomeView } from '@/store';
+import { isDesktop, isStoreEnabled } from '@/store';
 import FullScreenModeToggle from './FullScreenModeToggle';
 import UserDropdown from './header/UserDropdown';
 import MobileMenu from './header/MobileMenu';
@@ -51,10 +51,7 @@ const Header = () => {
         <div className="ml-auto hidden items-center gap-4 md:flex">
           {storeOn && (
             <button
-              onClick={() => {
-                setHomeView('store');
-                navigate('/');
-              }}
+              onClick={() => navigate('/store')}
               className="flex min-h-[44px] items-center border-[3px] border-black bg-unplayed-pink px-3.5 font-mono text-sm font-bold tracking-wide text-[#0B0C0B] shadow-[inset_-4px_-4px_0_rgba(0,0,0,0.35),inset_4px_4px_0_rgba(255,255,255,0.35),4px_4px_0_#000] active:translate-x-[2px] active:translate-y-[2px]"
             >
               ▶ ENTER THE STORE

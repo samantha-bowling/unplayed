@@ -37,6 +37,14 @@ interface SteamReviewsResponse {
   reviews: SteamReview[];
 }
 
+/** Steam's API language codes (partner.steamgames.com/doc/store/localization/languages). */
+const STEAM_LANGUAGES = new Set([
+  'arabic', 'bulgarian', 'schinese', 'tchinese', 'czech', 'danish', 'dutch', 'english', 'finnish', 'french',
+  'german', 'greek', 'hungarian', 'indonesian', 'italian', 'japanese', 'koreana', 'norwegian', 'polish',
+  'portuguese', 'brazilian', 'romanian', 'russian', 'spanish', 'latam', 'swedish', 'thai', 'turkish',
+  'ukrainian', 'vietnamese',
+]);
+
 serve(async (req) => {
   // Handle CORS preflight requests
   if (req.method === 'OPTIONS') {
@@ -47,11 +55,14 @@ serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const gameId = String(body?.gameId ?? '').trim();
     const fallbackLevel = Number(body?.fallbackLevel ?? 0);
+    // The reader's language, as Steam's API code (english, schinese, brazilian, latam...). Optional:
+    // without it Steam picks its own default. Only codes from Steam's list are accepted.
+    const language = typeof body?.language === 'string' && STEAM_LANGUAGES.has(body.language) ? body.language : null;
 
     // This endpoint is public (demo mode uses it while signed out), so only accept
     // a numeric Steam app id and a known fallback level. Anything else could turn it
     // into a relay to arbitrary store.steampowered.com paths.
-    if (!/^\d{1,10}$/.test(gameId) || ![0, 1, 2].includes(fallbackLevel)) {
+    if (!/^\d{1,10}$/.test(gameId) || ![0, 1, 2].includes(fallbackLevel) || (body?.language != null && !language)) {
       return new Response(JSON.stringify({ success: false, error: 'Invalid request' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -64,12 +75,13 @@ serve(async (req) => {
     const baseUrl = `https://store.steampowered.com/appreviews/${gameId}?json=1`;
     
     let params = '';
+    const lang = language ? `&language=${language}` : '';
     switch (fallbackLevel) {
       case 0: // First attempt: recent positive reviews in user's language
-        params = '&filter=recent&review_type=positive&num_per_page=10&purchase_type=all';
+        params = `&filter=recent&review_type=positive&num_per_page=10&purchase_type=all${lang}`;
         break;
       case 1: // Second attempt: any positive review in user's language
-        params = '&review_type=positive&purchase_type=all&num_per_page=10';
+        params = `&review_type=positive&purchase_type=all&num_per_page=10${lang}`;
         break;
       case 2: // Final attempt: any positive review in English
         params = '&review_type=positive&language=english&purchase_type=all&num_per_page=10';
@@ -110,7 +122,9 @@ serve(async (req) => {
       data: {
         reviews: data.reviews || [],
         query_summary: data.query_summary,
-        fallbackLevel
+        fallbackLevel,
+        // which language these are in (level 2 is always English)
+        language: fallbackLevel === 2 ? 'english' : language,
       }
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

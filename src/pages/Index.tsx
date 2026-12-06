@@ -26,6 +26,7 @@ import RandomPicker from "../components/RandomPicker";
 import LibraryPreview from "../components/LibraryPreview";
 import SpendingEstimate from "../components/SpendingEstimate";
 import Footer from "../components/Footer";
+import ClassicToday from "@/components/classic/today/ClassicToday";
 import DemoModeIndicator from '@/components/DemoModeIndicator';
 import FullScreenModeWrapper from "@/components/FullScreenModeWrapper";
 import SteamLoader from "@/components/SteamLoader";
@@ -190,6 +191,23 @@ const Index = () => {
         <div className="min-h-screen flex items-center justify-center">
           {focusedComponent === "library" && <LibraryPreview zenModeFullScreen />}
           {focusedComponent === "picker" && <RandomPicker fullScreen />}
+        </div>
+      </FullScreenModeWrapper>
+    );
+  }
+
+  // Signed in: Classic v2's Today (the picker, Overdue, Staff Picks, Member), or the plain steps
+  // before there's a library. Signed out keeps the landing below (search engines, link previews).
+  if (user) {
+    return (
+      <FullScreenModeWrapper>
+        <Helmet>
+          <title>Today · unplayed</title>
+        </Helmet>
+        <div className="flex min-h-screen flex-col">
+          <Header />
+          <ClassicToday userId={user.id} />
+          <Footer />
         </div>
       </FullScreenModeWrapper>
     );

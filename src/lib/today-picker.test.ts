@@ -1,0 +1,116 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { buildInventory } from '@/store/data/inventory';
+import { seeded } from '@/store/lib/picker';
+import { mixedLibrary, row } from '@/test/library-rows';
+import {
+  FILTER_GROUPS,
+  eraOf,
+  firstLine,
+  gamesToNextGrade,
+  optionCounts,
+  pickPool,
+  pickTonight,
+  rarityOf,
+  readPicks,
+  recordPick,
+  saveReview,
+} from './today-picker';
+
+describe('pickPool', () => {
+  const inv = buildInventory(mixedLibrary());
+
+  it('is the sealed counted games by default: no played, hidden or extras', () => {
+    expect(pickPool(inv, { whole: false, mood: null }).map((i) => i.title).sort()).toEqual(['Sealed RPG', 'Sealed Shooter']);
+  });
+
+  it('takes played games too with WHOLE LIBRARY, still no hidden games or extras', () => {
+    expect(pickPool(inv, { whole: true, mood: null }).map((i) => i.title).sort()).toEqual(['Played A Bit', 'Played A Lot', 'Sealed RPG', 'Sealed Shooter']);
+  });
+
+  it('applies the mood and the filters (OR inside a group, AND across groups)', () => {
+    const lib = buildInventory([
+      row('Cozy Solo', { game: { tags: ['Relaxing', 'Singleplayer'], genres: ['Casual'], release_date: '2021-03-01' } }),
+      row('Spooky Co-op', { game: { tags: ['Horror', 'Co-op'], genres: ['Action'], release_date: '2012-03-01', metacritic_score: 88 } }),
+      row('Story Solo', { game: { tags: ['Story Rich', 'Singleplayer'], genres: ['RPG'], release_date: '2008-03-01', metacritic_score: 91 } }),
+    ]);
+    const names = (filters: object, mood: string | null = null) => pickPool(lib, { whole: false, mood, filters }).map((i) => i.title).sort();
+    expect(names({}, 'cozy')).toEqual(['Cozy Solo']);
+    expect(names({ players: ['Singleplayer', 'Co-op'] })).toEqual(['Cozy Solo', 'Spooky Co-op', 'Story Solo']);
+    expect(names({ players: ['Singleplayer'], critics: ['85'] })).toEqual(['Story Solo']);
+    expect(names({ era: ['2010s'] })).toEqual(['Spooky Co-op']);
+    expect(names({ critics: ['none'] })).toEqual(['Cozy Solo']);
+    const players = FILTER_GROUPS.find((g) => g.id === 'players')!;
+    // with CRITICS 85+ set, each PLAYERS option counts what's left after the other groups
+    expect(optionCounts(lib, { whole: false, mood: null, filters: { critics: ['85'], players: ['Multiplayer'] } }, players)).toEqual([1, 0, 1]);
+  });
+});
+
+describe('pickTonight', () => {
+  const inv = buildInventory([row('A', { game: { id: 1 } }), row('B', { game: { id: 2 } }), row('C', { game: { id: 3 } })]);
+  const pool = pickPool(inv, { whole: false, mood: null });
+
+  it('leaves out recent picks with NO REPEATS', () => {
+    for (let s = 1; s < 30; s++) expect(pickTonight(pool, { noRepeats: true, recent: [1, 2] }, seeded(s))?.appId).toBe(3);
+  });
+
+  it('still picks when every game was picked recently, but not the one on the table', () => {
+    for (let s = 1; s < 30; s++) expect(pickTonight(pool, { noRepeats: true, recent: [1, 2, 3], not: 3 }, seeded(s))?.appId).not.toBe(3);
+  });
+
+  it('allows repeats when the rule is off', () => {
+    const seen = new Set<number>();
+    for (let s = 1; s < 60; s++) seen.add(pickTonight(pool, { noRepeats: false, recent: [1, 2] }, seeded(s * 104729))!.appId);
+    expect(seen.size).toBe(3);
+  });
+
+  it('returns null for an empty pool', () => {
+    expect(pickTonight([], { noRepeats: true, recent: [] })).toBeNull();
+  });
+});
+
+describe('labels', () => {
+  it('rarity: critics first, then dust', () => {
+    expect(rarityOf({ metacritic: 93, dust: 0 }).label).toBe('LEGENDARY');
+    expect(rarityOf({ metacritic: 81, dust: 1 }).label).toBe('EPIC');
+    expect(rarityOf({ metacritic: null, dust: 0.8 }).label).toBe('DUSTY');
+    expect(rarityOf({ metacritic: 60, dust: 0.2 }).label).toBe('RARE');
+  });
+
+  it('era is the decade, or null without a date', () => {
+    expect(eraOf({ releaseDate: '2004-11-16' })).toBe('2000s');
+    expect(eraOf({ releaseDate: null })).toBeNull();
+    // Jan 1 stays in its own decade west of UTC (date-only parsing)
+    expect(eraOf({ releaseDate: '2010-01-01' })).toBe('2010s');
+  });
+
+  it('a review line drops BBCode and stops at the first sentence', () => {
+    expect(firstLine('[h1]WOW[/h1] This game is great. I cried twice.')).toBe('WOW This game is great.');
+    expect(firstLine('x'.repeat(300), 20)).toHaveLength(20);
+  });
+});
+
+describe('gamesToNextGrade', () => {
+  it('counts the dustiest sealed games to open for the next band', () => {
+    // 4 games, total dust 160, average 40 (D): getting to C (≤ 35) needs the total at 140 or less
+    const inv = buildInventory([row('A', { dust_score: 60 }), row('B', { dust_score: 50 }), row('C', { dust_score: 30 }), row('D', { dust_score: 20 })]);
+    expect(gamesToNextGrade(inv)).toEqual({ n: 1, grade: 'C' });
+  });
+
+  it('is null at an A', () => {
+    expect(gamesToNextGrade(buildInventory([row('A', { dust_score: 5 })]))).toBeNull();
+  });
+});
+
+describe('pick history', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('keeps picks newest first, one entry per game, with its review', () => {
+    recordPick('u1', 10, new Date('2026-12-01T00:00:00Z'));
+    recordPick('u1', 20, new Date('2026-12-02T00:00:00Z'));
+    recordPick('u1', 10, new Date('2026-12-03T00:00:00Z'));
+    expect(readPicks('u1').map((p) => p.appId)).toEqual([10, 20]);
+    saveReview('u1', 20, { line: 'Great.', score: 'Very Positive' });
+    expect(readPicks('u1')[1].review?.score).toBe('Very Positive');
+    expect(readPicks('u2')).toEqual([]);
+  });
+});
