@@ -4,7 +4,7 @@ import { canvasTexture, px } from '../engine/textures';
 import { sfx } from '../engine/sfx';
 import { buildMembership } from '../lib/membership';
 import { galaxy, wormSegments } from '../lib/libraryStats';
-import type { Inventory } from '../data/inventory';
+import type { Inventory, StoreItem } from '../data/inventory';
 
 /**
  * The classic site's charts, grown up and left in the Backlog: the rainbow genre inchworm, inching
@@ -13,7 +13,7 @@ import type { Inventory } from '../data/inventory';
  * shows your library as a night sky (the Genre Galaxy; the store draws the view).
  */
 
-export type ToyHit = { kind: 'note'; label: string; lines: string[] } | { kind: 'telescope' } | { kind: 'front-exit' };
+export type ToyHit = { kind: 'note'; label: string; lines: string[] } | { kind: 'fortune'; act?: () => void } | { kind: 'item'; item: StoreItem } | { kind: 'telescope' } | { kind: 'front-exit' };
 export interface Toy {
   obj: THREE.Object3D;
   hit: ToyHit;
@@ -302,19 +302,22 @@ export function addBacklogToys(o: ToyOptions) {
     const ball = mesh(new THREE.IcosahedronGeometry(0.075, 2), new THREE.MeshBasicMaterial({ color: 0x3a6a5a }), holder, 0, 1.14, 0.16);
     // Sam's cabinet has its own reader and crystal ball; ours is only the stand-in's
     model('fortuneteller', holder, standIn, 1.95, 0, () => (ball.visible = false));
-    const glow = new THREE.PointLight(0xa3f7bf, 0, 1.6);
-    glow.position.set(0, 1.2, 0.3);
+    // Always-on mystic glow inside the glass cabinet so you can spot Madame Poussière through the haze
+    const glow = new THREE.PointLight(0xa3f7bf, 0.75, 2.8);
+    glow.position.set(0, 1.25, 0.32);
     holder.add(glow);
-    // marquee
+    // marquee: MADAME POUSSIÈRE in gold on deep carnival burgundy
     const marquee = mesh(
-      new THREE.PlaneGeometry(0.7, 0.11),
+      new THREE.PlaneGeometry(0.76, 0.12),
       new THREE.MeshBasicMaterial({
-        map: canvasTexture(140, 22, (g, w, h) => {
-          px(g, '#ffd866', 0, 0, w, h);
-          g.fillStyle = '#1b1c22';
+        map: canvasTexture(176, 28, (g, w, h) => {
+          px(g, '#4a111c', 0, 0, w, h);
+          px(g, '#ffd866', 2, 2, w - 4, h - 4);
+          px(g, '#4a111c', 4, 4, w - 8, h - 8);
+          g.fillStyle = '#ffd866';
           g.font = 'bold 12px monospace';
           g.textAlign = 'center';
-          g.fillText('DUSTRADAMUS', w / 2, 15);
+          g.fillText('MADAME POUSSIÈRE', w / 2, 18);
         }),
       }),
       holder,
@@ -323,7 +326,7 @@ export function addBacklogToys(o: ToyOptions) {
       0.2,
     );
     void marquee;
-    mesh(new THREE.BoxGeometry(0.74, 0.14, 0.04), lam(0x1b1c22), holder, 0, 2.1, 0.17);
+    mesh(new THREE.BoxGeometry(0.8, 0.15, 0.04), lam(0x1b1c22), holder, 0, 2.1, 0.17);
     // the dials: drawn fresh while they spin
     let shown = dna.dimensions.map(() => 0);
     const DW = 150;
@@ -379,14 +382,17 @@ export function addBacklogToys(o: ToyOptions) {
     card.visible = false;
     let spin = -1; // seconds since the coin, -1 = idle
     const target = dna.dimensions.map((d) => d.score);
-    const top = [...dna.dimensions].sort((a, b) => b.score - a.score)[0];
-    ticks.push((dt) => {
-      if (spin < 0) return;
+    ticks.push((dt, t) => {
+      if (spin < 0) {
+        // Gentle idle mystic pulse so Madame Poussière beckons through the dusty rooms
+        glow.intensity = 0.65 + Math.sin(t * 2.1) * 0.2;
+        return;
+      }
       spin += dt;
       const k = Math.min(1, spin / 1.8);
       shown = target.map((v, i) => v * Math.min(1, Math.max(0, k * 1.4 - i * 0.08)));
       drawDials();
-      glow.intensity = Math.min(1.6, spin) * (1 + Math.sin(spin * 9) * 0.15);
+      glow.intensity = Math.min(2.2, 0.8 + spin) * (1 + Math.sin(spin * 9) * 0.15);
       (ball.material as THREE.MeshBasicMaterial).color.setHex(spin > 0.4 ? 0xa3f7bf : 0x3a6a5a);
       if (spin > 2.0 && !card.visible) {
         card.visible = true;
@@ -394,22 +400,13 @@ export function addBacklogToys(o: ToyOptions) {
       }
       if (spin > 9) {
         spin = -1;
-        glow.intensity = 0;
+        glow.intensity = 0.65;
         (ball.material as THREE.MeshBasicMaterial).color.setHex(0x3a6a5a);
       }
     });
-    const read: ToyHit = {
-      kind: 'note',
-      label: 'DUSTRADAMUS',
-      lines: [
-        faint('Oh no. Not the machine.'),
-        `DUSTRADAMUS SEES YOUR SHELF. YOU ARE ${dna.archetype.toUpperCase()}.`,
-        `${dna.archetypeDescription} Strongest sign: ${top?.label.toLowerCase() ?? 'none'}.`,
-      ],
-    };
     const coin: Toy = {
       obj: holder,
-      hit: read,
+      hit: { kind: 'fortune' },
       act: () => {
         if (spin >= 0 && spin < 2.2) return;
         spin = 0;

@@ -72,6 +72,8 @@ export type InteriorHit =
   | { kind: 'hall-door' }
   | { kind: 'emergency-exit' }
   | { kind: 'note'; label: string; lines: string[]; act?: () => void }
+  // Madame Poussière: fortune teller cabinet in the Backlog
+  | { kind: 'fortune'; act?: () => void }
   // the Backlog's coin-op viewer: the store shows the sky (the Genre Galaxy)
   | { kind: 'telescope' }
   // ...and its planetarium's EXIT, which lets you out at the front of the store
