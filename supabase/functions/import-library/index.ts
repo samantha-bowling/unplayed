@@ -260,6 +260,27 @@ serve(async (req) => {
       });
     }
     
+    // Keep the Steam name and avatar current (they go on the membership card): a rename or new avatar
+    // on Steam shows up at the next sync. Best effort, in the background; it never holds up the import.
+    const refreshSteamProfile = async () => {
+      try {
+        const res = await fetch(
+          `https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/?key=${STEAM_API_KEY}&steamids=${steamId}`,
+          { signal: AbortSignal.timeout(8_000) },
+        );
+        const player = (await res.json())?.response?.players?.[0];
+        if (!player) return;
+        const next: Record<string, string> = {};
+        if (player.personaname) next.steam_name = player.personaname;
+        if (player.avatarfull) next.steam_avatar = player.avatarfull;
+        if (Object.keys(next).length) await supabase.from("users").update(next).eq("id", userId);
+      } catch (err) {
+        console.warn("Steam profile refresh skipped:", getErrorMessage(err));
+      }
+    };
+    if (typeof EdgeRuntime !== 'undefined' && EdgeRuntime.waitUntil) EdgeRuntime.waitUntil(refreshSteamProfile());
+    else await refreshSteamProfile();
+
     // Step 1: Fetch complete Steam library with enhanced API handling
     console.log("📚 Fetching complete Steam library...");
     let steamGames;

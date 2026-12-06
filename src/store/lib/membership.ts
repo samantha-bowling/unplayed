@@ -5,7 +5,12 @@ import type { GenreStat } from '@/hooks/use-genre-stats';
 import { dustGrade, type DustGrade } from './dustGrade';
 
 export interface Membership {
+  /** The name on the card: the Steam name, else the Unplayed username. */
   name: string;
+  /** The Steam avatar (184 px). Steam's image servers allow cross-origin use, so it can be drawn on the card and saved. */
+  photoUrl: string | null;
+  /** The profile tagline, for the back of the card. */
+  tagline: string | null;
   /** A stable card number, from the account id (or the library, signed out). */
   number: string;
   /** Year the account was made, when we know it. */
@@ -26,7 +31,7 @@ export interface Membership {
  */
 export function buildMembership(
   inv: Inventory,
-  who: { id?: string | null; name?: string | null; createdAt?: string | null; publicProfile?: boolean },
+  who: { id?: string | null; name?: string | null; photoUrl?: string | null; tagline?: string | null; createdAt?: string | null; publicProfile?: boolean },
 ): Membership {
   const counted = inv.shelved.filter((i) => !i.extra);
   const played = counted.filter((i) => i.played);
@@ -79,6 +84,8 @@ export function buildMembership(
   const digits = String(Math.abs(h)).padStart(10, '0').slice(0, 10);
   return {
     name: who.name?.trim() || 'Player One',
+    photoUrl: who.photoUrl || null,
+    tagline: who.tagline?.trim() || null,
     number: `${digits.slice(0, 4)} ${digits.slice(4, 8)} ${digits.slice(8)}`,
     since: who.createdAt ? String(new Date(who.createdAt).getFullYear()) : null,
     dna,
