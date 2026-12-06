@@ -524,7 +524,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     });
     lAdd(planeGeo(1.25, 0.22), lam(0xffffff, { map: archTex }), 0, 2.38, -BACKLOG_LOBBY_D + 0.02);
 
-    // Waiting-room props
+    // Waiting-room props (new custom Lobby assets + reused props!)
     const placeLobbyProp = (file: string, x: number, z: number, height: number, rotateY = 0, y = 0, rect?: Rect) => {
       if (rect) obstacles.push(rect);
       loadProp(`${import.meta.env.BASE_URL}models/props/${file}.glb`, { place: { at: [x, z], height, rotateY, y }, tint: 0xeee8dc }).then((m) => {
@@ -532,12 +532,57 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         lobby.add(m);
       });
     };
-    placeLobbyProp('ficus', -3.05, -1.15, 1.75, 0.4, 0, [-3.65, -2.5, -1.7, -0.6]);
-    placeLobbyProp('chair', -3.15, -2.55, 0.86, Math.PI / 2, 0, [-3.75, -2.65, -2.95, -2.15]);
-    placeLobbyProp('table', -3.15, -3.5, 0.56, 0, 0, [-3.7, -2.65, -3.9, -3.1]);
-    placeLobbyProp('newspaper', -3.12, -3.48, 0.05, 0.35, 0.56);
-    placeLobbyProp('chair', -3.15, -4.45, 0.86, Math.PI / 2, 0, [-3.75, -2.65, -4.85, -4.05]);
-    placeLobbyProp('watercooler', -3.15, -5.5, 1.12, Math.PI / 2, 0, [-3.75, -2.7, -5.95, -5.05]);
+    // Left wall: Waiting Lounge (ficus, lobby bench, coffee table + newspaper, armchair, small wastebasket, framed art 1 & 2)
+    placeLobbyProp('ficus', -3.15, -0.95, 1.75, 0.4, 0, [-3.7, -2.6, -1.5, -0.45]);
+    placeLobbyProp('lobbybench', -3.28, -2.75, 0.85, Math.PI / 2, 0, [-3.75, -2.85, -3.7, -1.8]);
+    placeLobbyProp('lobbytable', -2.05, -2.75, 0.48, Math.PI / 2, 0, [-2.42, -1.68, -3.28, -2.22]);
+    placeLobbyProp('newspaper', -2.02, -2.72, 0.045, 0.35, 0.48);
+    placeLobbyProp('lobbychair', -3.18, -4.45, 0.88, Math.PI / 2 + 0.25, 0, [-3.65, -2.72, -4.9, -4.0]);
+    placeLobbyProp('smalltrashcan', -3.35, -5.3, 0.42, 0.2, 0, [-3.65, -3.05, -5.58, -5.02]);
+    // Framed waiting-room wall art on the left wall
+    placeLobbyProp('art1', -3.72, -2.35, 0.88, Math.PI / 2, 1.38);
+    placeLobbyProp('art2', -3.72, -4.25, 0.86, Math.PI / 2, 1.38);
+
+    // Hanging Corner CRT TV in the back-left corner (tilted down toward the waiting lounge)
+    {
+      const tvX = -3.1;
+      const tvY = 2.02;
+      const tvZ = -5.55;
+      const tvRot = Math.PI / 4;
+      // Ceiling mount bracket rod & shelf
+      lAdd(boxGeo(0.05, ROOM.h - tvY - 0.12, 0.05), lam(0x2a2b32), tvX, tvY + 0.12 + (ROOM.h - tvY - 0.12) / 2, tvZ);
+      lAdd(boxGeo(0.56, 0.03, 0.46), lam(0x2a2b32), tvX, tvY - 0.02, tvZ, tvRot);
+      loadProp(`${import.meta.env.BASE_URL}models/props/crt.glb`, { place: { at: [tvX, tvZ], height: 0.44, rotateY: tvRot, y: tvY }, tint: 0xe6e0d4 }).then((m) => {
+        if (!m || !alive) return;
+        lobby.add(m);
+      });
+      // Glowing cyan waiting-room CRT screen overlay
+      const tvTex = canvasTexture(128, 96, (g, w, h) => {
+        px(g, '#0c2330', 0, 0, w, h);
+        for (let y = 0; y < h; y += 3) px(g, 'rgba(90,200,250,0.08)', 0, y, w, 1);
+        g.fillStyle = '#5ac8fa';
+        g.font = 'bold 11px monospace';
+        g.textAlign = 'center';
+        g.fillText('NOW SERVING', w / 2, 24);
+        g.fillStyle = '#ffd866';
+        g.font = 'bold 28px monospace';
+        g.fillText('#004', w / 2, 56);
+        g.fillStyle = '#a3f7bf';
+        g.font = 'bold 9px monospace';
+        g.fillText('PLEASE WAIT · ARCHIVES', w / 2, 80);
+      });
+      const tvScreen = lAdd(planeGeo(0.36, 0.27), new THREE.MeshBasicMaterial({ map: tvTex, fog: false }), tvX + Math.sin(tvRot) * 0.21, tvY + 0.22, tvZ + Math.cos(tvRot) * 0.21, tvRot);
+      tvScreen.rotation.x = 0.08;
+    }
+
+    // Far-right wall: Lobby Coffee Bar + repurposed coffeemaker & mugs!
+    placeLobbyProp('lobbybar', 1.68, -5.68, 0.92, 0, 0, [0.85, 2.52, -6.15, -5.22]);
+    placeLobbyProp('coffeemaker', 1.24, -5.64, 0.36, 0.15, 0.92);
+    placeLobbyProp('mug1', 1.76, -5.54, 0.11, 0.4, 0.92);
+    placeLobbyProp('mug2', 2.04, -5.66, 0.11, -0.5, 0.92);
+
+    // Right wall: Vending Machine standing hilariously shoulder-to-shoulder with Madame Poussière!
+    placeLobbyProp('vending', 3.22, -4.32, 1.85, -Math.PI / 2, 0, [2.75, 3.75, -4.82, -3.82]);
     placeLobbyProp('trashcan', 3.2, -0.8, 0.68, 0, 0, [2.8, 3.75, -1.2, -0.4]);
   }
 
@@ -1198,10 +1243,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     planetariumAt: { backZ: CZ - APOTHEM_OUT, doorX: 0 },
     fortunePlacement: {
       parent: lobby,
-      x: 2.85,
-      z: -5.2,
-      ry: -Math.PI / 4,
-      blockRect: [2.35, 3.55, -5.8, -4.6],
+      x: 3.18,
+      z: -5.42,
+      ry: -Math.PI / 2 - 0.14,
+      blockRect: [2.68, 3.75, -5.95, -4.88],
     },
   });
 
