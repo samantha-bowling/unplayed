@@ -142,6 +142,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const exits: THREE.Object3D[] = [];
   const rooms: THREE.Group[] = [];
   const roomEras: Array<'receiving' | 'clearance' | 'archive'> = [];
+  const roomGenreColors: number[] = [];
+  const aisleColorByGenre = new Map(opts.inventory.aisles.map((a) => [a.genre, a.color]));
   const motes: Array<{ pts: THREE.Points; base: Float32Array }> = [];
   const flickers: Array<{ mat: THREE.MeshBasicMaterial; on: number; off: number; room: THREE.Group; phase: number; rate: number; harsh: boolean }> = [];
   const covers = new Map<string, THREE.MeshLambertMaterial>();
@@ -216,6 +218,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const stock = sealed.length ? sealed : all.filter((i) => !i.played).slice(0, 24);
     if (!stock.length) stock.push(...all.slice(0, 24));
 
+    // Dominant genre of this year's unplayed stock drives the room's accent stripe, aisle sign & light cast
+    const genreCounts = new Map<string, number>();
+    (sealed.length ? sealed : bought).forEach((item) => {
+      const g = item.genre?.trim();
+      if (g) genreCounts.set(g, (genreCounts.get(g) ?? 0) + 1);
+    });
+    const topGenre = [...genreCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'Mixed';
+    const genreHex = aisleColorByGenre.get(topGenre) ?? 0xef5dff;
+    const genreCol = new THREE.Color(genreHex);
+    const genreTintAmt = 0.28 * (1 - f * 0.35);
+    roomGenreColors.push(genreHex);
+
     // ---- surfaces
     const floor = add(new THREE.PlaneGeometry(ROOM.w, ROOM.d), lam(0xffffff, { map: ft(baseCarpet, f) }), 0, 0, -ROOM.d / 2);
     floor.rotation.x = -Math.PI / 2;
@@ -223,7 +237,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     ceil.rotation.x = Math.PI / 2;
     const paint = ft(basePaint, f);
     const wains = ft(baseWains, f);
-    const stripeM = lam(fc(0xef5dff, f));
+    const stripeM = lam(fc(genreHex, f * 0.85));
     const paintM = (len: number, h: number) => lam(0xffffff, { map: repeatOf(paint, len / 1.2, h / 1.2) });
 
     // a wall: teal paint over a pink stripe over wood wainscot
@@ -287,7 +301,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     }
 
     // ---- lights: a grid of troffers; receiving is crisp, clearance has a lazy flicker, archive sputters
-    const tubeOnHex = new THREE.Color(0xfffbf0).lerp(new THREE.Color(0xe9e4f2), f).getHex();
+    const tubeOnHex = new THREE.Color(0xfffbf0).lerp(new THREE.Color(0xe9e4f2), f).lerp(genreCol, genreTintAmt * 0.65).getHex();
     const tubeOffHex = fc(0xb8b4a0, f);
     const tubeOn = new THREE.MeshBasicMaterial({ color: tubeOnHex, fog: false });
     const tubeOff = new THREE.MeshBasicMaterial({ color: tubeOffHex });
@@ -375,9 +389,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           });
         }
       }
-      // a hanging aisle sign, in the store's style, with the year where the genre goes
+      // a hanging aisle sign, in the store's style, tinted by this year's dominant genre
       const SZ = -2.6 - 2.4 - 0.25;
-      const sign = add(new THREE.PlaneGeometry(1.1, 0.4), new THREE.MeshBasicMaterial({ map: ft(aisleSignTexture(`AISLE ${year}`, '#ffd866'), f) }), gx, 2.2, SZ);
+      const signHex = '#' + genreCol.getHexString();
+      const sign = add(new THREE.PlaneGeometry(1.1, 0.4), new THREE.MeshBasicMaterial({ map: ft(aisleSignTexture(`AISLE ${year}`, signHex), f * 0.85) }), gx, 2.2, SZ);
       sign.rotation.z = f * 0.12 * (gx < 0 ? 1 : -1); // further back, the signs hang crooked
       [-0.42, 0.42].forEach((dx) => box(0.012, ROOM.h - 2.4, 0.012, lam(0x8a8794), gx + dx, (2.4 + ROOM.h) / 2, SZ));
     });
@@ -563,12 +578,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     [-0.35, 0.35].forEach((dx, i) => box(0.01, ROOM.h - 2.35 + (i ? f * 0.3 : 0), 0.01, lam(0x2a2a2a), 0.6 + dx, (2.35 + ROOM.h) / 2, -4.2));
 
     // ---- Era-specific personality props & retro Class-of-{year} wall poster
-    const genreCounts = new Map<string, number>();
-    (sealed.length ? sealed : bought).forEach((item) => {
-      const g = item.genre?.trim();
-      if (g) genreCounts.set(g, (genreCounts.get(g) ?? 0) + 1);
-    });
-    const topGenre = [...genreCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'Mixed';
     const crown =
       [...sealed].filter((i) => i.metacritic).sort((a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0))[0] ??
       oldest ??
@@ -806,7 +815,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const ok = ri >= 0 && ri < N;
       l.intensity = ok ? 6 : 0;
       const f = N > 1 ? (maxFade * Math.max(0, ri)) / (N - 1) : 0;
-      l.color.setHex(0xfff4e0).lerp(new THREE.Color(0xe9e4f2), f);
+      const gCol = new THREE.Color(roomGenreColors[Math.max(0, Math.min(N - 1, ri))] ?? 0xef5dff);
+      l.color
+        .setHex(0xfff4e0)
+        .lerp(new THREE.Color(0xe9e4f2), f)
+        .lerp(gCol, 0.28 * (1 - f * 0.35));
       l.position.set(0, ROOM.h - 0.3, -Math.max(0, ri) * ROOM.d - ROOM.d / 2);
     });
   };
