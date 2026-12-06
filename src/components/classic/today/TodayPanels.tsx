@@ -5,7 +5,7 @@ import { hiddenGems } from '@/store/lib/picker';
 import type { Membership } from '@/store/lib/membership';
 import { drawCard, H, W } from '@/store/ui/cardArt';
 import { getHomeView, setHomeView } from '@/store';
-import { gamesToNextGrade } from '@/lib/today-picker';
+import { gamesToNextGrade, releaseYear } from '@/lib/today-picker';
 
 const steamPage = (appId: number) => `https://store.steampowered.com/app/${appId}`;
 const cover = (i: StoreItem) => i.capsuleUrl ?? i.coverUrl;
@@ -30,7 +30,7 @@ export function Overdue({ inv }: { inv: Inventory }) {
       <p className="m-0 mb-1 text-[13px] text-[#A8B2A8]">Oldest unopened, by release date.</p>
       {list.length ? (
         list.map((i) => {
-          const yrs = now - new Date(i.releaseDate!).getFullYear();
+          const yrs = now - (releaseYear(i.releaseDate) ?? now);
           return (
             <a
               key={i.key}
@@ -261,7 +261,7 @@ export function samLine(inv: Inventory, now = new Date()): string | null {
   const top = [...inv.counted].sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
   const lines = [
     sealed.length ? `${sealed.length.toLocaleString()} sealed. I'm not judging. I'm counting.` : `Every game opened. I don't know what to do with myself.`,
-    oldest ? `${oldest.title} has been out since ${new Date(oldest.releaseDate!).getFullYear()}. It's not getting any younger.` : null,
+    oldest ? `${oldest.title} has been out since ${releaseYear(oldest.releaseDate)}. It's not getting any younger.` : null,
     gem ? `${gem.title} scored ${gem.metacritic}. Still in the wrap. Just saying.` : null,
     top && top.playtimeMinutes >= 600 ? `${Math.round(top.playtimeMinutes / 60)} hours in ${top.title}. Ever think about seeing other games?` : null,
   ].filter((l): l is string => !!l);

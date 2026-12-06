@@ -79,6 +79,8 @@ describe('labels', () => {
   it('era is the decade, or null without a date', () => {
     expect(eraOf({ releaseDate: '2004-11-16' })).toBe('2000s');
     expect(eraOf({ releaseDate: null })).toBeNull();
+    // Jan 1 stays in its own decade west of UTC (date-only parsing)
+    expect(eraOf({ releaseDate: '2010-01-01' })).toBe('2010s');
   });
 
   it('a review line drops BBCode and stops at the first sentence', () => {

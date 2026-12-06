@@ -12,6 +12,7 @@ import {
   pickTonight,
   rarityOf,
   readPicks,
+  releaseYear,
   recordPick,
   saveReview,
   type FilterGroupId,
@@ -34,7 +35,7 @@ function readRules(): { whole: boolean; noRepeats: boolean } {
 
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const steamPage = (appId: number) => `https://store.steampowered.com/app/${appId}`;
-const year = (d: string | null) => (d ? new Date(d).getFullYear() : null);
+const year = releaseYear;
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).toUpperCase();
 const playedFor = (min: number) => (min < 1 ? 'not played yet' : min < 60 ? `played ${min} min` : `played ${Math.round(min / 60)} h`);
 
