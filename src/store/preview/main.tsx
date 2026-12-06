@@ -6,7 +6,8 @@
  * Query params: ?demo=1 (invented stock) · ?mode=game|lite · ?inside=1 · ?phase=dawn|day|dusk|night · ?rows=380 (pixel size)
  *   ?fixture=<name> loads fixtures.local/<name>-library.json (exported user_games rows, UserGame shape)
  *   and, if present, fixtures.local/<name>-sales.json (a saved get-sales response) and <name>-arcade.json
- *   (sample leaderboards and clean score for the arcade cabinets). fixtures.local/ is
+ *   (sample leaderboards and clean score for the arcade cabinets), and <name>-member.json (the name, Steam
+ *   avatar url and tagline for the membership card). fixtures.local/ is
  *   gitignored (*.local): real libraries never go in the repo.
  *   ?member=new|linked|private (with a fixture) walks through a new member's first visit: the application,
  *   the delivery and a pretend import that fills the shelves with the fixture, or a private library.
@@ -41,7 +42,7 @@ async function loadFixture() {
   const rows = await get('library');
   const member = params.get('member');
   const newMember = member === 'new' || member === 'linked' || member === 'private' ? (member as 'new' | 'linked' | 'private') : undefined;
-  return rows ? { rows, sales: await get('sales'), arcade: await get('arcade'), newMember } : undefined;
+  return rows ? { rows, sales: await get('sales'), arcade: await get('arcade'), newMember, member: await get('member') } : undefined;
 }
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false } } });

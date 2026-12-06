@@ -62,6 +62,8 @@ export interface StoreExperienceProps {
     arcade?: { dust?: Board; clean?: Board; cleanParts?: CleanParts; join?: ArcadeData['join'] };
     /** Walk through a new member's first visit: no Steam yet, Steam but nothing imported, or a private library. */
     newMember?: 'new' | 'linked' | 'private';
+    /** Who's on the membership card (there's no profile in a preview): Steam name, avatar url, tagline. */
+    member?: { name?: string; photoUrl?: string; tagline?: string };
   };
 }
 
@@ -127,12 +129,15 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       inventory.total
         ? buildMembership(inventory, {
             id: user?.id,
-            name: profile?.profile_username || profile?.steam_name,
+            // the photo-ID card: the Steam name and avatar first
+            name: fixture?.member?.name ?? (profile?.steam_name || profile?.profile_username),
+            photoUrl: fixture?.member?.photoUrl ?? profile?.steam_avatar,
+            tagline: fixture?.member?.tagline ?? profile?.profile_tagline,
             createdAt: profile?.created_at,
             publicProfile: profile?.profile_visibility === 'public',
           })
         : null,
-    [inventory, user?.id, profile],
+    [inventory, user?.id, profile, fixture?.member],
   );
   const sales = useStoreSales(inventory, isDemo, fixture?.sales);
   // the Dust page's two tables (signed in only): the back of house's cleaning log and dust jars
