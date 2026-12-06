@@ -152,6 +152,30 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   let alive = true;
   const WAINSCOT = 0.95;
 
+  // Shared geometry cache: reuses identical Box/Plane/Cone/Icosahedron buffers across all rooms
+  const boxGeos = new Map<string, THREE.BoxGeometry>();
+  const planeGeos = new Map<string, THREE.PlaneGeometry>();
+  const boxGeo = (w: number, h: number, d: number) => {
+    const key = `${w.toFixed(3)}x${h.toFixed(3)}x${d.toFixed(3)}`;
+    let g = boxGeos.get(key);
+    if (!g) {
+      g = new THREE.BoxGeometry(w, h, d);
+      boxGeos.set(key, g);
+    }
+    return g;
+  };
+  const planeGeo = (w: number, h: number) => {
+    const key = `${w.toFixed(3)}x${h.toFixed(3)}`;
+    let g = planeGeos.get(key);
+    if (!g) {
+      g = new THREE.PlaneGeometry(w, h);
+      planeGeos.set(key, g);
+    }
+    return g;
+  };
+  const sharedFlagGeo = new THREE.ConeGeometry(0.14, 0.28, 3);
+  const sharedBunnyGeo = new THREE.IcosahedronGeometry(1, 0);
+
   // Shared procedural cobweb texture for deep archive rooms
   const cobwebTex = canvasTexture(96, 96, (g, w, h) => {
     g.clearRect(0, 0, w, h);
@@ -212,7 +236,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       return m;
     };
     const box = (w: number, h: number, d: number, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0) =>
-      add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, ry);
+      add(boxGeo(w, h, d), mat, x, y, z, ry);
     const block = (r: Rect) => obstacles.push([r[0], r[1], r[2] + oz, r[3] + oz]);
 
     const bought = byYear.get(year) ?? [];
@@ -233,21 +257,21 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     roomGenreColors.push(genreHex);
 
     // ---- surfaces
-    const floor = add(new THREE.PlaneGeometry(ROOM.w, ROOM.d), lam(0xffffff, { map: ft(baseCarpet, f) }), 0, 0, -ROOM.d / 2);
+    const floor = add(planeGeo(ROOM.w, ROOM.d), lam(0xffffff, { map: ft(baseCarpet, f) }), 0, 0, -ROOM.d / 2);
     floor.rotation.x = -Math.PI / 2;
-    const ceil = add(new THREE.PlaneGeometry(ROOM.w, ROOM.d), lam(0xffffff, { map: ft(baseCeil, f) }), 0, ROOM.h, -ROOM.d / 2);
+    const ceil = add(planeGeo(ROOM.w, ROOM.d), lam(0xffffff, { map: ft(baseCeil, f) }), 0, ROOM.h, -ROOM.d / 2);
     ceil.rotation.x = Math.PI / 2;
     const paint = ft(basePaint, f);
     const wains = ft(baseWains, f);
     const stripeM = lam(fc(genreHex, f * 0.85));
     const paintM = (len: number, h: number) => lam(0xffffff, { map: repeatOf(paint, len / 1.2, h / 1.2) });
 
-    // a wall: teal paint over a pink stripe over wood wainscot
+    // a wall: teal paint over a genre-tinted stripe over wood wainscot
     const wallSeg = (len: number, cx: number, cz: number, ry: number) => {
       if (len <= 0.01) return;
-      add(new THREE.PlaneGeometry(len, ROOM.h - WAINSCOT - 0.06), paintM(len, ROOM.h - WAINSCOT), cx, WAINSCOT + 0.06 + (ROOM.h - WAINSCOT - 0.06) / 2, cz, ry);
-      add(new THREE.PlaneGeometry(len, 0.06), stripeM, cx, WAINSCOT + 0.03, cz, ry);
-      add(new THREE.PlaneGeometry(len, WAINSCOT), lam(0xffffff, { map: repeatOf(wains, len / 0.4, 1) }), cx, WAINSCOT / 2, cz, ry);
+      add(planeGeo(len, ROOM.h - WAINSCOT - 0.06), paintM(len, ROOM.h - WAINSCOT), cx, WAINSCOT + 0.06 + (ROOM.h - WAINSCOT - 0.06) / 2, cz, ry);
+      add(planeGeo(len, 0.06), stripeM, cx, WAINSCOT + 0.03, cz, ry);
+      add(planeGeo(len, WAINSCOT), lam(0xffffff, { map: repeatOf(wains, len / 0.4, 1) }), cx, WAINSCOT / 2, cz, ry);
     };
     /** A wall with a doorway at gapAt along it; `beyond` paints what's through it (null: really open). */
     const wall = (w: number, x: number, z: number, ry: number, gapAt?: number, gapW = DOOR_W, beyond: number | null = null) => {
@@ -260,9 +284,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const right = w / 2 - gapAt - gapW / 2;
       wallSeg(left, x + dir.x * (-w / 2 + left / 2), z + dir.z * (-w / 2 + left / 2), ry);
       wallSeg(right, x + dir.x * (w / 2 - right / 2), z + dir.z * (w / 2 - right / 2), ry);
-      add(new THREE.PlaneGeometry(gapW, ROOM.h - 2.1), paintM(gapW, ROOM.h - 2.1), x + dir.x * gapAt, 2.1 + (ROOM.h - 2.1) / 2, z + dir.z * gapAt, ry);
+      add(planeGeo(gapW, ROOM.h - 2.1), paintM(gapW, ROOM.h - 2.1), x + dir.x * gapAt, 2.1 + (ROOM.h - 2.1) / 2, z + dir.z * gapAt, ry);
       if (beyond === null) return null;
-      const through = add(new THREE.PlaneGeometry(gapW, 2.1), new THREE.MeshBasicMaterial({ color: beyond }), 0, 1.05, 0, ry);
+      const through = add(planeGeo(gapW, 2.1), new THREE.MeshBasicMaterial({ color: beyond }), 0, 1.05, 0, ry);
       through.position.set(x + dir.x * gapAt + Math.sin(ry) * -2.5, 1.05, z + dir.z * gapAt + Math.cos(ry) * -2.5);
       return through;
     };
@@ -283,7 +307,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.textBaseline = 'middle';
         g.fillText('EXIT', w / 2, h / 2 + 1);
       });
-      exits.push(add(new THREE.PlaneGeometry(0.46, 0.16), new THREE.MeshBasicMaterial({ map: exitTex, fog: false }), BACKLOG_ENTRY[0], 2.3, -0.02, Math.PI));
+      exits.push(add(planeGeo(0.46, 0.16), new THREE.MeshBasicMaterial({ map: exitTex, fog: false }), BACKLOG_ENTRY[0], 2.3, -0.02, Math.PI));
     } else {
       wall(ROOM.w, 0, 0, Math.PI, -DOOR_X, DOOR_W, null);
       // the wall between this room and the last: solid either side of the doorway
@@ -299,7 +323,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.textAlign = 'center';
         g.fillText(`${years[ri + 1]} >`, w / 2, 12);
       });
-      add(new THREE.PlaneGeometry(0.62, 0.2), lam(fc(0xffffff, f), { map: nt }), DOOR_X, 2.3, -ROOM.d + 0.02);
+      add(planeGeo(0.62, 0.2), lam(fc(0xffffff, f), { map: nt }), DOOR_X, 2.3, -ROOM.d + 0.02);
     }
 
     // ---- lights: a grid of troffers; receiving is crisp, clearance has a lazy flicker, archive sputters
@@ -322,12 +346,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         } else {
           mat = tubeOn;
         }
-        const t = add(new THREE.PlaneGeometry(1.2, 0.6), mat, x, ROOM.h - 0.01, z);
+        const t = add(planeGeo(1.2, 0.6), mat, x, ROOM.h - 0.01, z);
         t.rotation.x = Math.PI / 2;
       }
     // Archive rooms: one acoustic ceiling tile pushed ajar into the dark plenum above
     if (era === 'archive') {
-      const hole = add(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ color: 0x0c0b12 }), -1.5, ROOM.h - 0.004, -5.8);
+      const hole = add(planeGeo(0.62, 0.62), new THREE.MeshBasicMaterial({ color: 0x0c0b12 }), -1.5, ROOM.h - 0.004, -5.8);
       hole.rotation.x = Math.PI / 2;
       const ajar = box(0.6, 0.025, 0.6, lam(fc(0xcac4b2, f)), -1.42, ROOM.h - 0.03, -5.72, 0.28);
       ajar.rotation.z = 0.16;
@@ -394,7 +418,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // a hanging aisle sign, in the store's style, tinted by this year's dominant genre
       const SZ = -2.6 - 2.4 - 0.25;
       const signHex = '#' + genreCol.getHexString();
-      const sign = add(new THREE.PlaneGeometry(1.1, 0.4), new THREE.MeshBasicMaterial({ map: ft(aisleSignTexture(`AISLE ${year}`, signHex), f * 0.85) }), gx, 2.2, SZ);
+      const sign = add(planeGeo(1.1, 0.4), new THREE.MeshBasicMaterial({ map: ft(aisleSignTexture(`AISLE ${year}`, signHex), f * 0.85) }), gx, 2.2, SZ);
       sign.rotation.z = f * 0.12 * (gx < 0 ? 1 : -1); // further back, the signs hang crooked
       [-0.42, 0.42].forEach((dx) => box(0.012, ROOM.h - 2.4, 0.012, lam(0x8a8794), gx + dx, (2.4 + ROOM.h) / 2, SZ));
     });
@@ -416,7 +440,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       block([-ROOM.w / 2, -ROOM.w / 2 + 0.65, z - 0.45, z + 0.45]);
       box(0.04, 0.34, 0.62, steel, -ROOM.w / 2 + 0.02, 1.15, z);
       box(0.05, 0.07, 0.48, lam(0x0b0b0b), -ROOM.w / 2 + 0.03, 1.2, z);
-      add(new THREE.PlaneGeometry(0.36, 0.09), lam(fc(0xffffff, f), { map: slotLabel }), -ROOM.w / 2 + 0.05, 1.42, z, Math.PI / 2);
+      add(planeGeo(0.36, 0.09), lam(fc(0xffffff, f), { map: slotLabel }), -ROOM.w / 2 + 0.05, 1.42, z, Math.PI / 2);
       const pile = 4 + Math.floor(rnd() * 6);
       for (let i = 0; i < pile; i++) {
         const m = gameBox(stock[k++ % stock.length], -ROOM.w / 2 + 0.25 + rnd() * 0.3, 0, z + (rnd() - 0.5) * 0.6, rnd() * Math.PI, 1.5);
@@ -502,7 +526,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           g.fillText(l, 6, 30 + i * 20);
         });
       });
-      const m = add(new THREE.PlaneGeometry(0.82, 0.66), lam(fc(0xffffff, f * 0.7), { map: t }), x, y, z, ry);
+      const m = add(planeGeo(0.82, 0.66), lam(fc(0xffffff, f * 0.7), { map: t }), x, y, z, ry);
       m.rotation.z = (rnd() - 0.5) * (0.12 + f * 0.2);
     };
     // writing on the walls: a stencilled band up top (the room's numbers, painted by the store), and
@@ -535,7 +559,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           g.restore();
         }
       });
-      const m = add(new THREE.PlaneGeometry(width, height), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.25, opacity: style === 'stencil' ? 0.85 - f * 0.4 : 0.9 }), x, y, z, ry);
+      const m = add(planeGeo(width, height), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.25, opacity: style === 'stencil' ? 0.85 - f * 0.4 : 0.9 }), x, y, z, ry);
       return m;
     };
     const ink = '#' + new THREE.Color(fc(0x2a3f3c, f)).getHexString();
@@ -575,7 +599,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       g.textAlign = 'center';
       g.fillText(year, w / 2, 21);
     });
-    const yearSign = add(new THREE.PlaneGeometry(0.9, 0.4), lam(0xffffff, { map: ft(yearTex, f), side: THREE.DoubleSide }), 0.6, 2.15, -4.2);
+    const yearSign = add(planeGeo(0.9, 0.4), lam(0xffffff, { map: ft(yearTex, f), side: THREE.DoubleSide }), 0.6, 2.15, -4.2);
     yearSign.rotation.z = f * 0.35;
     [-0.35, 0.35].forEach((dx, i) => box(0.01, ROOM.h - 2.35 + (i ? f * 0.3 : 0), 0.01, lam(0x2a2a2a), 0.6 + dx, (2.35 + ROOM.h) / 2, -4.2));
 
@@ -637,7 +661,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.fillText((crown?.title.split(':')[0] ?? 'MYSTERY BOX').toUpperCase().slice(0, 17), w / 2, 186);
       });
       const poster = add(
-        new THREE.PlaneGeometry(0.92, 1.2),
+        planeGeo(0.92, 1.2),
         lam(fc(0xffffff, f * 0.65), { map: ft(posterTex, f * 0.8) }),
         ROOM.w / 2 - 0.014,
         1.58,
@@ -654,15 +678,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const cols = [0x46ff8a, 0xffd866, 0xef5dff, 0x5ad7ff];
       for (let i = 0; i < 14; i++) {
         const x = -3.9 + i * 0.6;
-        const flagGeo = new THREE.ConeGeometry(0.14, 0.28, 3);
-        const flag = add(flagGeo, lam(fc(cols[i % cols.length], f)), x, 2.27, penZ);
+        const flag = add(sharedFlagGeo, lam(fc(cols[i % cols.length], f)), x, 2.27, penZ);
         flag.rotation.x = Math.PI;
         flag.rotation.z = Math.sin(i) * 0.06;
       }
       // Hazard tape box on the floor around the delivery pallet
       const hMat = lam(0xffffff, { map: repeatOf(hazardTex, 4, 1) });
       const tape = (w: number, d: number, x: number, z: number) => {
-        const m = add(new THREE.PlaneGeometry(w, d), hMat, x, 0.006, z);
+        const m = add(planeGeo(w, d), hMat, x, 0.006, z);
         m.rotation.x = -Math.PI / 2;
       };
       tape(1.42, 0.07, px0, palletZ + 0.62);
@@ -682,7 +705,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.font = 'bold 11px monospace';
         g.fillText(`FRESH ${year}`, w / 2, 38);
       });
-      add(new THREE.PlaneGeometry(0.76, 0.38), lam(0xffffff, { map: burstTex }), -2.7, 1.48, -2.56);
+      add(planeGeo(0.76, 0.38), lam(0xffffff, { map: burstTex }), -2.7, 1.48, -2.56);
     }
 
     // Era 2: CLEARANCE ANNEX — red/yellow sale endcap signs + open Bargain Dump Bin in front of right gondola
@@ -703,7 +726,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
       const saleMat = lam(fc(0xffffff, f * 0.6), { map: ft(saleTex, f * 0.7) });
       [-2.7, 1.9].forEach((gx) => {
-        const m = add(new THREE.PlaneGeometry(0.76, 0.44), saleMat, gx, 1.48, -2.56);
+        const m = add(planeGeo(0.76, 0.44), saleMat, gx, 1.48, -2.56);
         m.rotation.z = (gx < 0 ? -1 : 1) * 0.05;
       });
       // Open cardboard Bargain Dump Bin right in front of the right gondola (clear of Bob & doorway)
@@ -733,7 +756,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         [ROOM.w / 2 - 0.03, ROOM.h - 0.34, -ROOM.d + 0.34, -Math.PI / 2],
       ];
       webSpots.forEach(([wx, wy, wz, ry]) => {
-        const w = add(new THREE.PlaneGeometry(0.68, 0.68), cobwebMat, wx, wy, wz, ry);
+        const w = add(planeGeo(0.68, 0.68), cobwebMat, wx, wy, wz, ry);
         if (wz < -ROOM.d / 2) w.rotation.z = Math.PI / 2;
       });
       // Dust bunny clusters tucked along baseboard corners
@@ -748,7 +771,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       bunnySpots.forEach(([dx, dz]) => {
         for (let p = 0; p < 3; p++) {
           const r = 0.045 + rnd() * 0.035;
-          add(new THREE.IcosahedronGeometry(r, 0), bunnyMat, dx + (rnd() - 0.5) * 0.14, r * 0.7, dz + (rnd() - 0.5) * 0.14);
+          const puff = add(sharedBunnyGeo, bunnyMat, dx + (rnd() - 0.5) * 0.14, r * 0.7, dz + (rnd() - 0.5) * 0.14);
+          puff.scale.setScalar(r);
         }
       });
       const plaqueTex = canvasTexture(128, 24, (g, w, h) => {
@@ -761,7 +785,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.textAlign = 'center';
         g.fillText('LONG-TERM STORAGE', w / 2, 16);
       });
-      add(new THREE.PlaneGeometry(1.05, 0.2), lam(fc(0xffffff, f * 0.6), { map: plaqueTex }), DOOR_X, 2.52, -ROOM.d + 0.025);
+      add(planeGeo(1.05, 0.2), lam(fc(0xffffff, f * 0.6), { map: plaqueTex }), DOOR_X, 2.52, -ROOM.d + 0.025);
     }
 
     // ---- Clickable "Hero Rescue" display pedestal in front of the left gondola
@@ -783,10 +807,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         standGroup.add(m);
         return m;
       };
-      part(new THREE.BoxGeometry(0.48, 0.08, 0.48), plinth, 0, 0.04, 0);
-      part(new THREE.BoxGeometry(0.38, 0.82, 0.38), plinth, 0, 0.49, 0);
-      part(new THREE.BoxGeometry(0.44, 0.04, 0.44), trimGlow, 0, 0.91, 0);
-      part(new THREE.BoxGeometry(0.4, 0.03, 0.4), lam(fc(0x4b1d2f, f * 0.6)), 0, 0.945, 0);
+      part(boxGeo(0.48, 0.08, 0.48), plinth, 0, 0.04, 0);
+      part(boxGeo(0.38, 0.82, 0.38), plinth, 0, 0.49, 0);
+      part(boxGeo(0.44, 0.04, 0.44), trimGlow, 0, 0.91, 0);
+      part(boxGeo(0.4, 0.03, 0.4), lam(fc(0x4b1d2f, f * 0.6)), 0, 0.945, 0);
 
       // Front "RESCUE ME" placard on the pedestal
       const badgeTex = canvasTexture(96, 64, (g, w, h) => {
@@ -806,7 +830,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.font = 'bold 9px monospace';
         g.fillText('CLICK TO PICK', w / 2, 53);
       });
-      part(new THREE.PlaneGeometry(0.34, 0.22), new THREE.MeshBasicMaterial({ map: badgeTex }), 0, 0.68, 0.195);
+      part(planeGeo(0.34, 0.22), new THREE.MeshBasicMaterial({ map: badgeTex }), 0, 0.68, 0.195);
 
       // Floating, slowly rotating oversized Hero Game Box (clickable!)
       const heroBox = gameBox(crown, hx, 0, hz, 0, 1.85);
@@ -936,6 +960,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     dispose() {
       alive = false;
       toyBox.dispose();
+      sharedFlagGeo.dispose();
+      sharedBunnyGeo.dispose();
+      boxGeos.forEach((g) => g.dispose());
+      planeGeos.forEach((g) => g.dispose());
       disposeScene(scene);
     },
   };
