@@ -358,45 +358,77 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     lWallSeg(BACKLOG_LOBBY_D, -LOBBY_W / 2, -BACKLOG_LOBBY_D / 2, Math.PI / 2);
     lWallSeg(BACKLOG_LOBBY_D, LOBBY_W / 2, -BACKLOG_LOBBY_D / 2, -Math.PI / 2);
 
-    // Front wall (z = 0, behind you): real 3D emergency exit door + real 3D EXIT sign!
-    const frontLeft = LOBBY_W / 2 - 0.55;
-    lWallSeg(frontLeft, -0.55 - frontLeft / 2, 0, Math.PI);
-    lWallSeg(frontLeft, 0.55 + frontLeft / 2, 0, Math.PI);
-    lAdd(planeGeo(1.1, ROOM.h - 2.12), lPaintM(1.1, ROOM.h - 2.12), 0, 2.12 + (ROOM.h - 2.12) / 2, 0, Math.PI);
+    // Hollow-metal door frame helper (matches hall.ts: two jambs, head, inner stop bead & casing lip)
+    const jambM = lam(0x5d646c);
+    const doorFrame = (x: number, z: number, ry: number, w: number, h: number, wallZ = 0) => {
+      const fr = new THREE.Group();
+      fr.position.set(x, 0, z);
+      fr.rotation.y = ry;
+      lobby.add(fr);
+      const F = 0.065; // face width
+      const D = 0.16; // depth through the wall
+      const zz = wallZ + 0.03;
+      const fBox = (bw: number, bh: number, bd: number, bx: number, by: number, bz: number) => {
+        const m = new THREE.Mesh(boxGeo(bw, bh, bd), jambM);
+        m.position.set(bx, by, bz);
+        fr.add(m);
+      };
+      [-1, 1].forEach((s) => {
+        fBox(F, h + F, D, s * (w / 2 + F / 2), (h + F) / 2, zz);
+        fBox(0.02, h, 0.03, s * (w / 2 - 0.01), h / 2, wallZ - 0.01); // stop bead
+        fBox(0.025, h + F + 0.025, 0.012, s * (w / 2 + F + 0.0125), (h + F + 0.025) / 2, zz + D / 2 - 0.006); // casing lip
+      });
+      fBox(w + F * 2, F, D, 0, h + F / 2, zz);
+      fBox(w, 0.02, 0.03, 0, h - 0.01, wallZ - 0.01);
+      fBox(w + F * 2 + 0.05, 0.025, 0.012, 0, h + F + 0.0125, zz + D / 2 - 0.006);
+      return fr;
+    };
+
+    // Front wall (z = 0, behind you): real 3D emergency exit door in hollow-metal jamb + real 3D EXIT sign!
+    const eDoorW = 0.96;
+    const eDoorH = 2.08;
+    const frontLeft = LOBBY_W / 2 - eDoorW / 2;
+    lWallSeg(frontLeft, -eDoorW / 2 - frontLeft / 2, 0, Math.PI);
+    lWallSeg(frontLeft, eDoorW / 2 + frontLeft / 2, 0, Math.PI);
+    lAdd(planeGeo(eDoorW, ROOM.h - eDoorH), lPaintM(eDoorW, ROOM.h - eDoorH), 0, eDoorH + (ROOM.h - eDoorH) / 2, 0, Math.PI);
+    doorFrame(0, 0, Math.PI, eDoorW, eDoorH, 0);
     // Clickable emergency exit door back to Employee Hall
-    const exitDoorHit = lAdd(boxGeo(1.06, 2.1, 0.14), new THREE.MeshBasicMaterial({ visible: false }), 0, 1.05, -0.04);
+    const exitDoorHit = lAdd(boxGeo(eDoorW, eDoorH, 0.14), new THREE.MeshBasicMaterial({ visible: false }), 0, eDoorH / 2, -0.04);
     exits.push(exitDoorHit);
-    loadProp(`${import.meta.env.BASE_URL}models/props/door-emergency.glb`, { place: { at: [0, -0.05], height: 2.12, rotateY: Math.PI }, tint: 0xeae6dc }).then((m) => {
+    loadProp(`${import.meta.env.BASE_URL}models/props/door-emergency.glb`, { place: { at: [0, -0.025], height: eDoorH, rotateY: Math.PI }, tint: 0xeae6dc }).then((m) => {
       if (!m || !alive) return;
       lobby.add(m);
     });
-    loadProp(`${import.meta.env.BASE_URL}models/props/exitsign.glb`, { place: { at: [0, -0.07], height: 0.2, y: 2.22, rotateY: Math.PI }, tint: 0xf4f4f4 }).then((m) => {
+    loadProp(`${import.meta.env.BASE_URL}models/props/exitsign.glb`, { place: { at: [0, -0.07], height: 0.2, y: 2.26, rotateY: Math.PI }, tint: 0xf4f4f4 }).then((m) => {
       if (!m || !alive) return;
       lobby.add(m);
     });
     const exitGlow = new THREE.PointLight(0x46ff8a, 1.5, 3.6);
-    exitGlow.position.set(0, 2.15, -0.45);
+    exitGlow.position.set(0, 2.18, -0.45);
     lobby.add(exitGlow);
 
     // Far wall (z = -BACKLOG_LOBBY_D, straight ahead):
     // Left-of-center (x = HALL_DOOR_X = -1.65): Door to the Rotunda Hall (buzz-locked until Bob checks you in!)
     // Right-of-center (x = +0.25..+2.65): Bob's Recessed Sliding-Glass Receptionist Window!
     const fz = -BACKLOG_LOBBY_D;
-    const hDoorW = 1.24;
-    const hDoorL = HALL_DOOR_X - hDoorW / 2; // -2.27
-    const hDoorR = HALL_DOOR_X + hDoorW / 2; // -1.03
+    const hDoorW = 0.96;
+    const hDoorH = 2.08;
+    const hDoorL = HALL_DOOR_X - hDoorW / 2;
+    const hDoorR = HALL_DOOR_X + hDoorW / 2;
     const winX0 = 0.25;
     const winX1 = 2.65;
     const winXc = (winX0 + winX1) / 2; // +1.45
     const winW = winX1 - winX0; // 2.4
-    // Solid far-wall segments: [-4.2..-2.27], [-1.03..+0.25], [+2.65..+4.2]
+    // Solid far-wall segments around the Archives door & reception window
     lWallSeg(hDoorL - -LOBBY_W / 2, (-LOBBY_W / 2 + hDoorL) / 2, fz, 0);
     lWallSeg(winX0 - hDoorR, (hDoorR + winX0) / 2, fz, 0);
     lWallSeg(LOBBY_W / 2 - winX1, (winX1 + LOBBY_W / 2) / 2, fz, 0);
     // Above the hall door & above/below the reception window
-    lAdd(planeGeo(hDoorW, ROOM.h - 2.15), lPaintM(hDoorW, ROOM.h - 2.15), HALL_DOOR_X, 2.15 + (ROOM.h - 2.15) / 2, fz, 0);
+    lAdd(planeGeo(hDoorW, ROOM.h - hDoorH), lPaintM(hDoorW, ROOM.h - hDoorH), HALL_DOOR_X, hDoorH + (ROOM.h - hDoorH) / 2, fz, 0);
     lAdd(planeGeo(winW, WAINSCOT), lWainsM(winW), winXc, WAINSCOT / 2, fz, 0);
     lAdd(planeGeo(winW, ROOM.h - 2.05), lPaintM(winW, ROOM.h - 2.05), winXc, 2.05 + (ROOM.h - 2.05) / 2, fz, 0);
+    // Hollow-metal jamb frame around the Archives hall door
+    doorFrame(HALL_DOOR_X, fz, 0, hDoorW, hDoorH, 0);
 
     // Rotunda Hall Door (hinged on left jamb; swings open when Bob buzzes you in!)
     const archTex = canvasTexture(148, 26, (g, w, h) => {
@@ -414,13 +446,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     hallDoorPivot = new THREE.Group();
     hallDoorPivot.position.set(hDoorL, 0, fz);
     lobby.add(hallDoorPivot);
-    const doorSlab = new THREE.Mesh(boxGeo(hDoorW - 0.04, 2.12, 0.06), lam(0x6e543a));
-    doorSlab.position.set(hDoorW / 2, 1.06, 0);
+    const doorSlab = new THREE.Mesh(boxGeo(hDoorW - 0.02, hDoorH, 0.06), lam(0x6e543a));
+    doorSlab.position.set(hDoorW / 2, hDoorH / 2, 0);
     hallDoorPivot.add(doorSlab);
     const doorKnob = new THREE.Mesh(boxGeo(0.06, 0.06, 0.14), lam(0xd9a73e));
     doorKnob.position.set(hDoorW - 0.14, 1.0, 0.04);
     hallDoorPivot.add(doorKnob);
-    loadProp(`${import.meta.env.BASE_URL}models/props/door-standard.glb`, { place: { at: [hDoorW / 2, 0], height: 2.12, rotateY: 0 }, tint: 0xeae4d6 }).then((m) => {
+    loadProp(`${import.meta.env.BASE_URL}models/props/door-standard.glb`, { place: { at: [hDoorW / 2, 0.015], height: hDoorH, rotateY: 0 }, tint: 0xeae4d6 }).then((m) => {
       if (!m || !alive || !hallDoorPivot) return;
       doorSlab.visible = false;
       doorKnob.visible = false;
@@ -473,6 +505,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const offLight = new THREE.PointLight(0xffe4b2, 3.0, 4.2);
       offLight.position.set(winXc, 1.88, fz - 0.72);
       lobby.add(offLight);
+      // Warm front fill light just inside the glass so Bob is clearly lit from the front
+      const offFill = new THREE.PointLight(0xfff0d4, 2.0, 2.6);
+      offFill.position.set(winXc, 1.65, fz - 0.16);
+      lobby.add(offFill);
 
       // Office desk & filing cabinet behind the glass (Bob stands behind the desk facing +Z!)
       lAdd(boxGeo(2.2, 0.05, 0.62), lam(0x7c6248), winXc, 0.76, fz - 0.36);

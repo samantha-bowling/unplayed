@@ -275,7 +275,7 @@ export function buildHall(opts: HallOptions): HallStage {
   box(SW, 0.1, 0.02, baseM, scx, 0.05, STOCK.z0 + 0.01);
   box(SW, 0.1, 0.02, baseM, scx, 0.05, STOCK.z1 - 0.01);
   box(0.02, 0.1, SD, baseM, STOCK.x0 + 0.01, 0.05, scz);
-  // door frame round the opening (the door itself was taken off years ago)
+  // door frame round the stockroom opening + swinging door (matching Break Room & Restroom doors)
   /**
    * A hollow-metal door frame round an opening w x h: two jambs and a head that wrap the wall (deeper
    * than the door, so the door sits in it), a stop bead inside, and a flat casing lip on the face.
@@ -333,9 +333,9 @@ export function buildHall(opts: HallOptions): HallStage {
   signOn(floorDoor, 'SALES FLOOR', 1.62, '#a3f7bf');
   signOn(floorDoor, 'SMILE. YOU WORK HERE.', 1.46, '#f2eedd', '#1b1c22', 0.62);
   click(floorDoor, { kind: 'hall-door' });
-  // the break room and the restroom: doors in the right wall that swing in (+x) when you walk up,
-  // on a hinge at the far edge, inside a frame that stays put
-  type Swing = { hinge: THREE.Group; open: number; target: number; z: number; strip: Rect };
+  // the break room, restroom, and stockroom: doors that swing inward when you walk up,
+  // on a hinge at the far edge, inside a hollow-metal frame that stays put
+  type Swing = { hinge: THREE.Group; open: number; target: number; x: number; z: number; strip: Rect };
   const swings: Swing[] = [];
   const rightDoor = (z0: number, z1: number) => {
     const w = z1 - z0;
@@ -352,9 +352,22 @@ export function buildHall(opts: HallOptions): HallStage {
     fr.rotation.y = -Math.PI / 2; // faces into the hall
     scene.add(fr);
     doorFrame(fr, w, 2.08);
-    swings.push({ hinge, open: 0, target: 0, z: (z0 + z1) / 2, strip: [hw - 0.3, hw + 0.3, z0, z1] });
+    swings.push({ hinge, open: 0, target: 0, x: hw, z: (z0 + z1) / 2, strip: [hw - 0.3, hw + 0.3, z0, z1] });
     return door;
   };
+  // Stockroom door on the left wall (inside stockFrame): handle faces -z (DOOR.z0), hinges on DOOR.z1, swings into -x (stockroom)
+  {
+    const hinge = new THREE.Group();
+    hinge.position.set(-hw - 0.02, 0, DOOR.z1);
+    scene.add(hinge);
+    const stockSlab = slab(0, 0, Math.PI / 2, doorW, DOOR.top, 'door-standard', false);
+    stockSlab.removeFromParent();
+    hinge.add(stockSlab);
+    stockSlab.position.set(0, 0, -doorW / 2);
+    signOn(stockSlab, 'STOCKROOM', 1.62);
+    signOn(stockSlab, 'KEEP CLOSED', 1.46, '#ffd866', '#1b1c22', 0.44);
+    swings.push({ hinge, open: 0, target: 0, x: -hw, z: (DOOR.z0 + DOOR.z1) / 2, strip: [STOCK.x1 - 0.3, -hw + 0.3, DOOR.z0, DOOR.z1] });
+  }
   const breakDoor = rightDoor(BREAK.door0, BREAK.door1);
   signOn(breakDoor, 'BREAK ROOM', 1.62);
   const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), new THREE.MeshLambertMaterial({ map: fittedLabelTexture('BACK IN 15', 64, 40, '#ffd866', '#1b1c22', 12) }));
@@ -1521,8 +1534,6 @@ export function buildHall(opts: HallOptions): HallStage {
     [LOO.x0, LOO.x1, LOO.z0, LOO.z1],
     [BREAK.x0, BREAK.x1, BREAK.z0, BREAK.z1],
   ];
-  // the doorways: narrow strips through the wall, counted without your radius along their length
-  const stockDoor: Rect = [STOCK.x1 - 0.3, -hw + 0.3, DOOR.z0, DOOR.z1];
   let clockTick = 0;
 
   return {
@@ -1549,7 +1560,7 @@ export function buildHall(opts: HallOptions): HallStage {
     },
     blocked(x, z, r) {
       const within = ([a, b, c, d]: Rect, rx: number, rz: number) => x > a + rx && x < b - rx && z > c + rz && z < d - rz;
-      const inside = rooms.some((rc) => within(rc, r, r)) || within(stockDoor, 0, r) || swings.some((sw) => sw.open > 0.6 && within(sw.strip, 0, r));
+      const inside = rooms.some((rc) => within(rc, r, r)) || swings.some((sw) => sw.open > 0.6 && within(sw.strip, 0, r));
       if (!inside) return true;
       return obstacles.some(([a, b, c, d]) => x > a - r && x < b + r && z > c - r && z < d + r);
     },
@@ -1573,7 +1584,7 @@ export function buildHall(opts: HallOptions): HallStage {
       if (blackout > 0) return; // the breaker's just been flipped: everything stays off a beat
       // the side doors swing in when you come up to one (and stay open)
       swings.forEach((sw) => {
-        if (Math.hypot(x - hw, z - sw.z) < 1.1) sw.target = 1;
+        if (Math.hypot(x - sw.x, z - sw.z) < 1.1) sw.target = 1;
       });
       zones.forEach((zn) => {
         const [a, b, c, d] = zn.rect;
