@@ -11,6 +11,7 @@ import ClassicNav from './classic/ClassicNav';
 import HeaderStats from './classic/HeaderStats';
 import SyncStatus from './classic/SyncStatus';
 import Ticker from './classic/Ticker';
+import HeaderSearch from './classic/HeaderSearch';
 
 /**
  * Classic v2's header, on every classic page: the logo, your three numbers, ENTER THE STORE (desktop)
@@ -19,7 +20,7 @@ import Ticker from './classic/Ticker';
  */
 const Header = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { isLoading } = useAuth();
+  const { isLoading, user } = useAuth();
   const { isFullScreenMode } = useFullScreenMode();
   const navigate = useNavigate();
   const storeOn = isStoreEnabled() && isDesktop();
@@ -69,7 +70,14 @@ const Header = () => {
       </div>
       <nav aria-label="Main" className="mx-auto hidden max-w-[1240px] flex-wrap items-center gap-x-7 gap-y-3 px-8 pb-3 md:flex">
         <ClassicNav />
-        <SyncStatus />
+        <div className="ml-auto flex items-center gap-5">
+          {user && (
+            <div className="hidden lg:block">
+              <HeaderSearch />
+            </div>
+          )}
+          <SyncStatus />
+        </div>
       </nav>
       <Ticker />
     </header>

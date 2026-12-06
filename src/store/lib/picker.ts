@@ -1,5 +1,6 @@
 import type { Inventory, StoreItem } from '../data/inventory';
-import { mapMoodToGenres, moodIds } from './moods';
+import { moodIds } from './moods';
+import { LEGACY_MOODS, fitsMoodTags, type MoodId } from '@/lib/moods';
 
 /**
  * The counter computer's "PICK FOR ME". Weighted toward dusty, unplayed games;
@@ -22,11 +23,9 @@ export function pickForMe(inv: Inventory, exclude: Set<number> = new Set(), rand
   return pool[pool.length - 1];
 }
 
-/** The old picker's moods, matched against a game's genres and Steam tags (same mapping as the classic site). */
+/** The moods (src/lib/moods.ts), from the game's Steam tags. Old saved mood ids map to the new ones. */
 export function fitsMood(item: StoreItem, mood: string): boolean {
-  const wanted = mapMoodToGenres(mood).map((g) => g.toLowerCase());
-  if (!wanted.length) return true;
-  return [...item.genres, ...item.tags].some((g) => wanted.some((w) => g.toLowerCase().includes(w)));
+  return fitsMoodTags(item.tags, (LEGACY_MOODS[mood] ?? mood) as MoodId);
 }
 export { moodIds };
 

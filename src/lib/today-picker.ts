@@ -1,5 +1,6 @@
 import type { Inventory, StoreItem } from '@/store/data/inventory';
 import { fitsMood } from '@/store/lib/picker';
+import { MOODS as MOOD_RULES, type MoodId } from '@/lib/moods';
 import { safeStorage } from '@/lib/safe-storage';
 import { parseDateOnly } from '@/utils/date-only';
 
@@ -9,17 +10,8 @@ import { parseDateOnly } from '@/utils/date-only';
  * games, no extras), the same games every number counts.
  */
 
-/** The moods: the same five the store's counter and the old picker use (utils/game-mapping). */
-export const MOODS: Array<{ id: string | null; label: string }> = [
-  { id: null, label: 'ANY' },
-  { id: 'quick', label: 'QUICK' },
-  { id: 'cozy', label: 'COZY' },
-  { id: 'story', label: 'STORY' },
-  { id: 'adventure', label: 'ADVENTURE' },
-  { id: 'challenge', label: 'CHALLENGE' },
-];
-/** The desktop row shows the first four (the board); phones get all of them in the MOOD menu. */
-export const DESKTOP_MOODS = MOODS.slice(0, 4);
+/** The moods (src/lib/moods.ts), with ANY first. The same nine on desktop, on phones and at the store's counter. */
+export const MOODS: Array<{ id: MoodId | null; label: string }> = [{ id: null, label: 'ANY' }, ...MOOD_RULES.map((m) => ({ id: m.id, label: m.label }))];
 
 export type FilterGroupId = 'players' | 'vibe' | 'genre' | 'era' | 'critics';
 export type FilterSel = Partial<Record<FilterGroupId, string[]>>;
@@ -81,7 +73,7 @@ export const FILTER_GROUPS: FilterGroup[] = [
 export interface PoolRules {
   /** HOUSE RULES · WHOLE LIBRARY: played games too (off by default: sealed only) */
   whole: boolean;
-  mood: string | null;
+  mood: MoodId | string | null;
   filters?: FilterSel;
   /** skip one group (to count what each option of that group would leave) */
   skipGroup?: FilterGroupId;
@@ -146,6 +138,8 @@ export interface PickRecord {
   appId: number;
   /** ISO time of the pick */
   at: string;
+  /** the game's playtime when it was picked, so LAST PICK can say whether you played it since */
+  minutesAtPick?: number;
   /** the first line of a helpful Steam review and Steam's score words, fetched once */
   review?: { line: string; score: string } | null;
 }
@@ -172,8 +166,8 @@ function writePicks(userId: string, list: PickRecord[]) {
 }
 
 /** Newest first. Picking the same game again moves it to the front. */
-export function recordPick(userId: string, appId: number, now = new Date()): PickRecord[] {
-  const list = [{ appId, at: now.toISOString() }, ...readPicks(userId).filter((p) => p.appId !== appId)];
+export function recordPick(userId: string, appId: number, now = new Date(), minutesAtPick?: number): PickRecord[] {
+  const list = [{ appId, at: now.toISOString(), minutesAtPick }, ...readPicks(userId).filter((p) => p.appId !== appId)];
   writePicks(userId, list);
   return list;
 }
@@ -237,3 +231,13 @@ export const SHUFFLE_QUIPS = [
   'Defragmenting expectations…',
   'One of these is tonight. Maybe.',
 ] as const;
+
+/**
+ * What LAST PICK says about the game since it was picked: played (and how long), or still sealed.
+ * Picks saved before we kept the playtime only know the total.
+ */
+export function sincePick(rec: Pick<PickRecord, 'minutesAtPick'>, minutesNow: number): { played: boolean; minutes: number; known: boolean } {
+  if (rec.minutesAtPick == null) return { played: minutesNow > 0, minutes: minutesNow, known: false };
+  const minutes = Math.max(0, minutesNow - rec.minutesAtPick);
+  return { played: minutes >= 1, minutes, known: true };
+}

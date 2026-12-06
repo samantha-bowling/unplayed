@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Search, Filter, SortAsc, SortDesc, Grid, List, Maximize, Eye } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -36,7 +36,7 @@ function pageWindow(current: number, total: number, size = 5): Array<number | nu
   return pages;
 }
 
-const LibraryGamesTab = () => {
+const LibraryGamesTab = ({ initialSearch = '' }: { initialSearch?: string }) => {
   const { isFullScreenMode, toggleFullScreenMode } = useFullScreenMode();
   const [viewMode, setViewMode] = useState<'grid' | 'zen'>('grid');
   const [pageSize, setPageSize] = useState(24);
@@ -61,6 +61,11 @@ const LibraryGamesTab = () => {
     toggleGameHidden,
     saveGameNote,
   } = usePaginatedLibrary();
+
+  // arriving from the header's "Find a game" (/library?q=…): start searched
+  useEffect(() => {
+    if (initialSearch) updateSearchFilter(initialSearch);
+  }, [initialSearch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Zen mode floats the CURRENT PAGE's games (what the user sees in the grid)
   const gameNames = useMemo(() => {

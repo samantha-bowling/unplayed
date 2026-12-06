@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { OTHER_AISLE, type Inventory, type StoreItem } from '@/store/data/inventory';
 import { bcp47, canTranslate, fetchReasons, languageName, steamLanguage, translateText, type Reason } from '@/lib/steam-reasons';
 import { safeStorage } from '@/lib/safe-storage';
+import { Art } from './TodayPanels';
 import {
-  DESKTOP_MOODS,
   FILTER_GROUPS,
   MOODS,
   firstLine,
@@ -16,6 +16,7 @@ import {
   releaseYear,
   recordPick,
   saveReview,
+  sincePick,
   type FilterGroupId,
   type FilterSel,
   type PickRecord,
@@ -48,7 +49,8 @@ const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(pr
 const steamPage = (appId: number) => `https://store.steampowered.com/app/${appId}`;
 const year = releaseYear;
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).toUpperCase();
-const playedFor = (min: number) => (min < 1 ? 'not played yet' : min < 60 ? `played ${min} min` : `played ${Math.round(min / 60)} h`);
+
+const hoursOrMinutes = (min: number) => (min < 60 ? `${Math.max(1, Math.round(min))} MIN` : `${Math.round(min / 60)} H`);
 
 /** A true line about the pick, under its title. */
 function pickLine(i: StoreItem): string {
@@ -112,7 +114,7 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
         () => {
           setPick(next);
           setPhase('open');
-          setHistory(recordPick(userId, next.appId));
+          setHistory(recordPick(userId, next.appId, new Date(), next.playtimeMinutes));
         },
         reducedMotion() ? 0 : SHUFFLE_MS,
       );
@@ -202,9 +204,17 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
                 <span className={`font-pixel text-unplayed-pink [text-shadow:3px_3px_0_#000] ${size === 'lg' ? 'text-4xl' : 'text-2xl'}`}>?</span>
                 <span className={`font-pixel text-[#A8B2A8] ${size === 'lg' ? 'text-[8px]' : 'text-[7px]'}`}>SEALED</span>
               </div>
-              <div className="classic-case-face flex items-center justify-center [transform:rotateY(180deg)]" style={{ background: rarity?.color ?? '#A3F7BF' }}>
+              <div className="classic-case-face overflow-hidden [transform:rotateY(180deg)]" style={{ background: rarity?.color ?? '#A3F7BF' }}>
                 {winner && (
-                  <span className={`px-2 text-center font-vt leading-[0.9] text-[#0B0C0B] ${size === 'lg' ? 'text-[30px]' : 'text-[19px]'}`}>{pick!.title.toUpperCase()}</span>
+                  <>
+                    <Art key={pick!.appId} item={pick!} className="absolute inset-0 h-full w-full object-cover" />
+                    <span
+                      className={`absolute inset-x-0 bottom-0 px-1.5 py-1 text-center font-vt leading-none text-[#0B0C0B] ${size === 'lg' ? 'text-xl' : 'text-sm'}`}
+                      style={{ background: rarity!.color }}
+                    >
+                      {pick!.title.toUpperCase()}
+                    </span>
+                  </>
                 )}
               </div>
             </div>
@@ -219,8 +229,14 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
     </p>
   );
 
-  const moodButton = (m: (typeof MOODS)[number]) => {
+  // how many games each mood leaves, given the house rules and filters (the buttons show it)
+  const moodCounts = useMemo(
+    () => MOODS.map((m) => pickPool(inv, { whole: rules.whole, mood: m.id, filters }).length),
+    [inv, rules.whole, filters],
+  );
+  const moodButton = (m: (typeof MOODS)[number], k: number) => {
     const on = mood === m.id;
+    const n = moodCounts[k];
     return (
       <button
         key={m.label}
@@ -229,9 +245,13 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
           unsettle();
         }}
         aria-pressed={on}
-        className={`min-h-[40px] border-[3px] px-2.5 text-xs font-bold ${on ? 'border-unplayed-mint bg-unplayed-mint text-[#0B0C0B]' : 'border-[#2E352F] bg-[#0B0C0B] text-[#C9D1C9]'}`}
+        aria-label={`${m.label}, ${n} ${n === 1 ? 'game' : 'games'}`}
+        className={`flex min-h-[40px] items-center gap-1.5 border-[3px] px-2.5 text-xs font-bold ${
+          on ? 'border-unplayed-mint bg-unplayed-mint text-[#0B0C0B]' : n === 0 ? 'border-[#2E352F] bg-[#0B0C0B] text-[#5E665F]' : 'border-[#2E352F] bg-[#0B0C0B] text-[#C9D1C9]'
+        }`}
       >
         {m.label}
+        {m.id !== null && <span className={on ? 'text-[#0B0C0B]' : n === 0 ? '' : 'text-unplayed-amber'}>{n}</span>}
       </button>
     );
   };
@@ -283,7 +303,7 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
       setTranslations((t) => ({ ...t, [key]: { status: 'failed', text: '', showing: false } }));
     }
   };
-  const reasonBlock = pick && (
+  const reasonBlock = open && (
     <div className="flex flex-col gap-2 pt-1">
       {shown && (
         <figure className="m-0 flex flex-col gap-1.5 border-l-4 border-unplayed-amber bg-[#0B0C0B] px-3.5 py-3">
@@ -367,26 +387,49 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
           <span className="hidden md:inline">not tonight</span>
         </button>
       </div>
-      {reasonBlock}
     </div>
   );
 
+  // LAST PICK: did you play it since? (playtime when picked vs now)
+  const since = last && lastItem ? sincePick(last, lastItem.playtimeMinutes) : null;
+  const sinceText = !since
+    ? ''
+    : since.known
+      ? since.played
+        ? `PLAYED ${hoursOrMinutes(since.minutes)} SINCE. NICE.`
+        : 'STILL SEALED. REMATCH?'
+      : since.played
+        ? `${hoursOrMinutes(since.minutes)} ON RECORD`
+        : 'STILL SEALED. REMATCH?';
+  const sinceColor = since && !since.played ? 'text-unplayed-amber' : 'text-unplayed-mint';
+  const lastPlay = last && (
+    <a
+      href={`steam://run/${last.appId}`}
+      className={`classic-btn min-h-[40px] px-3 text-[13px] ${since && !since.played ? 'bg-unplayed-pink' : 'bg-unplayed-mint'}`}
+    >
+      ▶ PLAY
+    </a>
+  );
   const lastStrip = last && lastItem && (
-    <div aria-label="Last pick" className="hidden flex-[1_1_100%] flex-wrap items-center gap-x-4 gap-y-1.5 border-2 border-dashed border-[#2E352F] bg-[#0B0C0B] px-3.5 py-3 text-[13px] md:flex">
+    <div aria-label="Last pick" className="hidden flex-wrap items-center gap-x-4 gap-y-2 border-2 border-dashed border-[#2E352F] bg-[#0B0C0B] px-3.5 py-2.5 text-[13px] md:col-span-2 md:flex">
       <span className="font-pixel text-[8px] text-[#A8B2A8]">LAST PICK</span>
-      <span className="font-bold text-[#E8EDE8]">
-        {lastItem.title.toUpperCase()}{' '}
-        <span className="font-normal text-[#A8B2A8]">
-          · {shortDate(last.at)} · {playedFor(lastItem.playtimeMinutes)}
-        </span>
+      <span aria-hidden="true" className="block h-[66px] w-[46px] flex-none overflow-hidden border-2 border-black bg-[#1C211D] shadow-[3px_3px_0_#000]">
+        <Art item={lastItem} className="h-full w-full object-cover" />
       </span>
-      <span className="flex-[1_1_260px] italic text-[#C9D1C9]">
+      <span className="flex min-w-0 flex-col leading-snug">
+        <span className="font-bold text-[#E8EDE8]">
+          {lastItem.title.toUpperCase()} <span className="font-normal text-[#A8B2A8]">· picked {shortDate(last.at)}</span>
+        </span>
+        <span className={`font-bold ${sinceColor}`}>{sinceText}</span>
+      </span>
+      <span className="min-w-[200px] flex-1 italic text-[#C9D1C9]">
         {last.review ? (
           <>
             “{last.review.line}” {last.review.score && <span className="not-italic font-bold text-unplayed-mint">{last.review.score}</span>}
           </>
         ) : null}
       </span>
+      {lastPlay}
       <a href={steamPage(last.appId)} target="_blank" rel="noopener noreferrer" className="text-[13px] font-bold text-unplayed-mint hover:text-unplayed-amber">
         STEAM PAGE ▸
       </a>
@@ -445,8 +488,8 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
         setMood(null);
         unsettle();
       },
-      options: MOODS.map((m) =>
-        menuOption(m.label, mood === m.id, pickPool(inv, { ...poolRules, mood: m.id }).length, () => {
+      options: MOODS.map((m, k) =>
+        menuOption(m.label, mood === m.id, moodCounts[k], () => {
           setMood(m.id);
           unsettle();
         }),
@@ -490,7 +533,7 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
   return (
     <section
       aria-labelledby="pick-h"
-      className="classic-panel flex min-w-0 flex-[999_1_640px] flex-col gap-3 px-3 pb-4 pt-[26px] md:flex-row md:flex-wrap md:items-start md:gap-7 md:px-7 md:pb-7 md:pt-[38px]"
+      className="classic-panel flex min-w-0 flex-col gap-3 px-3 pb-4 pt-[26px] md:grid md:grid-cols-[440px_minmax(0,1fr)] md:items-start md:gap-x-10 md:gap-y-6 md:px-8 md:pb-7 md:pt-10"
     >
       <h1 id="pick-h" className="classic-tab bg-unplayed-mint text-[10px] md:text-xs">
         TONIGHT'S PICK
@@ -543,17 +586,21 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
       </div>
 
       {/* the cases (+ the desktop mood row) */}
-      <div className="flex flex-none flex-col items-center gap-4">
+      <div className="flex flex-none flex-col items-center gap-4 md:pt-2">
         <div className="md:hidden">{cases('sm')}</div>
         <div className="hidden md:block">{cases('lg')}</div>
-        {phase === 'shuffling' ? (
-          <div className="hidden md:block">{quipLine}</div>
-        ) : (
-          <div role="group" aria-label="Mood" className="hidden gap-1.5 md:flex">
-            {DESKTOP_MOODS.map(moodButton)}
-          </div>
-        )}
         {phase === 'shuffling' && <div className="md:hidden">{quipLine}</div>}
+        <div className="hidden flex-col items-center gap-3 md:flex">
+          <div className="min-h-[40px]">{phase === 'shuffling' && quipLine}</div>
+          <div role="group" aria-label="Mood" className="flex flex-wrap justify-center gap-1.5">
+            {MOODS.map(moodButton)}
+          </div>
+          <div role="group" aria-label="House rules" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 pt-1 text-xs font-bold">
+            <span className="font-pixel text-[8px] text-[#A8B2A8]">HOUSE RULES</span>
+            {ruleButton('WHOLE LIBRARY', rules.whole, toggleWhole)}
+            {ruleButton('NO REPEATS', rules.noRepeats, toggleRepeats)}
+          </div>
+        </div>
       </div>
 
       {/* phone: shuffle + last line, or the pick */}
@@ -580,7 +627,13 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
                 </button>
                 {lastOpen && (
                   <div className="-mt-1.5 flex flex-col gap-1.5 border-2 border-dashed border-[#2E352F] bg-[#0B0C0B] px-3 py-2.5 text-xs">
-                    <span className="text-[#C9D1C9]">{playedFor(lastItem.playtimeMinutes).replace(/^./, (c) => c.toUpperCase())}.</span>
+                    <span className="flex items-center gap-3">
+                      <span aria-hidden="true" className="block h-[56px] w-[39px] flex-none overflow-hidden border-2 border-black bg-[#1C211D]">
+                        <Art item={lastItem} className="h-full w-full object-cover" />
+                      </span>
+                      <span className={`flex-1 font-bold ${sinceColor}`}>{sinceText}</span>
+                      {lastPlay}
+                    </span>
                     {last.review && (
                       <span className="italic text-[#C9D1C9]">
                         “{last.review.line}” {last.review.score && <span className="not-italic font-bold text-unplayed-mint">{last.review.score}</span>}
@@ -600,7 +653,7 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
       </div>
 
       {/* desktop: the copy + shuffle + house rules, or the pick */}
-      <div className="hidden flex-[1_1_320px] flex-col gap-3.5 md:flex">
+      <div className="hidden min-w-0 flex-col gap-3.5 md:flex">
         {phase !== 'open' ? (
           <>
             <h2 className="m-0 font-vt text-[56px] font-normal leading-[0.9] text-white [text-shadow:4px_4px_0_#000]">Three cases. One tonight.</h2>
@@ -614,17 +667,13 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
             <button onClick={() => shuffle()} disabled={none || phase === 'shuffling'} className="classic-btn self-start bg-unplayed-pink">
               SHUFFLE &amp; OPEN <span className="classic-key">SPACE</span>
             </button>
-            <div role="group" aria-label="House rules" className="flex flex-wrap items-center gap-x-3.5 gap-y-2 pt-1 text-xs font-bold">
-              <span className="font-pixel text-[8px] text-[#A8B2A8]">HOUSE RULES</span>
-              {ruleButton('WHOLE LIBRARY', rules.whole, toggleWhole)}
-              {ruleButton('NO REPEATS', rules.noRepeats, toggleRepeats)}
-            </div>
           </>
         ) : (
           revealed
         )}
       </div>
 
+      {reasonBlock && <div className="md:col-span-2">{reasonBlock}</div>}
       {lastStrip}
     </section>
   );
