@@ -91,7 +91,7 @@ const shortDate = (iso: string) => {
 
 export function buildHall(opts: HallOptions): HallStage {
   const { inventory } = opts;
-  const rnd = seeded(inventory.total * 7 + 3);
+  const rnd = seeded(inventory.owned * 7 + 3);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x07090a);
   const lam = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
@@ -461,7 +461,7 @@ export function buildHall(opts: HallOptions): HallStage {
     .reverse()
     .slice(0, 5)
     .map(shortDate);
-  const recentDays = inventory.shelved.filter((i) => i.lastPlayed && Date.now() - Date.parse(i.lastPlayed) < 30 * 864e5).length;
+  const recentDays = inventory.counted.filter((i) => i.lastPlayed && Date.now() - Date.parse(i.lastPlayed) < 30 * 864e5).length;
   const cardTex = (name: string, rows: string[], bg: string) =>
     canvasTexture(24, 48, (g, w, h) => {
       px(g, bg, 0, 0, w, h);

@@ -6,6 +6,7 @@
  * real formula.
  */
 import type { Inventory, StoreItem } from '../data/inventory';
+import { isExtraTitle } from '@/lib/library-rules';
 
 /** One line of a high score table. `move`: places up (+) or down (-) since the snapshot before, when known. */
 export interface BoardRow {
@@ -68,28 +69,53 @@ export interface DustBonuses {
   critic: number;
   price: number;
   genre: number;
-  /** playtime multiplier: 1 never played .. 0.1 for 6+ hours */
+  /** playtime multiplier: 1 under 30 minutes, 0.6 to 2 hours, 0.3 to 6 hours, 0 after that */
   factor: number;
   score: number;
 }
 
-const YEAR = 365.25 * 24 * 3600 * 1000;
+/** The date n calendar years before `now` (UTC), the way Postgres's `now() - interval 'n years'` counts. */
+const yearsBefore = (now: number, n: number) => {
+  const d = new Date(now);
+  d.setUTCFullYear(d.getUTCFullYear() - n);
+  return d.getTime();
+};
+const SLOW_GENRES = ['strategy', 'simulation', 'rpg'];
+const QUICK_GENRES = ['action', 'arcade', 'racing', 'sports', 'fighting'];
+
 /**
- * Worked out here only where the database's own breakdown isn't to hand (the demo and dev
- * previews); signed in, the cabinet reads game_dust_breakdowns.
+ * One game's dust, the same way the database's calculate_enhanced_dust_score does it
+ * (docs/runbooks/data-c-the-numbers.md), case for case. Worked out here only where the
+ * database's own breakdown isn't to hand (the demo, dev previews, just after an import);
+ * signed in, the cabinet reads game_dust_breakdowns.
  */
-export function dustBonuses(item: StoreItem, now = Date.now()): DustBonuses {
-  const yrs = item.releaseDate ? (now - Date.parse(item.releaseDate)) / YEAR : null;
-  const age = yrs === null ? 15 : yrs > 15 ? 30 : yrs > 10 ? 25 : yrs > 5 ? 20 : yrs > 2 ? 15 : yrs > 1 ? 10 : 5;
+export function dustBonuses(item: Pick<StoreItem, 'releaseDate' | 'metacritic' | 'priceCents' | 'genres' | 'playtimeMinutes'>, now = Date.now()): DustBonuses {
+  // release dates are calendar dates: 'YYYY-MM-DD' parses as UTC midnight
+  const released = item.releaseDate ? Date.parse(item.releaseDate.slice(0, 10)) : NaN;
+  const today = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate());
+  const age = Number.isNaN(released)
+    ? 15 // unknown: the middle
+    : released > today
+      ? 0 // coming soon
+      : released < yearsBefore(now, 15) ? 30
+      : released < yearsBefore(now, 10) ? 25
+      : released < yearsBefore(now, 5) ? 20
+      : released < yearsBefore(now, 2) ? 15
+      : released < yearsBefore(now, 1) ? 10
+      : 5;
   const m = item.metacritic;
   const critic = m == null ? 6 : m >= 90 ? 20 : m >= 80 ? 17 : m >= 70 ? 14 : m >= 60 ? 10 : 6;
-  const p = item.priceCents ?? 0;
-  const price = p >= 6000 ? 15 : p >= 4000 ? 12 : p >= 2000 ? 10 : p >= 1000 ? 8 : p > 0 ? 5 : 2;
-  const g = item.genres.join(' ').toLowerCase();
-  const genre = /strategy|simulation|rpg/.test(g) ? 10 : /action|arcade|racing|sports|fighting/.test(g) ? 5 : 7;
-  const t = item.playtimeMinutes;
-  const factor = !t ? 1 : t < 30 ? 0.9 : t < 120 ? 0.6 : t < 360 ? 0.3 : 0.1;
-  return { age, critic, price, genre, factor, score: Math.max(1, Math.min(100, Math.floor((age + critic + price + genre) * factor))) };
+  const p = item.priceCents;
+  // unknown price scores the middle tier, not the free one
+  const price = p == null ? 8 : p >= 6000 ? 15 : p >= 4000 ? 12 : p >= 2000 ? 10 : p >= 1000 ? 8 : p > 0 ? 5 : 2;
+  const has = (words: string[]) => item.genres.some((g) => words.some((w) => g.toLowerCase().includes(w)));
+  const genre = has(SLOW_GENRES) ? 10 : has(QUICK_GENRES) ? 5 : 7;
+  const t = item.playtimeMinutes ?? 0;
+  // in tenths, so the rounding matches the database's exact arithmetic
+  const tenths = t < 30 ? 10 : t < 120 ? 6 : t < 360 ? 3 : 0;
+  const base = age + critic + price + genre;
+  const score = tenths === 0 ? 0 : Math.max(1, Math.min(100, Math.floor((base * tenths) / 10)));
+  return { age, critic, price, genre, factor: tenths / 10, score };
 }
 
 /** A game in the bonus round: what it is, and what each factor added. */
@@ -122,11 +148,12 @@ export interface BreakdownRow {
 }
 
 export function dustTally(inv: Inventory, breakdowns: BreakdownRow[] | null, show = 5): DustTally {
-  const items = [...inv.shelved, ...inv.stockroom].filter((i) => !i.extra);
+  // counted games only (not hidden, not extras): the same games as the Dust Score
+  const items = inv.counted;
   const byApp = new Map(items.map((i) => [i.appId, i]));
   let games: TallyGame[];
   if (breakdowns?.length) {
-    games = breakdowns.map((b) => ({
+    games = breakdowns.filter((b) => !isExtraTitle(b.gameName)).map((b) => ({
       item: byApp.get(b.gameId) ?? null,
       title: b.gameName,
       year: b.releaseDate?.slice(0, 4) ?? null,
@@ -150,6 +177,37 @@ export interface CleanParts {
   streakDays: number;
 }
 export const cleanTotal = (c: CleanParts) => c.conversion + c.recency + c.depth + c.diversity;
+
+/** A leaderboard row, as useLeaderboardData returns it (only what a board needs). */
+export interface BoardEntry {
+  ranking: number | null;
+  clean_ranking: number | null;
+  previous_ranking: number | null;
+  dust_score: number;
+  clean_score: number;
+  username: string | null;
+  is_anonymous: boolean;
+}
+
+/**
+ * A cabinet's high score table: the top `show` rows of the board, and your own line (from your own
+ * snapshot row, useLeaderboardData's userEntry, so the rank and the score always agree).
+ */
+export function toBoard(
+  entries: BoardEntry[] | null | undefined,
+  own: { rank: number; score: number; move: number | null } | null,
+  kind: 'dust' | 'clean',
+  show = 10,
+): Board {
+  const rows: BoardRow[] = (entries ?? []).slice(0, show).map((e, i) => ({
+    rank: (kind === 'dust' ? e.ranking : e.clean_ranking) ?? i + 1,
+    name: e.is_anonymous || !e.username ? '???' : arcadeName(e.username),
+    score: kind === 'dust' ? e.dust_score : e.clean_score,
+    // the nightly snapshot keeps last time's dust rank; clean has no history
+    move: kind === 'dust' && e.previous_ranking != null && e.ranking != null ? e.previous_ranking - e.ranking : null,
+  }));
+  return { rows, you: own ? { rank: own.rank, name: 'YOU', score: own.score, move: own.move } : null };
+}
 
 /** What a cabinet's screen shows between plays: a short high score table, and your line under it. */
 export interface AttractTable {

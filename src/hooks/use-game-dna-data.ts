@@ -2,8 +2,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import { parseDateOnly, isFutureDate } from '@/utils/date-only';
+import { gameAgeData } from '@/utils/game-dna-utils';
 import { fetchAllUserGames } from '@/utils/fetch-all-user-games';
+import { isCounted } from '@/lib/library-rules';
 
 interface GameDNAExtraData {
   spending: {
@@ -34,41 +35,19 @@ export const useGameDNAData = () => {
           .eq('user_id', user.id)
           .single(),
         // Every counted game (paged past the 1,000-row limit; removed games are
-        // skipped by fetchAllUserGames, hidden ones below).
-        fetchAllUserGames(user.id, 'game_id, hidden, games!user_games_game_id_fkey(release_date)'),
+        // skipped by fetchAllUserGames, hidden ones and extras below).
+        fetchAllUserGames(user.id, 'game_id, hidden, games!user_games_game_id_fkey(release_date, name)'),
       ]);
-      const counted = (ageResult as Array<{ hidden: boolean | null; games: unknown }>).filter((ug) => !ug.hidden);
+      const counted = (ageResult as Array<{ hidden: boolean | null; games: { name: string | null; release_date: string | null } | null }>).filter(
+        (ug) => isCounted(ug),
+      );
 
       const spending = spendingResult.data ?? null;
-
-      // Calculate age data from games with release dates
-      const now = new Date();
-      let totalAge = 0;
-      let countWithDate = 0;
-      let vintageCount = 0;
-
-      {
-        for (const ug of counted) {
-          const game = ug.games as unknown as { release_date: string | null };
-          // Local calendar date; skip invalid dates and upcoming releases
-          const releaseDate = parseDateOnly(game?.release_date);
-          if (releaseDate && !isFutureDate(releaseDate, now)) {
-            const releaseYear = releaseDate.getFullYear();
-            const age = now.getFullYear() - releaseYear;
-            totalAge += age;
-            countWithDate++;
-            if (age >= 11) vintageCount++;
-          }
-        }
-      }
 
       // Both figures are over games with a known (past) release date.
       return {
         spending,
-        ageData: {
-          avgYearsOld: countWithDate > 0 ? totalAge / countWithDate : 0,
-          vintagePct: countWithDate > 0 ? (vintageCount / countWithDate) * 100 : 0,
-        },
+        ageData: gameAgeData(counted.map((ug) => ug.games?.release_date)),
       };
     },
     enabled: !!user,

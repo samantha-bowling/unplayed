@@ -78,7 +78,8 @@ export function useStoreSales(inventory: Inventory, isDemo: boolean, fixture?: G
 
 function toSales(inventory: Inventory, sales: Sale[], currency: string, complete: boolean): StoreSales {
   const byAppId = new Map(sales.filter((s) => s.discountPercent > 0).map((s) => [s.appId, s]));
-  const items = inventory.shelved
+  // counted games only: a soundtrack or demo on sale doesn't go in the bin
+  const items = inventory.counted
     .filter((i) => byAppId.has(i.appId))
     .map((item) => ({ item, sale: byAppId.get(item.appId)! }))
     .sort((a, b) => b.sale.discountPercent - a.sale.discountPercent || a.item.title.localeCompare(b.item.title));
@@ -87,7 +88,7 @@ function toSales(inventory: Inventory, sales: Sale[], currency: string, complete
 
 /** Invented discounts for demo stock, so the preview shows a stocked bin. */
 function demoSales(inventory: Inventory): StoreSales {
-  const r = seeded(inventory.total + 99);
+  const r = seeded(inventory.owned + 99);
   const steps = [10, 20, 25, 33, 40, 50, 60, 66, 75, 80, 85, 90];
   const sales: Sale[] = inventory.shelved
     .filter(() => r() < 0.09)

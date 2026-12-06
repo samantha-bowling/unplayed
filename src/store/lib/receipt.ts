@@ -16,7 +16,7 @@ const short = (t: string, n = 22) => (t.length > n ? t.slice(0, n - 1) + '…' :
  * prices (games.price_cents), not what the player paid, and the receipt says so.
  */
 export function lifetimeReceipt(inv: Inventory): ReceiptLine[] {
-  const all: StoreItem[] = [...inv.shelved, ...inv.stockroom].filter((i) => !i.extra);
+  const all: StoreItem[] = inv.counted;
   const unplayed = all.filter((i) => !i.played);
   const priced = (xs: StoreItem[]) => xs.reduce((t, i) => t + (i.priceCents ?? 0), 0);
   const minutes = all.reduce((t, i) => t + i.playtimeMinutes, 0);

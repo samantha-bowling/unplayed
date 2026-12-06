@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { EXTRA_TITLE_WORDS, isCounted, isExtraTitle, isPlayedMinutes, isUnplayedMinutes } from './library-rules';
+
+describe('unplayed: under 30 minutes', () => {
+  it('draws the line at 30', () => {
+    expect(isUnplayedMinutes(null)).toBe(true);
+    expect(isUnplayedMinutes(29)).toBe(true);
+    expect(isPlayedMinutes(30)).toBe(true);
+  });
+});
+
+describe('extras: demos, soundtracks, test servers and the like', () => {
+  it.each([
+    'Old RPG Demo',
+    'DEMO',
+    'Pre-demo',
+    'Hollow Knight Soundtrack',
+    'Shooter - Public Test Server',
+    'Counter-Strike 2 - Dedicated Server',
+    'Source SDK Base 2013 Multiplayer',
+    'Playtest Of Doom',
+  ])('%s is an extra', (title) => expect(isExtraTitle(title)).toBe(true));
+
+  it.each(["Demon's Souls", 'Demolition Simulator', 'Soundtracks of Life', 'Playtesting Tycoon', 'SDKs Are Fun', 'Half-Life 2: Deathmatch', 'Rust - Staging Branch'])(
+    '%s is a game (whole words only)',
+    (title) => expect(isExtraTitle(title)).toBe(false),
+  );
+
+  it('no title is not an extra', () => {
+    expect(isExtraTitle(null)).toBe(false);
+    expect(isExtraTitle('')).toBe(false);
+  });
+
+  it('matches the database rule word for word (public.is_extra_title, docs/runbooks/numbers-fixes-2026-12.md)', () => {
+    expect(EXTRA_TITLE_WORDS.join('|')).toBe('demo|public test server|test server|playtest|dedicated server|soundtrack|sdk');
+  });
+});
+
+describe('counted: not hidden, still owned, not an extra', () => {
+  it('reads the title from the nested catalog row', () => {
+    expect(isCounted({ hidden: false, games: { name: 'Celeste' } })).toBe(true);
+    expect(isCounted({ hidden: false, games: { name: 'Celeste Demo' } })).toBe(false);
+    expect(isCounted({ hidden: true, games: { name: 'Celeste' } })).toBe(false);
+    expect(isCounted({ removed_at: '2026-01-01', games: { name: 'Celeste' } })).toBe(false);
+    expect(isCounted(null)).toBe(false);
+  });
+
+  it('or from the title passed in', () => {
+    expect(isCounted({ hidden: false }, 'Celeste Soundtrack')).toBe(false);
+    expect(isCounted({ hidden: false }, 'Celeste')).toBe(true);
+  });
+
+  it('works with filter((g) => isCounted(g))', () => {
+    const rows = [{ games: { name: 'A' } }, { games: { name: 'A Demo' } }, { hidden: true, games: { name: 'B' } }];
+    expect(rows.filter((g) => isCounted(g)).length).toBe(1);
+  });
+});

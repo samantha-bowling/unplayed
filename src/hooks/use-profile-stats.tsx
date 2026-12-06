@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { NOT_HIDDEN_OR_FILTER, isExtraTitle } from '@/lib/library-rules';
 
 export type ProfileStats = {
   metrics: {
@@ -93,16 +94,19 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
             // read their own even when the profile is private.
             supabase.rpc('get_public_dustiest_game', { p_user_id: userId }),
 
+            // Same rules as the visitor RPC: skip hidden games and extras (demos,
+            // soundtracks…), and only games with some playtime. Extras can't be
+            // filtered in the query, so take the top few and skip them here.
             supabase
               .from('user_games')
               .select('playtime_minutes, game_id, games(name)')
               .eq('user_id', userId)
               .is('removed_at', null)
-              // Same rules as the visitor RPC: skip hidden games, never pick a null playtime.
-              .or('hidden.is.null,hidden.eq.false')
-              .order('playtime_minutes', { ascending: false, nullsFirst: false })
-              .limit(1)
-              .maybeSingle(),
+              .or(NOT_HIDDEN_OR_FILTER)
+              .gt('playtime_minutes', 0)
+              .order('playtime_minutes', { ascending: false })
+              .order('game_id', { ascending: true })
+              .limit(25),
 
             fetchCurrentRank(userId),
           ]);
@@ -112,10 +116,13 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
         if (dustiestGameResult.error) throw dustiestGameResult.error;
         if (topPlayedGameResult.error) throw topPlayedGameResult.error;
 
-        const topPlayedGame = topPlayedGameResult.data
+        const topPlayedRow = (topPlayedGameResult.data ?? []).find(
+          (row) => !isExtraTitle((row.games as { name?: string | null } | null)?.name),
+        );
+        const topPlayedGame = topPlayedRow
           ? {
-              game_name: (topPlayedGameResult.data.games as any)?.name || 'Unknown',
-              playtime_hours: (topPlayedGameResult.data.playtime_minutes || 0) / 60,
+              game_name: (topPlayedRow.games as { name?: string | null } | null)?.name || 'Unknown',
+              playtime_hours: (topPlayedRow.playtime_minutes || 0) / 60,
             }
           : null;
 

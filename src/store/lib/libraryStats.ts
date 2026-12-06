@@ -30,7 +30,7 @@ export interface LibraryStats {
   dust: DustFactorRow | null;
 }
 
-const counted = (inv: Inventory) => inv.shelved.filter((i) => !i.extra);
+const counted = (inv: Inventory) => inv.counted;
 const colorOf = (inv: Inventory, genre: string) => inv.aisles.find((a) => a.genre === genre)?.color ?? OTHER_COLOR;
 const short = (title: string) => title.split(':')[0].toUpperCase();
 

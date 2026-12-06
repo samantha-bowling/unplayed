@@ -21,7 +21,7 @@ const BANDS: Array<[number, DustGrade['grade']]> = [
 
 /** The window's inspection card: the library graded on how much dust it carries, per title. */
 export function dustGrade(inv: Inventory): DustGrade {
-  const counted = inv.shelved.filter((i) => !i.extra);
+  const counted = inv.counted;
   const total = counted.reduce((t, i) => t + (i.dustScore ?? 0), 0);
   const average = counted.length ? total / counted.length : 0;
   return {
