@@ -58,6 +58,16 @@ describe('pickPool', () => {
   });
 });
 
+describe('pickPool from the Pile shortlist', () => {
+  it('draws only from the given app ids; an empty set means everything', () => {
+    const inv = buildInventory(mixedLibrary());
+    const rpg = inv.counted.find((i) => i.title === 'Sealed RPG')!;
+    expect(pickPool(inv, { whole: false, mood: null, only: new Set([rpg.appId]) }).map((i) => i.title)).toEqual(['Sealed RPG']);
+    expect(pickPool(inv, { whole: false, mood: null, only: new Set() }).length).toBe(pickPool(inv, { whole: false, mood: null }).length);
+    expect(pickPool(inv, { whole: false, mood: null, only: null }).length).toBe(2);
+  });
+});
+
 describe('pickTonight', () => {
   const inv = buildInventory([row('A', { game: { id: 1 } }), row('B', { game: { id: 2 } }), row('C', { game: { id: 3 } })]);
   const pool = pickPool(inv, { whole: false, mood: null });
