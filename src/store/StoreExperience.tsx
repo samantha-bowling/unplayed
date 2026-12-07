@@ -367,8 +367,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const doCheckout = useCallback(
     (item: StoreItem) => {
       if (isDemo) {
-        toast('Demo stock', { description: 'Sign in with Steam to check out games from your own library.' });
-        say(["That's a display copy. Sign in and I'll ring up your own stuff."]);
+        toast('Demo stock', { description: 'Become a member to check out your own games: Discord or Twitch, then link Steam.' });
+        say(["That's a display copy. Become a member and I'll ring up your own stuff."]);
         return;
       }
       checkout(item);
