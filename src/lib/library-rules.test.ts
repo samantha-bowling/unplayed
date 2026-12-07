@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXTRA_TITLE_WORDS, isCounted, isExtraTitle, isPlayedMinutes, isUnplayedMinutes } from './library-rules';
+import { EXTRA_TITLE_WORDS, SOFTWARE_TAGS, isCounted, isExtraTitle, isNotAGame, isPlayedMinutes, isSoftwareTags, isUnplayedMinutes } from './library-rules';
 
 describe('unplayed: under 30 minutes', () => {
   it('draws the line at 30', () => {
@@ -53,5 +53,29 @@ describe('counted: not hidden, still owned, not an extra', () => {
   it('works with filter((g) => isCounted(g))', () => {
     const rows = [{ games: { name: 'A' } }, { games: { name: 'A Demo' } }, { hidden: true, games: { name: 'B' } }];
     expect(rows.filter((g) => isCounted(g)).length).toBe(1);
+  });
+});
+
+describe('software is not a game', () => {
+  it('reads the top 5 Steam tags', () => {
+    expect(isSoftwareTags(['Utilities', 'Anime', 'Software', 'Design & Illustration'])).toBe(true); // Wallpaper Engine
+    expect(isSoftwareTags(['Game Development', 'RPG', 'Software'])).toBe(true); // RPG Maker
+    expect(isSoftwareTags(['Benchmark', 'Utilities', 'Software', '3D'])).toBe(true); // 3DMark
+    // House Flipper carries Design & Illustration but is a game
+    expect(isSoftwareTags(['Cleaning', 'Simulation', 'Design & Illustration', 'Singleplayer', 'Multiplayer', 'Building'])).toBe(false);
+    // only the top 5 count
+    expect(isSoftwareTags(['Action', 'FPS', 'Shooter', 'Multiplayer', 'Co-op', 'Utilities'])).toBe(false);
+    expect(isSoftwareTags(null)).toBe(false);
+  });
+
+  it('isCounted leaves software out, from the nested row or the arguments', () => {
+    expect(isCounted({ games: { name: 'Wallpaper Engine', tags: ['Utilities', 'Software'] } })).toBe(false);
+    expect(isCounted({}, 'Wallpaper Engine', ['Utilities'])).toBe(false);
+    expect(isCounted({ games: { name: 'House Flipper', tags: ['Cleaning', 'Simulation', 'Design & Illustration'] } })).toBe(true);
+    expect(isNotAGame('Some Game Soundtrack', ['Action'])).toBe(true);
+  });
+
+  it('matches the database rule word for word (public.is_software_tags)', () => {
+    expect([...SOFTWARE_TAGS]).toEqual(['software', 'utilities', 'game development', 'benchmark', 'software training']);
   });
 });

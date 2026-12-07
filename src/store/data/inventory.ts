@@ -1,5 +1,5 @@
 import { isPlayed, type UserGame } from '@/hooks/use-user-games';
-import { isExtraTitle } from '@/lib/library-rules';
+import { isNotAGame } from '@/lib/library-rules';
 
 /**
  * Turns the player's library (useUserGames rows) into store stock: genre aisles,
@@ -77,7 +77,7 @@ export interface Inventory {
 const NOT_AISLES = new Set(['free to play', 'early access']);
 const isAisleTag = (g: string) => !NOT_AISLES.has(g.toLowerCase());
 
-/** Demos, test servers and the like (isExtraTitle): shelved, but never counted, picked, postered or featured. */
+/** Demos, test servers, software and the like (isNotAGame): shelved, but never counted, picked, postered or featured. */
 export const OTHER_AISLE = 'Other';
 const MAX_NAMED_AISLES = 7;
 
@@ -186,7 +186,7 @@ export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
       dust: dust.get(r.id) ?? 0,
       dustScore: r.dust_score ?? null,
       hidden: Boolean(r.hidden),
-      extra: isExtraTitle(g.name),
+      extra: isNotAGame(g.name, (g as { tags?: string[] | null }).tags),
       coverUrl: steamCoverUrl(g.id),
       capsuleUrl: capsuleUrlFor(g.id, (g as { library_capsule?: string | null }).library_capsule),
       headerUrl: g.header_image && g.header_image.startsWith('http') ? g.header_image : steamHeaderUrl(g.id),

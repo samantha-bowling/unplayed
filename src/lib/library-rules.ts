@@ -1,13 +1,15 @@
 /**
  * The library's counting rules, in one place. The database functions follow the
- * same rules (see docs/runbooks/data-c-the-numbers.md and
- * docs/runbooks/numbers-fixes-2026-12.md); change both together.
+ * same rules (see docs/runbooks/data-c-the-numbers.md,
+ * docs/runbooks/numbers-fixes-2026-12.md and
+ * docs/runbooks/software-not-a-game-2026-12.md); change both together.
  *
  * - Unplayed: under 30 minutes of playtime (no recorded playtime counts as 0).
  * - Counted: not hidden by the user, still in their Steam library, and a game
- *   (not a demo, soundtrack, test server and the like). Hidden, removed and extra
- *   titles are left out of every number and the picker. Extras still show in the
- *   library list and on the store's shelves.
+ *   (not a demo, soundtrack, test server and the like, and not software such as
+ *   Wallpaper Engine or RPG Maker). Hidden, removed and extra titles are left out
+ *   of every number and the picker. Extras still show in the library list and on
+ *   the store's shelves.
  * - Library value: list price (not today's sale price).
  */
 
@@ -31,24 +33,43 @@ const EXTRA_TITLE = new RegExp(`\\b(${EXTRA_TITLE_WORDS.join('|')})\\b`, 'i');
 /** True for a demo, soundtrack, test server, playtest, dedicated server or SDK. */
 export const isExtraTitle = (title: string | null | undefined): boolean => !!title && EXTRA_TITLE.test(title);
 
+/**
+ * Steam tags that mark an app as software rather than a game, when one is in its
+ * top 5 tags (Steam orders tags by votes): Wallpaper Engine, RPG Maker, Blender,
+ * 3DMark, mod loaders. "Design & Illustration" alone isn't enough: House Flipper
+ * and SuchArt! carry it. The database's public.is_software_tags() uses the same
+ * list; change both together.
+ */
+export const SOFTWARE_TAGS = ['software', 'utilities', 'game development', 'benchmark', 'software training'] as const;
+
+/** True when a game's top 5 Steam tags say it's software. */
+export const isSoftwareTags = (tags: readonly string[] | null | undefined): boolean =>
+  !!tags && tags.slice(0, 5).some((t) => (SOFTWARE_TAGS as readonly string[]).includes(String(t).trim().toLowerCase()));
+
+/** An extra (by title) or software (by tags): shelved and listed, never counted, picked or featured. */
+export const isNotAGame = (title: string | null | undefined, tags?: readonly string[] | null): boolean =>
+  isExtraTitle(title) || isSoftwareTags(tags);
+
 export interface CountableGame {
   hidden?: boolean | null;
   removed_at?: string | null;
   /** The catalog row, when the library row carries it (user_games with games:game_id(...)). */
-  games?: { name?: string | null } | null;
+  games?: { name?: string | null; tags?: string[] | null } | null;
 }
 
 /**
- * True if the game counts toward numbers: not hidden, still owned, not an extra.
- * The title comes from `title` when given, else from the nested catalog row.
+ * True if the game counts toward numbers: not hidden, still owned, not an extra,
+ * not software. Title and tags come from the arguments when given, else from the
+ * nested catalog row. (Rows fetched without tags can't be told apart from games:
+ * select `tags` with the name.)
  */
-export const isCounted = (game: CountableGame | null | undefined, title?: string | null): boolean =>
-  !!game && !game.hidden && !game.removed_at && !isExtraTitle(title ?? game.games?.name);
+export const isCounted = (game: CountableGame | null | undefined, title?: string | null, tags?: readonly string[] | null): boolean =>
+  !!game && !game.hidden && !game.removed_at && !isNotAGame(title ?? game.games?.name, tags ?? game.games?.tags);
 
 /**
  * PostgREST filters for the same rules. Apply each with its own `.or()` call
- * (separate .or() calls are ANDed together). Extras can't be filtered this way;
- * drop them with isExtraTitle() after fetching.
+ * (separate .or() calls are ANDed together). Extras and software can't be filtered
+ * this way; drop them with isNotAGame() after fetching.
  */
 export const UNPLAYED_OR_FILTER = `playtime_minutes.is.null,playtime_minutes.lt.${UNPLAYED_UNDER_MINUTES}`;
 export const NOT_HIDDEN_OR_FILTER = 'hidden.is.null,hidden.eq.false';

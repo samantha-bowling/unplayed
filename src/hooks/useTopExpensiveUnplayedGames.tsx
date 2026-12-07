@@ -4,7 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { queryKeys } from '@/hooks/use-query-keys';
 import { devLog } from '../lib/dev-log';
-import { NOT_HIDDEN_OR_FILTER, UNPLAYED_OR_FILTER, isExtraTitle } from '@/lib/library-rules';
+import { NOT_HIDDEN_OR_FILTER, UNPLAYED_OR_FILTER, isNotAGame } from '@/lib/library-rules';
 
 export interface TopExpensiveGame {
   id: number;
@@ -32,7 +32,7 @@ export const useTopExpensiveUnplayedGames = () => {
       // the user's unplayed, counted games (paged past the 1,000-row cap), then
       // pick the 3 priciest.
       const PAGE_SIZE = 1000;
-      type Row = { game_id: number; games: { id: number; name: string; header_image: string | null; price_cents: number | null } };
+      type Row = { game_id: number; games: { id: number; name: string; header_image: string | null; price_cents: number | null; tags: string[] | null } };
       const unplayedGames: Row[] = [];
       for (let from = 0; ; from += PAGE_SIZE) {
         const { data: page, error: gamesError } = await supabase
@@ -43,7 +43,8 @@ export const useTopExpensiveUnplayedGames = () => {
               id,
               name,
               header_image,
-              price_cents
+              price_cents,
+              tags
             )
           `)
           .eq('user_id', user.id)
@@ -98,7 +99,7 @@ export const useTopExpensiveUnplayedGames = () => {
       }
 
       const result: TopExpensiveGame[] = unplayedGames
-        .filter(row => !isExtraTitle(row.games.name) && (listPrice.get(row.game_id) ?? 0) > 0)
+        .filter(row => !isNotAGame(row.games.name, row.games.tags) && (listPrice.get(row.game_id) ?? 0) > 0)
         .sort((a, b) => listPrice.get(b.game_id)! - listPrice.get(a.game_id)! || a.game_id - b.game_id)
         .slice(0, 3)
         .map(row => ({

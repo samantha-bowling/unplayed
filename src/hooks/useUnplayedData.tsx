@@ -78,6 +78,7 @@ export const useUnplayedData = () => {
             metacritic_score,
             genres,
             categories,
+            tags,
             price_cents
           )
         `,

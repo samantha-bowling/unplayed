@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { NOT_HIDDEN_OR_FILTER, isExtraTitle } from '@/lib/library-rules';
+import { NOT_HIDDEN_OR_FILTER, isNotAGame } from '@/lib/library-rules';
 
 export type ProfileStats = {
   metrics: {
@@ -99,7 +99,7 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
             // filtered in the query, so take the top few and skip them here.
             supabase
               .from('user_games')
-              .select('playtime_minutes, game_id, games(name)')
+              .select('playtime_minutes, game_id, games(name, tags)')
               .eq('user_id', userId)
               .is('removed_at', null)
               .or(NOT_HIDDEN_OR_FILTER)
@@ -117,7 +117,10 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
         if (topPlayedGameResult.error) throw topPlayedGameResult.error;
 
         const topPlayedRow = (topPlayedGameResult.data ?? []).find(
-          (row) => !isExtraTitle((row.games as { name?: string | null } | null)?.name),
+          (row) => {
+            const g = row.games as { name?: string | null; tags?: string[] | null } | null;
+            return !isNotAGame(g?.name, g?.tags);
+          },
         );
         const topPlayedGame = topPlayedRow
           ? {
