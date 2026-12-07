@@ -146,7 +146,7 @@ export default function PhoneMe() {
           <div className="flex items-baseline gap-3">
             <span className="font-vt text-[52px] leading-[0.85] text-white [text-shadow:3px_3px_0_#000]">{clean?.cleanStreakDays ?? 0}</span>
             <span className="text-[13px] text-[#C9D1C9]">
-              {(clean?.cleanStreakDays ?? 0) === 1 ? 'day' : 'days'} in a row of opening something you own. Clean score <b className="text-unplayed-mint">{cleanScore}</b> ({cleanTier(cleanScore).toUpperCase()}).
+              {(clean?.cleanStreakDays ?? 0) === 1 ? 'day' : 'days'} in a row you've played something, going by each game's last-played date. Clean score <b className="text-unplayed-mint">{cleanScore}</b> ({cleanTier(cleanScore).toUpperCase()}).
             </span>
           </div>
           {clean && (
@@ -173,7 +173,7 @@ export default function PhoneMe() {
             <dl className="m-0 grid flex-1 grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-[13px]">
               <dt className="text-[#A8B2A8]">AVG DUST</dt>
               <dd className="m-0 text-right font-bold text-unplayed-amber">{Math.round(grade.average)}</dd>
-              <dt className="text-[#A8B2A8]">UNOPENED</dt>
+              <dt className="text-[#A8B2A8]">UNPLAYED</dt>
               <dd className="m-0 text-right font-bold">{grade.sealed.toLocaleString()}</dd>
               <dt className="text-[#A8B2A8]">UNDER 30 MIN</dt>
               <dd className="m-0 text-right font-bold">{under30.toLocaleString()}</dd>

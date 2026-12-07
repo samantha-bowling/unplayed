@@ -238,7 +238,7 @@ export default function SignedOutFront() {
           <div className="flex flex-col gap-4">
             <h1 className="m-0 font-vt text-[44px] font-normal leading-[0.92] text-white [text-shadow:3px_3px_0_#000] md:text-[72px]">Your PC games are gathering dust.</h1>
             <p className="m-0 max-w-[48ch] text-[#C9D1C9] md:text-lg">
-              We count the Steam games you own and haven't played yet, how long they've been sitting there, and what they're worth at today's prices. Then we pick one for tonight.
+              We count the Steam games you own and haven't played yet, how old they are, and what they're worth at today's prices. Then we pick one for tonight.
             </p>
             <JoinButton />
           </div>

@@ -110,7 +110,7 @@ export function shelfLifeStats(items: StoreItem[], now = new Date()): ShelfLifeS
 }
 
 export const PLAYTIME_BUCKETS = [
-  ['never', 'NEVER OPENED'],
+  ['never', 'NEVER PLAYED'],
   ['peek', 'A QUICK PEEK (<1 H)'],
   ['casual', 'CASUAL (1-10 H)'],
   ['caught', 'CAUGHT YOU (10-50 H)'],

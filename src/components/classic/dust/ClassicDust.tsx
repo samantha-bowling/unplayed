@@ -14,7 +14,7 @@ import { dustGrade } from '@/store/lib/dustGrade';
 import { CLEAN_TIERS, cleanTier } from '@/store/lib/arcade';
 import { gamesToNextGrade, releaseYear } from '@/lib/today-picker';
 import { shelfLifeStats } from '@/lib/library-stats';
-import { CLEAN_FACTORS, dustTier, dustiestGenre, factorAverages, howToImprove, libraryHealth, recommendation } from '@/lib/dust-report';
+import { CLEAN_FACTORS, dustTier, dustiestGenre, factorAverages, howToImprove, recommendation } from '@/lib/dust-report';
 import SteamLoader from '@/components/SteamLoader';
 import { BarRow, Chip, Label, PageTitle, TabPanel, hours } from '../parts';
 import { PlayOrTonight } from '../PlayOrTonight';
@@ -99,7 +99,6 @@ export default function ClassicDust() {
   } else {
     const tier = dustTier(grade.total);
     const playedPct = Math.round((inv.playedCount / counted.length) * 100);
-    const health = libraryHealth(playedPct, grade.average);
     const cleanScore = Math.round(metrics?.cleanScore ?? clean?.totalCleanScore ?? 0);
     const cleanName = cleanTier(cleanScore);
     const opened = counted.filter((i) => i.playtimeMinutes > 0).length;
@@ -138,11 +137,11 @@ export default function ClassicDust() {
               </p>
             )}
           </TabPanel>
-          <TabPanel tab="HEALTH" color="bg-unplayed-mint">
+          <TabPanel tab="PLAYED" color="bg-unplayed-mint">
             <div className="font-vt text-[64px] leading-[0.85] text-white [text-shadow:4px_4px_0_#000] md:text-[76px]">{playedPct}%</div>
             <Label>PLAYED 30 MIN+</Label>
             <p className="m-0 text-sm text-[#C9D1C9]">
-              Library health: <b className={health.color}>{health.status}</b>. {health.line}
+              {inv.playedCount.toLocaleString()} of {counted.length.toLocaleString()} games. The rest are sealed.
             </p>
           </TabPanel>
         </div>
@@ -178,7 +177,7 @@ export default function ClassicDust() {
                 <b className="text-unplayed-amber">
                   {clean.cleanStreakDays} {clean.cleanStreakDays === 1 ? 'DAY' : 'DAYS'}
                 </b>{' '}
-                clean streak: days in a row you opened something you own.
+                clean streak: days in a row you've played something, going by each game's last-played date.
               </p>
             )}
             {clean ? (
