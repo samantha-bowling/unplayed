@@ -28,7 +28,7 @@ const UserDropdown = () => {
         className="flex min-h-[44px] items-center gap-2 border-[3px] border-black bg-unplayed-mint px-3.5 font-mono text-sm font-bold tracking-wide text-[#0B0C0B] shadow-[inset_-4px_-4px_0_rgba(0,0,0,0.35),inset_4px_4px_0_rgba(255,255,255,0.35),4px_4px_0_#000] active:translate-x-[2px] active:translate-y-[2px]"
       >
         <LogIn size={16} />
-        <span>SIGN IN WITH STEAM</span>
+        <span>JOIN</span>
       </button>
     );
   }
