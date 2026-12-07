@@ -60,12 +60,21 @@ const ENTRY_HALL_W = 2.4; // the plain hallway from the second door to the Rotun
 // every ordinary door in the Backlog is the same size, and the door model is fitted to it exactly
 const DOOR_W = 0.96;
 const DOOR_H = 2.08;
+/** A metal lining round an ordinary doorway cut through a thick wall (the Rotunda's), so no stone shows round the door. */
+const DOOR_LINER = 0.04;
 const WEDGE_H = 5.0; // ceiling height of the wedge rooms (the grand doors are 4.6 m)
 const GRAND_DOOR_H = 4.6;
 const GRAND_DOOR_HALF = 1.3; // half the grand doorway's width
-// the grand door model's round top: straight sides up to the springline, then a half-ellipse to the top
-const ARCH_RISE = 1.32;
-const ARCH_SPRING = GRAND_DOOR_H - ARCH_RISE;
+// the grand door model's round top, measured off the model (height / door height, from the edge to the middle in
+// steps of 1/20 of its width): straight sides up to the springline, then the curve
+const ARCH_PROFILE = [0.713, 0.818, 0.865, 0.893, 0.923, 0.942, 0.954, 0.971, 0.984, 0.994, 1.0];
+const ARCH_SPRING = GRAND_DOOR_H * ARCH_PROFILE[0];
+/** The top of the grand doorway at x (-1..1 across it), with a hair of clearance over the door. */
+const archTop = (u: number) => {
+  const f = (1 - Math.abs(u)) * 10;
+  const i = Math.min(9, Math.floor(f));
+  return GRAND_DOOR_H * (ARCH_PROFILE[i] + (ARCH_PROFILE[i + 1] - ARCH_PROFILE[i]) * (f - i)) + 0.025;
+};
 const CZ = -BACKLOG_LOBBY_D - VESTIBULE_D - APOTHEM_OUT; // -35.4m (South Entry Wedge meets vestibule at z = -8.2!)
 
 /** Where you enter the Backlog: inside the Liminal Lobby, centered on the emergency exit door. */
@@ -136,6 +145,25 @@ export interface BacklogStage extends Stage {
 }
 
 const DUST = new THREE.Color(0xa49fb2);
+/** 2024 -> MMXXIV */
+const roman = (n: number) => {
+  const map: Array<[number, string]> = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let out = '';
+  for (const [v, r] of map) while (n >= v) {
+    out += r;
+    n -= v;
+  }
+  return out;
+};
+/** A year room's label in Roman numerals: '2024' -> 'MMXXIV', '2024-26' -> 'MMXXIV – MMXXVI'. */
+const romanYears = (label: string) => {
+  const m = label.match(/^(\d{4})(?:[-–](\d{2,4}))?$/);
+  if (!m) return label;
+  const a = Number(m[1]);
+  if (!m[2]) return roman(a);
+  const b = m[2].length === 2 ? Math.floor(a / 100) * 100 + Number(m[2]) : Number(m[2]);
+  return `${roman(a)} – ${roman(b)}`;
+};
 const wrapAngle = (a: number) => {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a <= -Math.PI) a += Math.PI * 2;
@@ -599,6 +627,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       [-1, 1].forEach((sd) => lAdd(boxGeo(0.8 - d2W / 2, 2.15, 0.1), fillM, sd * (d2W / 2 + (0.8 - d2W / 2) / 2), 1.075, vz1));
       lAdd(boxGeo(d2W, 2.15 - d2H, 0.1), fillM, 0, d2H + (2.15 - d2H) / 2, vz1);
       doorFrame(0, vz1, 0, d2W, d2H, 0);
+      // the wall round it, papered right up to the frame (the fill above is bare board: cover it on this side)
+      const vF = vz1 + 0.056;
+      lWallSeg(-d2W / 2 - (vxc - vw / 2), (vxc - vw / 2 - d2W / 2) / 2, vF, 0);
+      lWallSeg(vxc + vw / 2 - d2W / 2, (d2W / 2 + vxc + vw / 2) / 2, vF, 0);
+      lAdd(planeGeo(d2W, ROOM.h - d2H), lPaintM(d2W, ROOM.h - d2H), 0, d2H + (ROOM.h - d2H) / 2, vF, 0);
       const pivot2 = new THREE.Group();
       pivot2.position.set(-d2W / 2, 0, vz1);
       lobby.add(pivot2);
@@ -631,13 +664,22 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const dX0 = 2.85;
       const dX1 = dX0 + DOOR_W;
       const dH = DOOR_H;
-      lAdd(planeGeo(dX0 - offX0, 2.55), offWallM, (offX0 + dX0) / 2, 1.275, backZ, 0);
-      lAdd(planeGeo(offX1 - dX1, 2.55), offWallM, (dX1 + offX1) / 2, 1.275, backZ, 0);
-      lAdd(planeGeo(dX1 - dX0, 2.55 - dH), offWallM, (dX0 + dX1) / 2, dH + (2.55 - dH) / 2, backZ, 0);
+      // the office is papered like the Lobby: the same wallpaper, rail and wainscot, under its lower ceiling
+      const OFF_H = 2.55;
+      const offWall = (len: number, cx: number, cz: number, ry: number) => {
+        if (len <= 0.01) return;
+        lAdd(planeGeo(len, OFF_H - WAINSCOT - 0.05), lPaintM(len, OFF_H - WAINSCOT), cx, WAINSCOT + 0.05 + (OFF_H - WAINSCOT - 0.05) / 2, cz, ry);
+        lAdd(planeGeo(len, 0.05), lRailM, cx, WAINSCOT + 0.025, cz, ry);
+        lAdd(planeGeo(len, WAINSCOT), lWainsM(len), cx, WAINSCOT / 2, cz, ry);
+      };
+      void offWallM;
+      offWall(dX0 - offX0, (offX0 + dX0) / 2, backZ, 0);
+      offWall(offX1 - dX1, (dX1 + offX1) / 2, backZ, 0);
+      lAdd(planeGeo(dX1 - dX0, OFF_H - dH), lPaintM(dX1 - dX0, OFF_H - dH), (dX0 + dX1) / 2, dH + (OFF_H - dH) / 2, backZ, 0);
       // a dim corridor beyond the door
       lAdd(planeGeo(dX1 - dX0, dH), new THREE.MeshBasicMaterial({ color: 0x24201a }), (dX0 + dX1) / 2, dH / 2, backZ - 0.12, 0);
-      lAdd(planeGeo(offD, 2.55), offWallM, offX0, 1.275, fz - offD / 2, Math.PI / 2); // left office wall
-      lAdd(planeGeo(offD, 2.55), offWallM, offX1, 1.275, fz - offD / 2, -Math.PI / 2); // right office wall
+      offWall(offD, offX0, fz - offD / 2, Math.PI / 2); // left office wall
+      offWall(offD, offX1, fz - offD / 2, -Math.PI / 2); // right office wall
       const oFloor = lAdd(planeGeo(offW, offD), lam(0x7d7668), offXc, 0.01, fz - offD / 2);
       oFloor.rotation.x = -Math.PI / 2;
       const oCeil = lAdd(planeGeo(offW, offD), lam(0x9a9484), offXc, 2.55, fz - offD / 2);
@@ -677,13 +719,19 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       };
       const deskX = BACKLOG_BOB[0];
       const deskZ = fz - 0.36;
-      officeProp('officedesk', deskX, deskZ, 0.74, Math.PI, 0, standBox(1.3, 0.05, 0.64, 0x7c6248, deskX, 0.72, deskZ));
-      officeProp('oldpc', deskX - 0.48, deskZ - 0.02, 0.42, 2.66, 0.74, standBox(0.36, 0.3, 0.32, 0xd4ccb8, deskX - 0.48, 0.89, deskZ));
-      officeProp('deskplant', deskX + 0.5, deskZ + 0.12, 0.36, 0.4, 0.74);
+      // Bob works the window from his chair; his desk is along the left wall, turned to face him, the PC on it
+      void deskX;
+      void deskZ;
+      const sdX = offX0 + 0.37;
+      const sdZ = fz - 0.72;
+      officeProp('officedesk', sdX, sdZ, 0.74, Math.PI / 2, 0, standBox(0.64, 0.05, 1.3, 0x7c6248, sdX, 0.72, sdZ));
+      officeProp('oldpc', sdX - 0.06, sdZ + 0.22, 0.42, 1.09, 0.74, standBox(0.32, 0.3, 0.36, 0xd4ccb8, sdX - 0.06, 0.89, sdZ + 0.22));
+      officeProp('deskplant', sdX - 0.12, sdZ - 0.42, 0.36, 0.4, 0.74);
       officeProp('officechair', BACKLOG_BOB[0], BACKLOG_BOB[1] - 0.05, 1.02, 0, 0, standBox(0.55, 0.5, 0.55, 0x2a2a2e, BACKLOG_BOB[0], 0.25, BACKLOG_BOB[1]));
-      // the filing cabinet against the left wall, the tall plant in the corner behind it
-      officeProp('filingcabinet', offX0 + 0.47, fz - 0.36, 1.3, Math.PI / 2, 0, standBox(0.9, 1.3, 0.56, 0x7d8078, offX0 + 0.47, 0.65, fz - 0.36));
-      officeProp('officeplant', offX0 + 0.45, backZ + 0.45, 1.25, 0.6);
+      // the filing cabinet against the back wall, drawers out to the window; the tall plant in the front corner,
+      // across from Bob's door
+      officeProp('filingcabinet', offX0 + 0.96, backZ + 0.46, 1.2, 0, 0, standBox(0.53, 1.2, 0.85, 0x7d8078, offX0 + 0.96, 0.6, backZ + 0.46));
+      officeProp('officeplant', offX1 - 0.43, fz - 0.42, 1.15, 0.6);
 
       // Projecting laminate check-in counter ledge + brushed aluminum sliding window frame
       const alum = lam(0xb8bec6);
@@ -850,7 +898,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.textAlign = 'left';
       });
     });
-    lAdd(planeGeo(1.1, 0.96), lam(0xffffff, { map: dirTex }), -LOBBY_W / 2 + 0.02, 1.9, -4.35, Math.PI / 2);
+    // on the far wall, between the Archives door and Bob's window
+    lAdd(planeGeo(1.1, 0.96), lam(0xffffff, { map: dirTex }), (HALL_DOOR_X + DOOR_W / 2 + 1.2) / 2, 1.78, -BACKLOG_LOBBY_D + 0.015, 0);
 
     // Real Hanging Corner CRT TV (using the exact store crt.glb ceiling mount + decal screen config!)
     {
@@ -891,12 +940,26 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const smooth = file === 'vending' ? { dither: false, snapRes: 640 } : {};
       loadProp(`${import.meta.env.BASE_URL}models/props/${file}.glb`, { place: { at: [x, z], height, rotateY, y }, tint: 0xeee8dc, ...smooth }).then((m) => {
         if (!m || !alive) return;
+        if (file === 'vending') {
+          // the machine is lit from inside: its own picture glows
+          m.traverse((o) => {
+            const mat = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
+            if (!mat?.isMeshLambertMaterial) return;
+            mat.emissive = new THREE.Color(0x8a8a8a);
+            mat.emissiveMap = mat.map;
+            mat.needsUpdate = true;
+          });
+        }
         lobby.add(m);
       });
     };
 
     // LEFT WALL: Vending Machine next to Madame Poussière (front-left) + Coffee Bar directly under the Directory (back-left)!
     placeLobbyProp('vending', -3.78, -0.92, 2.0, Math.PI / 2, 0, [-4.2, -3.36, -1.62, -0.2]);
+    // and it throws a cool glow on the floor and wall in front of it
+    const vendGlow = new THREE.PointLight(0xdff2ff, 2.6, 3.6);
+    vendGlow.position.set(-3.05, 1.35, -0.92);
+    lobby.add(vendGlow);
     // Coffee Bar directly underneath the Directory board (x = -3.72, z = -4.35)
     placeLobbyProp('lobbybar', -3.72, -4.35, 0.92, Math.PI / 2, 0, [-4.18, -3.26, -5.22, -3.48]);
     placeLobbyProp('coffeemaker', -3.68, -3.95, 0.36, Math.PI / 2 + 0.12, 0.92);
@@ -1057,8 +1120,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const wz = APOTHEM_IN + WT / 2;
       // the way in and out is an ordinary door; the year rooms get grand ones
       const small = info.yi === -2;
-      const oW = small ? DOOR_W : doorW;
-      const oH = small ? DOOR_H : doorH;
+      const oW = small ? DOOR_W + 2 * DOOR_LINER : doorW;
+      const oH = small ? DOOR_H + DOOR_LINER : doorH;
       const sideW = (faceW - oW) / 2;
       // marble either side of the opening, and over it
       [-1, 1].forEach((sd) => fAdd(boxGeo(sideW, ROT_H, WT), marble(sideW, ROT_H), sd * (oW / 2 + sideW / 2), ROT_H / 2, wz));
@@ -1067,9 +1130,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       if (arched) {
         const sp = new THREE.Shape();
         sp.moveTo(-oW / 2, ARCH_SPRING);
-        for (let k = 0; k <= 24; k++) {
-          const t = Math.PI - (k / 24) * Math.PI;
-          sp.lineTo(Math.cos(t) * (oW / 2), ARCH_SPRING + Math.sin(t) * ARCH_RISE);
+        for (let k = 0; k <= 40; k++) {
+          const u = (k / 40) * 2 - 1;
+          sp.lineTo(u * (oW / 2), archTop(u));
         }
         sp.lineTo(oW / 2, ROT_H);
         sp.lineTo(-oW / 2, ROT_H);
@@ -1118,15 +1181,15 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         ].forEach(([z, half, wdt]) => {
           [-1, 1].forEach((sd) => fAdd(boxGeo(wdt, ARCH_SPRING, half * 1.4), gold, sd * (oW / 2 + wdt / 2), ARCH_SPRING / 2, z));
           const pts: THREE.Vector3[] = [];
-          for (let k = 0; k <= 32; k++) {
-            const t = Math.PI - (k / 32) * Math.PI;
-            pts.push(new THREE.Vector3(Math.cos(t) * (oW / 2 + wdt / 2), ARCH_SPRING + Math.sin(t) * (ARCH_RISE + wdt / 2), z));
+          for (let k = 0; k <= 40; k++) {
+            const u = (k / 40) * 2 - 1;
+            pts.push(new THREE.Vector3(u * (oW / 2 + wdt / 2), archTop(u) + wdt / 2, z));
           }
           const trim = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, wdt / 2, 4, false);
           customGeos.push(trim);
           fAdd(trim, gold, 0, 0, 0);
         });
-        const key = fAdd(boxGeo(0.5, 0.6, 0.3), gold, 0, ARCH_SPRING + ARCH_RISE + 0.28, APOTHEM_IN - 0.08);
+        const key = fAdd(boxGeo(0.5, 0.6, 0.3), gold, 0, archTop(0) + 0.3, APOTHEM_IN - 0.08);
         key.rotation.z = Math.PI / 4;
       } else if (info.kind !== 'sealed') {
         [-1, 1].forEach((sd) => fAdd(boxGeo(0.28, doorH + 0.3, 0.2), gold, sd * (doorW / 2 + 0.14), (doorH + 0.3) / 2, APOTHEM_IN - 0.05));
@@ -1144,7 +1207,28 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.textAlign = 'center';
         g.fillText(info.label, w / 2, 32);
       });
-      fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
+      if (info.kind === 'door' && info.yi >= 0) {
+        // the room's years in gold Roman numerals, straight over its door
+        const numTex = canvasTexture(512, 72, (g, w, h) => {
+          g.clearRect(0, 0, w, h);
+          const t = romanYears(info.label);
+          let size = 56;
+          g.font = `bold ${size}px serif`;
+          while (g.measureText(t).width > w - 20 && size > 24) g.font = `bold ${(size -= 2)}px serif`;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.lineJoin = 'round';
+          g.lineWidth = 5;
+          g.strokeStyle = '#5a3c0e';
+          g.strokeText(t, w / 2, h / 2 + 2);
+          g.fillStyle = '#d9a73e';
+          g.fillText(t, w / 2, h / 2 + 2);
+          g.fillStyle = 'rgba(255, 236, 170, 0.6)';
+          g.fillText(t, w / 2 - 1, h / 2);
+        });
+        const num = fAdd(planeGeo(4.4, 0.62), new THREE.MeshBasicMaterial({ map: numTex, transparent: true, fog: false }), 0, archTop(0) + 1.0, APOTHEM_IN - 0.04, Math.PI);
+        num.renderOrder = 1;
+      } else fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
       // tall hanging banners on the faces with rooms behind them
       if (info.kind === 'door' && info.yi >= 0) {
         const col = PALETTE[(info.yi * 3) % PALETTE.length];
@@ -1161,19 +1245,23 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           g.clearRect(w / 2 - 6, h - 14, 12, 14);
         });
         [-1, 1].forEach((sd) => {
-          const b = fAdd(planeGeo(1.2, 3.6), new THREE.MeshBasicMaterial({ map: banTex, transparent: true, side: THREE.DoubleSide }), sd * (doorW / 2 + 1.9), ROT_H - 2.4, APOTHEM_IN - 0.08, Math.PI);
+          // the banner's top level with the top of the door's gold arch, hanging just beside it
+          const bTop = archTop(0) + 0.28;
+          const bx = sd * (doorW / 2 + 0.28 + 0.95);
+          const b = fAdd(planeGeo(1.2, 3.6), new THREE.MeshBasicMaterial({ map: banTex, transparent: true, side: THREE.DoubleSide }), bx, bTop - 1.8, APOTHEM_IN - 0.08, Math.PI);
           b.renderOrder = 1;
-          fAdd(boxGeo(1.5, 0.08, 0.08), gold, sd * (doorW / 2 + 1.9), ROT_H - 0.58, APOTHEM_IN - 0.1);
+          fAdd(boxGeo(1.5, 0.08, 0.08), gold, bx, bTop + 0.02, APOTHEM_IN - 0.1);
         });
       }
 
       // the way out: one ordinary door, hinged on the left, swinging into the Rotunda
       if (small) {
         const pivot = new THREE.Group();
-        pivot.position.set(-oW / 2, 0, wz);
+        // at the hallway face of the wall, in its frame, like every other ordinary door
+        pivot.position.set(-DOOR_W / 2, 0, APOTHEM_IN + WT - 0.05);
         faceG.add(pivot);
-        const slab = new THREE.Mesh(boxGeo(oW - 0.02, oH, 0.06), lam(0x6e543a));
-        slab.position.set(oW / 2, oH / 2, 0);
+        const slab = new THREE.Mesh(boxGeo(DOOR_W - 0.02, DOOR_H, 0.06), lam(0x6e543a));
+        slab.position.set(DOOR_W / 2, DOOR_H / 2, 0);
         pivot.add(slab);
         standardDoor(pivot, 1, [slab]);
         const door = { yi: info.yi, left: pivot, right: null, t: 0, target: 0 };
@@ -1393,9 +1481,16 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // the long walls
     wallSeg(L, -ENTRY_HALL_W / 2, zc, Math.PI / 2);
     wallSeg(L, ENTRY_HALL_W / 2, zc, -Math.PI / 2);
-    // the near end, round the second door's 1.6 m opening (the vestibule's own fill and frame close it down)
-    [-1, 1].forEach((sd) => wallSeg(ENTRY_HALL_W / 2 - 0.8, sd * (0.8 + (ENTRY_HALL_W / 2 - 0.8) / 2), zOut - 0.012, Math.PI));
-    eAdd(planeGeo(1.6, H - 2.15), paintM(1.6, H - 2.15), 0, 2.15 + (H - 2.15) / 2, zOut - 0.012, Math.PI);
+    // the near end: painted right up to the second door's frame (in front of the vestibule's fill boards)
+    [-1, 1].forEach((sd) => wallSeg(ENTRY_HALL_W / 2 - DOOR_W / 2, sd * (DOOR_W / 2 + (ENTRY_HALL_W / 2 - DOOR_W / 2) / 2), zOut - 0.056, Math.PI));
+    eAdd(planeGeo(DOOR_W, H - DOOR_H), paintM(DOOR_W, H - DOOR_H), 0, DOOR_H + (H - DOOR_H) / 2, zOut - 0.056, Math.PI);
+    // and the second door's frame, hallway side
+    {
+      const jM = lam(0x5d646c);
+      const F = 0.065;
+      [-1, 1].forEach((sd) => eAdd(boxGeo(F, DOOR_H + F, 0.08), jM, sd * (DOOR_W / 2 + F / 2), (DOOR_H + F) / 2, zOut - 0.09));
+      eAdd(boxGeo(DOOR_W + F * 2, F, 0.08), jM, 0, DOOR_H + F / 2, zOut - 0.09);
+    }
     // the far end: the back of the Rotunda wall, painted like the hall, round an ordinary door
     const dw = DOOR_W;
     const dh = DOOR_H;
@@ -1411,6 +1506,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         eAdd(boxGeo(0.025, dh + F + 0.025, 0.012), jambM, sd * (dw / 2 + F + 0.0125), (dh + F + 0.025) / 2, fz + 0.05);
       });
       eAdd(boxGeo(dw + F * 2, F, 0.1), jambM, 0, dh + F / 2, fz);
+      // the lining through the Rotunda wall (0.3 m of marble), so you can't see stone or daylight round the door
+      const wt = zIn - APOTHEM_IN;
+      [-1, 1].forEach((sd) => eAdd(boxGeo(DOOR_LINER, dh + DOOR_LINER, wt), jambM, sd * (dw / 2 + DOOR_LINER / 2), (dh + DOOR_LINER) / 2, APOTHEM_IN + wt / 2));
+      eAdd(boxGeo(dw + 2 * DOOR_LINER, DOOR_LINER, wt), jambM, 0, dh + DOOR_LINER / 2, APOTHEM_IN + wt / 2);
+
       const signTex = canvasTexture(160, 32, (g, w, h) => {
         px(g, '#16171f', 0, 0, w, h);
         g.strokeStyle = '#ffd866';
@@ -2055,7 +2155,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
 
   // Lighting: Ambient + 3 dynamic ceiling pool lights (Lobby / Rotunda / Current Wedge)
   scene.add(new THREE.AmbientLight(0xfff6e8, 1.25));
-  const lobbyPool = new THREE.PointLight(0xf6edd8, 5.5, 11);
+  const lobbyPool = new THREE.PointLight(0xf6edd8, 7.5, 12);
   lobbyPool.position.set(0, ROOM.h - 0.3, -BACKLOG_LOBBY_D / 2);
   scene.add(lobbyPool);
   const rotundaPool = new THREE.PointLight(0xffeec8, 34, 46, 1);
