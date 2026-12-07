@@ -290,6 +290,8 @@ const PROP_URL = {
   spinner: `${import.meta.env.BASE_URL}models/props/spinnerrack.glb`,
   floormat: `${import.meta.env.BASE_URL}models/props/floormat.glb`,
   dotmatrix: `${import.meta.env.BASE_URL}models/props/dotmatrix.glb`,
+  eastower: `${import.meta.env.BASE_URL}models/props/eastower.glb`,
+  securitygate: `${import.meta.env.BASE_URL}models/props/securitygate.glb`,
 };
 
 export function buildInterior(opts: InteriorOptions): InteriorStage {
@@ -1269,7 +1271,18 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
   // flush to the wall under the Slay the Spire poster; its RETURNS sign is on the end facing the counter, so leave a gap to read it
   dress(PROP_URL.returncart, W / 2 - 0.35, -6.0, 1.05, -Math.PI / 2, [0.5, 0.9]);
-  dress(PROP_URL.baskets, 1.3, -0.35, 0.45, 0.25, [0.5, 0.4], (m) => egg(m, 'baskets')); // by the door, between it and Staff Picks
+  dress(PROP_URL.baskets, 1.4, -0.35, 0.45, 0.25, [0.5, 0.4], (m) => egg(m, 'baskets')); // by the door, between the tower and Staff Picks
+
+  // ---- security (Sam's models): an anti-theft pedestal either side of the doors, just inside, broad
+  // faces turned to each other across the doorway; nothing in here has a tag on it.
+  [-1, 1].forEach((s) => dress(PROP_URL.eastower, s * 0.95, -0.45, 1.7, (s * -Math.PI) / 2, [0.28, 0.5]));
+  // and a folding scissor gate stowed at the far end of each window, hinge side to the side wall,
+  // ready to be dragged across the glass at closing (the right-hand model's hinges are on its right, so the left one is mirrored)
+  [-1, 1].forEach((s) =>
+    dress(PROP_URL.securitygate, s * 5.34, -0.29, 2.1, Math.PI, [1.1, 0.45], (m) => {
+      if (s < 0) m.scale.x *= -1;
+    }),
+  );
 
   // ---- the spinner rack beside New Arrivals (Sam's): strategy guides for the games you quit inside
   // an hour (the Open Box table's games), over Sam's own invented covers. Click a guide for its game;
@@ -2073,6 +2086,20 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     });
   });
   sign('ARCADE', 1.3, 0.28, '#120f18', '#a3f7bf', -4.7, 2.6, -D + 0.12, 0, 20);
+
+  // Sam's PC GAMES ARE GOOD FOR YOU! wall decal, high on the back wall over the TV and the bargain bin.
+  // Lit like the paint it's stuck to, so it dims with the store at closing.
+  const SLOGAN = { x: 0.75, y: 2.47, w: 2.1 };
+  const sloganM = lam(0xe2ded2, { transparent: true, alphaTest: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  sloganM.visible = false;
+  add(new THREE.PlaneGeometry(SLOGAN.w, SLOGAN.w * 0.636), sloganM, SLOGAN.x, SLOGAN.y, -D + 0.105);
+  new THREE.TextureLoader().load(assetUrl(`${import.meta.env.BASE_URL}textures/pc-games-decal.png`), (t) => {
+    if (!alive) return t.dispose();
+    t.colorSpace = THREE.SRGBColorSpace;
+    sloganM.map = t;
+    sloganM.visible = true;
+    sloganM.needsUpdate = true;
+  });
   const worm = new THREE.Group();
   [0xffd866, 0x2ed3b7, 0xff9f43, 0xff3c38, 0xef5dff].forEach((c, i) => {
     const seg = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07 + i * 0.004, 0), lam(c));
