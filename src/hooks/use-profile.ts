@@ -34,6 +34,8 @@ export type UserProfile = {
   last_sync?: string;
   /** The card snapshot visitors see (src/lib/card-snapshot.ts). Written by the member's own browser. */
   public_card?: Json | null;
+  /** the first walk-in to the store (V2FirstVisit nudges stop); null = never been in */
+  store_visited_at?: string | null;
 };
 
 const PROFILE_CACHE_KEY = 'profile';

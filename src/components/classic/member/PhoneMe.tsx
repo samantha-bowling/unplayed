@@ -25,6 +25,8 @@ import SteamLoader from '@/components/SteamLoader';
 import { Label, TabPanel } from '../parts';
 import { Art } from '../today/TodayPanels';
 import { MemberCard } from './ClassicMember';
+import TempCard from './TempCard';
+import { useStoreVisit } from '@/hooks/use-store-visit';
 
 /**
  * Me on a phone (board PhoneMe), the ME tab: your card, clean streak, shelf health, the damage, pick
@@ -63,7 +65,8 @@ export default function PhoneMe() {
   const queryClient = useQueryClient();
   const { profile, isLoading, inv, rowsLoading, membership } = useMyMembership();
   const { updateProfileAsync, isUpdating } = useProfile();
-  useCardSnapshot(membership, profile?.profile_theme, profile?.public_card);
+  const { nudge: firstVisit } = useStoreVisit();
+  useCardSnapshot(firstVisit ? null : membership, profile?.profile_theme, profile?.public_card);
   const { data: metrics } = useUserMetrics();
   const { data: clean } = useCleanScoreBreakdowns();
   const { refreshUserMetrics, isRefreshing } = useMetricsRefresh();
@@ -127,14 +130,16 @@ export default function PhoneMe() {
 
       <main id="main-content" className="flex flex-col gap-9 px-4 pb-10 pt-5">
         <section aria-label="Membership card" className="flex flex-col gap-3">
-          {membership ? (
+          {membership && firstVisit ? (
+            <TempCard name={membership.name} number={membership.number} />
+          ) : membership ? (
             <MemberCard membership={membership} url={isPublic ? url : null} />
           ) : (
             <div className="grid aspect-[640/404] place-items-center rounded-[19px] border-[3px] border-dashed border-[#2E352F] p-6 text-center text-[13px] text-[#A8B2A8]">
               {rowsLoading ? 'Printing your card…' : 'Your card prints once your Steam library is in.'}
             </div>
           )}
-          <p className="m-0 text-xs text-[#A8B2A8]">Tap it to flip. The same card SAM prints in the store, in your card theme{isPublic ? '; visitors to your page see it too' : ''}.</p>
+          {!firstVisit && <p className="m-0 text-xs text-[#A8B2A8]">Tap it to flip. The same card SAM prints in the store, in your card theme{isPublic ? '; visitors to your page see it too' : ''}.</p>}
         </section>
 
         <TabPanel tab="CLEAN STREAK" color="bg-unplayed-mint">

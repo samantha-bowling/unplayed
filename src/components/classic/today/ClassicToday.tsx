@@ -6,6 +6,8 @@ import SteamLoader from '@/components/SteamLoader';
 import TonightsPick from './TonightsPick';
 import PlainSteps from './PlainSteps';
 import { Overdue, SamLine, StaffPicks } from './TodayPanels';
+import { FirstVisitPanel, FirstVisitPhoneLine } from './FirstVisit';
+import { useStoreVisit } from '@/hooks/use-store-visit';
 
 /**
  * Classic v2's Today (signed in): Tonight's pick on its own, a line from SAM, then your shelves (Overdue,
@@ -16,6 +18,7 @@ export default function ClassicToday({ userId }: { userId: string }) {
   const { profile, isLoading: profileLoading } = useProfile();
   const { data: rows, isLoading } = useUserGames();
   const inv = useMemo(() => buildInventory(rows ?? []), [rows]);
+  const { nudge: firstVisit } = useStoreVisit();
   let body: JSX.Element;
   if ((isLoading && !rows) || (profileLoading && !profile)) {
     body = (
@@ -28,8 +31,10 @@ export default function ClassicToday({ userId }: { userId: string }) {
   } else {
     body = (
       <>
+        {firstVisit && <FirstVisitPhoneLine userId={userId} />}
         <TonightsPick inv={inv} userId={userId} />
         <SamLine inv={inv} />
+        {firstVisit && <FirstVisitPanel inv={inv} userId={userId} />}
         <div className="grid grid-cols-1 gap-x-8 gap-y-9 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-y-10">
           <Overdue inv={inv} />
           <StaffPicks inv={inv} />

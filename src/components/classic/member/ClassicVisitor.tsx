@@ -13,6 +13,8 @@ import { ProfileBackgroundAnimations } from '@/components/profile/ProfileBackgro
 import type { AnimationPackId } from '@/lib/profile-animation-packs';
 import SteamLoader from '@/components/SteamLoader';
 import { MemberCard } from './ClassicMember';
+import TempCard from './TempCard';
+import { memberNumber } from '@/lib/store-visit';
 import { TabPanel } from '../parts';
 
 /**
@@ -107,12 +109,15 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
           </div>
         ) : (
           <>
-            <div className={`grid items-start gap-8 ${membership ? 'lg:grid-cols-[566px_minmax(0,1fr)]' : ''}`}>
-              {membership && (
-                <div className="flex min-w-0 flex-col gap-3.5">
+            <div className="grid items-start gap-8 lg:grid-cols-[566px_minmax(0,1fr)]">
+              <div className="flex min-w-0 flex-col gap-3.5">
+                {membership ? (
                   <MemberCard membership={membership} url={null} steamId={profile.steam_id} visitor />
-                </div>
-              )}
+                ) : (
+                  // no card saved yet (it's saved once they've been to the store): the temporary one (V2FirstVisit)
+                  <TempCard name={profile.steam_name || profile.profile_username || 'Member'} number={memberNumber(userId)} visitor />
+                )}
+              </div>
               <div className="grid gap-7 sm:grid-cols-2">
                 <TabPanel tab="FEATURED" color="bg-unplayed-mint" className="sm:col-span-2">
                   <div className={`break-words font-vt text-[64px] leading-[0.9] md:text-[88px] ${glow ? 'text-unplayed-mint [text-shadow:0_0_14px_rgba(163,247,191,.85),4px_4px_0_#000]' : 'text-white [text-shadow:4px_4px_0_#000]'}`}>{featuredData.value}</div>
