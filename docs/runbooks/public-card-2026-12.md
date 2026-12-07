@@ -19,8 +19,9 @@ select pg_get_viewdef('public.v_public_profiles'::regclass, true) as def,
 ```
 
 Expected: `def` lists the 16 columns in step 3 (without `public_card`) and `where profile_visibility = 'public'`;
-`options` is empty (null); `members_can_update_users` is true. If `def` lists other columns or `options`
-isn't empty, stop: step 3 must be rewritten to match.
+`options` is empty (null). If `def` lists other columns or `options` isn't empty, stop: step 3 must be
+rewritten to match. `members_can_update_users` was **false** on the live database (2026-12-07): members'
+update rights are granted per column, so the new column needs the grant in step 4.
 
 ## Step 2: the column, kept small and shaped
 
@@ -53,8 +54,8 @@ select has_column_privilege('authenticated', 'public.users', 'public_card', 'UPD
        has_table_privilege('anon', 'public.v_public_profiles', 'SELECT') as visitors_can_read;
 ```
 
-Expected: both true. If `members_can_save` is false, run
-`grant update (public_card) on public.users to authenticated;` and check again.
+Expected: `visitors_can_read` true. `members_can_save` will be false on the live database (column-level
+grants, see step 1): run `grant update (public_card) on public.users to authenticated;` and check again.
 
 ## Step 5 (read only, after opening your own Member file once)
 
