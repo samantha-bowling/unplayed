@@ -10,6 +10,7 @@ import { priciestSealed, receipt, usd } from '@/lib/damage';
 import SteamLoader from '@/components/SteamLoader';
 import { Art } from '../today/TodayPanels';
 import { BarRow, Label, PageTitle, TabPanel, steamPage } from '../parts';
+import { PlayOrTonight } from '../PlayOrTonight';
 
 /**
  * Classic v2's The Damage (board V2Damage): the library at today's Steam prices (games.price_cents,
@@ -106,9 +107,7 @@ export default function ClassicDamage() {
                       {i.title.toUpperCase()}
                     </a>
                     <span className="text-unplayed-amber">{usd(i.priceCents ?? 0)}</span>
-                    <a href={`steam://run/${i.appId}`} className="whitespace-nowrap text-unplayed-mint hover:text-unplayed-amber">
-                      ▶ PLAY
-                    </a>
+                    <PlayOrTonight item={i} look="link" play="whitespace-nowrap text-unplayed-mint hover:text-unplayed-amber" tonight="text-[13px]" />
                   </div>
                 ))
               ) : (

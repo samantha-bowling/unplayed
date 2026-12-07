@@ -24,6 +24,7 @@ import { releaseYear } from '@/lib/today-picker';
 import FloatingIcons from '@/components/FloatingIcons';
 import FloatingGameNames from '@/components/FloatingGameNames';
 import { Art } from '../today/TodayPanels';
+import { PlayOrTonight } from '../PlayOrTonight';
 
 const steamPage = (appId: number) => `https://store.steampowered.com/app/${appId}`;
 const PAGE_SIZES = [12, 24, 48, 96];
@@ -178,9 +179,7 @@ function Drawer({ item, row, onClose }: { item: StoreItem; row: UserGame | undef
           <span className="text-[#A8B2A8]">{hours(item.playtimeMinutes)} PLAYED</span>
         </div>
         <div className="flex flex-wrap gap-2.5 pt-1">
-          <a href={`steam://run/${item.appId}`} className="classic-btn bg-unplayed-mint px-3.5 text-sm text-[#0B0C0B] md:text-[15px]">
-            ▶ PLAY
-          </a>
+          <PlayOrTonight item={item} play="classic-btn bg-unplayed-mint px-3.5 text-sm text-[#0B0C0B] md:text-[15px]" />
           <a href={steamPage(item.appId)} target="_blank" rel="noopener noreferrer" className={btn}>
             STEAM PAGE
           </a>

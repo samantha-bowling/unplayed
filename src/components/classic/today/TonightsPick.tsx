@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { safeStorage } from '@/lib/safe-storage';
 import { readPile, shortlist } from '@/lib/pile';
 import { Art } from './TodayPanels';
+import { PlayOrTonight } from '../PlayOrTonight';
 import {
   FILTER_GROUPS,
   MOODS,
@@ -391,9 +392,14 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
         {pick.metacritic ? <span className="text-unplayed-mint">METACRITIC {pick.metacritic}</span> : null}
       </div>
       <div className="grid grid-cols-[2fr_1fr_1fr] gap-2 pt-1.5 md:flex md:flex-wrap md:gap-3.5">
-        <a ref={playRef} href={`steam://run/${pick.appId}`} className="classic-btn bg-unplayed-mint px-2 text-sm md:px-5 md:text-[17px]">
+        <PlayOrTonight
+          item={pick}
+          playRef={playRef}
+          play="classic-btn bg-unplayed-mint px-2 text-sm md:px-5 md:text-[17px]"
+          tonight="classic-btn bg-unplayed-mint px-2 text-sm aria-pressed:!bg-unplayed-amber"
+        >
           ▶ PLAY <span className="classic-key hidden md:inline-block">ENTER</span>
-        </a>
+        </PlayOrTonight>
         <button onClick={again} disabled={rerolls <= 0} aria-label={`Again, ${rerolls} left`} className="classic-btn bg-[#2E352F] px-0 text-sm !text-[#E8EDE8] md:px-5 md:text-[17px]">
           ↻ <span className="hidden md:inline">AGAIN</span> <span className="text-unplayed-amber">×{rerolls}</span> <span className="classic-key hidden md:inline-block">R</span>
         </button>
@@ -417,13 +423,8 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
         ? `${hoursOrMinutes(since.minutes)} ON RECORD`
         : 'STILL SEALED. REMATCH?';
   const sinceColor = since && !since.played ? 'text-unplayed-amber' : 'text-unplayed-mint';
-  const lastPlay = last && (
-    <a
-      href={`steam://run/${last.appId}`}
-      className={`classic-btn min-h-[40px] px-3 text-[13px] ${since && !since.played ? 'bg-unplayed-pink' : 'bg-unplayed-mint'}`}
-    >
-      ▶ PLAY
-    </a>
+  const lastPlay = last && lastItem && (
+    <PlayOrTonight item={lastItem} play={`classic-btn min-h-[40px] px-3 text-[13px] ${since && !since.played ? 'bg-unplayed-pink' : 'bg-unplayed-mint'}`} />
   );
   const lastStrip = last && lastItem && (
     <div aria-label="Last pick" className="hidden flex-wrap items-center gap-x-4 gap-y-2 border-2 border-dashed border-[#2E352F] bg-[#0B0C0B] px-3.5 py-2.5 text-[13px] md:col-span-2 md:flex">

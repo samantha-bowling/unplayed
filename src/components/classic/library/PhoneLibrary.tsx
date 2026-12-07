@@ -26,6 +26,7 @@ import {
 } from '@/lib/library-shelf';
 import SteamLoader from '@/components/SteamLoader';
 import { Art } from '../today/TodayPanels';
+import { TonightButton } from '../PlayOrTonight';
 
 /**
  * The Library on a phone (board PhoneLibrary): a compact header with search and SHOW / SORT / FILTER
@@ -111,12 +112,10 @@ function GameDrawer({ item, row }: { item: StoreItem; row: UserGame | undefined 
         {price && <span className="text-[#A8B2A8]">{price} TODAY</span>}
         {item.played && <span className="text-[#A8B2A8]">{hours(item.playtimeMinutes)} PLAYED</span>}
       </div>
-      <a
-        href={`steam://run/${item.appId}`}
-        className="flex min-h-[44px] items-center justify-center border-[3px] border-black bg-unplayed-mint text-[13px] font-bold text-[#0B0C0B] shadow-[3px_3px_0_#000]"
-      >
-        ▶ PLAY
-      </a>
+      <TonightButton
+        item={item}
+        className="flex min-h-[44px] items-center justify-center border-[3px] border-black bg-unplayed-mint text-[13px] font-bold text-[#0B0C0B] shadow-[3px_3px_0_#000] aria-pressed:bg-unplayed-amber"
+      />
       {item.played ? (
         <span className="flex min-h-[44px] items-center justify-center border-[3px] border-dashed border-[#2E352F] text-[13px] font-bold text-[#A8B2A8]">PLAYED</span>
       ) : (

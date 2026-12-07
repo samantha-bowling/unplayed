@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildInventory } from '@/store/data/inventory';
 import { row } from '@/test/library-rows';
-import { deck, emptyDay, factorBars, localDay, pileGames, readPile, savePile, shortlist, swipe, yearsOld } from './pile';
+import { canTonight, deck, emptyDay, factorBars, localDay, pileGames, readPile, savePile, setTonight, shortlist, swipe, yearsOld } from './pile';
 
 const inv = () =>
   buildInventory([
@@ -76,5 +76,17 @@ describe('the pile', () => {
       ['AGE', 1],
       ['GENRE', 0],
     ]);
+  });
+
+  it('TONIGHT toggles a game on and off the list, and only pile games qualify', () => {
+    const p = setTonight(swipe(emptyDay(), 'a', false), 'a', true);
+    expect(p.tonight).toEqual(['a']);
+    expect(p.later).toEqual([]);
+    expect(setTonight(p, 'a', false).tonight).toEqual([]);
+    const sealed = { played: false, hidden: false, extra: false };
+    expect(canTonight(sealed)).toBe(true);
+    expect(canTonight({ ...sealed, played: true })).toBe(false);
+    expect(canTonight({ ...sealed, hidden: true })).toBe(false);
+    expect(canTonight({ ...sealed, extra: true })).toBe(false);
   });
 });
