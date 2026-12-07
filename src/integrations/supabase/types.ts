@@ -1218,6 +1218,14 @@ export type Database = {
           playtime_minutes: number
         }[]
       }
+      get_floor_totals: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          members: number
+          sealed: number
+          value_cents: number
+        }[]
+      }
       get_public_user_metrics: {
         Args: { p_user_id: string }
         Returns: {
