@@ -53,7 +53,8 @@ export const HALL_ENTRY = { x: 0, z: -0.7, yaw: 0 };
 /** Back in through the emergency exit, from the Backlog: by the door, facing up the hall. */
 export const HALL_FROM_EXIT = { x: 0, z: -9.2, yaw: Math.PI };
 /** Where Bob spends his break: by the vending machine, on his phone (x, z, facing). */
-export const HALL_BOB: [number, number, number] = [4.45, -1.25, Math.atan2(3.2 - 4.45, -2.9 + 1.25)];
+/** Bob on his break: sitting at the table, in the chair on the near side, facing the pizza box (x, z, facing). */
+export const HALL_BOB: [number, number, number] = [3.1, -2.35 + 0.68, Math.PI];
 /** Walk this close to the end wall and you're through the emergency exit. */
 export const HALL_EXIT_Z = -HALL.len + 0.45;
 
@@ -1181,7 +1182,7 @@ export function buildHall(opts: HallOptions): HallStage {
     // the counter along the back wall (Sam's, with its sink), and what's on it
     const TOP = 0.86; // counter-top height: the top sits at 0.69 of the model, faucet above
     const ccz = BREAK.z0 + 0.33;
-    const CX = 3.6; // counter centre; its sink is at the right-hand end
+    const CX = 3.36; // counter centre; its sink is at the right-hand end (clear of the fridge)
     prop('counter-break', CX, 0, ccz, 2.0, TOP / 0.69, 0.66, 0, box(2.0, TOP, 0.62, lam(0xb8b4aa), 0, TOP / 2, 0));
     block(CX, ccz, 2.0, 0.66);
     const onTop = (name: string, x: number, w: number, h: number, d: number, ry: number, line: [string, string] | null, standColor = 0xdddad0) => {
@@ -1196,9 +1197,10 @@ export function buildHall(opts: HallOptions): HallStage {
 
     // the fridge: built here (Sam's models are static, and it's never opening anyway)
     // Sam's fridge (it came untextured, so it's painted appliance off-white here), never opening
-    const FW = 0.72;
-    const FH = 1.5;
-    const FD = 0.7;
+    // 30% bigger than it came: a proper break-room fridge
+    const FW = 0.72 * 1.3;
+    const FH = 1.5 * 1.3;
+    const FD = 0.7 * 1.3;
     const fx = BREAK.x1 - FW / 2 - 0.02;
     const fz = BREAK.z0 + FD / 2 + 0.02;
     const fridgeStand = new THREE.Group();
@@ -1290,8 +1292,18 @@ export function buildHall(opts: HallOptions): HallStage {
     block(2.05, BREAK.z0 + 0.3, 0.46, 0.4);
 
     // the vending machine against the far wall
-    const vend = prop('vending', BREAK.x1 - 0.43, 0, -2.4, 0.96, 1.83, 0.84, -Math.PI / 2, box(0.96, 1.83, 0.84, lam(0x3a3f48), 0, 0.915, 0));
-    block(BREAK.x1 - 0.43, -2.4, 0.86, 0.98);
+    // placed at its own proportions (never stretched), a touch taller than Bob; the PS1 vertex snap and
+    // dither are turned down on it, since its big flat dark sides dented and checkered under them
+    const vend = new THREE.Group();
+    vend.position.set(BREAK.x1 - 0.41, 0, -2.4);
+    scene.add(vend);
+    const vendStand = box(1.42, 2.0, 0.78, lam(0x3a3f48), 0, 1.0, 0, 0, vend);
+    void loadProp(`${import.meta.env.BASE_URL}models/props/vending.glb`, { place: { at: [0, 0], height: 2.0, rotateY: -Math.PI / 2 }, dither: false, snapRes: 640 }).then((m) => {
+      if (!m || !alive) return;
+      vendStand.visible = false;
+      vend.add(m);
+    });
+    block(BREAK.x1 - 0.41, -2.4, 0.82, 1.46);
     click(vend, note('Vending machine', '(intercom) It only takes exact change.', '(intercom) Nobody has had exact change since 2004.'));
 
     // the table, three chairs (one left pulled out), fruit nobody eats, a mug nobody washed

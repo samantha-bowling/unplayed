@@ -13,12 +13,18 @@ import type { Inventory, StoreItem } from '../data/inventory';
  * shows your library as a night sky (the Genre Galaxy; the store draws the view).
  */
 
-export type ToyHit = { kind: 'note'; label: string; lines: string[] } | { kind: 'fortune'; act?: () => void } | { kind: 'item'; item: StoreItem } | { kind: 'telescope' } | { kind: 'front-exit' };
+/** What a click on Madame Poussière did: a quarter went in, the printed card was pulled, or she's mid-reading. */
+export type FortuneStep = 'coin' | 'pull' | 'busy';
+export type ToyHit = { kind: 'note'; label: string; lines: string[] } | { kind: 'fortune'; act?: () => FortuneStep | void } | { kind: 'item'; item: StoreItem } | { kind: 'telescope' } | { kind: 'front-exit' };
 export interface Toy {
   obj: THREE.Object3D;
   hit: ToyHit;
   /** Runs when it's clicked (before the hit is handled). */
-  act?: () => void;
+  act?: () => FortuneStep | void;
+  /** While it wants your attention: where the camera should stand and look (world space). */
+  focus?: () => { eye: THREE.Vector3; look: THREE.Vector3 } | null;
+  /** You walked off: stop holding the view (what it was doing carries on). */
+  release?: () => void;
 }
 
 /** [x0, x1, z0, z1] on the floor, room 0 coordinates. */
@@ -26,6 +32,8 @@ type Rect = [number, number, number, number];
 
 export interface ToyOptions {
   inventory: Inventory;
+  /** Reduced motion: Madame Poussière reads quicker. */
+  reduce?: boolean;
   rooms: THREE.Group[];
   roomDepth: number;
   /** 0..1 how faded room i is */
@@ -435,38 +443,140 @@ export function addBacklogToys(o: ToyOptions) {
       0.54,
     );
     card.visible = false;
-    let spin = -1; // seconds since the coin, -1 = idle
+    const cardHome = card.position.clone();
+    // marquee bulbs: a ring of little lamps round the sign that chase while she reads
+    const bulbs: THREE.Mesh[] = [];
+    const bulbOn = 0xfff1b8;
+    const bulbOff = 0x6b4a2a;
+    for (let i = 0; i < 18; i++) {
+      const f = i / 18;
+      // round the 0.8 x 0.15 sign: top edge, right end, bottom edge, left end
+      const per = 2 * (0.8 + 0.15);
+      let d = f * per;
+      let bx = 0;
+      let by = 0;
+      if (d < 0.8) [bx, by] = [-0.4 + d, 0.085];
+      else if ((d -= 0.8) < 0.15) [bx, by] = [0.42, 0.075 - d];
+      else if ((d -= 0.15) < 0.8) [bx, by] = [0.4 - d, -0.085];
+      else [bx, by] = [-0.42, -0.075 + (d - 0.8)];
+      bulbs.push(mesh(new THREE.BoxGeometry(0.022, 0.022, 0.02), new THREE.MeshBasicMaterial({ color: bulbOff }), holder, bx, 2.1 + by, 0.2));
+    }
+    // her speech: a card-stock bubble over the cabinet
+    const BW = 240;
+    const BH = 72;
+    const bubbleTex = canvasTexture(BW, BH, () => {});
+    const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, transparent: true, depthTest: false, fog: false }));
+    bubble.scale.set(1.05, 0.315, 1);
+    bubble.position.set(0, 2.42, 0.25);
+    bubble.renderOrder = 10;
+    bubble.visible = false;
+    holder.add(bubble);
+    const speak = (line: string) => {
+      const g = (bubbleTex.image as HTMLCanvasElement).getContext('2d')!;
+      g.clearRect(0, 0, BW, BH);
+      px(g, '#4a111c', 0, 0, BW, BH - 8);
+      px(g, '#ffd866', 2, 2, BW - 4, BH - 12);
+      px(g, '#f2eedd', 4, 4, BW - 8, BH - 16);
+      px(g, '#4a111c', BW / 2 - 6, BH - 8, 12, 4);
+      px(g, '#4a111c', BW / 2 - 3, BH - 4, 6, 4);
+      g.fillStyle = '#4a111c';
+      g.font = 'bold 13px monospace';
+      g.textAlign = 'center';
+      const words = line.split(' ');
+      const lines: string[] = [''];
+      words.forEach((w) => {
+        const t = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${w}` : w;
+        if (g.measureText(t).width > BW - 20 && lines[lines.length - 1]) lines.push(w);
+        else lines[lines.length - 1] = t;
+      });
+      lines.slice(0, 3).forEach((l, i, all) => g.fillText(l, BW / 2, (BH - 8) / 2 + 5 + (i - (all.length - 1) / 2) * 15));
+      bubbleTex.needsUpdate = true;
+      bubble.visible = true;
+      sfx.whirr();
+    };
+    const sealed = o.inventory.counted.filter((i) => !i.played).length;
+    const pickLine = (ls: string[]) => ls[Math.floor(Math.random() * ls.length)];
+    // the reading: coin, lights, dials, two lines from her, the card prints, then it's yours to pull
+    type Phase = 'idle' | 'reading' | 'ready';
+    let phase: Phase = 'idle';
+    let spin = 0; // seconds since the coin
+    let said = 0;
+    let held = false; // she has the camera
+    let script: Array<[number, string]> = [];
+    const pace = o.reduce ? 0.45 : 1; // reduced motion: the same reading, quicker
     const target = dna.dimensions.map((d) => d.score);
     ticks.push((dt, t) => {
-      if (spin < 0) {
+      if (phase === 'idle') {
         // Gentle idle mystic pulse so Madame Poussière beckons through the dusty rooms
         glow.intensity = 0.65 + Math.sin(t * 2.1) * 0.2;
+        bulbs.forEach((b, i) => (b.material as THREE.MeshBasicMaterial).color.setHex(Math.sin(t * 1.3 + i * 0.7) > 0.6 ? bulbOn : bulbOff));
         return;
       }
-      spin += dt;
-      const k = Math.min(1, spin / 1.8);
-      shown = target.map((v, i) => v * Math.min(1, Math.max(0, k * 1.4 - i * 0.08)));
-      drawDials();
-      glow.intensity = Math.min(2.2, 0.8 + spin) * (1 + Math.sin(spin * 9) * 0.15);
-      (ball.material as THREE.MeshBasicMaterial).color.setHex(spin > 0.4 ? 0xa3f7bf : 0x3a6a5a);
-      if (spin > 2.0 && !card.visible) {
-        card.visible = true;
-        sfx.knock();
-      }
-      if (spin > 9) {
-        spin = -1;
-        glow.intensity = 0.65;
-        (ball.material as THREE.MeshBasicMaterial).color.setHex(0x3a6a5a);
+      spin += dt / pace;
+      // chase the bulbs (fast while reading, a slow beckon once the card's out)
+      const step = Math.floor(t * (phase === 'reading' ? 14 : 4));
+      bulbs.forEach((b, i) => (b.material as THREE.MeshBasicMaterial).color.setHex((i + step) % 3 === 0 ? bulbOn : bulbOff));
+      if (phase === 'reading') {
+        const k = Math.min(1, Math.max(0, (spin - 0.4) / 1.8));
+        shown = target.map((v, i) => v * Math.min(1, Math.max(0, k * 1.4 - i * 0.08)));
+        drawDials();
+        glow.intensity = Math.min(2.4, 0.8 + spin * 0.6) * (1 + Math.sin(spin * 9) * 0.15);
+        (ball.material as THREE.MeshBasicMaterial).color.setHex(spin > 0.4 ? 0xa3f7bf : 0x3a6a5a);
+        while (said < script.length && spin >= script[said][0]) speak(script[said++][1]);
+        // the card prints out of the slot
+        if (spin > 4.2) {
+          if (!card.visible) {
+            card.visible = true;
+            sfx.printer(6);
+          }
+          const p = Math.min(1, (spin - 4.2) / 1.1);
+          card.position.set(cardHome.x, cardHome.y + 0.09 * (1 - p), cardHome.z + 0.01);
+        }
+        if (spin > 5.4) {
+          phase = 'ready';
+          speak(pickLine(['Take your card, dear.', 'Your card. Take it before it takes you.', 'Pull it. Gently. It bruises.']));
+        }
+      } else {
+        // ready: the card bobs in the slot until you pull it
+        card.position.y = cardHome.y + Math.sin(t * 4) * 0.006;
+        glow.intensity = 1.2 + Math.sin(t * 3) * 0.3;
       }
     });
     const coin: Toy = {
       obj: holder,
       hit: { kind: 'fortune' },
       act: () => {
-        if (spin >= 0 && spin < 2.2) return;
+        if (phase === 'reading') return 'busy';
+        if (phase === 'ready') {
+          // pulled: the card comes off in your hand and the cabinet settles
+          phase = 'idle';
+          held = false;
+          card.visible = false;
+          bubble.visible = false;
+          glow.intensity = 0.65;
+          (ball.material as THREE.MeshBasicMaterial).color.setHex(0x3a6a5a);
+          sfx.rustle();
+          return 'pull';
+        }
+        phase = 'reading';
         spin = 0;
+        said = 0;
+        held = true;
         card.visible = false;
-        sfx.flicker();
+        bubble.visible = false;
+        shown = dna.dimensions.map(() => 0);
+        script = [
+          [0.7, pickLine(['Ahh. A seeker.', 'A quarter. How generous.', 'You again. The spirits remember.'])],
+          [2.5, sealed ? pickLine([`${sealed} sealed boxes. The dust is thick tonight.`, `I see ${sealed} games... still in their plastic.`, `${sealed} unopened. The spirits are not angry. Just tired.`]) : 'Nothing sealed? The spirits are... confused.'],
+        ];
+        sfx.tick(0.6);
+        window.setTimeout(() => sfx.flicker(), 180);
+        return 'coin';
+      },
+      // framed to take in the bulbs and her words up top and the card slot at the bottom
+      focus: () => (held ? { eye: holder.localToWorld(new THREE.Vector3(0, 1.6, 2.3)), look: holder.localToWorld(new THREE.Vector3(0, 1.58, 0.1)) } : null),
+      release: () => {
+        held = false;
       },
     };
     toys.push(coin);

@@ -6,7 +6,11 @@ import { sfx } from '../engine/sfx';
 
 interface Props {
   inventory: Inventory;
+  /** Which card this is (0 = the first one pulled this visit); the fortunes come round in order. */
+  draw?: number;
   onPick: (item: StoreItem) => void;
+  /** Another quarter: back to the cabinet for a new reading (without it, the next card shows here). */
+  onAgain?: () => void;
   onClose: () => void;
 }
 
@@ -22,7 +26,7 @@ const money = (cents: number) =>
   `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /**
- * Zoltar-style perforated, notched-corner ticket silhouette as a CSS polygon.
+ * perforated, notched-corner ticket silhouette as a CSS polygon.
  * Concave corner notches + serrated top & bottom tear edges.
  */
 const TICKET_CLIP = (() => {
@@ -51,7 +55,7 @@ const TICKET_CLIP = (() => {
 function FortuneVignette({ kind }: { kind: Fortune['kind'] }) {
   return (
     <img
-      src={`/textures/fortune-vig-${kind}.png`}
+      src={`${import.meta.env.BASE_URL}textures/fortune-vig-${kind}.png`}
       alt=""
       aria-hidden="true"
       className="block w-full h-auto mix-blend-multiply"
@@ -60,15 +64,16 @@ function FortuneVignette({ kind }: { kind: Fortune['kind'] }) {
 }
 
 /**
- * Madame Poussière's vintage "ZOLTAR SPEAKS"-inspired two-sided fortune ticket:
+ * Madame Poussière's vintage carnival fortune-machine two-sided fortune ticket:
  * - Authentic tall notched-corner & perforated cream cardstock (#f2f0db)
  * - Front: Dramatic Victorian woodcut "MADAME POUSSIÈRE SPEAKS" framing the oval zodiac medallion
  * - Back: Full-bleed "YOUR FORTUNE" layout with woodcut vignette, dense fortune prose,
  *   letterpress Library DNA bars, PLAY AGAIN!, Lucky Numbers, and UNPLAYED AMUSEMENTS INC. stamp.
  */
-export function FortuneCard({ inventory, onPick, onClose }: Props) {
+export function FortuneCard({ inventory, draw = 0, onPick, onAgain, onClose }: Props) {
   const [coin, setCoin] = useState(0);
-  const [mobileSide, setMobileSide] = useState<'back' | 'front'>('back');
+  // pulled from the slot face up: the front first, then you turn it over for the fortune
+  const [side, setSide] = useState<'back' | 'front'>('front');
 
   const data = useMemo(() => {
     const dna = buildMembership(inventory, {}).dna;
@@ -142,14 +147,19 @@ export function FortuneCard({ inventory, onPick, onClose }: Props) {
     return { dna, fortunes, lucky };
   }, [inventory]);
 
-  const current = data.fortunes[coin % data.fortunes.length];
+  const current = data.fortunes[(draw + coin) % data.fortunes.length];
   const isBob = current.kind === 'bob';
   const paperBg = isBob ? '#fff5c8' : '#f2f0db';
 
   const nextCoin = () => {
+    if (onAgain) return onAgain();
     sfx.flicker();
     setCoin((c) => c + 1);
-    setMobileSide('back');
+    setSide('front');
+  };
+  const turn = () => {
+    sfx.rustle();
+    setSide((v) => (v === 'back' ? 'front' : 'back'));
   };
 
   return (
@@ -158,12 +168,17 @@ export function FortuneCard({ inventory, onPick, onClose }: Props) {
       role="dialog"
       aria-label="Madame Poussière Fortune Card"
     >
-      {/* Side-by-side Front & Back Zoltar Tickets on sm+, flip toggle on narrow mobile */}
-      <div className="flex w-full items-stretch justify-center gap-4">
-        {/* FRONT TICKET: RICH, BUSY ZOLTAR-STYLE "MADAME POUSSIÈRE SPEAKS" */}
+      {/* One ticket, both sides: it turns over in place */}
+      <div className="relative h-[486px] w-[264px]" style={{ perspective: 1400 }}>
         <div
-          className={`${mobileSide === 'front' ? 'block' : 'hidden'} sm:block w-[256px] shrink-0`}
-          style={{ filter: 'drop-shadow(5px 6px 0 rgba(0,0,0,0.85))' }}
+          className="relative h-full w-full motion-safe:transition-transform motion-safe:duration-700"
+          style={{ transformStyle: 'preserve-3d', transform: side === 'back' ? 'rotateY(180deg)' : 'none' }}
+        >
+        {/* FRONT: "MADAME POUSSIÈRE SPEAKS" */}
+        <div
+          className="absolute inset-0"
+          style={{ filter: 'drop-shadow(5px 6px 0 rgba(0,0,0,0.85))', backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
+          aria-hidden={side === 'back'}
         >
           <div
             className="relative flex h-[486px] w-full flex-col items-center justify-between px-2.5 py-3 text-[#1b1c17]"
@@ -317,7 +332,7 @@ export function FortuneCard({ inventory, onPick, onClose }: Props) {
               </svg>
 
               <img
-                src="/textures/madame-poussiere-woodcut.png"
+                src={`${import.meta.env.BASE_URL}textures/madame-poussiere-woodcut.png`}
                 alt="Madame Poussière woodcut portrait"
                 className="relative z-10 h-[206px] w-[166px] object-contain mix-blend-multiply"
               />
@@ -378,10 +393,11 @@ export function FortuneCard({ inventory, onPick, onClose }: Props) {
           </div>
         </div>
 
-        {/* BACK TICKET: FULL-SURFACE ZOLTAR-STYLE "YOUR FORTUNE" */}
+        {/* BACK: "YOUR FORTUNE" */}
         <div
-          className={`${mobileSide === 'back' ? 'block' : 'hidden'} sm:block w-[264px] shrink-0`}
-          style={{ filter: 'drop-shadow(5px 6px 0 rgba(0,0,0,0.85))' }}
+          className="absolute inset-0"
+          style={{ filter: 'drop-shadow(5px 6px 0 rgba(0,0,0,0.85))', backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+          aria-hidden={side === 'front'}
         >
           <div
             className="relative flex h-[486px] w-full flex-col justify-between px-4 py-3.5 text-[#1b1c17]"
@@ -402,7 +418,7 @@ export function FortuneCard({ inventory, onPick, onClose }: Props) {
               <FortuneVignette kind={current.kind} />
             </div>
 
-            {/* Full dense Zoltar-style justified fortune prose + letterpress DNA bars */}
+            {/* Full dense justified fortune prose + letterpress DNA bars */}
             <div className="mt-2 flex flex-1 flex-col justify-between overflow-hidden">
               <p className="text-justify font-sans text-[11px] font-medium leading-[1.36] tracking-[-0.01em] text-[#1a1916]">
                 {current.body}
@@ -430,7 +446,7 @@ export function FortuneCard({ inventory, onPick, onClose }: Props) {
               )}
             </div>
 
-            {/* Zoltar-style PLAY AGAIN! + Lucky Numbers + Red Publisher Stamp */}
+            {/* PLAY AGAIN! + Lucky Numbers + Red Publisher Stamp */}
             <div className="pb-1 text-center">
               <button
                 type="button"
@@ -458,30 +474,43 @@ export function FortuneCard({ inventory, onPick, onClose }: Props) {
             </div>
           </div>
         </div>
+        </div>
       </div>
 
-      {/* Action bar underneath the tickets */}
+      {/* Action bar underneath the ticket */}
       <div className="flex w-full max-w-[530px] flex-wrap items-center justify-center gap-2 font-mono">
-        {current.item && current.cta && (
+        {side === 'front' ? (
           <button
-            onClick={() => onPick(current.item!)}
-            className="w-full border-2 border-black bg-[#a3f7bf] px-3 py-1.5 text-xs font-bold uppercase text-black shadow-[3px_3px_0_#000] hover:bg-[#ffd866]"
+            onClick={turn}
+            autoFocus
+            className="flex-1 border-2 border-black bg-[#ffd866] px-3 py-1.5 text-xs font-bold uppercase text-black shadow-[3px_3px_0_#000] hover:bg-[#f2f0db]"
           >
-            {current.cta}
+            Read your fortune ↻
           </button>
+        ) : (
+          <>
+            {current.item && current.cta && (
+              <button
+                onClick={() => onPick(current.item!)}
+                className="w-full border-2 border-black bg-[#a3f7bf] px-3 py-1.5 text-xs font-bold uppercase text-black shadow-[3px_3px_0_#000] hover:bg-[#ffd866]"
+              >
+                {current.cta}
+              </button>
+            )}
+            <button
+              onClick={turn}
+              className="border-2 border-black bg-[#f2f0db] px-3 py-1.5 text-xs font-bold uppercase text-black shadow-[3px_3px_0_#000]"
+            >
+              Turn over ↻
+            </button>
+            <button
+              onClick={nextCoin}
+              className="flex-1 border-2 border-black bg-[#ffd866] px-3 py-1.5 text-xs font-bold uppercase text-black shadow-[3px_3px_0_#000] hover:bg-[#f2f0db]"
+            >
+              Another quarter (25¢) ▸
+            </button>
+          </>
         )}
-        <button
-          onClick={() => setMobileSide((s) => (s === 'back' ? 'front' : 'back'))}
-          className="sm:hidden border-2 border-black bg-[#f2f0db] px-3 py-1.5 text-xs font-bold uppercase text-black shadow-[3px_3px_0_#000]"
-        >
-          {mobileSide === 'back' ? 'See Front ↻' : 'See Fortune ↻'}
-        </button>
-        <button
-          onClick={nextCoin}
-          className="flex-1 border-2 border-black bg-[#ffd866] px-3 py-1.5 text-xs font-bold uppercase text-black shadow-[3px_3px_0_#000] hover:bg-[#f2f0db]"
-        >
-          Insert Quarter (25¢) ▸
-        </button>
         <button
           onClick={onClose}
           className="border-2 border-black bg-[#f6f3ea] px-3 py-1.5 text-xs font-bold uppercase text-black shadow-[3px_3px_0_#000] hover:bg-[#e8e2d0]"
