@@ -61,14 +61,14 @@ function pickLine(i: StoreItem): string {
 }
 
 /**
- * Tonight's pick: three sealed cases, one opens. Moods (desktop row; phone MOOD menu), the phone's
- * filter grid, HOUSE RULES (whole library, no repeats; remembered in this browser), three rerolls, and
- * the LAST PICK strip with a line from a Steam review.
+ * Tonight's pick: three sealed cases, one opens. Desktop sets the roll on one line across the top (MOOD
+ * menu, pick any; HOUSE RULES; how many fit); phones get the filter grid. HOUSE RULES (whole library, no
+ * repeats) are remembered in this browser. Three rerolls, and the LAST PICK strip with a line from a Steam review.
  */
 export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: string }) {
   const [phase, setPhase] = useState<Phase>('sealed');
   const [pick, setPick] = useState<StoreItem | null>(null);
-  const [mood, setMood] = useState<string | null>(null);
+  const [moods, setMoods] = useState<string[]>([]);
   const [filters, setFilters] = useState<FilterSel>({});
   const [rules, setRules] = useState(readRules);
   const [rerolls, setRerolls] = useState(REROLLS);
@@ -83,6 +83,18 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
   const playRef = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => setHistory(readPicks(userId)), [userId]);
+  // a menu closes on Escape or a click outside it
+  useEffect(() => {
+    if (!menu) return;
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(null);
+    const down = (e: MouseEvent) => !(e.target as Element | null)?.closest?.('[data-pick-menu]') && setMenu(null);
+    window.addEventListener('keydown', key);
+    window.addEventListener('mousedown', down);
+    return () => {
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('mousedown', down);
+    };
+  }, [menu]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => {
     try {
@@ -92,8 +104,8 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
     }
   }, [rules]);
 
-  const poolRules = { whole: rules.whole, mood, filters };
-  const pool = useMemo(() => pickPool(inv, poolRules), [inv, rules.whole, mood, filters]); // eslint-disable-line react-hooks/exhaustive-deps
+  const poolRules = { whole: rules.whole, mood: moods, filters };
+  const pool = useMemo(() => pickPool(inv, poolRules), [inv, rules.whole, moods, filters]); // eslint-disable-line react-hooks/exhaustive-deps
   const anyFilter = Object.values(filters).some((v) => v && v.length);
 
   const unsettle = () => {
@@ -184,15 +196,14 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
   const cases = (size: 'lg' | 'sm') => (
     <div
       aria-live="polite"
-      className={`flex justify-center ${size === 'lg' ? 'gap-3.5' : 'gap-3'}`}
-      style={{ ['--case-gap' as string]: size === 'lg' ? '14px' : '12px' }}
+      className={`flex justify-center gap-[var(--case-gap)] ${size === 'lg' ? '[--case-gap:14px] xl:[--case-gap:18px]' : '[--case-gap:12px]'}`}
     >
       {[0, 1, 2].map((n) => {
         const winner = open && n === 1;
         return (
           <div
             key={n}
-            className={`classic-case ${size === 'lg' ? 'h-[188px] w-[132px]' : 'h-[110px] w-[78px]'} transition-opacity duration-300`}
+            className={`classic-case ${size === 'lg' ? 'h-[188px] w-[132px] xl:h-[228px] xl:w-[160px]' : 'h-[110px] w-[78px]'} transition-opacity duration-300`}
             style={{
               opacity: open && !winner ? 0.35 : 1,
               animation: shuffling ? `classic-shell-${n} ${SHUFFLE_MS}ms ease-in-out both` : undefined,
@@ -201,7 +212,7 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
           >
             <div className="classic-case-flip" style={{ transform: winner ? 'scale(1.1) rotateY(180deg)' : 'none' }}>
               <div className="classic-case-face flex flex-col items-center justify-center gap-2.5 bg-[repeating-linear-gradient(0deg,#1C1F1C_0_7px,#222622_7px_14px)]">
-                <span className={`font-pixel text-unplayed-pink [text-shadow:3px_3px_0_#000] ${size === 'lg' ? 'text-4xl' : 'text-2xl'}`}>?</span>
+                <span className={`font-pixel text-unplayed-pink [text-shadow:3px_3px_0_#000] ${size === 'lg' ? 'text-4xl xl:text-5xl' : 'text-2xl'}`}>?</span>
                 <span className={`font-pixel text-[#A8B2A8] ${size === 'lg' ? 'text-[8px]' : 'text-[7px]'}`}>SEALED</span>
               </div>
               <div className="classic-case-face overflow-hidden [transform:rotateY(180deg)]" style={{ background: rarity?.color ?? '#A3F7BF' }}>
@@ -209,7 +220,7 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
                   <>
                     <Art key={pick!.appId} item={pick!} className="absolute inset-0 h-full w-full object-cover" />
                     <span
-                      className={`absolute inset-x-0 bottom-0 px-1.5 py-1 text-center font-vt leading-none text-[#0B0C0B] ${size === 'lg' ? 'text-xl' : 'text-sm'}`}
+                      className={`absolute inset-x-0 bottom-0 px-1.5 py-1 text-center font-vt leading-none text-[#0B0C0B] ${size === 'lg' ? 'text-xl xl:text-2xl' : 'text-sm'}`}
                       style={{ background: rarity!.color }}
                     >
                       {pick!.title.toUpperCase()}
@@ -229,33 +240,17 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
     </p>
   );
 
-  // how many games each mood leaves, given the house rules and filters (the buttons show it)
+  // how many games each mood has on its own, given the house rules and filters (the menus show it)
   const moodCounts = useMemo(
     () => MOODS.map((m) => pickPool(inv, { whole: rules.whole, mood: m.id, filters }).length),
     [inv, rules.whole, filters],
   );
-  const moodButton = (m: (typeof MOODS)[number], k: number) => {
-    const on = mood === m.id;
-    const n = moodCounts[k];
-    return (
-      <button
-        key={m.label}
-        onClick={() => {
-          setMood(m.id);
-          unsettle();
-        }}
-        aria-pressed={on}
-        aria-label={`${m.label}, ${n} ${n === 1 ? 'game' : 'games'}`}
-        className={`flex min-h-[40px] items-center gap-1.5 border-[3px] px-2.5 text-xs font-bold ${
-          on ? 'border-unplayed-mint bg-unplayed-mint text-[#0B0C0B]' : n === 0 ? 'border-[#2E352F] bg-[#0B0C0B] text-[#5E665F]' : 'border-[#2E352F] bg-[#0B0C0B] text-[#C9D1C9]'
-        }`}
-      >
-        {m.label}
-        {m.id !== null && <span className={on ? 'text-[#0B0C0B]' : n === 0 ? '' : 'text-unplayed-amber'}>{n}</span>}
-      </button>
-    );
+  const toggleMood = (id: string | null) => {
+    setMoods((ms) => (id === null ? [] : ms.includes(id) ? ms.filter((x) => x !== id) : [...ms, id]));
+    unsettle();
   };
-
+  const moodLabel = (id: string) => MOODS.find((m) => m.id === id)?.label ?? id;
+  const moodValue = !moods.length ? 'ANY' : moods.length === 1 ? moodLabel(moods[0]) : `${moodLabel(moods[0])} +${moods.length - 1}`;
   const ruleButton = (label: string, on: boolean, toggle: () => void) => (
     <button
       onClick={toggle}
@@ -303,49 +298,55 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
       setTranslations((t) => ({ ...t, [key]: { status: 'failed', text: '', showing: false } }));
     }
   };
+  // ANOTHER REASON sits on the review's line (beside it on desktop, under it on phones)
+  const askable = !myReason || myReason.status === 'error' || (myReason.status === 'ok' && myReason.list.length > 1) || myReason.status === 'loading';
+  const reasonButton = (
+    <button
+      onClick={askReason}
+      disabled={myReason?.status === 'loading'}
+      className="min-h-[44px] flex-none self-start whitespace-nowrap md:self-center border-[3px] border-unplayed-amber bg-transparent px-3.5 text-sm font-bold tracking-wide text-unplayed-amber hover:bg-unplayed-amber hover:text-[#0B0C0B] disabled:cursor-wait disabled:opacity-60"
+    >
+      {myReason?.status === 'loading' ? 'ASKING THE REVIEWERS…' : shown ? 'ANOTHER REASON ▸' : 'GIVE ME A REASON'}
+    </button>
+  );
   const reasonBlock = open && (
     <div className="flex flex-col gap-2 pt-1">
       {shown && (
-        <figure className="m-0 flex flex-col gap-1.5 border-l-4 border-unplayed-amber bg-[#0B0C0B] px-3.5 py-3">
-          <blockquote className="m-0 text-[15px] leading-snug text-[#E8EDE8]" lang={translated?.showing && translated.status === 'done' ? undefined : bcp47(shown.language)}>
-            “{translated?.showing && translated.status === 'done' ? translated.text : shown.text}”
-          </blockquote>
-          <figcaption className="text-xs font-bold text-[#A8B2A8]">
-            A STEAM REVIEWER{shown.hours != null ? ` · ${shown.hours.toLocaleString()} H ON RECORD` : ''} · {shortDate(new Date(shown.at).toISOString())}
-            {foreign && !(translated?.showing && translated.status === 'done') && (
-              <span className="font-normal"> · in {languageName(shown.language)}: none in {languageName(wanted)} yet</span>
-            )}
-            {translated?.showing && translated.status === 'done' && <span className="font-normal"> · translated by your browser</span>}
-          </figcaption>
-          {foreign && translatable && (
-            <div className="flex gap-3 text-xs font-bold">
-              {translated?.status === 'done' ? (
-                <button
-                  onClick={() => setTranslations((t) => ({ ...t, [shown.text]: { ...translated, showing: !translated.showing } }))}
-                  className="min-h-[32px] bg-transparent p-0 text-unplayed-mint hover:text-unplayed-amber"
-                >
-                  {translated.showing ? 'SHOW ORIGINAL' : `SHOW IN ${languageName(wanted).toUpperCase()}`}
-                </button>
-              ) : (
-                <button onClick={translate} disabled={translated?.status === 'working'} className="min-h-[32px] bg-transparent p-0 text-unplayed-mint hover:text-unplayed-amber disabled:opacity-60">
-                  {translated?.status === 'working' ? 'TRANSLATING…' : translated?.status === 'failed' ? "COULDN'T TRANSLATE. TRY AGAIN" : `TRANSLATE TO ${languageName(wanted).toUpperCase()}`}
-                </button>
+        <figure className="m-0 flex flex-col gap-3 border-l-4 border-unplayed-amber bg-[#0B0C0B] px-3.5 py-3 md:flex-row md:items-center md:gap-5">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <blockquote className="m-0 text-[15px] leading-snug text-[#E8EDE8]" lang={translated?.showing && translated.status === 'done' ? undefined : bcp47(shown.language)}>
+              “{translated?.showing && translated.status === 'done' ? translated.text : shown.text}”
+            </blockquote>
+            <figcaption className="text-xs font-bold text-[#A8B2A8]">
+              A STEAM REVIEWER{shown.hours != null ? ` · ${shown.hours.toLocaleString()} H ON RECORD` : ''} · {shortDate(new Date(shown.at).toISOString())}
+              {foreign && !(translated?.showing && translated.status === 'done') && (
+                <span className="font-normal"> · in {languageName(shown.language)}: none in {languageName(wanted)} yet</span>
               )}
-            </div>
-          )}
+              {translated?.showing && translated.status === 'done' && <span className="font-normal"> · translated by your browser</span>}
+            </figcaption>
+            {foreign && translatable && (
+              <div className="flex gap-3 text-xs font-bold">
+                {translated?.status === 'done' ? (
+                  <button
+                    onClick={() => setTranslations((t) => ({ ...t, [shown.text]: { ...translated, showing: !translated.showing } }))}
+                    className="min-h-[32px] bg-transparent p-0 text-unplayed-mint hover:text-unplayed-amber"
+                  >
+                    {translated.showing ? 'SHOW ORIGINAL' : `SHOW IN ${languageName(wanted).toUpperCase()}`}
+                  </button>
+                ) : (
+                  <button onClick={translate} disabled={translated?.status === 'working'} className="min-h-[32px] bg-transparent p-0 text-unplayed-mint hover:text-unplayed-amber disabled:opacity-60">
+                    {translated?.status === 'working' ? 'TRANSLATING…' : translated?.status === 'failed' ? "COULDN'T TRANSLATE. TRY AGAIN" : `TRANSLATE TO ${languageName(wanted).toUpperCase()}`}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          {askable && reasonButton}
         </figure>
       )}
       {myReason?.status === 'none' && <p className="m-0 text-sm text-[#A8B2A8]">The reviewers are quiet on this one. You'll have to be the first.</p>}
       {myReason?.status === 'error' && <p className="m-0 text-sm text-[#A8B2A8]">Couldn't reach Steam's reviews. Try again in a moment.</p>}
-      {(!myReason || myReason.status === 'error' || (myReason.status === 'ok' && myReason.list.length > 1) || myReason.status === 'loading') && (
-        <button
-          onClick={askReason}
-          disabled={myReason?.status === 'loading'}
-          className="min-h-[44px] self-start border-[3px] border-unplayed-amber bg-transparent px-3.5 text-sm font-bold tracking-wide text-unplayed-amber hover:bg-unplayed-amber hover:text-[#0B0C0B] disabled:cursor-wait disabled:opacity-60"
-        >
-          {myReason?.status === 'loading' ? 'ASKING THE REVIEWERS…' : shown ? 'ANOTHER REASON ▸' : 'GIVE ME A REASON'}
-        </button>
-      )}
+      {!shown && askable && reasonButton}
     </div>
   );
 
@@ -483,17 +484,9 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
   if (menu === 'mood') {
     menuBody = {
       title: 'MOOD',
-      hint: 'same moods as the store',
-      clear: () => {
-        setMood(null);
-        unsettle();
-      },
-      options: MOODS.map((m, k) =>
-        menuOption(m.label, mood === m.id, moodCounts[k], () => {
-          setMood(m.id);
-          unsettle();
-        }),
-      ),
+      hint: 'pick any · same moods as the store',
+      clear: () => toggleMood(null),
+      options: MOODS.flatMap((m, k) => (m.id === null ? [] : [menuOption(m.label, moods.includes(m.id), moodCounts[k], () => toggleMood(m.id))])),
     };
   } else if (menu === 'rules') {
     menuBody = {
@@ -525,24 +518,24 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
   }
 
   const fitText = none
-    ? rules.whole || anyFilter || mood
+    ? rules.whole || anyFilter || moods.length
       ? 'NOTHING FITS ALL THAT'
       : 'NOTHING SEALED. RESPECT.'
-    : `${pool.length.toLocaleString()} ${rules.whole ? 'GAME' : 'SEALED GAME'}${pool.length === 1 ? '' : 'S'}${anyFilter || mood ? ' FIT' : ' ON THE TABLE'}`;
+    : `${pool.length.toLocaleString()} ${rules.whole ? 'GAME' : 'SEALED GAME'}${pool.length === 1 ? '' : 'S'}${anyFilter || moods.length ? ' FIT' : ' ON THE TABLE'}`;
 
   return (
     <section
       aria-labelledby="pick-h"
-      className="classic-panel flex min-w-0 flex-col gap-3 px-3 pb-4 pt-[26px] md:grid md:grid-cols-[440px_minmax(0,1fr)] md:items-start md:gap-x-10 md:gap-y-6 md:px-8 md:pb-7 md:pt-10"
+      className="classic-panel flex min-w-0 flex-col gap-3 px-3 pb-4 pt-[26px] md:grid md:grid-cols-[440px_minmax(0,1fr)] md:items-start xl:grid-cols-[524px_minmax(0,1fr)] md:gap-x-10 md:gap-y-6 md:px-8 md:pb-7 md:pt-10"
     >
       <h1 id="pick-h" className="classic-tab bg-unplayed-mint text-[10px] md:text-xs">
         TONIGHT'S PICK
       </h1>
 
       {/* phone: filters */}
-      <div className="relative md:hidden">
+      <div data-pick-menu className="relative md:hidden">
         <div role="group" aria-label="Filters" className="grid grid-cols-3 gap-1.5">
-          {gridButton('mood', 'MOOD', MOODS.find((m) => m.id === mood)?.label ?? 'ANY', mood !== null)}
+          {gridButton('mood', 'MOOD', moodValue, moods.length > 0)}
           {FILTER_GROUPS.map((g) => gridButton(g.id, g.cap, groupValue(g.id), (filters[g.id] ?? []).length > 0))}
           {gridButton('rules', 'RULES', `${rules.whole ? 'WHOLE LIBRARY' : 'SEALED ONLY'} · ${rules.noRepeats ? 'NO REPEATS' : 'REPEATS OK'}`, rules.whole || !rules.noRepeats, true)}
         </div>
@@ -571,11 +564,11 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
         className={`flex min-h-[34px] items-center justify-center gap-3 border-2 border-dashed text-[13px] font-bold md:hidden ${none ? 'border-[#FF3C38] text-[#FF3C38]' : 'border-[#2E352F] text-unplayed-amber'}`}
       >
         <span>{fitText}</span>
-        {(anyFilter || mood) && (
+        {(anyFilter || moods.length > 0) && (
           <button
             onClick={() => {
               setFilters({});
-              setMood(null);
+              setMoods([]);
               unsettle();
             }}
             className="min-h-[32px] bg-transparent p-0 text-xs font-bold text-unplayed-mint"
@@ -585,22 +578,60 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
         )}
       </div>
 
-      {/* the cases (+ the desktop mood row) */}
+      {/* desktop: set the roll, one line across the top (mood menu, house rules, how many fit) */}
+      <div
+        role="group"
+        aria-label="Set the roll"
+        className="hidden items-center gap-x-3.5 gap-y-2 border-b-2 border-dotted border-[#2E352F] pb-4 text-xs font-bold md:col-span-2 md:flex md:flex-wrap xl:flex-nowrap"
+      >
+        <div data-pick-menu className="relative">
+          <button
+            onClick={() => setMenu(menu === 'mood' ? null : 'mood')}
+            aria-expanded={menu === 'mood'}
+            aria-haspopup="true"
+            className={`flex min-h-[44px] items-center gap-2.5 border-[3px] px-3 text-[13px] font-bold text-[#E8EDE8] ${
+              menu === 'mood' ? 'border-unplayed-mint bg-[#0B0C0B] shadow-[3px_3px_0_#000]' : moods.length ? 'border-unplayed-pink bg-[#24162A]' : 'border-[#2E352F] bg-[#0B0C0B]'
+            }`}
+          >
+            <span className={`font-pixel text-[8px] ${moods.length ? 'text-unplayed-pink' : 'text-[#A8B2A8]'}`}>MOOD</span>
+            {moodValue}
+            <span aria-hidden="true">{menu === 'mood' ? '▴' : '▾'}</span>
+          </button>
+          {menu === 'mood' && menuBody && (
+            <div role="dialog" aria-label="Mood" className="absolute left-0 top-[calc(100%+6px)] z-20 flex w-[500px] flex-col gap-2.5 border-[3px] border-unplayed-pink bg-[#0B0C0B] p-3.5 shadow-[6px_6px_0_#000]">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-pixel text-[8px] text-unplayed-pink">MOOD · PICK ANY</span>
+                <span className="text-[11px] font-normal text-[#A8B2A8]">{rules.whole ? 'games' : 'sealed games'} in each</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5" role="menu">
+                {menuBody.options}
+              </div>
+              <div className="grid grid-cols-[1fr_2fr] gap-2">
+                <button onClick={menuBody.clear} className="min-h-[40px] border-2 border-[#2E352F] bg-transparent text-[13px] font-bold text-[#C9D1C9]">
+                  ANY MOOD
+                </button>
+                <button onClick={() => setMenu(null)} className="min-h-[40px] border-[3px] border-black bg-unplayed-mint text-[13px] font-bold text-[#0B0C0B]">
+                  DONE · {pool.length.toLocaleString()} FIT
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+        <span aria-hidden="true" className="h-7 w-0.5 bg-[#2E352F]" />
+        <span className="font-pixel text-[8px] font-normal text-[#A8B2A8]">HOUSE RULES</span>
+        {ruleButton('WHOLE LIBRARY', rules.whole, toggleWhole)}
+        {ruleButton('NO REPEATS', rules.noRepeats, toggleRepeats)}
+        <span aria-live="polite" className={`ml-auto text-[13px] ${none ? 'text-[#FF3C38]' : 'text-unplayed-amber'}`}>
+          {fitText}
+        </span>
+      </div>
+
+      {/* the cases */}
       <div className="flex flex-none flex-col items-center gap-4 md:pt-2">
         <div className="md:hidden">{cases('sm')}</div>
         <div className="hidden md:block">{cases('lg')}</div>
         {phase === 'shuffling' && <div className="md:hidden">{quipLine}</div>}
-        <div className="hidden flex-col items-center gap-3 md:flex">
-          <div className="min-h-[40px]">{phase === 'shuffling' && quipLine}</div>
-          <div role="group" aria-label="Mood" className="flex flex-wrap justify-center gap-1.5">
-            {MOODS.map(moodButton)}
-          </div>
-          <div role="group" aria-label="House rules" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 pt-1 text-xs font-bold">
-            <span className="font-pixel text-[8px] text-[#A8B2A8]">HOUSE RULES</span>
-            {ruleButton('WHOLE LIBRARY', rules.whole, toggleWhole)}
-            {ruleButton('NO REPEATS', rules.noRepeats, toggleRepeats)}
-          </div>
-        </div>
+        <div className="hidden min-h-[40px] md:block">{phase === 'shuffling' && quipLine}</div>
       </div>
 
       {/* phone: shuffle + last line, or the pick */}
@@ -659,10 +690,10 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
             <h2 className="m-0 font-vt text-[56px] font-normal leading-[0.9] text-white [text-shadow:4px_4px_0_#000]">Three cases. One tonight.</h2>
             <p className="m-0 text-[#C9D1C9]">
               {none
-                ? rules.whole || mood
-                  ? 'Nothing fits that mood. Try another, or ANY.'
+                ? rules.whole || moods.length
+                  ? 'Nothing fits that mood. Try another, or ANY MOOD.'
                   : 'Nothing sealed on your shelves. Turn on WHOLE LIBRARY for a rematch.'
-                : `Pulled from your ${rules.whole ? 'whole library' : 'unopened shelf'}: ${pool.length.toLocaleString()} ${pool.length === 1 ? 'game' : 'games'}${mood ? ' in the mood' : ''}. The covers stay sealed until one lands.`}
+                : `Pulled from your ${rules.whole ? 'whole library' : 'unopened shelf'}: ${pool.length.toLocaleString()} ${pool.length === 1 ? 'game' : 'games'}${moods.length ? ' in the mood' : ''}. The covers stay sealed until one lands.`}
             </p>
             <button onClick={() => shuffle()} disabled={none || phase === 'shuffling'} className="classic-btn self-start bg-unplayed-pink">
               SHUFFLE &amp; OPEN <span className="classic-key">SPACE</span>
