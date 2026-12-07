@@ -10,12 +10,15 @@ import { useMetricsRefresh } from '@/hooks/useMetricsRefresh';
 import { queryKeys } from '@/hooks/use-query-keys';
 import { getImportState, startImport, subscribeImport } from '@/lib/library-import';
 import { PROFILE_BADGES, type ProfileBadgeType } from '@/lib/profile-badges';
-import { PROFILE_THEMES } from '@/lib/profile-themes';
 import { ANIMATION_PACKS } from '@/lib/profile-animation-packs';
-import { MAX_BADGES, TAGLINE_MAX, THEME_SWATCH, providerLabel, sameSettings, settingsFrom, settingsPatch, shareLinks, toggleBadge, withFeatured, type MemberSettings } from '@/lib/member-file';
+import { MAX_BADGES, TAGLINE_MAX, providerLabel, sameSettings, settingsFrom, settingsPatch, shareLinks, toggleBadge, withFeatured, type MemberSettings } from '@/lib/member-file';
 import { buildInventory } from '@/store/data/inventory';
 import { buildMembership, type Membership } from '@/store/lib/membership';
 import { drawCard, H, SIGNATURE_FONT, W } from '@/store/ui/cardArt';
+import { CARD_THEMES } from '@/lib/card-themes';
+import { sameSnapshot, toSnapshot } from '@/lib/card-snapshot';
+import { supabase } from '@/integrations/supabase/client';
+import type { Json } from '@/integrations/supabase/types';
 import AccountDeletionModal from '@/components/AccountDeletionModal';
 import SteamLoader from '@/components/SteamLoader';
 import { Label, PageTitle, TabPanel } from '../parts';
@@ -36,6 +39,8 @@ export default function ClassicMember() {
   const { profile, isLoading } = useProfile();
   const { data: rows, isLoading: rowsLoading } = useUserGames();
   const inv = useMemo(() => buildInventory(rows ?? []), [rows]);
+  // CARD THEME repaints the card as you click, before SAVE
+  const [previewTheme, setPreviewTheme] = useState<string | null>(null);
   const membership = useMemo(
     () =>
       user && inv.owned
@@ -46,10 +51,13 @@ export default function ClassicMember() {
             tagline: profile?.profile_tagline,
             createdAt: profile?.created_at,
             publicProfile: profile?.profile_visibility !== 'private',
+            theme: profile?.profile_theme,
           })
         : null,
     [inv, user, profile],
   );
+  const shown = useMemo(() => (membership && previewTheme ? { ...membership, theme: previewTheme } : membership), [membership, previewTheme]);
+  useCardSnapshot(membership, profile?.profile_theme, profile?.public_card);
   const url = user ? `${window.location.origin}/u/${user.id}` : '';
   const isPublic = profile?.profile_visibility !== 'private';
   const dust = inv.counted.reduce((t, i) => t + (i.dustScore ?? 0), 0);
@@ -87,17 +95,17 @@ export default function ClassicMember() {
         <div className="grid items-start gap-8 lg:grid-cols-[560px_minmax(0,1fr)] lg:gap-9">
           <div className="flex min-w-0 flex-col gap-4">
             {membership ? (
-              <MemberCard membership={membership} url={isPublic ? url : null} steamId={profile.steam_id} />
+              <MemberCard membership={shown ?? membership} url={isPublic ? url : null} steamId={profile.steam_id} />
             ) : (
               <div className="grid aspect-[640/404] place-items-center rounded-[19px] border-[3px] border-dashed border-[#2E352F] p-6 text-center text-[13px] text-[#A8B2A8]">
                 {rowsLoading ? 'Printing your card…' : 'Your card prints once your Steam library is in.'}
               </div>
             )}
             <p className="m-0 text-[13px] text-[#A8B2A8]">
-              The same card as in the store: one design, drawn by one function. The silver sticker is your dust grade; the back has your tagline, signature and $0.00 late fees.
+              The same card as in the store, in your card theme. The silver sticker is your dust grade; the back has your tagline, signature and $0.00 late fees. {isPublic ? 'Visitors to your page see this card too.' : ''}
             </p>
           </div>
-          <CustomizePanel />
+          <CustomizePanel onTheme={setPreviewTheme} />
         </div>
         <div className="grid gap-8 md:grid-cols-3">
           <SteamPanel />
@@ -120,6 +128,31 @@ export default function ClassicMember() {
   );
 }
 
+/**
+ * Saves the card snapshot (`users.public_card`) so visitors see the same card: when this page has a
+ * card to draw and it differs from the saved one. Quiet: before the column exists (runbook
+ * docs/runbooks/public-card-2026-12.md) the save just fails and nothing shows.
+ */
+function useCardSnapshot(membership: Membership | null, theme: string | null | undefined, saved: unknown) {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const tried = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user || !membership) return;
+    const next = toSnapshot({ ...membership, theme }, theme || 'dust_tier');
+    if (sameSnapshot(saved, next)) return;
+    const key = JSON.stringify(next);
+    if (tried.current === key) return;
+    // after a short pause, so a burst of re-renders saves once; one attempt per distinct card
+    const t = window.setTimeout(async () => {
+      tried.current = key;
+      const { error } = await supabase.from('users').update({ public_card: next as unknown as Json }).eq('id', user.id);
+      if (!error) queryClient.setQueryData(['profile', user.id], (old: Record<string, unknown> | undefined) => (old ? { ...old, public_card: next } : old));
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, [user, membership, theme, saved, queryClient]);
+}
+
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex min-h-[40px] items-center justify-between gap-3 border-b-2 border-dotted border-[#2E352F] font-bold">
@@ -129,8 +162,8 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-/** The card on a canvas at 2x, front or back, with save, copy link and the Steam profile. */
-function MemberCard({ membership, url, steamId }: { membership: Membership; url: string | null; steamId?: string | null }) {
+/** The card on a canvas at 2x, front or back, with save (yours only), copy link and the Steam profile. */
+export function MemberCard({ membership, url, steamId, visitor = false }: { membership: Membership; url: string | null; steamId?: string | null; visitor?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [side, setSide] = useState<'front' | 'back'>('front');
   const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
@@ -199,7 +232,7 @@ function MemberCard({ membership, url, steamId }: { membership: Membership; url:
         width={W * 2}
         height={H * 2}
         onClick={() => setSide((s) => (s === 'front' ? 'back' : 'front'))}
-        aria-label={`Your Unplayed membership card, ${side}. ${membership.dna.archetype}. ${membership.titles} titles, ${membership.hours} hours.`}
+        aria-label={`${visitor ? `${membership.name}'s` : 'Your'} Unplayed membership card, ${side}. ${membership.dna.archetype}. ${membership.titles} titles, ${membership.hours} hours.`}
         className="block w-full cursor-pointer rounded-[19px] border-[3px] border-black shadow-[6px_6px_0_#000]"
       />
       <div className="flex flex-wrap gap-2.5">
@@ -209,9 +242,11 @@ function MemberCard({ membership, url, steamId }: { membership: Membership; url:
         <button className={chip(side === 'back')} aria-pressed={side === 'back'} onClick={() => setSide('back')}>
           BACK
         </button>
-        <button className={chip()} onClick={save}>
-          SAVE IMAGE
-        </button>
+        {!visitor && (
+          <button className={chip()} onClick={save}>
+            SAVE IMAGE
+          </button>
+        )}
         {url && (
           <button className={chip()} onClick={copy}>
             {copied ? 'COPIED' : 'COPY LINK'}
@@ -285,11 +320,13 @@ function ShareMenu({ enabled, name, dust, url }: { enabled: boolean; name: strin
 }
 
 /** The public page's settings, saved together. */
-function CustomizePanel() {
+function CustomizePanel({ onTheme }: { onTheme: (theme: string | null) => void }) {
   const { profile, updateProfileAsync, isUpdating } = useProfile();
   const saved = useMemo(() => settingsFrom(profile), [profile]);
   const [s, setS] = useState<MemberSettings>(saved);
   useEffect(() => setS(saved), [saved]);
+  // the card on the left shows the theme you're trying; back to the saved one when you save or undo
+  useEffect(() => onTheme(s.theme === saved.theme ? null : s.theme), [s.theme, saved.theme, onTheme]);
   const dirty = !sameSettings(s, saved);
   const tooLong = s.tagline.length > TAGLINE_MAX;
 
@@ -377,24 +414,18 @@ function CustomizePanel() {
           </div>
         </div>
         <div className={row}>
-          <Label>PAGE THEME</Label>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Page theme">
-            {Object.values(PROFILE_THEMES).map((t) => {
-              const [a, b] = THEME_SWATCH[t.id] ?? ['#2E352F', '#141614'];
-              return (
-                <button
-                  key={t.id}
-                  role="radio"
-                  aria-checked={s.theme === t.id}
-                  title={`${t.name}: ${t.description}`}
-                  onClick={() => setS({ ...s, theme: t.id })}
-                  className={`h-[34px] w-[34px] border-[3px] ${s.theme === t.id ? 'border-unplayed-mint' : 'border-[#2E352F]'}`}
-                  style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}
-                >
-                  <span className="sr-only">{t.name}</span>
-                </button>
-              );
-            })}
+          <Label>CARD THEME</Label>
+          <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Card theme">
+            {CARD_THEMES.map((t) => (
+              <button key={t.id} role="radio" aria-checked={s.theme === t.id} title={`${t.name}: ${t.line}`} onClick={() => setS({ ...s, theme: t.id })} className="flex flex-col items-center gap-1">
+                <span className={`flex h-[34px] w-[54px] gap-[3px] rounded border-[3px] py-[3px] pl-[22px] pr-[3px] ${s.theme === t.id ? 'border-unplayed-mint' : 'border-[#2E352F]'}`} style={{ background: t.ink }}>
+                  {t.bands.map((c) => (
+                    <span key={c} className="flex-1" style={{ background: c }} />
+                  ))}
+                </span>
+                <span className={`text-[10px] ${s.theme === t.id ? 'text-unplayed-mint' : 'text-[#A8B2A8]'}`}>{t.name}</span>
+              </button>
+            ))}
           </div>
         </div>
         <div className={row}>
@@ -416,7 +447,7 @@ function CustomizePanel() {
               UNDO CHANGES
             </button>
           )}
-          <span className="text-[12px] font-normal text-[#A8B2A8]">The stat, glow, extras, theme and background style your public page; the card stays the same everywhere.</span>
+          <span className="text-[12px] font-normal text-[#A8B2A8]">The card theme colors your card everywhere and your public page's header; the stat, glow, extras and background style your public page.</span>
         </div>
       </div>
     </TabPanel>

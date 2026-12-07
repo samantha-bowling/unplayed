@@ -135,6 +135,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             tagline: fixture?.member?.tagline ?? profile?.profile_tagline,
             createdAt: profile?.created_at,
             publicProfile: profile?.profile_visibility === 'public',
+            // the member's card theme, the same everywhere the card is drawn
+            theme: profile?.profile_theme,
           })
         : null,
     [inventory, user?.id, profile, fixture?.member],

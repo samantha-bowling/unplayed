@@ -87,13 +87,3 @@ export function providerLabel(meta: { provider?: string; providers?: string[] } 
   if (!p) return 'UNKNOWN';
   return p === 'email' ? 'EMAIL' : p.toUpperCase();
 }
-
-/** Small swatches for the page themes (the theme's Tailwind gradient isn't usable as a plain color). */
-export const THEME_SWATCH: Record<string, [string, string]> = {
-  dust_tier: ['#5b4a2b', '#2a2118'],
-  steam_classic: ['#1b2838', '#2a475e'],
-  mint_fresh: ['#2f6b4c', '#1c3a2b'],
-  retro_arcade: ['#9333ea', '#ec4899'],
-  monochrome: ['#1f2937', '#111827'],
-  sunset: ['#f97316', '#dc2626'],
-};

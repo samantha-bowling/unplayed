@@ -1,4 +1,5 @@
 import type { Membership } from '../lib/membership';
+import { cardTheme } from '@/lib/card-themes';
 
 /**
  * The membership card's drawing (the photo-ID card): one function for every place the card shows,
@@ -6,9 +7,6 @@ import type { Membership } from '../lib/membership';
  */
 export const W = 640;
 export const H = 404; // CR80 card proportions
-const MINT = '#a3f7bf';
-const PINK = '#ef5dff';
-const AMBER = '#ffd866';
 const INK = '#1b1430';
 export const SIGNATURE_FONT = '"Cedarville Cursive"';
 
@@ -135,10 +133,12 @@ export function drawCard(g: CanvasRenderingContext2D, m: Membership, side: 'fron
   g.save();
   roundRect(g, 0, 0, W, H, 22);
   g.clip();
-  g.fillStyle = INK;
+  // the member's card theme (HOUSE, the default, is the original mint / pink / amber on ink)
+  const t = cardTheme(m.theme);
+  g.fillStyle = t.ink;
   g.fillRect(0, 0, W, H);
   // the swoosh: three diagonal bands, very 1994
-  [MINT, PINK, AMBER].forEach((c, i) => {
+  t.bands.forEach((c, i) => {
     g.fillStyle = c;
     g.globalAlpha = side === 'front' ? 0.9 : 0.35;
     g.beginPath();
@@ -156,14 +156,14 @@ export function drawCard(g: CanvasRenderingContext2D, m: Membership, side: 'fron
   }
 
   if (side === 'front') {
-    g.fillStyle = MINT;
+    g.fillStyle = t.title;
     g.font = '52px VT323, monospace';
     g.fillText('UNPLAYED', 30, 60);
     g.fillStyle = '#f6f3ea';
     g.font = '12px "IBM Plex Mono", monospace';
     g.fillText('VIDEO · GAMES · NO LATE FEES', 32, 80);
     // MEMBER chip
-    g.fillStyle = AMBER;
+    g.fillStyle = t.chip;
     roundRect(g, W - 150, 26, 120, 30, 6);
     g.fill();
     g.fillStyle = INK;
@@ -177,7 +177,7 @@ export function drawCard(g: CanvasRenderingContext2D, m: Membership, side: 'fron
     g.fillText('NAME', 162, 112);
     g.fillStyle = '#ffffff';
     fitText(g, m.name.toUpperCase(), 160, 150, 300, 42, 'VT323, monospace');
-    g.fillStyle = MINT;
+    g.fillStyle = t.title;
     fitText(g, m.dna.archetype.toUpperCase(), 162, 176, 280, 24, 'VT323, monospace');
     g.fillStyle = '#c9c3d8';
     fitText(g, m.dna.archetypeDescription, 162, 196, 290, 11, '"IBM Plex Mono", monospace');
@@ -191,7 +191,7 @@ export function drawCard(g: CanvasRenderingContext2D, m: Membership, side: 'fron
       g.fillText(d.label.toUpperCase().replace(' HUNTER', '').replace(' GAMER', ''), x, y);
       g.fillStyle = 'rgba(255,255,255,0.12)';
       g.fillRect(x, y + 5, 120, 7);
-      g.fillStyle = [MINT, PINK, AMBER][i % 3];
+      g.fillStyle = t.bands[i % 3];
       g.fillRect(x, y + 5, (120 * d.score) / 100, 7);
     });
     // the member number, embossed
@@ -240,9 +240,9 @@ export function drawCard(g: CanvasRenderingContext2D, m: Membership, side: 'fron
     g.fillText('This card is the property of Unplayed Video.', 30, H - 92);
     g.fillText('If found, please play something.', 30, H - 78);
     if (m.profileUrl) {
-      g.fillStyle = MINT;
-      g.font = '12px "IBM Plex Mono", monospace';
-      g.fillText(m.profileUrl.replace(/^https?:\/\//, ''), 30, H - 48);
+      g.fillStyle = t.title;
+      // shrinks to stay clear of the barcode (W - 230): a /u/<id> link is long
+      fitText(g, m.profileUrl.replace(/^https?:\/\//, ''), 30, H - 48, W - 280, 12, '"IBM Plex Mono", monospace');
     }
     g.fillStyle = '#f4f0e2';
     g.fillRect(W - 230, H - 82, 200, 56);
