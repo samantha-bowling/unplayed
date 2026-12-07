@@ -9,6 +9,7 @@ import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { addBacklogToys, type Toy } from './backlogToys';
+import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 
 /**
  * The Backlog (Phase 2 Architecture):
@@ -53,6 +54,8 @@ const R_OUT = APOTHEM_OUT / Math.cos(Math.PI / 8); // ~29.44m
 const R_RING = APOTHEM_IN - BAND_IN + 9.1; // 16.1: radial doorway & circular Inchworm ring radius (in band 0)
 const RING_DOOR_HALF = 0.92; // 1.84m wide radial doorways
 const ROT_H = 9.5; // marble walls; the dome rises another R_IN above them
+const PIT_R = 4.6; // the round hole in the Rotunda floor (open sky below)
+const RAIL_R = PIT_R + 0.45; // the brass rail round it
 const WEDGE_H = 5.0; // ceiling height of the wedge rooms (the grand doors are 4.6 m)
 const GRAND_DOOR_H = 4.6;
 const GRAND_DOOR_HALF = 1.3; // half the grand doorway's width
@@ -917,8 +920,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
 
   // ============================================================================
   // 2. THE GRAND ROTUNDA (centered at (0, CZ)): marble octagon, 24 m across the flats, 9.5 m walls,
-  //    a stained-glass dome on top (apex ~22.5 m), grand double doors into each year room, and in the
-  //    middle a castle built out of the library: one box per game, nothing left over.
+  //    an ocean mosaic dome on top (apex ~22.5 m), grand double doors into each year room, a hole in the
+  //    floor with the night sky underneath, an orrery of the library over it and jellyfish in the dome.
   // ============================================================================
   const rotunda = new THREE.Group();
   rotunda.position.set(0, 0, CZ);
@@ -927,9 +930,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const grandDoors: Array<{ yi: number; left: THREE.Group; right: THREE.Group; t: number; target: number }> = [];
   /** Light shafts falling through the stained glass (their glow breathes a little). */
   const shafts: Array<{ mat: THREE.MeshBasicMaterial; base: number; phase: number }> = [];
-  /** The sculpture's crown (spins) and its footprint radius (you walk round it). */
-  let crownBox: THREE.Object3D | null = null;
-  let sculptR = 0;
+  /** The moving ocean overhead, and the sky, orrery and jellyfish in the middle. */
+  let oceanDome: OceanDome | null = null;
+  let center: RotundaCenter | null = null;
   {
     const rAdd = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0) => {
       const m = new THREE.Mesh(geo, mat);
@@ -987,7 +990,34 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.fill();
       }
     });
-    const rFloor = rAdd(new THREE.CircleGeometry(R_IN + 0.12, 8), lam(0xffffff, { map: floorTex }), 0, 0.004, 0);
+    // the octagon, with a round hole in the middle (the sky is under it): a strip from the hole's edge out to
+    // the octagon's, UVs as a circle's would be (so the floor's inlay lands where it always did)
+    const floorGeo = new THREE.BufferGeometry();
+    {
+      const RO = R_IN + 0.12;
+      const SEG = 64; // 8 per side, so the octagon's corners are vertices
+      const fpos: number[] = [];
+      const fuv: number[] = [];
+      const fidx: number[] = [];
+      for (let i = 0; i <= SEG; i++) {
+        const th = (i / SEG) * Math.PI * 2;
+        const side = Math.floor(((th + 1e-6) / (Math.PI / 4)) % 8);
+        const ro = (RO * Math.cos(Math.PI / 8)) / Math.cos(th - (side + 0.5) * (Math.PI / 4));
+        [ro, PIT_R].forEach((rr) => {
+          const x = Math.cos(th) * rr;
+          const y = Math.sin(th) * rr;
+          fpos.push(x, y, 0);
+          fuv.push(x / (2 * RO) + 0.5, y / (2 * RO) + 0.5);
+        });
+        if (i < SEG) fidx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+      }
+      floorGeo.setAttribute('position', new THREE.Float32BufferAttribute(fpos, 3));
+      floorGeo.setAttribute('uv', new THREE.Float32BufferAttribute(fuv, 2));
+      floorGeo.setIndex(fidx);
+      floorGeo.computeVertexNormals();
+    }
+    customGeos.push(floorGeo);
+    const rFloor = rAdd(floorGeo, lam(0xffffff, { map: floorTex }), 0, 0.004, 0);
     rFloor.rotation.x = -Math.PI / 2;
     rFloor.rotation.z = Math.PI / 8;
 
@@ -1004,6 +1034,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     ];
     const faceAngles = [0, -Math.PI / 4, -Math.PI / 2, (-3 * Math.PI) / 4, Math.PI, (3 * Math.PI) / 4, Math.PI / 2, Math.PI / 4];
     const doorSlots: Array<{ group: THREE.Group; left: THREE.Group; right: THREE.Group; standIns: THREE.Mesh[] }> = [];
+    const columnSlots: Array<{ face: THREE.Group; x: number; z: number; standIn: THREE.Group }> = [];
 
     for (let fi = 0; fi < 8; fi++) {
       const info = faceInfo[fi];
@@ -1030,12 +1061,17 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         fAdd(boxGeo(len, 0.1, 0.08), gold, cx, 1.2, APOTHEM_IN - 0.03);
       });
 
-      // a column at the vertex: marble shaft, gold base and capital
+      // a column at the vertex (stand-in: marble shaft, gold base and capital, until Sam's column loads)
       const vx = faceW / 2;
       const colR = 0.55;
-      fAdd(new THREE.CylinderGeometry(colR, colR, ROT_H - 1.2, 16), marble(1.2, ROT_H), vx, 0.6 + (ROT_H - 1.2) / 2, APOTHEM_IN - 0.25);
-      fAdd(boxGeo(1.4, 0.6, 1.4), gold, vx, 0.3, APOTHEM_IN - 0.25, Math.PI / 8);
-      fAdd(boxGeo(1.5, 0.6, 1.5), gold, vx, ROT_H - 0.3, APOTHEM_IN - 0.25, Math.PI / 8);
+      const colStand = new THREE.Group();
+      faceG.add(colStand);
+      [
+        fAdd(new THREE.CylinderGeometry(colR, colR, ROT_H - 1.2, 16), marble(1.2, ROT_H), vx, 0.6 + (ROT_H - 1.2) / 2, APOTHEM_IN - 0.25),
+        fAdd(boxGeo(1.4, 0.6, 1.4), gold, vx, 0.3, APOTHEM_IN - 0.25, Math.PI / 8),
+        fAdd(boxGeo(1.5, 0.6, 1.5), gold, vx, ROT_H - 0.3, APOTHEM_IN - 0.25, Math.PI / 8),
+      ].forEach((m) => colStand.add(m));
+      columnSlots.push({ face: faceG, x: vx, z: APOTHEM_IN - 0.25, standIn: colStand });
       // the cornice: a gold band and a marble ledge the dome sits on
       fAdd(boxGeo(faceW, 0.5, 0.7), gold, 0, ROT_H - 0.25, APOTHEM_IN - 0.2);
       fAdd(boxGeo(faceW + 0.4, 0.25, 1.1), marble(faceW, 0.5), 0, ROT_H + 0.12, APOTHEM_IN - 0.35);
@@ -1181,110 +1217,51 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
     }
 
-    // ---- the dome: an abstract glass mosaic of happiness. A sun bursting out of the crown, rays of warm
-    // colour swirling down, blossoms and confetti scattered through it, all in little tesserae with warm grout.
-    const glassTex = canvasTexture(1024, 512, (g, w, h) => {
-      const HAPPY = ['#ffd866', '#ffb84a', '#ff8a5c', '#ff6b8b', '#ef5dff', '#a3f7bf', '#7fd8ff', '#fff1c9'];
-      const grout = '#4a2f2a';
-      px(g, grout, 0, 0, w, h);
-      // blossoms: little flowers of colour in the field (u, v, radius in v units)
-      const blossoms = Array.from({ length: 34 }, () => ({ u: rnd(), v: 0.28 + rnd() * 0.64, r: 0.035 + rnd() * 0.04, c: Math.floor(rnd() * 3) }));
-      const ribbonAt = (u: number) => 0.62 + Math.sin(u * Math.PI * 2 * 5) * 0.05;
-      const colorAt = (u: number, v: number): string => {
-        // the sun at the crown: white-hot to gold
-        if (v < 0.09) return v < 0.05 ? '#fffbe8' : '#ffe7a0';
-        if (v < 0.13) return rnd() < 0.5 ? '#ffd866' : '#ffb84a';
-        // blossoms: petals round a golden middle
-        for (const b of blossoms) {
-          let du = Math.abs(u - b.u);
-          du = Math.min(du, 1 - du) * Math.max(0.3, Math.sin(v * Math.PI * 0.5)) * 2.6;
-          const d = Math.hypot(du, v - b.v);
-          if (d < b.r) {
-            if (d < b.r * 0.35) return '#ffd866';
-            const petal = Math.atan2(v - b.v, du) * 5;
-            return Math.cos(petal) > -0.2 ? ['#ff6b8b', '#ef5dff', '#ff8a5c'][b.c] : '#fff1c9';
-          }
-        }
-        // a rainbow ribbon waving round the dome
-        const rb = v - ribbonAt(u);
-        if (Math.abs(rb) < 0.045) return ['#ff6b8b', '#ffb84a', '#ffd866', '#a3f7bf', '#7fd8ff', '#ef5dff'][Math.min(5, Math.floor((rb + 0.045) / 0.015))];
-        // rays swirling out of the sun: alternating warm bands, cooler near the foot of the dome
-        const swirl = u * 12 + v * 2.6;
-        const band = Math.floor(swirl) % 6;
-        const warm = ['#ffd866', '#ffb84a', '#ff8a5c', '#ffd866', '#ff6b8b', '#fff1c9'];
-        const cool = ['#a3f7bf', '#7fd8ff', '#ffd866', '#a3f7bf', '#ef5dff', '#fff1c9'];
-        const pal = v < 0.55 ? warm : cool;
-        // confetti: a few odd tiles
-        if (rnd() < 0.04) return HAPPY[Math.floor(rnd() * HAPPY.length)];
-        return pal[(band + 6) % 6];
-      };
-      // tesserae: rows of little tiles, fewer per row near the crown so they stay roughly square
-      const rows = 46;
-      for (let r = 0; r < rows; r++) {
-        const v0 = r / rows;
-        const v1 = (r + 1) / rows;
-        const vm = (v0 + v1) / 2;
-        const cols = Math.max(6, Math.round(180 * Math.sin(vm * Math.PI * 0.5)));
-        const off = rnd();
-        for (let c = 0; c < cols; c++) {
-          const u0 = (c + off) / cols;
-          const u1 = (c + off + 1) / cols;
-          const um = ((u0 + u1) / 2) % 1;
-          g.fillStyle = colorAt(um, vm);
-          g.globalAlpha = 0.82 + rnd() * 0.18;
-          const x0 = (u0 % 1) * w;
-          const tw = (u1 - u0) * w;
-          const y0 = v0 * h;
-          const th = (v1 - v0) * h;
-          const jx = (rnd() - 0.5) * 1.2;
-          const jy = (rnd() - 0.5) * 1.2;
-          g.fillRect(x0 + 1 + jx, y0 + 1 + jy, Math.max(1, tw - 2), Math.max(1, th - 2));
-          // tiles crossing the seam wrap round
-          if (x0 + tw > w) g.fillRect(x0 + 1 - w + jx, y0 + 1 + jy, Math.max(1, tw - 2), Math.max(1, th - 2));
-        }
-      }
-      g.globalAlpha = 1;
-      // a gold ring where the dome meets the cornice
-      g.fillStyle = '#d9a73e';
-      g.fillRect(0, h - 8, w, 8);
-    });
-    const domeR = R_IN - 0.1;
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(domeR, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: glassTex, side: THREE.BackSide, fog: false }),
-    );
-    dome.position.set(0, ROT_H + 0.25, 0);
-    rotunda.add(dome);
-    customGeos.push(dome.geometry);
-    // gold ribs down the dome, a ring at its foot, and a lantern at the top
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const pts: THREE.Vector3[] = [];
-      for (let k = 0; k <= 16; k++) {
-        const p = (k / 16) * (Math.PI / 2);
-        pts.push(new THREE.Vector3(Math.sin(a) * Math.sin(p) * (domeR - 0.15), ROT_H + 0.25 + Math.cos(p) * (domeR - 0.15), Math.cos(a) * Math.sin(p) * (domeR - 0.15)));
-      }
-      const rib = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.09, 5), gold);
-      rotunda.add(rib);
-      customGeos.push(rib.geometry);
+    // Sam's marble column (fluted, gold capital and base) at each corner, up to the cornice
+    if (columnSlots.length) {
+      loadProp(`${import.meta.env.BASE_URL}models/props/marblecolumn.glb`, { place: { at: [0, 0], height: ROT_H - 0.5 }, tint: 0xffffff }).then((model) => {
+        if (!model || !alive) return;
+        columnSlots.forEach(({ face, x, z, standIn }) => {
+          const c = model.clone();
+          c.position.x += x;
+          c.position.z += z;
+          face.add(c);
+          standIn.visible = false;
+        });
+      });
     }
+
+    // ---- the dome: a pebble mosaic of moving water, seen from below. A sun at the crown, ripples of light,
+    // patches of blue drifting on slow currents; the whole dome cycles shallows -> open sea -> lagoon.
+    const domeR = R_IN - 0.1;
+    oceanDome = buildOceanDome(domeR, 11);
+    oceanDome.mesh.position.set(0, ROT_H + 0.25, 0);
+    rotunda.add(oceanDome.mesh);
     const footRing = new THREE.Mesh(new THREE.TorusGeometry(domeR - 0.2, 0.2, 6, 48), gold);
     footRing.rotation.x = Math.PI / 2;
     footRing.position.y = ROT_H + 0.3;
     rotunda.add(footRing);
     customGeos.push(footRing.geometry);
-    const apex = ROT_H + 0.25 + domeR;
-    const lantern = rAdd(new THREE.CylinderGeometry(1.1, 1.3, 0.8, 16), goldGlow, 0, apex - 0.55, 0);
-    customGeos.push(lantern.geometry);
 
-    // shafts of coloured light falling through the glass onto the floor
+    // shafts of sunlight falling through the water onto the floor
+    // (they fade out on the way down, so they don't fog the view across the floor to the sky)
+    const shaftFade = canvasTexture(4, 64, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, '#ffffff');
+      gr.addColorStop(0.55, '#888888');
+      gr.addColorStop(0.85, '#000000');
+      gr.addColorStop(1, '#000000');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+    });
+    shaftFade.magFilter = shaftFade.minFilter = THREE.LinearFilter;
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
       const top = new THREE.Vector3(Math.sin(a) * 6.5, ROT_H + 8, Math.cos(a) * 6.5);
       const foot = new THREE.Vector3(Math.sin(a + 0.5) * 9.2, 0.02, Math.cos(a + 0.5) * 9.2);
       const len = top.distanceTo(foot);
-      const col = new THREE.Color(PALETTE[i % PALETTE.length]);
-      const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      const col = new THREE.Color(['#bff7f0', '#7fd8ff', '#fff1c9', '#a3f7bf'][i % 4]);
+      const mat = new THREE.MeshBasicMaterial({ color: col, alphaMap: shaftFade, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.6, len, 12, 1, true), mat);
       shaft.position.copy(top).add(foot).multiplyScalar(0.5);
       shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), top.clone().sub(foot).normalize());
@@ -1298,165 +1275,21 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       shafts.push({ mat: poolMat, base: 0.22, phase: i * 1.7 + 0.4 });
     }
 
-    // ---- the sculpture: a castle made of the library. One box per game: the keep spirals up into a
-    // spire (crowned with the game you've played most), the top genres each get a turret.
-    {
-      const items = [...all].sort((a, b) => (a.genre ?? '').localeCompare(b.genre ?? '') || a.title.localeCompare(b.title));
-      const n = Math.max(1, items.length);
-      const S = Math.max(2.0, Math.min(5.5, 6 - n / 60)); // fewer games, bigger boxes (a small library still towers)
-      const bw = 0.17 * S;
-      const bh = 0.24 * S;
-      const bd = 0.05 * S;
-      const PLINTH_H = 1.9; // the castle stands on a two-tier marble drum
-      const caseMat = lam(0x2b2934);
-      const genreCount = new Map<string, StoreItem[]>();
-      items.forEach((i) => {
-        const gk = i.genre?.trim() || 'Other';
-        genreCount.set(gk, [...(genreCount.get(gk) ?? []), i]);
-      });
-      const top4 = n >= 32 ? [...genreCount.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 4) : [];
-      const turretCap = Math.max(6, Math.round(n * 0.12));
-      const inTurret = new Set<StoreItem>();
-      const turretItems = top4.map(([gk, list]) => {
-        const take = list.slice(0, turretCap);
-        take.forEach((i) => inTurret.add(i));
-        return { genre: gk, items: take };
-      });
-      const crownItem = [...items].sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
-      const keepItems = items.filter((i) => !inTurret.has(i) && i !== crownItem);
-      // cover art for the first few hundred; the rest are coloured boxes in one instanced mesh
-      let plateMesh: THREE.Mesh | null = null;
-      const MAX_COVERS = 420;
-      let covered = 0;
-      const plain: Array<{ m: THREE.Matrix4; c: THREE.Color }> = [];
-      const placeBox = (item: StoreItem, x: number, y: number, z: number, ry: number, tiltX = 0) => {
-        if (covered < MAX_COVERS) {
-          covered++;
-          const face = getCoverMat(item, 0, 0xffffff);
-          const m = rAdd(boxGeo(bw, bh, bd), [caseMat, caseMat, caseMat, caseMat, face, caseMat], x, y, z, ry);
-          m.rotation.x = tiltX;
-          heroToys.push({ obj: m, hit: { kind: 'item', item } });
-          return;
-        }
-        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(tiltX, ry, 0, 'YXZ'));
-        plain.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)), c: new THREE.Color(aisleColorByGenre.get(item.genre?.trim() ?? '') ?? 0xc9b79c) });
-      };
-
-      // the keep: a helix of boxes, tightening into a spire for its last quarter
-      const nk = Math.max(1, keepItems.length);
-      const perTurn = Math.max(9, Math.ceil((nk * bh * 1.04) / 13));
-      const rk = Math.max(1.5, (perTurn * (bw + 0.03)) / (Math.PI * 2));
-      const rise = (bh * 1.04) / perTurn;
-      keepItems.forEach((item, i) => {
-        const t = i / nk;
-        const taper = t > 0.72 ? 1 - 0.78 * ((t - 0.72) / 0.28) : 1;
-        const r = rk * taper;
-        const th = (i * Math.PI * 2) / perTurn;
-        placeBox(item, Math.sin(th) * r, PLINTH_H + bh / 2 + i * rise, Math.cos(th) * r, th);
-      });
-      const keepTop = PLINTH_H + bh + nk * rise;
-      // a dark core so the spiral reads as a solid tower
-      const coreH = PLINTH_H + nk * rise * 0.72;
-      const core = rAdd(new THREE.CylinderGeometry(rk - bd, rk - bd, coreH, 20), lam(0x1c1a22), 0, coreH / 2, 0);
-      customGeos.push(core.geometry);
-      // the crown: the game you've played the most, huge, turning, haloed, on a gold needle
-      if (crownItem) {
-        const needle = rAdd(new THREE.CylinderGeometry(0.05, 0.12, apex - 2 - keepTop, 6), gold, 0, keepTop + (apex - 2 - keepTop) / 2, 0);
-        customGeos.push(needle.geometry);
-        const face = getCoverMat(crownItem, 0, 0xffffff);
-        const cb = rAdd(boxGeo(bw * 2.4, bh * 2.4, bd * 2.4), [caseMat, caseMat, caseMat, caseMat, face, face], 0, keepTop + bh * 1.6, 0);
-        crownBox = cb;
-        heroToys.push({ obj: cb, hit: { kind: 'item', item: crownItem } });
-        const halo = rAdd(new THREE.TorusGeometry(bh * 1.8, 0.08, 6, 32), goldGlow, 0, keepTop + bh * 1.6, 0);
-        customGeos.push(halo.geometry);
-        const crownLight = new THREE.PointLight(0xffe2a0, 18, 14, 1.2);
-        crownLight.position.set(0, keepTop + bh * 1.6, 0);
-        rotunda.add(crownLight);
-        // a plate on the plinth: the one you actually played
-        const plate = canvasTexture(256, 40, (g, w, h) => {
-          px(g, '#1b1720', 0, 0, w, h);
-          g.strokeStyle = '#d9a73e';
-          g.lineWidth = 3;
-          g.strokeRect(2, 2, w - 4, h - 4);
-          g.fillStyle = '#ffd866';
-          g.font = 'bold 13px monospace';
-          g.textAlign = 'center';
-          g.fillText('ON TOP: THE ONE YOU ACTUALLY PLAYED', w / 2, 17);
-          g.fillStyle = '#f2eee4';
-          g.font = 'bold 12px monospace';
-          g.fillText(crownItem.title.toUpperCase().slice(0, 30), w / 2, 33);
-        });
-        plateMesh = rAdd(planeGeo(2.4, 0.38), new THREE.MeshBasicMaterial({ map: plate }), 0, 0.4, 0);
-      }
-      // the turrets, one per top genre, on the diagonals
-      const rt = rk + 2.4;
-      turretItems.forEach(({ genre, items: tItems }, ti) => {
-        const a = Math.PI / 4 + (ti * Math.PI) / 2;
-        const cx = Math.sin(a) * rt;
-        const cz = Math.cos(a) * rt;
-        const m = 6;
-        const tr = Math.max(0.55, (m * (bw + 0.03)) / (Math.PI * 2));
-        tItems.forEach((item, i) => {
-          const row = Math.floor(i / m);
-          const th = ((i % m) + (row % 2) * 0.5) * ((Math.PI * 2) / m);
-          placeBox(item, cx + Math.sin(th) * tr, PLINTH_H + bh / 2 + row * bh * 1.04, cz + Math.cos(th) * tr, th);
-        });
-        const th = PLINTH_H + Math.ceil(tItems.length / m) * bh * 1.04;
-        const col = aisleColorByGenre.get(genre) ?? 0xef5dff;
-        const tCore = rAdd(new THREE.CylinderGeometry(tr - bd, tr - bd, th, 12), lam(0x1c1a22), cx, th / 2, cz);
-        customGeos.push(tCore.geometry);
-        const roof = rAdd(new THREE.ConeGeometry(tr + 0.25, tr * 2.6, 12), lam(col), cx, th + tr * 1.3, cz);
-        customGeos.push(roof.geometry);
-        const fin = rAdd(new THREE.SphereGeometry(0.14, 8, 6), gold, cx, th + tr * 2.6 + 0.1, cz);
-        customGeos.push(fin.geometry);
-        const pole = rAdd(new THREE.CylinderGeometry(0.025, 0.025, 1.4, 4), gold, cx, th + tr * 2.6 + 0.8, cz);
-        customGeos.push(pole.geometry);
-        const flagTex = canvasTexture(96, 32, (g, w, h) => {
-          px(g, '#' + new THREE.Color(col).getHexString(), 0, 0, w, h);
-          g.fillStyle = '#16171f';
-          g.font = 'bold 12px monospace';
-          g.textAlign = 'center';
-          g.fillText(genre.toUpperCase().slice(0, 12), w / 2, 20);
-        });
-        const flag = rAdd(planeGeo(0.9, 0.3), new THREE.MeshBasicMaterial({ map: flagTex, side: THREE.DoubleSide }), cx + 0.45, th + tr * 2.6 + 1.3, cz, a);
-        void flag;
-      });
-      if (plain.length) {
-        const inst = new THREE.InstancedMesh(boxGeo(bw, bh, bd), lam(0xffffff), plain.length);
-        plain.forEach((p, i) => {
-          inst.setMatrixAt(i, p.m);
-          inst.setColorAt(i, p.c);
-        });
-        rotunda.add(inst);
-      }
-      // the plinth: marble drum, gold lip, the count carved round it
-      sculptR = Math.max(rk + 1.5, turretItems.length ? rt + 2.2 : 0, 5);
-      if (plateMesh) (plateMesh as THREE.Mesh).position.z = sculptR + 0.27;
-      const carve = canvasTexture(1024, 32, (g, w, h) => {
-        px(g, '#e9e2d4', 0, 0, w, h);
-        g.fillStyle = '#7c6a4a';
-        g.font = 'bold 16px monospace';
-        g.textAlign = 'center';
-        const sealedN = all.filter((i) => !i.played).length;
-        for (let i = 0; i < 4; i++) g.fillText(`HERE STAND ${all.length} GAMES · ${sealedN} STILL SEALED ·`, ((i + 0.5) / 4) * w, 22);
-      });
-      const LOW_H = 0.7;
-      const upperR = sculptR - 0.9;
-      const plinth = rAdd(new THREE.CylinderGeometry(sculptR, sculptR + 0.25, LOW_H, 48), [lam(0xffffff, { map: carve }), marble(sculptR, sculptR), darkMarble], 0, LOW_H / 2, 0);
-      customGeos.push(plinth.geometry);
-      const upper = rAdd(new THREE.CylinderGeometry(upperR, upperR + 0.1, PLINTH_H - LOW_H, 48), [marble(upperR * 2, 1.2), marble(upperR, upperR), darkMarble], 0, LOW_H + (PLINTH_H - LOW_H) / 2, 0);
-      customGeos.push(upper.geometry);
-      [
-        [sculptR, LOW_H],
-        [upperR, PLINTH_H],
-      ].forEach(([rr, yy]) => {
-        const lip = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.08, 4, 64), gold);
-        lip.rotation.x = Math.PI / 2;
-        lip.position.y = yy;
-        rotunda.add(lip);
-        customGeos.push(lip.geometry);
-      });
-    }
+    // ---- the middle: a hole in the floor with the night sky underneath, the orrery over it, jellyfish above
+    center = buildRotundaCenter({
+      items: all,
+      buckets,
+      colorOf: (item) => aisleColorByGenre.get(item.genre?.trim() ?? '') ?? 0xc9b79c,
+      pitR: PIT_R,
+      railR: RAIL_R,
+      gold,
+      domeY: ROT_H + 0.25,
+      domeR,
+      swimR: APOTHEM_IN - 3,
+      reduce: opts.reduce,
+    });
+    rotunda.add(center.group);
+    heroToys.push(...center.toys);
   }
 
   // ============================================================================
@@ -2070,8 +1903,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       if (!isSouthArch && !isNorthArch) return true;
     }
 
-    // the sculpture: walk round it
-    if (dist < sculptR + r) return true;
+    // the hole in the floor: you walk round the rail
+    if (dist < RAIL_R + 0.12 + r) return true;
     // Inner Rotunda octagonal wall: through a doorway only, and a grand door only once it's open
     if (Math.abs(apothemDist - APOTHEM_IN - 0.15) < 0.2 + r) {
       if (Math.abs(localAng) >= (GRAND_DOOR_HALF - 0.12) / APOTHEM_IN) return true;
@@ -2137,8 +1970,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const rotundaPool = new THREE.PointLight(0xffeec8, 34, 46, 1);
   rotundaPool.position.set(0, ROT_H + 4, CZ);
   scene.add(rotundaPool);
-  // light through the stained glass: four coloured lamps high in the dome
-  ['#ef5dff', '#5ac8fa', '#ffd866', '#a3f7bf'].forEach((c, i) => {
+  // light through the water: four sea-coloured lamps high in the dome
+  ['#7fd8ff', '#4fd1d9', '#fff1c9', '#a3f7bf'].forEach((c, i) => {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
     const l = new THREE.PointLight(c, 14, 30, 1);
     l.position.set(Math.sin(a) * 7, ROT_H + 3, CZ + Math.cos(a) * 7);
@@ -2224,8 +2057,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         d.left.rotation.y = -e * sgn;
         d.right.rotation.y = e * sgn;
       }
-      if (crownBox) crownBox.rotation.y = t * 0.6;
-      if (rotunda.visible) shafts.forEach((sh) => (sh.mat.opacity = sh.base * (0.75 + 0.25 * Math.sin(t * 0.7 + sh.phase))));
+      if (rotunda.visible) {
+        shafts.forEach((sh) => (sh.mat.opacity = sh.base * (0.75 + 0.25 * Math.sin(t * 0.7 + sh.phase))));
+        oceanDome?.update(t);
+        center?.update(dt, t);
+      }
       if (bobDoorPivot && bobDoorT !== bobDoorTarget) {
         bobDoorT = bobDoorTarget > bobDoorT ? Math.min(1, bobDoorT + dt * 1.8) : Math.max(0, bobDoorT - dt * 1.4);
         bobDoorPivot.rotation.y = bobDoorT * bobDoorT * (3 - 2 * bobDoorT) * 1.45;
@@ -2275,6 +2111,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       boxGeos.forEach((g) => g.dispose());
       planeGeos.forEach((g) => g.dispose());
       customGeos.forEach((g) => g.dispose());
+      oceanDome?.dispose();
+      center?.dispose();
       disposeScene(scene);
     },
   };

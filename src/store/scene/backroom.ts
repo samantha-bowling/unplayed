@@ -785,6 +785,18 @@ export function createBackroom(deps: BackroomDeps) {
         if (toy) return (toy.hit.kind === 'note' || toy.hit.kind === 'fortune') && toy.act ? { ...toy.hit, act: toy.act } : toy.hit;
         return { kind: 'bob' };
       }
+      // things out of arm's reach that still answer a click (the jellyfish up in the dome)
+      const far = stage.toys.filter((t) => t.reach);
+      if (far.length) {
+        raycaster.far = Math.max(...far.map((t) => t.reach ?? 0));
+        const objs = far.map((t) => t.obj);
+        const h = raycaster.intersectObjects(objs, true)[0];
+        raycaster.far = 9;
+        let o: THREE.Object3D | null = h?.object ?? null;
+        while (o && !objs.includes(o)) o = o.parent;
+        const toy = o ? far.find((t) => t.obj === o) : undefined;
+        if (toy && h && h.distance <= (toy.reach ?? 0)) return toy.hit.kind === 'note' && toy.act ? { ...toy.hit, act: toy.act } : toy.hit;
+      }
       return null;
     },
     pokeBob() {
