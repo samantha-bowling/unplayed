@@ -719,7 +719,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           libraryStats={libraryStats}
           closed={closedUp}
           onClassic={onClassic}
-          signedIn={!!user || !!sim}
+          signedIn={!!user || !!fixture}
           onSignIn={() => setSignInOpen(true)}
           signInOpen={signInOpen}
           onSignInClose={() => setSignInOpen(false)}
@@ -803,7 +803,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             muted={muted}
             onMuted={setMuted}
             arcade={arcade}
-            signedIn={!!user || !!sim}
+            signedIn={!!user || !!fixture}
             steam={steamLinked && !stage ? { lastSync: sim ? new Date().toISOString() : (profile?.last_sync ?? null), busy: importer.phase === 'running', onSync: sync } : undefined}
             onSignIn={() => {
               setPanel('none');
