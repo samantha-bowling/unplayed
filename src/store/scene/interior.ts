@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { FortuneStep } from './backlogToys';
 import { walkStep, type WalkInput } from '../engine/walk';
 import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, coverTexture, fittedLabelTexture, hex, labelTexture, px } from '../engine/textures';
@@ -73,7 +74,7 @@ export type InteriorHit =
   | { kind: 'emergency-exit' }
   | { kind: 'note'; label: string; lines: string[]; act?: () => void }
   // Madame Poussière: fortune teller cabinet in the Backlog
-  | { kind: 'fortune'; act?: () => void }
+  | { kind: 'fortune'; act?: () => FortuneStep | void }
   // the Backlog's coin-op viewer: the store shows the sky (the Genre Galaxy)
   | { kind: 'telescope' }
   // ...and its planetarium's EXIT, which lets you out at the front of the store

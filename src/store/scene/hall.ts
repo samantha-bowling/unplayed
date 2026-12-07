@@ -1290,8 +1290,18 @@ export function buildHall(opts: HallOptions): HallStage {
     block(2.05, BREAK.z0 + 0.3, 0.46, 0.4);
 
     // the vending machine against the far wall
-    const vend = prop('vending', BREAK.x1 - 0.43, 0, -2.4, 0.96, 1.83, 0.84, -Math.PI / 2, box(0.96, 1.83, 0.84, lam(0x3a3f48), 0, 0.915, 0));
-    block(BREAK.x1 - 0.43, -2.4, 0.86, 0.98);
+    // placed at its own proportions (never stretched), a touch taller than Bob; the PS1 vertex snap and
+    // dither are turned down on it, since its big flat dark sides dented and checkered under them
+    const vend = new THREE.Group();
+    vend.position.set(BREAK.x1 - 0.41, 0, -2.4);
+    scene.add(vend);
+    const vendStand = box(1.42, 2.0, 0.78, lam(0x3a3f48), 0, 1.0, 0, 0, vend);
+    void loadProp(`${import.meta.env.BASE_URL}models/props/vending.glb`, { place: { at: [0, 0], height: 2.0, rotateY: -Math.PI / 2 }, dither: false, snapRes: 640 }).then((m) => {
+      if (!m || !alive) return;
+      vendStand.visible = false;
+      vend.add(m);
+    });
+    block(BREAK.x1 - 0.41, -2.4, 0.82, 1.46);
     click(vend, note('Vending machine', '(intercom) It only takes exact change.', '(intercom) Nobody has had exact change since 2004.'));
 
     // the table, three chairs (one left pulled out), fruit nobody eats, a mug nobody washed

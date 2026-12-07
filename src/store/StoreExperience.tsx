@@ -211,6 +211,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const [speech, setSpeech] = useState<{ lines: string[]; nonce: number }>({ lines: [], nonce: 0 });
   const api = useRef<InteriorStage | null>(null);
   const pizzaSeen = useRef(false);
+  // Madame Poussière: SAM only chimes in on the first reading (and the first pick); the cards go in order
+  const fortuneSeen = useRef(false);
+  const fortunePicked = useRef(false);
+  const fortuneDraws = useRef(0);
+  const fortuneAct = useRef<(() => unknown) | null>(null);
   const pizzaAnchors = useCallback(() => api.current?.pizzaAnchors() ?? null, []);
 
   const say = useCallback((lines: string[]) => setSpeech((s) => ({ lines, nonce: s.nonce + 1 })), []);
@@ -559,17 +564,24 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           say(['(intercom) That pizza was delivered in 2019.', "(intercom) Slices are what you haven't opened. Bob says it's his. It's yours."]);
         }
       } else if (hit.kind === 'fortune') {
-        setHeld(null);
-        hit.act?.();
-        setPanel('fortune');
-        say(['(intercom, faintly) Oh no. Not Madame Poussière.', '(intercom, faintly) She charged Bob fifty cents once.']);
+        // first click: a quarter goes in and she reads; once the card's printed, a click pulls it
+        fortuneAct.current = hit.act ?? null;
+        const step = hit.act?.();
+        if (step === 'pull') {
+          setHeld(null);
+          fortuneDraws.current += 1;
+          setPanel('fortune');
+        } else if (step === 'coin' && !fortuneSeen.current) {
+          fortuneSeen.current = true;
+          say(['(intercom, faintly) Oh no. Not Madame Poussière.', '(intercom, faintly) She charged Bob fifty cents once.']);
+        }
       } else if (hit.kind === 'telescope') {
         setHeld(null);
         sfx.knock();
         setPanel('galaxy');
       } else if (hit.kind === 'note') {
         hit.act?.();
-        say(hit.lines);
+        if (hit.lines.length) say(hit.lines);
       } else if (hit.kind === 'bargain') {
         setHeld(null);
         const n = sales.items.length;
@@ -863,10 +875,19 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         {panel === 'fortune' && (
           <FortuneCard
             inventory={inventory}
+            draw={fortuneDraws.current - 1}
             onPick={(item) => {
               setPanel('none');
               setHeld({ item, via: 'shelf' });
-              say([`(intercom, faintly) Madame Poussière picked ${item.title}?`, '(intercom, faintly) Better listen to her. She gets weird if you ignore it.']);
+              if (!fortunePicked.current) {
+                fortunePicked.current = true;
+                say([`(intercom, faintly) Madame Poussière picked ${item.title}?`, '(intercom, faintly) Better listen to her. She gets weird if you ignore it.']);
+              }
+            }}
+            onAgain={() => {
+              // another quarter: back to the cabinet for a new reading
+              setPanel('none');
+              fortuneAct.current?.();
             }}
             onClose={() => setPanel('none')}
           />

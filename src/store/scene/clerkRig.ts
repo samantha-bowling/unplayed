@@ -27,8 +27,15 @@ const WALK = 'dwarf-walk';
 /** Her walk, a touch lazier than Mixamo's. */
 const WALK_RATE = 0.8;
 
-/** What she's doing when she isn't reacting: leaning on the counter, standing somewhere, or walking. */
-export type ClerkMode = 'counter' | 'stand' | 'walk';
+/**
+ * What she's doing when she isn't reacting: leaning on the counter, standing somewhere, or walking.
+ * Bob also sits (at the reception desk): 'sit' lowers him into the chair, 'seated' is already there,
+ * 'talk' is talking from the chair. Models without the sitting clips just keep their current loop.
+ */
+export type ClerkMode = 'counter' | 'stand' | 'walk' | 'sit' | 'seated' | 'talk';
+const SIT_DOWN = 'sit-down';
+const SIT_IDLE = 'sit-idle';
+const SIT_TALK = 'sit-talk';
 
 export interface ClerkController {
   /** Position and turn this; clicks hit anything inside it. */
@@ -113,7 +120,7 @@ function aimBone(bone: THREE.Object3D, target: THREE.Vector3, w: number) {
 
 /** How tall each model stands at scale 1. */
 const MODEL_HEIGHT: Record<string, number> = { [SAM_MODEL_URL]: 1.9, [BOB_MODEL_URL]: 2.03 };
-/** How tall they are in the store: Bob's as tall as the vending machine; SAM's about 5 in shorter. */
+/** How tall they are in the store: Bob's a little shorter than the vending machine; SAM's about 5 in shorter. */
 export const CLERK_HEIGHT = { sam: 1.7, bob: 1.83 };
 
 /** Which model, and what it does when it's doing nothing. */
@@ -174,7 +181,20 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
     root,
     walkSpeed,
     setMode(mode) {
-      const next = actions.get(mode === 'walk' ? WALK : mode === 'stand' ? STAND : idle) ?? actions.get(IDLE);
+      if (mode === 'sit') {
+        // into the chair once, then the seated loop (the 'finished' handler crossfades to base)
+        const down = actions.get(SIT_DOWN);
+        const seated = actions.get(SIT_IDLE);
+        if (!down || !seated) return;
+        base = seated;
+        down.reset().setLoop(THREE.LoopOnce, 1);
+        down.clampWhenFinished = true;
+        down.play();
+        current?.crossFadeTo(down, 0.3, false);
+        current = down;
+        return;
+      }
+      const next = actions.get(mode === 'walk' ? WALK : mode === 'stand' ? STAND : mode === 'seated' ? SIT_IDLE : mode === 'talk' ? SIT_TALK : idle) ?? actions.get(IDLE);
       if (!next || next === base) return;
       base = next;
       next.reset().setLoop(THREE.LoopRepeat, Infinity).play();
