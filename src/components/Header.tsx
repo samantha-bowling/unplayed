@@ -12,13 +12,15 @@ import HeaderStats from './classic/HeaderStats';
 import SyncStatus from './classic/SyncStatus';
 import Ticker from './classic/Ticker';
 import HeaderSearch from './classic/HeaderSearch';
+import PhoneTabs from './classic/PhoneTabs';
 
 /**
  * Classic v2's header, on every classic page: the logo, your three numbers, ENTER THE STORE (desktop)
  * and your avatar menu; then the six tabs + ZEN with the sync status at the end; then the ticker.
- * In the page's flow (not fixed), so it never covers content.
+ * In the page's flow (not fixed), so it never covers content. On phones, signed in, the tabs
+ * (PhoneTabs) sit at the bottom; tab pages pass phoneBare to drop the top bar there.
  */
-const Header = () => {
+const Header = ({ phoneBare = false }: { phoneBare?: boolean } = {}) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { isLoading, user } = useAuth();
   const { isFullScreenMode } = useFullScreenMode();
@@ -35,7 +37,9 @@ const Header = () => {
   }
 
   return (
-    <header className="relative z-40 w-full border-b-[3px] border-[#2E352F] bg-[#070807] font-mono">
+    <>
+    {/* phoneBare: on phones, tab pages (the Pile…) have their own title bar and the tabs (boards PhonePile, PhoneMe) */}
+    <header className={`relative z-40 w-full border-b-[3px] border-[#2E352F] bg-[#070807] font-mono ${phoneBare ? 'hidden md:block' : ''}`}>
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[60] focus:bg-unplayed-mint focus:px-4 focus:py-2 focus:font-medium focus:text-black"
@@ -81,6 +85,8 @@ const Header = () => {
       </nav>
       <Ticker />
     </header>
+    <PhoneTabs />
+    </>
   );
 };
 

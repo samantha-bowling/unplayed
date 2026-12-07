@@ -78,6 +78,8 @@ export interface PoolRules {
   filters?: FilterSel;
   /** skip one group (to count what each option of that group would leave) */
   skipGroup?: FilterGroupId;
+  /** draw only from these Steam app ids (the Pile's TONIGHT shortlist); null or empty = everything */
+  only?: ReadonlySet<number> | null;
 }
 
 export function fitsFilters(item: StoreItem, sel: FilterSel = {}, skip?: FilterGroupId): boolean {
@@ -91,8 +93,13 @@ export function fitsFilters(item: StoreItem, sel: FilterSel = {}, skip?: FilterG
 /** The games a shuffle can land on. */
 export function pickPool(inv: Inventory, rules: PoolRules): StoreItem[] {
   const moods: readonly string[] = Array.isArray(rules.mood) ? rules.mood : rules.mood ? [rules.mood as string] : [];
+  const only = rules.only && rules.only.size ? rules.only : null;
   return inv.counted.filter(
-    (i) => (rules.whole || !i.played) && (!moods.length || moods.some((m) => fitsMood(i, m))) && fitsFilters(i, rules.filters, rules.skipGroup),
+    (i) =>
+      (!only || only.has(i.appId)) &&
+      (rules.whole || !i.played) &&
+      (!moods.length || moods.some((m) => fitsMood(i, m))) &&
+      fitsFilters(i, rules.filters, rules.skipGroup),
   );
 }
 

@@ -678,3 +678,10 @@ body.fullscreen-mode {
   86% { transform: translateX(0) rotate(-2deg); }
   100% { transform: translateX(0) rotate(0deg); }
 }
+
+/* Classic v2 phone tabs (PhoneTabs.tsx): room under the page so the fixed bar never covers it */
+@media (max-width: 767px) {
+  body.has-phone-tabs {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}

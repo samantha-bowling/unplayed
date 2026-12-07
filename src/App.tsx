@@ -16,6 +16,7 @@ import AuthPage from "./pages/AuthPage";
 // Lazy-loaded pages
 const NotFound = lazy(() => import("./pages/NotFound"));
 const LibraryPage = lazy(() => import("./pages/LibraryPage"));
+const PilePage = lazy(() => import("./pages/PilePage"));
 const AuthDebugPage = lazy(() => import("./pages/AuthDebugPage"));
 const AdminDashboardPage = lazy(() => import("./pages/AdminDashboardPage"));
 const AdminAccountDeletionsPage = lazy(() => import("./pages/AdminAccountDeletionsPage"));
@@ -125,6 +126,14 @@ const App = () => {
         <Route path="/auth-debug" element={<Navigate to="/admin/auth-debug" replace />} />
 
         {/* Protected routes requiring authentication */}
+        <Route
+          path="/pile"
+          element={
+            <ProtectedRoute>
+              <PilePage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/library"
           element={

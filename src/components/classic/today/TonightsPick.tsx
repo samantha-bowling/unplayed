@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { OTHER_AISLE, type Inventory, type StoreItem } from '@/store/data/inventory';
 import { bcp47, canTranslate, fetchReasons, languageName, steamLanguage, translateText, type Reason } from '@/lib/steam-reasons';
+import { useSearchParams } from 'react-router-dom';
 import { safeStorage } from '@/lib/safe-storage';
+import { readPile, shortlist } from '@/lib/pile';
 import { Art } from './TodayPanels';
 import {
   FILTER_GROUPS,
@@ -104,8 +106,20 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
     }
   }, [rules]);
 
-  const poolRules = { whole: rules.whole, mood: moods, filters };
-  const pool = useMemo(() => pickPool(inv, poolRules), [inv, rules.whole, moods, filters]); // eslint-disable-line react-hooks/exhaustive-deps
+  // PICK FROM THESE on the Pile: draw only from tonight's shortlist (?from=pile)
+  const [params, setParams] = useSearchParams();
+  const fromPile = params.get('from') === 'pile';
+  const pileList = useMemo(() => (fromPile ? shortlist(inv, readPile(userId)) : []), [fromPile, inv, userId]);
+  const only = useMemo(() => (pileList.length ? new Set(pileList.map((i) => i.appId)) : null), [pileList]);
+  const leavePile = () => {
+    const next = new URLSearchParams(params);
+    next.delete('from');
+    setParams(next, { replace: true });
+    unsettle();
+  };
+
+  const poolRules = { whole: rules.whole, mood: moods, filters, only };
+  const pool = useMemo(() => pickPool(inv, poolRules), [inv, rules.whole, moods, filters, only]); // eslint-disable-line react-hooks/exhaustive-deps
   const anyFilter = Object.values(filters).some((v) => v && v.length);
 
   const unsettle = () => {
@@ -531,6 +545,16 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
       <h1 id="pick-h" className="classic-tab bg-unplayed-mint text-[10px] md:text-xs">
         TONIGHT'S PICK
       </h1>
+      {only && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-2 border-dashed border-unplayed-mint px-3 py-2 text-xs font-bold md:col-span-2">
+          <span className="text-unplayed-mint">
+            FROM YOUR PILE: {pileList.length} {pileList.length === 1 ? 'GAME' : 'GAMES'} FOR TONIGHT
+          </span>
+          <button onClick={leavePile} className="min-h-[32px] text-[#A8B2A8] hover:text-unplayed-amber">
+            ALL GAMES ✕
+          </button>
+        </div>
+      )}
 
       {/* phone: filters */}
       <div data-pick-menu className="relative md:hidden">
