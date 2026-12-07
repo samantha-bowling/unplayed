@@ -94,6 +94,22 @@ export function StaffPicks({ inv }: { inv: Inventory }) {
   );
 }
 
+/** The little storefront drawing: neon sign, two lit windows, the door, OPEN. */
+export function StoreFront({ className = 'h-[190px]' }: { className?: string }) {
+  return (
+    <div aria-hidden="true" className={`relative overflow-hidden bg-[linear-gradient(#16112C,#24183D_72%,#1A1A1A_72%)] ${className}`}>
+      <div className="absolute left-1/2 top-[42px] h-[108px] w-[280px] -translate-x-1/2 border-[3px] border-black bg-[#2B2433]" />
+      <div className="absolute left-1/2 top-[26px] -translate-x-1/2 border-[3px] border-unplayed-pink bg-[#0B0C0B] px-3.5 py-1.5 font-pixel text-xs text-unplayed-pink shadow-[0_0_16px_rgba(239,93,255,0.7)]">
+        UNPLAYED
+      </div>
+      <div className="absolute left-[calc(50%-126px)] top-[72px] h-16 w-[92px] border-[3px] border-black bg-unplayed-amber opacity-85" />
+      <div className="absolute left-[calc(50%-24px)] top-[66px] h-[84px] w-12 border-[3px] border-black bg-[#3A2E4A]" />
+      <div className="absolute left-[calc(50%+34px)] top-[72px] h-16 w-[92px] border-[3px] border-black bg-unplayed-amber opacity-85" />
+      <div className="absolute left-[calc(50%+48px)] top-20 bg-[#FF3C38] px-1.5 py-[3px] font-pixel text-[7px] text-[#0B0C0B]">OPEN</div>
+    </div>
+  );
+}
+
 /**
  * The storefront panel: WALK IN and the store's "open in the store next time" switch. Not on Today any more
  * (Sam, 2026-12-06: the picker stands alone); kept for the first-store-visit nudges (board V2FirstVisit).
@@ -103,16 +119,7 @@ export function StorePanel() {
   const [nextTime, setNextTime] = useState(() => getHomeView() === 'store');
   return (
     <aside aria-labelledby="store-h" className="classic-panel flex flex-[1_1_300px] flex-col overflow-hidden !bg-[#0E0B1A] p-0">
-      <div aria-hidden="true" className="relative h-[190px] overflow-hidden bg-[linear-gradient(#16112C,#24183D_72%,#1A1A1A_72%)]">
-        <div className="absolute left-1/2 top-[42px] h-[108px] w-[280px] -translate-x-1/2 border-[3px] border-black bg-[#2B2433]" />
-        <div className="absolute left-1/2 top-[26px] -translate-x-1/2 border-[3px] border-unplayed-pink bg-[#0B0C0B] px-3.5 py-1.5 font-pixel text-xs text-unplayed-pink shadow-[0_0_16px_rgba(239,93,255,0.7)]">
-          UNPLAYED
-        </div>
-        <div className="absolute left-[calc(50%-126px)] top-[72px] h-16 w-[92px] border-[3px] border-black bg-unplayed-amber opacity-85" />
-        <div className="absolute left-[calc(50%-24px)] top-[66px] h-[84px] w-12 border-[3px] border-black bg-[#3A2E4A]" />
-        <div className="absolute left-[calc(50%+34px)] top-[72px] h-16 w-[92px] border-[3px] border-black bg-unplayed-amber opacity-85" />
-        <div className="absolute left-[calc(50%+48px)] top-20 bg-[#FF3C38] px-1.5 py-[3px] font-pixel text-[7px] text-[#0B0C0B]">OPEN</div>
-      </div>
+      <StoreFront />
       <div className="flex flex-1 flex-col gap-2.5 px-5 pb-[22px] pt-[18px]">
         <h2 id="store-h" className="m-0 font-pixel text-xs leading-normal text-unplayed-amber">
           THE STORE

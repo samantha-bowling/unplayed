@@ -953,6 +953,7 @@ export type Database = {
       }
       users: {
         Row: {
+          store_visited_at: string | null
           background_animation_pack: string
           created_at: string
           id: string
@@ -982,6 +983,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          store_visited_at?: string | null
           background_animation_pack?: string
           created_at?: string
           id: string
@@ -1010,6 +1012,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          store_visited_at?: string | null
           background_animation_pack?: string
           created_at?: string
           id?: string

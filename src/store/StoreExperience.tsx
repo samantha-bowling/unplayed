@@ -35,6 +35,8 @@ import { PizzaChart } from './ui/PizzaChart';
 import { FortuneCard } from './ui/FortuneCard';
 import { useCleanScoreBreakdowns } from '@/hooks/use-clean-score-breakdowns';
 import { useDustBreakdowns } from '@/hooks/use-dust-breakdowns';
+import { markStoreVisit } from '@/hooks/use-store-visit';
+import { useQueryClient } from '@tanstack/react-query';
 import type { LibraryStats } from './lib/libraryStats';
 import { StoreLite } from './ui/StoreLite';
 import { createStoreRadio, radioStartsMuted, STORE_TRACKS, type RadioTrack, type StoreRadio } from './engine/storeRadio';
@@ -122,6 +124,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const [simStocked, setSimStocked] = useState(!sim);
   const stock = useStoreInventory({ demo, rows: fixture ? (simStocked ? fixture.rows : []) : undefined });
   const { inventory, status, isDemo } = stock;
+  const queryClient = useQueryClient();
   const { user, signInWithProvider } = useAuth();
   const { profile, updateProfileAsync } = useProfile();
   const membership = useMemo(
@@ -279,10 +282,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
   const printCard = useCallback(() => {
     note.set(noteKey('card-printed'), '1');
+    // the account remembers the first visit, so the classic pages' first-visit nudges stop everywhere
+    if (user && !isDemo) void markStoreVisit(user.id, queryClient);
     setHeld(null);
     setPanel('card');
     say(["Here. Your card. Laminated it myself.", "Don't lose it."]);
-  }, [noteKey, say]);
+  }, [noteKey, say, user, isDemo, queryClient]);
 
   // how the import ended: the shelves fill (one rebuild, behind a blink) and SAM prints the card;
   // or the delivery came back empty, short, or not at all
@@ -350,6 +355,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       return true;
     }
     const firstCard = !note.get(noteKey('card-printed'));
+    // a member walking in with their card already printed (in this browser): the account remembers the visit
+    if (user && !isDemo && !firstCard) void markStoreVisit(user.id, queryClient);
     if (inventory.owned && ((user && !isDemo) || sim) && (note.get(noteKey('unpacking')) || firstCard)) {
       // the import landed while they were out (or this is their first walk-in since it did): shelves are
       // full, and SAM has their card
@@ -365,7 +372,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       return true;
     }
     return false;
-  }, [stage, say, noteKey, inventory.owned, printCard, importer.phase, user, isDemo, sim]);
+  }, [stage, say, noteKey, inventory.owned, printCard, importer.phase, user, isDemo, sim, queryClient]);
   const colorFor = useMemo(() => {
     const m = new Map(inventory.aisles.map((a) => [a.genre, a.color]));
     return (genre: string) => m.get(genre) ?? 0xc9b79c;

@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
 import { useMyMembership, useCardSnapshot } from '@/hooks/use-card-snapshot';
+import { useStoreVisit } from '@/hooks/use-store-visit';
 import { useUserMetrics } from '@/hooks/use-user-metrics';
 import { useMetricsRefresh } from '@/hooks/useMetricsRefresh';
 import { queryKeys } from '@/hooks/use-query-keys';
@@ -18,6 +19,7 @@ import { CARD_THEMES } from '@/lib/card-themes';
 import AccountDeletionModal from '@/components/AccountDeletionModal';
 import SteamLoader from '@/components/SteamLoader';
 import { Label, PageTitle, TabPanel } from '../parts';
+import TempCard from './TempCard';
 
 /**
  * Classic v2's Member file (board V2Member), your own view of /u/:id: the photo-ID card (drawn by the
@@ -36,7 +38,9 @@ export default function ClassicMember() {
   // CARD THEME repaints the card as you click, before SAVE
   const [previewTheme, setPreviewTheme] = useState<string | null>(null);
   const shown = useMemo(() => (membership && previewTheme ? { ...membership, theme: previewTheme } : membership), [membership, previewTheme]);
-  useCardSnapshot(membership, profile?.profile_theme, profile?.public_card);
+  const { nudge: firstVisit } = useStoreVisit();
+  // before the first store visit the card isn't printed yet: no snapshot for visitors (they see the temporary card)
+  useCardSnapshot(firstVisit ? null : membership, profile?.profile_theme, profile?.public_card);
   const url = user ? `${window.location.origin}/u/${user.id}` : '';
   const isPublic = profile?.profile_visibility !== 'private';
   const dust = inv.counted.reduce((t, i) => t + (i.dustScore ?? 0), 0);
@@ -73,7 +77,9 @@ export default function ClassicMember() {
         />
         <div className="grid items-start gap-8 lg:grid-cols-[560px_minmax(0,1fr)] lg:gap-9">
           <div className="flex min-w-0 flex-col gap-4">
-            {membership ? (
+            {membership && firstVisit ? (
+              <TempCard name={membership.name} number={membership.number} />
+            ) : membership ? (
               <MemberCard membership={shown ?? membership} url={isPublic ? url : null} steamId={profile.steam_id} />
             ) : (
               <div className="grid aspect-[640/404] place-items-center rounded-[19px] border-[3px] border-dashed border-[#2E352F] p-6 text-center text-[13px] text-[#A8B2A8]">
@@ -81,7 +87,13 @@ export default function ClassicMember() {
               </div>
             )}
             <p className="m-0 text-[13px] text-[#A8B2A8]">
-              The same card as in the store, in your card theme. The silver sticker is your dust grade; the back has your tagline, signature and $0.00 late fees. {isPublic ? 'Visitors to your page see this card too.' : ''}
+              {firstVisit ? (
+                <>SAM prints the real card when you walk in: your card theme, your type and your stats are on that one. Until then, visitors see this temporary card too.</>
+              ) : (
+                <>
+                  The same card as in the store, in your card theme. The silver sticker is your dust grade; the back has your tagline, signature and $0.00 late fees. {isPublic ? 'Visitors to your page see this card too.' : ''}
+                </>
+              )}
             </p>
           </div>
           <CustomizePanel onTheme={setPreviewTheme} />
