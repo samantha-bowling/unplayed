@@ -38,6 +38,7 @@ import type { DustGrade } from '../lib/dustGrade';
 import type { AttractTables } from '../lib/arcade';
 import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { loadProp } from '../engine/props';
+import { applyPS1Material } from '../engine/ps1Material';
 import { dressGuideRack, type GuideRack } from './guideRack';
 import { ShelfArt } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
@@ -1268,9 +1269,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       onLoad?.(model);
     });
   };
-  // front-left corner: Sam's monstera, wide and low, its long side along the front wall
+  // front-left, stepped out of the corner so it has room between the window gate and New Arrivals:
+  // Sam's monstera, wide and low, its long side along the front wall
   // (full brightness, no dither: dark leaves in a dim corner otherwise read as one green smudge)
-  dress(PROP_URL.monstera, -5.15, -1.05, 1.1, 0.12, [1.4, 0.8], (m) => egg(m, 'ficus'), { tint: 0xffffff, dither: false });
+  dress(PROP_URL.monstera, -4.6, -1.2, 1.1, 0.12, [1.4, 0.8], (m) => egg(m, 'ficus'), { tint: 0xffffff, dither: false });
   dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
   // flush to the wall under the Slay the Spire poster; its RETURNS sign is on the end facing the counter, so leave a gap to read it
   dress(PROP_URL.returncart, W / 2 - 0.35, -6.0, 1.05, -Math.PI / 2, [0.5, 0.9]);
@@ -2092,18 +2094,23 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   });
   sign('ARCADE', 1.3, 0.28, '#120f18', '#a3f7bf', -4.7, 2.6, -D + 0.12, 0, 20);
 
-  // Sam's PC GAMES ARE GOOD FOR YOU! wall decal, high on the back wall over the TV and the bargain bin.
-  // Lit like the paint it's stuck to, so it dims with the store at closing.
-  const SLOGAN = { x: 0.75, y: 2.47, w: 2.1 };
-  const sloganM = lam(0xe2ded2, { transparent: true, alphaTest: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  sloganM.visible = false;
-  add(new THREE.PlaneGeometry(SLOGAN.w, SLOGAN.w * 0.636), sloganM, SLOGAN.x, SLOGAN.y, -D + 0.105);
+  // Sam's PC GAMES ARE GOOD FOR YOU! as a die-cut vinyl sticker (off-white kiss-cut border, a gloss sweep),
+  // high on the back wall over the TV and the bargain bin. It gets the props' PS1 treatment (hard texels,
+  // vertex snap, dither) and their warm dim, and it's lit like the paint it's stuck to, so it dims at closing.
+  const SLOGAN = { x: 0.75, y: 2.47, w: 2.2, aspect: 699 / 1072 };
+  const slogan: THREE.Mesh = add(new THREE.PlaneGeometry(SLOGAN.w, SLOGAN.w * SLOGAN.aspect), new THREE.MeshBasicMaterial({ visible: false }), SLOGAN.x, SLOGAN.y, -D + 0.105);
   new THREE.TextureLoader().load(assetUrl(`${import.meta.env.BASE_URL}textures/pc-games-decal.png`), (t) => {
     if (!alive) return t.dispose();
-    t.colorSpace = THREE.SRGBColorSpace;
-    sloganM.map = t;
-    sloganM.visible = true;
-    sloganM.needsUpdate = true;
+    (slogan.material as THREE.Material).dispose();
+    slogan.material = new THREE.MeshStandardMaterial({ map: t });
+    applyPS1Material(slogan, { snapRes: 220, dither: true, scanlines: false, flat: true });
+    const m = slogan.material as THREE.MeshLambertMaterial;
+    m.color.set(0xd4cdc2);
+    m.side = THREE.FrontSide;
+    m.alphaTest = 0.5;
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = -2;
+    m.needsUpdate = true;
   });
   const worm = new THREE.Group();
   [0xffd866, 0x2ed3b7, 0xff9f43, 0xff3c38, 0xef5dff].forEach((c, i) => {
