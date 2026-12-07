@@ -572,10 +572,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const newest = take([...byDate].reverse(), 2);
   const oldest = take(byDate, 3);
   const yearOf = (i: StoreItem) => i.releaseDate!.slice(0, 4);
+  // back wall: three CLASSIC posters spaced evenly between the arcade cabinets (right edge −3.78) and the
+  // decal (left edge 0.7), hung higher than the side walls' so their plates clear the TV cart (1.55 m)
+  const BACK_POSTERS = ((x0: number, x1: number, w: number) => {
+    const gap = (x1 - x0 - 3 * w) / 4;
+    return [0, 1, 2].map((i) => x0 + gap * (i + 1) + w * (i + 0.5));
+  })(-3.78, 0.7, 0.8);
   type PosterSpot = { at: [number, number, number, number]; item?: StoreItem; plate: (i: StoreItem) => string; tint: string };
   const POSTER_SPOTS: PosterSpot[] = [
     ...[sideZ(0.15), sideZ(0.85)].map((z, i) => ({ at: [-W / 2 + 0.12, 1.95, z, Math.PI / 2] as [number, number, number, number], item: newest[i], plate: (it: StoreItem) => `NEW · ${yearOf(it)}`, tint: '#a3f7bf' })),
-    ...[-3.4, -2.4, -1.4].map((x, i) => ({ at: [x, 1.95, -D + 0.12, 0] as [number, number, number, number], item: oldest[i], plate: (it: StoreItem) => `CLASSIC · ${yearOf(it)}`, tint: '#ffd866' })),
+    ...BACK_POSTERS.map((x, i) => ({ at: [x, 2.3, -D + 0.12, 0] as [number, number, number, number], item: oldest[i], plate: (it: StoreItem) => `CLASSIC · ${yearOf(it)}`, tint: '#ffd866' })),
     ...[sideZ(0.5), sideZ(0.95)].map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
   ];
   const fallbackPosters = inventedPosters();
@@ -1332,7 +1338,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     });
   };
   dress(PROP_URL.hightop, -3.1, -D + 0.55, 1.05, 0, [0.8, 0.8]); // beside the arcade cabinets
-  dress(PROP_URL.gumball, -1.8, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // the other side of the water cooler
+  dress(PROP_URL.gumball, -2.4, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // right beside the high-top
   // a TV hung from the ceiling in the front-left corner, over the ficus, angled
   // into the store: same loop as the cart
   // Click it to change the channel: 3 mirrors the attract loop, the rest are about your library.
@@ -2099,12 +2105,11 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       });
     });
   });
-  sign('ARCADE', 1.3, 0.28, '#120f18', '#a3f7bf', -4.7, 2.6, -D + 0.12, 0, 20);
 
   // Sam's PC GAMES ARE GOOD FOR YOU! as cut vinyl lettering: just the letters (no backing), a faint sheen,
-  // on the back wall over the TV and the bargain bin. It gets the props' PS1 treatment (hard texels,
+  // on the back wall over the bargain bin. It gets the props' PS1 treatment (hard texels,
   // vertex snap, dither) and their warm dim, and it's lit like the paint it's stuck to, so it dims at closing.
-  const SLOGAN = { x: 0.25, y: 2.33, w: 2.0, aspect: 651 / 1024 }; // its bottom clears the bargain sign at its biggest (top ~1.69)
+  const SLOGAN = { x: 1.7, y: 2.4, w: 2.0, aspect: 651 / 1024 }; // over the bargain bin (BIN.x); its bottom clears the bin's sign at its biggest (top ~1.69)
   const slogan: THREE.Mesh = add(new THREE.PlaneGeometry(SLOGAN.w, SLOGAN.w * SLOGAN.aspect), new THREE.MeshBasicMaterial({ visible: false }), SLOGAN.x, SLOGAN.y, -D + 0.105);
   new THREE.TextureLoader().load(assetUrl(`${import.meta.env.BASE_URL}textures/pc-games-decal.png`), (t) => {
     if (!alive) return t.dispose();
