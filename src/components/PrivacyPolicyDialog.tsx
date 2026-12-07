@@ -79,7 +79,7 @@ const PrivacyPolicyDialog = ({ open, onOpenChange }: PrivacyPolicyDialogProps) =
         <div>
           <H>4. Other services involved</H>
           <ul className="list-disc space-y-1 pl-5">
-            <li>Supabase stores our database and runs sign-in.</li>
+            <li>Supabase stores our database and runs sign-in. Your data is stored in the United States.</li>
             <li>Discord and Twitch handle sign-in.</li>
             <li>Valve's Steam Web API and store provide library data, prices, reviews and game images (images load from Steam's servers).</li>
             <li>Google Fonts serves the site's fonts (your browser requests them from Google).</li>
