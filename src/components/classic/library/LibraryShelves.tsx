@@ -12,6 +12,8 @@ import {
   SORT_OPTIONS,
   notCountedKind,
   pageWindow,
+  shelfHours as hours,
+  shelfMoney as money,
   shelfGroupCounts,
   shelfItems,
   shelfList,
@@ -29,8 +31,6 @@ const MOOD_OPTS = MOODS.filter((m) => m.id !== null) as Array<{ id: string; labe
 type MenuId = 'show' | 'sort' | 'mood' | 'size' | (typeof SHELF_GROUPS)[number]['id'];
 export type ShelfView = 'grid' | 'list' | 'zen';
 
-const hours = (min: number) => (min >= 60 ? `${Math.round(min / 60).toLocaleString()} H` : min > 0 ? `${min} MIN` : '0 H');
-const money = (cents: number | null) => (cents == null ? null : cents === 0 ? 'FREE' : `$${(cents / 100).toFixed(2)}`);
 
 /** SEALED · 2009 / PLAYED 12 H · 2016 / SOFTWARE · 2018 / IGNORED · 2007 */
 function metaLine(i: StoreItem): string {
