@@ -21,6 +21,10 @@ export interface Toy {
   hit: ToyHit;
   /** Runs when it's clicked (before the hit is handled). */
   act?: () => FortuneStep | void;
+  /** How far away it can be clicked, in metres (most toys are within arm's reach; a jellyfish in the dome isn't). */
+  reach?: number;
+  /** False while it can't be used (it's in a room you're not in): it's skipped for hover and click. */
+  active?: () => boolean;
   /** While it wants your attention: where the camera should stand and look (world space). */
   focus?: () => { eye: THREE.Vector3; look: THREE.Vector3 } | null;
   /** You walked off: stop holding the view (what it was doing carries on). */

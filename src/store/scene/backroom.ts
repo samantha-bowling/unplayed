@@ -669,6 +669,21 @@ export function createBackroom(deps: BackroomDeps) {
     });
     nav = navFor(stage);
     place = 'backlog';
+    // the hatch in the Rotunda floor and the planetarium's stairs: a blink, and you're at the other end
+    stage.onStairs = (down) => {
+      if (swapping || !stage) return;
+      swapping = true;
+      keys.clear();
+      deps.blink(() => {
+        swapping = false;
+        if (!stage) return;
+        stage.setBelow(down);
+        const at = stage.stairsTo(down);
+        pos.set(at.x, EYE + at.floor, at.z);
+        yaw = at.yaw;
+        pitch = down ? 0.12 : -0.08;
+      });
+    };
     pos.set(BACKLOG_ENTRY[0], EYE, BACKLOG_ENTRY[1]);
     yaw = 0; // straight ahead at the Archives door (left) and Bob's reception window (right)
     pitch = -0.04;
@@ -773,17 +788,30 @@ export function createBackroom(deps: BackroomDeps) {
       raycaster.setFromCamera(ndc, camera);
       if (place === 'hall') return hall?.hit(raycaster) ?? null;
       if (!stage) return null;
-      const toyObjs = stage.toys.map((t) => t.obj);
+      const live = stage.toys.filter((t) => t.active?.() !== false);
+      const toyObjs = live.map((t) => t.obj);
       const targets = [...stage.exits, ...(bob?.holder.visible ? [bob.holder] : []), ...toyObjs];
       for (const h of raycaster.intersectObjects(targets, true)) {
         if (stage.exits.includes(h.object)) return { kind: 'backlog-exit' };
         // the nearest toy this hit belongs to (a segment, the machine, the viewer)
         let o: THREE.Object3D | null = h.object;
         while (o && !toyObjs.includes(o) && o !== bob?.holder) o = o.parent;
-        const toy = o ? stage.toys.find((t) => t.obj === o) : undefined;
+        const toy = o ? live.find((t) => t.obj === o) : undefined;
         // a toy that does something (Madame Poussière) does it on click, not on hover
         if (toy) return (toy.hit.kind === 'note' || toy.hit.kind === 'fortune') && toy.act ? { ...toy.hit, act: toy.act } : toy.hit;
         return { kind: 'bob' };
+      }
+      // things out of arm's reach that still answer a click (the jellyfish up in the dome)
+      const far = live.filter((t) => t.reach);
+      if (far.length) {
+        raycaster.far = Math.max(...far.map((t) => t.reach ?? 0));
+        const objs = far.map((t) => t.obj);
+        const h = raycaster.intersectObjects(objs, true)[0];
+        raycaster.far = 9;
+        let o: THREE.Object3D | null = h?.object ?? null;
+        while (o && !objs.includes(o)) o = o.parent;
+        const toy = o ? far.find((t) => t.obj === o) : undefined;
+        if (toy && h && h.distance <= (toy.reach ?? 0)) return toy.hit.kind === 'note' && toy.act ? { ...toy.hit, act: toy.act } : toy.hit;
       }
       return null;
     },

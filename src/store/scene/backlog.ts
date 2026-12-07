@@ -9,6 +9,7 @@ import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { addBacklogToys, type Toy } from './backlogToys';
+import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 
 /**
  * The Backlog (Phase 2 Architecture):
@@ -53,9 +54,27 @@ const R_OUT = APOTHEM_OUT / Math.cos(Math.PI / 8); // ~29.44m
 const R_RING = APOTHEM_IN - BAND_IN + 9.1; // 16.1: radial doorway & circular Inchworm ring radius (in band 0)
 const RING_DOOR_HALF = 0.92; // 1.84m wide radial doorways
 const ROT_H = 9.5; // marble walls; the dome rises another R_IN above them
+const PIT_R = 4.6; // the round hole in the Rotunda floor (open sky below)
+const RAIL_R = PIT_R + 0.45; // the brass rail round it
+const ENTRY_HALL_W = 2.4; // the plain hallway from the second door to the Rotunda
+// every ordinary door in the Backlog is the same size, and the door model is fitted to it exactly
+const DOOR_W = 0.96;
+const DOOR_H = 2.08;
+/** A metal lining round an ordinary doorway cut through a thick wall (the Rotunda's), so no stone shows round the door. */
+const DOOR_LINER = 0.04;
 const WEDGE_H = 5.0; // ceiling height of the wedge rooms (the grand doors are 4.6 m)
 const GRAND_DOOR_H = 4.6;
 const GRAND_DOOR_HALF = 1.3; // half the grand doorway's width
+// the grand door model's round top, measured off the model (height / door height, from the edge to the middle in
+// steps of 1/20 of its width): straight sides up to the springline, then the curve
+const ARCH_PROFILE = [0.713, 0.818, 0.865, 0.893, 0.923, 0.942, 0.954, 0.971, 0.984, 0.994, 1.0];
+const ARCH_SPRING = GRAND_DOOR_H * ARCH_PROFILE[0];
+/** The top of the grand doorway at x (-1..1 across it), with a hair of clearance over the door. */
+const archTop = (u: number) => {
+  const f = (1 - Math.abs(u)) * 10;
+  const i = Math.min(9, Math.floor(f));
+  return GRAND_DOOR_H * (ARCH_PROFILE[i] + (ARCH_PROFILE[i + 1] - ARCH_PROFILE[i]) * (f - i)) + 0.025;
+};
 const CZ = -BACKLOG_LOBBY_D - VESTIBULE_D - APOTHEM_OUT; // -35.4m (South Entry Wedge meets vestibule at z = -8.2!)
 
 /** Where you enter the Backlog: inside the Liminal Lobby, centered on the emergency exit door. */
@@ -123,9 +142,34 @@ export interface BacklogStage extends Stage {
   reception: Reception;
   /** Update visibility & lighting for the player's current world position. */
   focus(z: number, x?: number): void;
+  /** Set by the backroom: the hatch to the planetarium (down) or its stairs (up) was used. */
+  onStairs?: (down: boolean) => void;
+  /** Down in the planetarium under the Rotunda (or back up). */
+  setBelow(below: boolean): void;
+  /** Where the stairs put you, in world space, and the floor height there. */
+  stairsTo(down: boolean): { x: number; z: number; yaw: number; floor: number };
 }
 
 const DUST = new THREE.Color(0xa49fb2);
+/** 2024 -> MMXXIV */
+const roman = (n: number) => {
+  const map: Array<[number, string]> = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let out = '';
+  for (const [v, r] of map) while (n >= v) {
+    out += r;
+    n -= v;
+  }
+  return out;
+};
+/** A year room's label in Roman numerals: '2024' -> 'MMXXIV', '2024-26' -> 'MMXXIV – MMXXVI'. */
+const romanYears = (label: string) => {
+  const m = label.match(/^(\d{4})(?:[-–](\d{2,4}))?$/);
+  if (!m) return label;
+  const a = Number(m[1]);
+  if (!m[2]) return roman(a);
+  const b = m[2].length === 2 ? Math.floor(a / 100) * 100 + Number(m[2]) : Number(m[2]);
+  return `${roman(a)} – ${roman(b)}`;
+};
 const wrapAngle = (a: number) => {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a <= -Math.PI) a += Math.PI * 2;
@@ -230,6 +274,17 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const pedestalSlots: Array<{ group: THREE.Group; fallback: THREE.Group }> = [];
   const covers = new Map<string, THREE.MeshLambertMaterial>();
   let alive = true;
+  /** Sam's standard door, fitted to an ordinary doorway (DOOR_W x DOOR_H) on its hinge pivot; `dir` is the way the
+   * leaf runs from the hinge (+1: +x, -1: -x). The stand-ins hide once it lands. */
+  const standardDoor = (pivot: THREE.Group, dir: 1 | -1, standIns: THREE.Object3D[], tint = 0xeae4d6) =>
+    loadProp(`${import.meta.env.BASE_URL}models/props/door-standard.glb`, {
+      fit: { min: [dir > 0 ? 0.005 : -(DOOR_W - 0.005), 0.012, -0.035], max: [dir > 0 ? DOOR_W - 0.005 : -0.005, DOOR_H - 0.005, 0.035] },
+      tint,
+    }).then((m) => {
+      if (!m || !alive) return;
+      standIns.forEach((o) => (o.visible = false));
+      pivot.add(m);
+    });
   const WAINSCOT = 0.95;
 
   // Shared geometry cache
@@ -490,8 +545,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // Left-of-center (x = HALL_DOOR_X = -1.65): Door to the Rotunda Hall (buzz-locked until Bob checks you in!)
     // Right-of-center (x = +0.25..+2.65): Bob's Recessed Sliding-Glass Receptionist Window!
     const fz = -BACKLOG_LOBBY_D;
-    const hDoorW = 0.96;
-    const hDoorH = 2.08;
+    const hDoorW = DOOR_W;
+    const hDoorH = DOOR_H;
     const hDoorL = HALL_DOOR_X - hDoorW / 2;
     const hDoorR = HALL_DOOR_X + hDoorW / 2;
     // clear of the Archives vestibule (x = -2.4..+0.8): the office behind the glass starts at x = +0.9
@@ -532,12 +587,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const doorKnob = new THREE.Mesh(boxGeo(0.06, 0.06, 0.14), lam(0xd9a73e));
     doorKnob.position.set(hDoorW - 0.14, 1.0, 0.04);
     hallDoorPivot.add(doorKnob);
-    loadProp(`${import.meta.env.BASE_URL}models/props/door-standard.glb`, { place: { at: [hDoorW / 2, 0.015], height: hDoorH, rotateY: 0 }, tint: 0xeae4d6 }).then((m) => {
-      if (!m || !alive || !hallDoorPivot) return;
-      doorSlab.visible = false;
-      doorKnob.visible = false;
-      hallDoorPivot.add(m);
-    });
+    standardDoor(hallDoorPivot, 1, [doorSlab, doorKnob]);
     heroToys.push({
       obj: hallDoorPivot,
       hit: {
@@ -577,23 +627,24 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       lAdd(planeGeo(1.6, ROOM.h - 2.15), lPaintM(1.6, ROOM.h - 2.15), 0, 2.15 + (ROOM.h - 2.15) / 2, vz1, 0);
 
       // The second door, at the end of the vestibule: the opening narrows to a door and a frame
-      const d2W = 0.96;
-      const d2H = 2.08;
+      const d2W = DOOR_W;
+      const d2H = DOOR_H;
       const fillM = lam(0xd6cdb9);
       [-1, 1].forEach((sd) => lAdd(boxGeo(0.8 - d2W / 2, 2.15, 0.1), fillM, sd * (d2W / 2 + (0.8 - d2W / 2) / 2), 1.075, vz1));
       lAdd(boxGeo(d2W, 2.15 - d2H, 0.1), fillM, 0, d2H + (2.15 - d2H) / 2, vz1);
       doorFrame(0, vz1, 0, d2W, d2H, 0);
+      // the wall round it, papered right up to the frame (the fill above is bare board: cover it on this side)
+      const vF = vz1 + 0.056;
+      lWallSeg(-d2W / 2 - (vxc - vw / 2), (vxc - vw / 2 - d2W / 2) / 2, vF, 0);
+      lWallSeg(vxc + vw / 2 - d2W / 2, (d2W / 2 + vxc + vw / 2) / 2, vF, 0);
+      lAdd(planeGeo(d2W, ROOM.h - d2H), lPaintM(d2W, ROOM.h - d2H), 0, d2H + (ROOM.h - d2H) / 2, vF, 0);
       const pivot2 = new THREE.Group();
       pivot2.position.set(-d2W / 2, 0, vz1);
       lobby.add(pivot2);
       const slab2 = new THREE.Mesh(boxGeo(d2W - 0.02, d2H, 0.06), lam(0x6e543a));
       slab2.position.set(d2W / 2, d2H / 2, 0);
       pivot2.add(slab2);
-      loadProp(`${import.meta.env.BASE_URL}models/props/door-standard.glb`, { place: { at: [d2W / 2, 0.015], height: d2H, rotateY: 0 }, tint: 0xeae4d6 }).then((m) => {
-        if (!m || !alive) return;
-        slab2.visible = false;
-        pivot2.add(m);
-      });
+      standardDoor(pivot2, 1, [slab2]);
       hall2Pivot = pivot2;
       heroToys.push({
         obj: pivot2,
@@ -615,17 +666,26 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const offD = 1.65; // z = -6.4..-8.05 (the Entry Wedge's outer wall is at -8.2)
       const backZ = fz - offD;
       const offWallM = lam(0xc8c0ae);
-      // back wall around Bob's door (x = 2.92..3.78)
-      const dX0 = 2.92;
-      const dX1 = 3.78;
-      const dH = 2.05;
-      lAdd(planeGeo(dX0 - offX0, 2.55), offWallM, (offX0 + dX0) / 2, 1.275, backZ, 0);
-      lAdd(planeGeo(offX1 - dX1, 2.55), offWallM, (dX1 + offX1) / 2, 1.275, backZ, 0);
-      lAdd(planeGeo(dX1 - dX0, 2.55 - dH), offWallM, (dX0 + dX1) / 2, dH + (2.55 - dH) / 2, backZ, 0);
+      // back wall around Bob's door (x = 2.85..3.81: an ordinary door, like every other)
+      const dX0 = 2.85;
+      const dX1 = dX0 + DOOR_W;
+      const dH = DOOR_H;
+      // the office is papered like the Lobby: the same wallpaper, rail and wainscot, under its lower ceiling
+      const OFF_H = 2.55;
+      const offWall = (len: number, cx: number, cz: number, ry: number) => {
+        if (len <= 0.01) return;
+        lAdd(planeGeo(len, OFF_H - WAINSCOT - 0.05), lPaintM(len, OFF_H - WAINSCOT), cx, WAINSCOT + 0.05 + (OFF_H - WAINSCOT - 0.05) / 2, cz, ry);
+        lAdd(planeGeo(len, 0.05), lRailM, cx, WAINSCOT + 0.025, cz, ry);
+        lAdd(planeGeo(len, WAINSCOT), lWainsM(len), cx, WAINSCOT / 2, cz, ry);
+      };
+      void offWallM;
+      offWall(dX0 - offX0, (offX0 + dX0) / 2, backZ, 0);
+      offWall(offX1 - dX1, (dX1 + offX1) / 2, backZ, 0);
+      lAdd(planeGeo(dX1 - dX0, OFF_H - dH), lPaintM(dX1 - dX0, OFF_H - dH), (dX0 + dX1) / 2, dH + (OFF_H - dH) / 2, backZ, 0);
       // a dim corridor beyond the door
       lAdd(planeGeo(dX1 - dX0, dH), new THREE.MeshBasicMaterial({ color: 0x24201a }), (dX0 + dX1) / 2, dH / 2, backZ - 0.12, 0);
-      lAdd(planeGeo(offD, 2.55), offWallM, offX0, 1.275, fz - offD / 2, Math.PI / 2); // left office wall
-      lAdd(planeGeo(offD, 2.55), offWallM, offX1, 1.275, fz - offD / 2, -Math.PI / 2); // right office wall
+      offWall(offD, offX0, fz - offD / 2, Math.PI / 2); // left office wall
+      offWall(offD, offX1, fz - offD / 2, -Math.PI / 2); // right office wall
       const oFloor = lAdd(planeGeo(offW, offD), lam(0x7d7668), offXc, 0.01, fz - offD / 2);
       oFloor.rotation.x = -Math.PI / 2;
       const oCeil = lAdd(planeGeo(offW, offD), lam(0x9a9484), offXc, 2.55, fz - offD / 2);
@@ -646,11 +706,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const slab = new THREE.Mesh(boxGeo(dX1 - dX0 - 0.02, dH, 0.05), lam(0x7a6a52));
       slab.position.set(-(dX1 - dX0) / 2, dH / 2, 0);
       pivot.add(slab);
-      loadProp(`${import.meta.env.BASE_URL}models/props/door-standard.glb`, { place: { at: [-(dX1 - dX0) / 2, 0], height: dH, rotateY: 0 }, tint: 0xe6dfd0 }).then((m) => {
-        if (!m || !alive) return;
-        slab.visible = false;
-        pivot.add(m);
-      });
+      standardDoor(pivot, -1, [slab], 0xe6dfd0);
       bobDoorPivot = pivot;
 
       // Sam's office furniture (each with a code stand-in until it lands)
@@ -667,15 +723,29 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         m.position.set(x, y, z);
         return m;
       };
-      const deskX = BACKLOG_BOB[0];
+      // the desk's knee-hole (left of its drawer pedestal, 12 cm off its middle) lines up with Bob's chair; the PC on
+      // its far-left end keeps clear of him
+      const deskX = BACKLOG_BOB[0] - 0.12;
       const deskZ = fz - 0.36;
+      // Bob's desk facing the window, the PC and a little plant on it
       officeProp('officedesk', deskX, deskZ, 0.74, Math.PI, 0, standBox(1.3, 0.05, 0.64, 0x7c6248, deskX, 0.72, deskZ));
-      officeProp('oldpc', deskX - 0.48, deskZ - 0.02, 0.42, 2.66, 0.74, standBox(0.36, 0.3, 0.32, 0xd4ccb8, deskX - 0.48, 0.89, deskZ));
-      officeProp('deskplant', deskX + 0.5, deskZ + 0.12, 0.36, 0.4, 0.74);
+      officeProp('oldpc', deskX - 0.45, deskZ - 0.02, 0.42, 2.66, 0.74, standBox(0.36, 0.3, 0.32, 0xd4ccb8, deskX - 0.45, 0.89, deskZ));
       officeProp('officechair', BACKLOG_BOB[0], BACKLOG_BOB[1] - 0.05, 1.02, 0, 0, standBox(0.55, 0.5, 0.55, 0x2a2a2e, BACKLOG_BOB[0], 0.25, BACKLOG_BOB[1]));
-      // the filing cabinet against the left wall, the tall plant in the corner behind it
-      officeProp('filingcabinet', offX0 + 0.47, fz - 0.36, 1.3, Math.PI / 2, 0, standBox(0.9, 1.3, 0.56, 0x7d8078, offX0 + 0.47, 0.65, fz - 0.36));
+      // a slim filing cabinet in the front-right corner, its drawers facing into the office; the tall plant in the back corner
+      {
+        const cx = offX1 - 0.26;
+        const cz = fz - 0.36;
+        const cab = standBox(0.42, 1.15, 0.6, 0x7d8078, cx, 0.575, cz);
+        lobby.add(cab);
+        loadProp(`${import.meta.env.BASE_URL}models/props/filingcabinet.glb`, { fit: { min: [cx - 0.21, 0, cz - 0.3], max: [cx + 0.21, 1.15, cz + 0.3], rotateY: Math.PI }, tint: 0xeee8dc }).then((m) => {
+          if (!m || !alive) return;
+          cab.visible = false;
+          lobby.add(m);
+        });
+      }
       officeProp('officeplant', offX0 + 0.45, backZ + 0.45, 1.25, 0.6);
+      // the little plant lives on top of the filing cabinet
+      officeProp('deskplant', offX1 - 0.26, fz - 0.4, 0.36, 0.4, 1.15);
 
       // Projecting laminate check-in counter ledge + brushed aluminum sliding window frame
       const alum = lam(0xb8bec6);
@@ -842,7 +912,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.textAlign = 'left';
       });
     });
-    lAdd(planeGeo(1.1, 0.96), lam(0xffffff, { map: dirTex }), -LOBBY_W / 2 + 0.02, 1.9, -4.35, Math.PI / 2);
+    // on the far wall, between the Archives door and Bob's window
+    lAdd(planeGeo(1.1, 0.96), lam(0xffffff, { map: dirTex }), (HALL_DOOR_X + DOOR_W / 2 + 1.2) / 2, 1.78, -BACKLOG_LOBBY_D + 0.015, 0);
 
     // Real Hanging Corner CRT TV (using the exact store crt.glb ceiling mount + decal screen config!)
     {
@@ -883,12 +954,26 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const smooth = file === 'vending' ? { dither: false, snapRes: 640 } : {};
       loadProp(`${import.meta.env.BASE_URL}models/props/${file}.glb`, { place: { at: [x, z], height, rotateY, y }, tint: 0xeee8dc, ...smooth }).then((m) => {
         if (!m || !alive) return;
+        if (file === 'vending') {
+          // the machine is lit from inside: its own picture glows
+          m.traverse((o) => {
+            const mat = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
+            if (!mat?.isMeshLambertMaterial) return;
+            mat.emissive = new THREE.Color(0x8a8a8a);
+            mat.emissiveMap = mat.map;
+            mat.needsUpdate = true;
+          });
+        }
         lobby.add(m);
       });
     };
 
     // LEFT WALL: Vending Machine next to Madame Poussière (front-left) + Coffee Bar directly under the Directory (back-left)!
     placeLobbyProp('vending', -3.78, -0.92, 2.0, Math.PI / 2, 0, [-4.2, -3.36, -1.62, -0.2]);
+    // and it throws a cool glow on the floor and wall in front of it
+    const vendGlow = new THREE.PointLight(0xdff2ff, 2.6, 3.6);
+    vendGlow.position.set(-3.05, 1.35, -0.92);
+    lobby.add(vendGlow);
     // Coffee Bar directly underneath the Directory board (x = -3.72, z = -4.35)
     placeLobbyProp('lobbybar', -3.72, -4.35, 0.92, Math.PI / 2, 0, [-4.18, -3.26, -5.22, -3.48]);
     placeLobbyProp('coffeemaker', -3.68, -3.95, 0.36, Math.PI / 2 + 0.12, 0.92);
@@ -917,19 +1002,19 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
 
   // ============================================================================
   // 2. THE GRAND ROTUNDA (centered at (0, CZ)): marble octagon, 24 m across the flats, 9.5 m walls,
-  //    a stained-glass dome on top (apex ~22.5 m), grand double doors into each year room, and in the
-  //    middle a castle built out of the library: one box per game, nothing left over.
+  //    an ocean mosaic dome on top (apex ~22.5 m), grand double doors into each year room, a hole in the
+  //    floor with the night sky underneath, an orrery of the library over it and jellyfish in the dome.
   // ============================================================================
   const rotunda = new THREE.Group();
   rotunda.position.set(0, 0, CZ);
   scene.add(rotunda);
   /** One per year room: its grand double door (closed until you open it). */
-  const grandDoors: Array<{ yi: number; left: THREE.Group; right: THREE.Group; t: number; target: number }> = [];
+  const grandDoors: Array<{ yi: number; left: THREE.Group; right: THREE.Group | null; t: number; target: number }> = [];
   /** Light shafts falling through the stained glass (their glow breathes a little). */
   const shafts: Array<{ mat: THREE.MeshBasicMaterial; base: number; phase: number }> = [];
-  /** The sculpture's crown (spins) and its footprint radius (you walk round it). */
-  let crownBox: THREE.Object3D | null = null;
-  let sculptR = 0;
+  /** The moving ocean overhead, and the sky, orrery and jellyfish in the middle. */
+  let oceanDome: OceanDome | null = null;
+  let center: RotundaCenter | null = null;
   {
     const rAdd = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0) => {
       const m = new THREE.Mesh(geo, mat);
@@ -946,12 +1031,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const marbleTex = canvasTexture(96, 192, (g, w, h) => {
       px(g, '#efe9dd', 0, 0, w, h);
       for (let i = 0; i < 260; i++) px(g, rnd() > 0.5 ? '#e6dfd1' : '#f6f2ea', Math.floor(rnd() * w), Math.floor(rnd() * h), 2, 2);
-      for (let v = 0; v < 7; v++) {
+      // a few faint veins, one pixel wide and broken in places: grey-beige, the odd one a pale gold
+      for (let v = 0; v < 5; v++) {
         let x = rnd() * w;
         let y = 0;
-        const col = v % 3 === 0 ? '#c9a868' : v % 2 ? '#9d978d' : '#b9b2a6';
+        const col = v % 3 === 0 ? '#e3d4b0' : v % 2 ? '#ddd7cc' : '#e5e0d6';
         while (y < h) {
-          px(g, col, Math.floor(x), Math.floor(y), v % 3 === 0 ? 1 : 2, 2);
+          if (rnd() > 0.18) px(g, col, Math.floor(x), Math.floor(y), 1, 2);
           x = (x + (rnd() - 0.45) * 3 + w) % w;
           y += 1 + rnd() * 2;
         }
@@ -987,7 +1073,34 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.fill();
       }
     });
-    const rFloor = rAdd(new THREE.CircleGeometry(R_IN + 0.12, 8), lam(0xffffff, { map: floorTex }), 0, 0.004, 0);
+    // the octagon, with a round hole in the middle (the sky is under it): a strip from the hole's edge out to
+    // the octagon's, UVs as a circle's would be (so the floor's inlay lands where it always did)
+    const floorGeo = new THREE.BufferGeometry();
+    {
+      const RO = R_IN + 0.12;
+      const SEG = 64; // 8 per side, so the octagon's corners are vertices
+      const fpos: number[] = [];
+      const fuv: number[] = [];
+      const fidx: number[] = [];
+      for (let i = 0; i <= SEG; i++) {
+        const th = (i / SEG) * Math.PI * 2;
+        const side = Math.floor(((th + 1e-6) / (Math.PI / 4)) % 8);
+        const ro = (RO * Math.cos(Math.PI / 8)) / Math.cos(th - (side + 0.5) * (Math.PI / 4));
+        [ro, PIT_R].forEach((rr) => {
+          const x = Math.cos(th) * rr;
+          const y = Math.sin(th) * rr;
+          fpos.push(x, y, 0);
+          fuv.push(x / (2 * RO) + 0.5, y / (2 * RO) + 0.5);
+        });
+        if (i < SEG) fidx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+      }
+      floorGeo.setAttribute('position', new THREE.Float32BufferAttribute(fpos, 3));
+      floorGeo.setAttribute('uv', new THREE.Float32BufferAttribute(fuv, 2));
+      floorGeo.setIndex(fidx);
+      floorGeo.computeVertexNormals();
+    }
+    customGeos.push(floorGeo);
+    const rFloor = rAdd(floorGeo, lam(0xffffff, { map: floorTex }), 0, 0.004, 0);
     rFloor.rotation.x = -Math.PI / 2;
     rFloor.rotation.z = Math.PI / 8;
 
@@ -1004,6 +1117,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     ];
     const faceAngles = [0, -Math.PI / 4, -Math.PI / 2, (-3 * Math.PI) / 4, Math.PI, (3 * Math.PI) / 4, Math.PI / 2, Math.PI / 4];
     const doorSlots: Array<{ group: THREE.Group; left: THREE.Group; right: THREE.Group; standIns: THREE.Mesh[] }> = [];
+    const columnSlots: Array<{ face: THREE.Group; x: number; z: number; standIn: THREE.Group }> = [];
 
     for (let fi = 0; fi < 8; fi++) {
       const info = faceInfo[fi];
@@ -1018,30 +1132,80 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         return m;
       };
       const wz = APOTHEM_IN + WT / 2;
-      const sideW = (faceW - doorW) / 2;
+      // the way in and out is an ordinary door; the year rooms get grand ones
+      const small = info.yi === -2;
+      const oW = small ? DOOR_W + 2 * DOOR_LINER : doorW;
+      const oH = small ? DOOR_H + DOOR_LINER : doorH;
+      const sideW = (faceW - oW) / 2;
       // marble either side of the opening, and over it
-      [-1, 1].forEach((sd) => fAdd(boxGeo(sideW, ROT_H, WT), marble(sideW, ROT_H), sd * (doorW / 2 + sideW / 2), ROT_H / 2, wz));
-      fAdd(boxGeo(doorW, ROT_H - doorH, WT), marble(doorW, ROT_H - doorH), 0, doorH + (ROT_H - doorH) / 2, wz);
+      [-1, 1].forEach((sd) => fAdd(boxGeo(sideW, ROT_H, WT), marble(sideW, ROT_H), sd * (oW / 2 + sideW / 2), ROT_H / 2, wz));
+      // a grand door's opening is the door's own shape: straight jambs up to the springline, then its round top
+      const arched = info.kind === 'door' && !small;
+      if (arched) {
+        const sp = new THREE.Shape();
+        sp.moveTo(-oW / 2, ARCH_SPRING);
+        for (let k = 0; k <= 40; k++) {
+          const u = (k / 40) * 2 - 1;
+          sp.lineTo(u * (oW / 2), archTop(u));
+        }
+        sp.lineTo(oW / 2, ROT_H);
+        sp.lineTo(-oW / 2, ROT_H);
+        sp.closePath();
+        const spandrel = new THREE.ExtrudeGeometry(sp, { depth: WT, bevelEnabled: false, curveSegments: 24 });
+        customGeos.push(spandrel);
+        fAdd(spandrel, marble(1, 1), 0, 0, APOTHEM_IN);
+      } else fAdd(boxGeo(oW, ROT_H - oH, WT), marble(oW, ROT_H - oH), 0, oH + (ROT_H - oH) / 2, wz);
       if (info.kind === 'sealed') fAdd(boxGeo(doorW, doorH, WT), darkMarble, 0, doorH / 2, wz);
       // a dark skirting band and a gold dado rail, stopping at the opening
-      const railSpans: Array<[number, number]> = info.kind === 'sealed' ? [[0, faceW]] : [-1, 1].map((sd) => [sd * (doorW / 2 + sideW / 2), sideW] as [number, number]);
+      const railSpans: Array<[number, number]> = info.kind === 'sealed' ? [[0, faceW]] : [-1, 1].map((sd) => [sd * (oW / 2 + sideW / 2), sideW] as [number, number]);
       railSpans.forEach(([cx, len]) => {
         fAdd(boxGeo(len, 0.32, 0.06), darkMarble, cx, 0.16, APOTHEM_IN - 0.03);
         fAdd(boxGeo(len, 0.1, 0.08), gold, cx, 1.2, APOTHEM_IN - 0.03);
       });
 
-      // a column at the vertex: marble shaft, gold base and capital
-      const vx = faceW / 2;
+      // a column at the vertex (stand-in: marble shaft, gold base and capital, until Sam's column loads)
+      // on the corner's bisector, 1.3 m in from the corner, square to it, so it stands clear of both walls (it used to
+      // poke through the back of the wall into the rooms behind)
+      const colK = 1 - 1.3 / R_IN;
+      const vx = (faceW / 2) * colK;
+      const vz = APOTHEM_IN * colK;
       const colR = 0.55;
-      fAdd(new THREE.CylinderGeometry(colR, colR, ROT_H - 1.2, 16), marble(1.2, ROT_H), vx, 0.6 + (ROT_H - 1.2) / 2, APOTHEM_IN - 0.25);
-      fAdd(boxGeo(1.4, 0.6, 1.4), gold, vx, 0.3, APOTHEM_IN - 0.25, Math.PI / 8);
-      fAdd(boxGeo(1.5, 0.6, 1.5), gold, vx, ROT_H - 0.3, APOTHEM_IN - 0.25, Math.PI / 8);
+      const colStand = new THREE.Group();
+      faceG.add(colStand);
+      [
+        fAdd(new THREE.CylinderGeometry(colR, colR, ROT_H - 1.2, 16), marble(1.2, ROT_H), vx, 0.6 + (ROT_H - 1.2) / 2, vz),
+        fAdd(boxGeo(1.2, 0.6, 1.2), gold, vx, 0.3, vz, Math.PI / 8),
+        fAdd(boxGeo(1.3, 0.6, 1.3), gold, vx, ROT_H - 0.3, vz, Math.PI / 8),
+      ].forEach((m) => colStand.add(m));
+      columnSlots.push({ face: faceG, x: vx, z: vz, standIn: colStand });
       // the cornice: a gold band and a marble ledge the dome sits on
       fAdd(boxGeo(faceW, 0.5, 0.7), gold, 0, ROT_H - 0.25, APOTHEM_IN - 0.2);
       fAdd(boxGeo(faceW + 0.4, 0.25, 1.1), marble(faceW, 0.5), 0, ROT_H + 0.12, APOTHEM_IN - 0.35);
 
       // a gold architrave round the opening, a keystone, and the plaque over it
-      if (info.kind !== 'sealed') {
+      if (small) {
+        // an ordinary door gets a slim gold casing (the joke is the size of the wall round it)
+        [-1, 1].forEach((sd) => fAdd(boxGeo(0.09, oH + 0.09, 0.08), gold, sd * (oW / 2 + 0.045), (oH + 0.09) / 2, APOTHEM_IN - 0.03));
+        fAdd(boxGeo(oW + 0.18, 0.09, 0.08), gold, 0, oH + 0.045, APOTHEM_IN - 0.03);
+      } else if (arched) {
+        // gold architrave that follows the arch, on the Rotunda side (and a slimmer one on the room side)
+        [
+          [APOTHEM_IN - 0.05, 0.14, 0.28],
+          [APOTHEM_IN + WT + 0.03, 0.07, 0.14],
+        ].forEach(([z, half, wdt]) => {
+          [-1, 1].forEach((sd) => fAdd(boxGeo(wdt, ARCH_SPRING, half * 1.4), gold, sd * (oW / 2 + wdt / 2), ARCH_SPRING / 2, z));
+          const pts: THREE.Vector3[] = [];
+          for (let k = 0; k <= 40; k++) {
+            const u = (k / 40) * 2 - 1;
+            pts.push(new THREE.Vector3(u * (oW / 2 + wdt / 2), archTop(u) + wdt / 2, z));
+          }
+          const trim = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, wdt / 2, 4, false);
+          customGeos.push(trim);
+          fAdd(trim, gold, 0, 0, 0);
+        });
+        const key = fAdd(boxGeo(0.5, 0.6, 0.3), gold, 0, archTop(0) + 0.3, APOTHEM_IN - 0.08);
+        key.rotation.z = Math.PI / 4;
+      } else if (info.kind !== 'sealed') {
         [-1, 1].forEach((sd) => fAdd(boxGeo(0.28, doorH + 0.3, 0.2), gold, sd * (doorW / 2 + 0.14), (doorH + 0.3) / 2, APOTHEM_IN - 0.05));
         fAdd(boxGeo(doorW + 0.56, 0.32, 0.22), gold, 0, doorH + 0.15, APOTHEM_IN - 0.05);
         const key = fAdd(boxGeo(0.5, 0.6, 0.3), gold, 0, doorH + 0.5, APOTHEM_IN - 0.08);
@@ -1057,23 +1221,28 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.textAlign = 'center';
         g.fillText(info.label, w / 2, 32);
       });
-      fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, doorH + 1.2, APOTHEM_IN - 0.06, Math.PI);
-      if (info.yi === -2) {
-        const outTex = canvasTexture(240, 48, (g, w, h) => {
-          px(g, '#16171f', 0, 0, w, h);
-          g.strokeStyle = '#ffd866';
-          g.lineWidth = 4;
-          g.strokeRect(3, 3, w - 6, h - 6);
-          g.fillStyle = '#ffd866';
-          g.font = 'bold 24px monospace';
+      if (info.kind === 'door' && info.yi >= 0) {
+        // the room's years in gold Roman numerals, straight over its door
+        const numTex = canvasTexture(512, 72, (g, w, h) => {
+          g.clearRect(0, 0, w, h);
+          const t = romanYears(info.label);
+          let size = 56;
+          g.font = `bold ${size}px serif`;
+          while (g.measureText(t).width > w - 20 && size > 24) g.font = `bold ${(size -= 2)}px serif`;
           g.textAlign = 'center';
-          g.fillText('THE ROTUNDA', w / 2, 32);
+          g.textBaseline = 'middle';
+          g.lineJoin = 'round';
+          g.lineWidth = 5;
+          g.strokeStyle = '#5a3c0e';
+          g.strokeText(t, w / 2, h / 2 + 2);
+          g.fillStyle = '#d9a73e';
+          g.fillText(t, w / 2, h / 2 + 2);
+          g.fillStyle = 'rgba(255, 236, 170, 0.6)';
+          g.fillText(t, w / 2 - 1, h / 2);
         });
-        fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: outTex, fog: false }), 0, doorH + 0.25, APOTHEM_IN + WT + 0.02);
-        // gold trim round the door on the hall side too
-        [-1, 1].forEach((sd) => fAdd(boxGeo(0.24, doorH, 0.12), gold, sd * (doorW / 2 + 0.12), doorH / 2, APOTHEM_IN + WT + 0.04));
-      }
-
+        const num = fAdd(planeGeo(4.4, 0.62), new THREE.MeshBasicMaterial({ map: numTex, transparent: true, fog: false }), 0, archTop(0) + 1.0, APOTHEM_IN - 0.04, Math.PI);
+        num.renderOrder = 1;
+      } else fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
       // tall hanging banners on the faces with rooms behind them
       if (info.kind === 'door' && info.yi >= 0) {
         const col = PALETTE[(info.yi * 3) % PALETTE.length];
@@ -1090,14 +1259,38 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           g.clearRect(w / 2 - 6, h - 14, 12, 14);
         });
         [-1, 1].forEach((sd) => {
-          const b = fAdd(planeGeo(1.2, 3.6), new THREE.MeshBasicMaterial({ map: banTex, transparent: true, side: THREE.DoubleSide }), sd * (doorW / 2 + 1.9), ROT_H - 2.4, APOTHEM_IN - 0.08, Math.PI);
+          // the banner's top level with the top of the door's gold arch, hanging just beside it
+          const bTop = archTop(0) + 0.28;
+          const bx = sd * (doorW / 2 + 0.28 + 0.95);
+          const b = fAdd(planeGeo(1.2, 3.6), new THREE.MeshBasicMaterial({ map: banTex, transparent: true, side: THREE.DoubleSide }), bx, bTop - 1.8, APOTHEM_IN - 0.08, Math.PI);
           b.renderOrder = 1;
-          fAdd(boxGeo(1.5, 0.08, 0.08), gold, sd * (doorW / 2 + 1.9), ROT_H - 0.58, APOTHEM_IN - 0.1);
+          fAdd(boxGeo(1.5, 0.08, 0.08), gold, bx, bTop + 0.02, APOTHEM_IN - 0.1);
         });
       }
 
+      // the way out: one ordinary door, hinged on the left, swinging into the Rotunda
+      if (small) {
+        const pivot = new THREE.Group();
+        // at the hallway face of the wall, in its frame, like every other ordinary door
+        pivot.position.set(-DOOR_W / 2, 0, APOTHEM_IN + WT - 0.05);
+        faceG.add(pivot);
+        const slab = new THREE.Mesh(boxGeo(DOOR_W - 0.02, DOOR_H, 0.06), lam(0x6e543a));
+        slab.position.set(DOOR_W / 2, DOOR_H / 2, 0);
+        pivot.add(slab);
+        standardDoor(pivot, 1, [slab]);
+        const door = { yi: info.yi, left: pivot, right: null, t: 0, target: 0 };
+        grandDoors.push(door);
+        heroToys.push({
+          obj: pivot,
+          hit: { kind: 'note', label: 'Door', lines: [] },
+          act: () => {
+            door.target = door.target ? 0 : 1;
+            sfx.knock();
+          },
+        });
+      }
       // the grand double door (closed; click it): stand-in leaves until Sam's door model lands
-      if (info.kind === 'door') {
+      else if (info.kind === 'door') {
         const group = new THREE.Group();
         group.position.set(0, 0, APOTHEM_IN + WT / 2);
         faceG.add(group);
@@ -1181,110 +1374,52 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
     }
 
-    // ---- the dome: an abstract glass mosaic of happiness. A sun bursting out of the crown, rays of warm
-    // colour swirling down, blossoms and confetti scattered through it, all in little tesserae with warm grout.
-    const glassTex = canvasTexture(1024, 512, (g, w, h) => {
-      const HAPPY = ['#ffd866', '#ffb84a', '#ff8a5c', '#ff6b8b', '#ef5dff', '#a3f7bf', '#7fd8ff', '#fff1c9'];
-      const grout = '#4a2f2a';
-      px(g, grout, 0, 0, w, h);
-      // blossoms: little flowers of colour in the field (u, v, radius in v units)
-      const blossoms = Array.from({ length: 34 }, () => ({ u: rnd(), v: 0.28 + rnd() * 0.64, r: 0.035 + rnd() * 0.04, c: Math.floor(rnd() * 3) }));
-      const ribbonAt = (u: number) => 0.62 + Math.sin(u * Math.PI * 2 * 5) * 0.05;
-      const colorAt = (u: number, v: number): string => {
-        // the sun at the crown: white-hot to gold
-        if (v < 0.09) return v < 0.05 ? '#fffbe8' : '#ffe7a0';
-        if (v < 0.13) return rnd() < 0.5 ? '#ffd866' : '#ffb84a';
-        // blossoms: petals round a golden middle
-        for (const b of blossoms) {
-          let du = Math.abs(u - b.u);
-          du = Math.min(du, 1 - du) * Math.max(0.3, Math.sin(v * Math.PI * 0.5)) * 2.6;
-          const d = Math.hypot(du, v - b.v);
-          if (d < b.r) {
-            if (d < b.r * 0.35) return '#ffd866';
-            const petal = Math.atan2(v - b.v, du) * 5;
-            return Math.cos(petal) > -0.2 ? ['#ff6b8b', '#ef5dff', '#ff8a5c'][b.c] : '#fff1c9';
-          }
-        }
-        // a rainbow ribbon waving round the dome
-        const rb = v - ribbonAt(u);
-        if (Math.abs(rb) < 0.045) return ['#ff6b8b', '#ffb84a', '#ffd866', '#a3f7bf', '#7fd8ff', '#ef5dff'][Math.min(5, Math.floor((rb + 0.045) / 0.015))];
-        // rays swirling out of the sun: alternating warm bands, cooler near the foot of the dome
-        const swirl = u * 12 + v * 2.6;
-        const band = Math.floor(swirl) % 6;
-        const warm = ['#ffd866', '#ffb84a', '#ff8a5c', '#ffd866', '#ff6b8b', '#fff1c9'];
-        const cool = ['#a3f7bf', '#7fd8ff', '#ffd866', '#a3f7bf', '#ef5dff', '#fff1c9'];
-        const pal = v < 0.55 ? warm : cool;
-        // confetti: a few odd tiles
-        if (rnd() < 0.04) return HAPPY[Math.floor(rnd() * HAPPY.length)];
-        return pal[(band + 6) % 6];
-      };
-      // tesserae: rows of little tiles, fewer per row near the crown so they stay roughly square
-      const rows = 46;
-      for (let r = 0; r < rows; r++) {
-        const v0 = r / rows;
-        const v1 = (r + 1) / rows;
-        const vm = (v0 + v1) / 2;
-        const cols = Math.max(6, Math.round(180 * Math.sin(vm * Math.PI * 0.5)));
-        const off = rnd();
-        for (let c = 0; c < cols; c++) {
-          const u0 = (c + off) / cols;
-          const u1 = (c + off + 1) / cols;
-          const um = ((u0 + u1) / 2) % 1;
-          g.fillStyle = colorAt(um, vm);
-          g.globalAlpha = 0.82 + rnd() * 0.18;
-          const x0 = (u0 % 1) * w;
-          const tw = (u1 - u0) * w;
-          const y0 = v0 * h;
-          const th = (v1 - v0) * h;
-          const jx = (rnd() - 0.5) * 1.2;
-          const jy = (rnd() - 0.5) * 1.2;
-          g.fillRect(x0 + 1 + jx, y0 + 1 + jy, Math.max(1, tw - 2), Math.max(1, th - 2));
-          // tiles crossing the seam wrap round
-          if (x0 + tw > w) g.fillRect(x0 + 1 - w + jx, y0 + 1 + jy, Math.max(1, tw - 2), Math.max(1, th - 2));
-        }
-      }
-      g.globalAlpha = 1;
-      // a gold ring where the dome meets the cornice
-      g.fillStyle = '#d9a73e';
-      g.fillRect(0, h - 8, w, 8);
-    });
-    const domeR = R_IN - 0.1;
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(domeR, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: glassTex, side: THREE.BackSide, fog: false }),
-    );
-    dome.position.set(0, ROT_H + 0.25, 0);
-    rotunda.add(dome);
-    customGeos.push(dome.geometry);
-    // gold ribs down the dome, a ring at its foot, and a lantern at the top
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const pts: THREE.Vector3[] = [];
-      for (let k = 0; k <= 16; k++) {
-        const p = (k / 16) * (Math.PI / 2);
-        pts.push(new THREE.Vector3(Math.sin(a) * Math.sin(p) * (domeR - 0.15), ROT_H + 0.25 + Math.cos(p) * (domeR - 0.15), Math.cos(a) * Math.sin(p) * (domeR - 0.15)));
-      }
-      const rib = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.09, 5), gold);
-      rotunda.add(rib);
-      customGeos.push(rib.geometry);
+    // Sam's marble column (fluted, gold capital and base) at each corner, up to the cornice
+    if (columnSlots.length) {
+      loadProp(`${import.meta.env.BASE_URL}models/props/marblecolumn.glb`, { place: { at: [0, 0], height: ROT_H - 0.5 }, tint: 0xffffff }).then((model) => {
+        if (!model || !alive) return;
+        columnSlots.forEach(({ face, x, z, standIn }) => {
+          const c = model.clone();
+          c.position.x += x;
+          c.position.z += z;
+          c.rotation.y = Math.PI / 8;
+          face.add(c);
+          standIn.visible = false;
+        });
+      });
     }
+
+    // ---- the dome: a pebble mosaic of moving water, seen from below. A sun at the crown, ripples of light,
+    // patches of blue drifting on slow currents; the whole dome cycles shallows -> open sea -> lagoon.
+    const domeR = R_IN - 0.1;
+    oceanDome = buildOceanDome(domeR, 11);
+    oceanDome.mesh.position.set(0, ROT_H + 0.25, 0);
+    rotunda.add(oceanDome.mesh);
     const footRing = new THREE.Mesh(new THREE.TorusGeometry(domeR - 0.2, 0.2, 6, 48), gold);
     footRing.rotation.x = Math.PI / 2;
     footRing.position.y = ROT_H + 0.3;
     rotunda.add(footRing);
     customGeos.push(footRing.geometry);
-    const apex = ROT_H + 0.25 + domeR;
-    const lantern = rAdd(new THREE.CylinderGeometry(1.1, 1.3, 0.8, 16), goldGlow, 0, apex - 0.55, 0);
-    customGeos.push(lantern.geometry);
 
-    // shafts of coloured light falling through the glass onto the floor
+    // shafts of sunlight falling through the water onto the floor
+    // (they fade out on the way down, so they don't fog the view across the floor to the sky)
+    const shaftFade = canvasTexture(4, 64, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, '#ffffff');
+      gr.addColorStop(0.55, '#888888');
+      gr.addColorStop(0.85, '#000000');
+      gr.addColorStop(1, '#000000');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+    });
+    shaftFade.magFilter = shaftFade.minFilter = THREE.LinearFilter;
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
       const top = new THREE.Vector3(Math.sin(a) * 6.5, ROT_H + 8, Math.cos(a) * 6.5);
       const foot = new THREE.Vector3(Math.sin(a + 0.5) * 9.2, 0.02, Math.cos(a + 0.5) * 9.2);
       const len = top.distanceTo(foot);
-      const col = new THREE.Color(PALETTE[i % PALETTE.length]);
-      const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      const col = new THREE.Color(['#bff7f0', '#7fd8ff', '#fff1c9', '#a3f7bf'][i % 4]);
+      const mat = new THREE.MeshBasicMaterial({ color: col, alphaMap: shaftFade, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.6, len, 12, 1, true), mat);
       shaft.position.copy(top).add(foot).multiplyScalar(0.5);
       shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), top.clone().sub(foot).normalize());
@@ -1298,165 +1433,22 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       shafts.push({ mat: poolMat, base: 0.22, phase: i * 1.7 + 0.4 });
     }
 
-    // ---- the sculpture: a castle made of the library. One box per game: the keep spirals up into a
-    // spire (crowned with the game you've played most), the top genres each get a turret.
-    {
-      const items = [...all].sort((a, b) => (a.genre ?? '').localeCompare(b.genre ?? '') || a.title.localeCompare(b.title));
-      const n = Math.max(1, items.length);
-      const S = Math.max(2.0, Math.min(5.5, 6 - n / 60)); // fewer games, bigger boxes (a small library still towers)
-      const bw = 0.17 * S;
-      const bh = 0.24 * S;
-      const bd = 0.05 * S;
-      const PLINTH_H = 1.9; // the castle stands on a two-tier marble drum
-      const caseMat = lam(0x2b2934);
-      const genreCount = new Map<string, StoreItem[]>();
-      items.forEach((i) => {
-        const gk = i.genre?.trim() || 'Other';
-        genreCount.set(gk, [...(genreCount.get(gk) ?? []), i]);
-      });
-      const top4 = n >= 32 ? [...genreCount.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 4) : [];
-      const turretCap = Math.max(6, Math.round(n * 0.12));
-      const inTurret = new Set<StoreItem>();
-      const turretItems = top4.map(([gk, list]) => {
-        const take = list.slice(0, turretCap);
-        take.forEach((i) => inTurret.add(i));
-        return { genre: gk, items: take };
-      });
-      const crownItem = [...items].sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
-      const keepItems = items.filter((i) => !inTurret.has(i) && i !== crownItem);
-      // cover art for the first few hundred; the rest are coloured boxes in one instanced mesh
-      let plateMesh: THREE.Mesh | null = null;
-      const MAX_COVERS = 420;
-      let covered = 0;
-      const plain: Array<{ m: THREE.Matrix4; c: THREE.Color }> = [];
-      const placeBox = (item: StoreItem, x: number, y: number, z: number, ry: number, tiltX = 0) => {
-        if (covered < MAX_COVERS) {
-          covered++;
-          const face = getCoverMat(item, 0, 0xffffff);
-          const m = rAdd(boxGeo(bw, bh, bd), [caseMat, caseMat, caseMat, caseMat, face, caseMat], x, y, z, ry);
-          m.rotation.x = tiltX;
-          heroToys.push({ obj: m, hit: { kind: 'item', item } });
-          return;
-        }
-        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(tiltX, ry, 0, 'YXZ'));
-        plain.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)), c: new THREE.Color(aisleColorByGenre.get(item.genre?.trim() ?? '') ?? 0xc9b79c) });
-      };
-
-      // the keep: a helix of boxes, tightening into a spire for its last quarter
-      const nk = Math.max(1, keepItems.length);
-      const perTurn = Math.max(9, Math.ceil((nk * bh * 1.04) / 13));
-      const rk = Math.max(1.5, (perTurn * (bw + 0.03)) / (Math.PI * 2));
-      const rise = (bh * 1.04) / perTurn;
-      keepItems.forEach((item, i) => {
-        const t = i / nk;
-        const taper = t > 0.72 ? 1 - 0.78 * ((t - 0.72) / 0.28) : 1;
-        const r = rk * taper;
-        const th = (i * Math.PI * 2) / perTurn;
-        placeBox(item, Math.sin(th) * r, PLINTH_H + bh / 2 + i * rise, Math.cos(th) * r, th);
-      });
-      const keepTop = PLINTH_H + bh + nk * rise;
-      // a dark core so the spiral reads as a solid tower
-      const coreH = PLINTH_H + nk * rise * 0.72;
-      const core = rAdd(new THREE.CylinderGeometry(rk - bd, rk - bd, coreH, 20), lam(0x1c1a22), 0, coreH / 2, 0);
-      customGeos.push(core.geometry);
-      // the crown: the game you've played the most, huge, turning, haloed, on a gold needle
-      if (crownItem) {
-        const needle = rAdd(new THREE.CylinderGeometry(0.05, 0.12, apex - 2 - keepTop, 6), gold, 0, keepTop + (apex - 2 - keepTop) / 2, 0);
-        customGeos.push(needle.geometry);
-        const face = getCoverMat(crownItem, 0, 0xffffff);
-        const cb = rAdd(boxGeo(bw * 2.4, bh * 2.4, bd * 2.4), [caseMat, caseMat, caseMat, caseMat, face, face], 0, keepTop + bh * 1.6, 0);
-        crownBox = cb;
-        heroToys.push({ obj: cb, hit: { kind: 'item', item: crownItem } });
-        const halo = rAdd(new THREE.TorusGeometry(bh * 1.8, 0.08, 6, 32), goldGlow, 0, keepTop + bh * 1.6, 0);
-        customGeos.push(halo.geometry);
-        const crownLight = new THREE.PointLight(0xffe2a0, 18, 14, 1.2);
-        crownLight.position.set(0, keepTop + bh * 1.6, 0);
-        rotunda.add(crownLight);
-        // a plate on the plinth: the one you actually played
-        const plate = canvasTexture(256, 40, (g, w, h) => {
-          px(g, '#1b1720', 0, 0, w, h);
-          g.strokeStyle = '#d9a73e';
-          g.lineWidth = 3;
-          g.strokeRect(2, 2, w - 4, h - 4);
-          g.fillStyle = '#ffd866';
-          g.font = 'bold 13px monospace';
-          g.textAlign = 'center';
-          g.fillText('ON TOP: THE ONE YOU ACTUALLY PLAYED', w / 2, 17);
-          g.fillStyle = '#f2eee4';
-          g.font = 'bold 12px monospace';
-          g.fillText(crownItem.title.toUpperCase().slice(0, 30), w / 2, 33);
-        });
-        plateMesh = rAdd(planeGeo(2.4, 0.38), new THREE.MeshBasicMaterial({ map: plate }), 0, 0.4, 0);
-      }
-      // the turrets, one per top genre, on the diagonals
-      const rt = rk + 2.4;
-      turretItems.forEach(({ genre, items: tItems }, ti) => {
-        const a = Math.PI / 4 + (ti * Math.PI) / 2;
-        const cx = Math.sin(a) * rt;
-        const cz = Math.cos(a) * rt;
-        const m = 6;
-        const tr = Math.max(0.55, (m * (bw + 0.03)) / (Math.PI * 2));
-        tItems.forEach((item, i) => {
-          const row = Math.floor(i / m);
-          const th = ((i % m) + (row % 2) * 0.5) * ((Math.PI * 2) / m);
-          placeBox(item, cx + Math.sin(th) * tr, PLINTH_H + bh / 2 + row * bh * 1.04, cz + Math.cos(th) * tr, th);
-        });
-        const th = PLINTH_H + Math.ceil(tItems.length / m) * bh * 1.04;
-        const col = aisleColorByGenre.get(genre) ?? 0xef5dff;
-        const tCore = rAdd(new THREE.CylinderGeometry(tr - bd, tr - bd, th, 12), lam(0x1c1a22), cx, th / 2, cz);
-        customGeos.push(tCore.geometry);
-        const roof = rAdd(new THREE.ConeGeometry(tr + 0.25, tr * 2.6, 12), lam(col), cx, th + tr * 1.3, cz);
-        customGeos.push(roof.geometry);
-        const fin = rAdd(new THREE.SphereGeometry(0.14, 8, 6), gold, cx, th + tr * 2.6 + 0.1, cz);
-        customGeos.push(fin.geometry);
-        const pole = rAdd(new THREE.CylinderGeometry(0.025, 0.025, 1.4, 4), gold, cx, th + tr * 2.6 + 0.8, cz);
-        customGeos.push(pole.geometry);
-        const flagTex = canvasTexture(96, 32, (g, w, h) => {
-          px(g, '#' + new THREE.Color(col).getHexString(), 0, 0, w, h);
-          g.fillStyle = '#16171f';
-          g.font = 'bold 12px monospace';
-          g.textAlign = 'center';
-          g.fillText(genre.toUpperCase().slice(0, 12), w / 2, 20);
-        });
-        const flag = rAdd(planeGeo(0.9, 0.3), new THREE.MeshBasicMaterial({ map: flagTex, side: THREE.DoubleSide }), cx + 0.45, th + tr * 2.6 + 1.3, cz, a);
-        void flag;
-      });
-      if (plain.length) {
-        const inst = new THREE.InstancedMesh(boxGeo(bw, bh, bd), lam(0xffffff), plain.length);
-        plain.forEach((p, i) => {
-          inst.setMatrixAt(i, p.m);
-          inst.setColorAt(i, p.c);
-        });
-        rotunda.add(inst);
-      }
-      // the plinth: marble drum, gold lip, the count carved round it
-      sculptR = Math.max(rk + 1.5, turretItems.length ? rt + 2.2 : 0, 5);
-      if (plateMesh) (plateMesh as THREE.Mesh).position.z = sculptR + 0.27;
-      const carve = canvasTexture(1024, 32, (g, w, h) => {
-        px(g, '#e9e2d4', 0, 0, w, h);
-        g.fillStyle = '#7c6a4a';
-        g.font = 'bold 16px monospace';
-        g.textAlign = 'center';
-        const sealedN = all.filter((i) => !i.played).length;
-        for (let i = 0; i < 4; i++) g.fillText(`HERE STAND ${all.length} GAMES · ${sealedN} STILL SEALED ·`, ((i + 0.5) / 4) * w, 22);
-      });
-      const LOW_H = 0.7;
-      const upperR = sculptR - 0.9;
-      const plinth = rAdd(new THREE.CylinderGeometry(sculptR, sculptR + 0.25, LOW_H, 48), [lam(0xffffff, { map: carve }), marble(sculptR, sculptR), darkMarble], 0, LOW_H / 2, 0);
-      customGeos.push(plinth.geometry);
-      const upper = rAdd(new THREE.CylinderGeometry(upperR, upperR + 0.1, PLINTH_H - LOW_H, 48), [marble(upperR * 2, 1.2), marble(upperR, upperR), darkMarble], 0, LOW_H + (PLINTH_H - LOW_H) / 2, 0);
-      customGeos.push(upper.geometry);
-      [
-        [sculptR, LOW_H],
-        [upperR, PLINTH_H],
-      ].forEach(([rr, yy]) => {
-        const lip = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.08, 4, 64), gold);
-        lip.rotation.x = Math.PI / 2;
-        lip.position.y = yy;
-        rotunda.add(lip);
-        customGeos.push(lip.geometry);
-      });
-    }
+    // ---- the middle: a hole in the floor with the night sky underneath, the orrery over it, jellyfish above
+    center = buildRotundaCenter({
+      items: all,
+      buckets,
+      colorOf: (item) => aisleColorByGenre.get(item.genre?.trim() ?? '') ?? 0xc9b79c,
+      pitR: PIT_R,
+      railR: RAIL_R,
+      gold,
+      domeY: ROT_H + 0.25,
+      domeR,
+      swimR: APOTHEM_IN - 3,
+      reduce: opts.reduce,
+    });
+    rotunda.add(center.group);
+    heroToys.push(...center.toys);
+    center.onStairs = (down) => stageRef.onStairs?.(down);
   }
 
   // ============================================================================
@@ -1478,35 +1470,80 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     void eFloor;
     void eCeil;
 
-    // Converging side walls along ±22.5° from APOTHEM_IN to APOTHEM_OUT
-    const sideLen = R_OUT - R_IN;
-    const midR = (R_IN + R_OUT) / 2;
-    [-1, 1].forEach((sd) => {
-      const a = sd * (Math.PI / 8);
-      const wx = Math.sin(a) * midR;
-      const wz = Math.cos(a) * midR;
-      const ry = a - sd * (Math.PI / 2); // faces inward into the Entry Wedge
-      eAdd(planeGeo(sideLen, WEDGE_H - WAINSCOT - 0.06), lam(0xffffff, { map: repeatOf(basePaint, sideLen / 1.2, 1.5) }), wx, WAINSCOT + 0.06 + (WEDGE_H - WAINSCOT - 0.06) / 2, wz, ry);
-      eAdd(planeGeo(sideLen, 0.06), lam(0xd9a73e), wx, WAINSCOT + 0.03, wz, ry);
-      eAdd(planeGeo(sideLen, WAINSCOT), lam(0xffffff, { map: repeatOf(baseWains, sideLen / 0.4, 1) }), wx, WAINSCOT / 2, wz, ry);
-    });
-    // Outer South wall (z = APOTHEM_OUT, flush with Lobby far wall!) with centered 1.6m opening
-    const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
-    const sW = (outW - 1.6) / 2;
-    [-1, 1].forEach((sd) => {
-      const cx = sd * (0.8 + sW / 2);
-      eAdd(planeGeo(sW, WEDGE_H - WAINSCOT - 0.06), lam(0xffffff, { map: repeatOf(basePaint, sW / 1.2, 1.5) }), cx, WAINSCOT + 0.06 + (WEDGE_H - WAINSCOT - 0.06) / 2, APOTHEM_OUT, Math.PI);
-      eAdd(planeGeo(sW, 0.06), lam(0xd9a73e), cx, WAINSCOT + 0.03, APOTHEM_OUT, Math.PI);
-      eAdd(planeGeo(sW, WAINSCOT), lam(0xffffff, { map: repeatOf(baseWains, sW / 0.4, 1) }), cx, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
-    });
-    eAdd(planeGeo(1.6, WEDGE_H - 2.15), lam(0xffffff, { map: repeatOf(basePaint, 1.3, 0.5) }), 0, 2.15 + (WEDGE_H - 2.15) / 2, APOTHEM_OUT, Math.PI);
+    // A plain office hallway down the middle of the wedge, from the second door to an ordinary door into the
+    // Rotunda. (The rest of the wedge is the space round it: you only glimpse it through the year rooms'
+    // folded doorways, so the hallway's walls are painted on both sides.)
+    const zIn = APOTHEM_IN + 0.3; // the Rotunda wall's outer face
+    const zOut = APOTHEM_OUT;
+    const L = zOut - zIn;
+    const zc = (zIn + zOut) / 2;
+    const H = ROOM.h;
+    const paintM = (w: number, h: number) => lam(0xffffff, { map: repeatOf(basePaint, w / 1.2, h / 1.5), side: THREE.DoubleSide });
+    const wainsM = (w: number) => lam(0xffffff, { map: repeatOf(baseWains, w / 0.4, 1), side: THREE.DoubleSide });
+    const railM = lam(0xd9a73e, { side: THREE.DoubleSide });
+    const wallSeg = (len: number, cx: number, cz: number, ry: number, y0 = 0, y1 = H) => {
+      if (len <= 0.01) return;
+      if (y1 > WAINSCOT + 0.05) eAdd(planeGeo(len, y1 - Math.max(y0, WAINSCOT + 0.05)), paintM(len, y1 - WAINSCOT), cx, (Math.max(y0, WAINSCOT + 0.05) + y1) / 2, cz, ry);
+      if (y0 < WAINSCOT) {
+        eAdd(planeGeo(len, 0.05), railM, cx, WAINSCOT + 0.025, cz, ry);
+        eAdd(planeGeo(len, WAINSCOT), wainsM(len), cx, WAINSCOT / 2, cz, ry);
+      }
+    };
+    const hf = eAdd(planeGeo(ENTRY_HALL_W, L), lam(0xffffff, { map: repeatOf(baseCarpet, ENTRY_HALL_W / ROOM.w, L / ROOM.d) }), 0, 0.006, zc);
+    hf.rotation.x = -Math.PI / 2;
+    const hc = eAdd(planeGeo(ENTRY_HALL_W, L), lam(0xffffff, { map: repeatOf(baseCeil, ENTRY_HALL_W / 0.6, L / 0.6), side: THREE.DoubleSide }), 0, H, zc);
+    hc.rotation.x = Math.PI / 2;
+    // the long walls
+    wallSeg(L, -ENTRY_HALL_W / 2, zc, Math.PI / 2);
+    wallSeg(L, ENTRY_HALL_W / 2, zc, -Math.PI / 2);
+    // the near end: painted right up to the second door's frame (in front of the vestibule's fill boards)
+    [-1, 1].forEach((sd) => wallSeg(ENTRY_HALL_W / 2 - DOOR_W / 2, sd * (DOOR_W / 2 + (ENTRY_HALL_W / 2 - DOOR_W / 2) / 2), zOut - 0.056, Math.PI));
+    eAdd(planeGeo(DOOR_W, H - DOOR_H), paintM(DOOR_W, H - DOOR_H), 0, DOOR_H + (H - DOOR_H) / 2, zOut - 0.056, Math.PI);
+    // and the second door's frame, hallway side
+    {
+      const jM = lam(0x5d646c);
+      const F = 0.065;
+      [-1, 1].forEach((sd) => eAdd(boxGeo(F, DOOR_H + F, 0.08), jM, sd * (DOOR_W / 2 + F / 2), (DOOR_H + F) / 2, zOut - 0.09));
+      eAdd(boxGeo(DOOR_W + F * 2, F, 0.08), jM, 0, DOOR_H + F / 2, zOut - 0.09);
+    }
+    // the far end: the back of the Rotunda wall, painted like the hall, round an ordinary door
+    const dw = DOOR_W;
+    const dh = DOOR_H;
+    [-1, 1].forEach((sd) => wallSeg(ENTRY_HALL_W / 2 - dw / 2, sd * (dw / 2 + (ENTRY_HALL_W / 2 - dw / 2) / 2), zIn + 0.012, 0));
+    eAdd(planeGeo(dw, H - dh), paintM(dw, H - dh), 0, dh + (H - dh) / 2, zIn + 0.012, 0);
+    // a hollow-metal frame like the Lobby's, and a small sign over it
+    {
+      const jambM = lam(0x5d646c);
+      const F = 0.065;
+      const fz = zIn + 0.05;
+      [-1, 1].forEach((sd) => {
+        eAdd(boxGeo(F, dh + F, 0.1), jambM, sd * (dw / 2 + F / 2), (dh + F) / 2, fz);
+        eAdd(boxGeo(0.025, dh + F + 0.025, 0.012), jambM, sd * (dw / 2 + F + 0.0125), (dh + F + 0.025) / 2, fz + 0.05);
+      });
+      eAdd(boxGeo(dw + F * 2, F, 0.1), jambM, 0, dh + F / 2, fz);
+      // the lining through the Rotunda wall (0.3 m of marble), so you can't see stone or daylight round the door
+      const wt = zIn - APOTHEM_IN;
+      [-1, 1].forEach((sd) => eAdd(boxGeo(DOOR_LINER, dh + DOOR_LINER, wt), jambM, sd * (dw / 2 + DOOR_LINER / 2), (dh + DOOR_LINER) / 2, APOTHEM_IN + wt / 2));
+      eAdd(boxGeo(dw + 2 * DOOR_LINER, DOOR_LINER, wt), jambM, 0, dh + DOOR_LINER / 2, APOTHEM_IN + wt / 2);
 
-    // Recessed perspective-guiding ceiling light strips funneling your gaze toward the Rotunda!
+      const signTex = canvasTexture(160, 32, (g, w, h) => {
+        px(g, '#16171f', 0, 0, w, h);
+        g.strokeStyle = '#ffd866';
+        g.lineWidth = 2;
+        g.strokeRect(2, 2, w - 4, h - 4);
+        g.fillStyle = '#ffd866';
+        g.font = 'bold 15px monospace';
+        g.textAlign = 'center';
+        g.fillText('THE ROTUNDA', w / 2, 21);
+      });
+      eAdd(planeGeo(0.9, 0.18), new THREE.MeshBasicMaterial({ map: signTex, fog: false }), 0, dh + 0.32, zIn + 0.02);
+    }
+    // fluorescent panels down the middle
     const stripM = new THREE.MeshBasicMaterial({ color: 0xfff5dc, fog: false });
-    [APOTHEM_IN + 2.5, APOTHEM_IN + 6, APOTHEM_IN + 9.5, APOTHEM_IN + 13].forEach((rz) => {
-      const t = eAdd(planeGeo(1.2, 0.45), stripM, 0, WEDGE_H - 0.01, rz);
+    for (let rz = zIn + 1.6; rz < zOut - 0.8; rz += 3.2) {
+      const t = eAdd(planeGeo(0.6, 1.2), stripM, 0, H - 0.01, rz);
       t.rotation.x = Math.PI / 2;
-    });
+    }
   }
 
   // ============================================================================
@@ -2020,6 +2057,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   };
 
   const blocked = (x: number, z: number, r: number): boolean => {
+    // down in the planetarium under the Rotunda: its own walls, nothing else
+    if (center?.isBelow()) return center.blocked(x, z - CZ, r);
     // 1. Axis-aligned prop obstacles (Lobby props, Madame Poussière, Inchworm foot, Planetarium walls)
     for (let i = 0; i < obstacles.length; i++) {
       const [x0, x1, z0, z1] = obstacles[i];
@@ -2070,11 +2109,15 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       if (!isSouthArch && !isNorthArch) return true;
     }
 
-    // the sculpture: walk round it
-    if (dist < sculptR + r) return true;
+    // the hallway to the Rotunda: its two long walls
+    if (sector === 0 && apothemDist > APOTHEM_IN + 0.3 && Math.abs(x) > ENTRY_HALL_W / 2 - r) return true;
+    // the hatch, when it's open
+    if (center?.blocked(x, z - CZ, r)) return true;
+    // the hole in the floor: you walk round the rail
+    if (dist < RAIL_R + 0.12 + r) return true;
     // Inner Rotunda octagonal wall: through a doorway only, and a grand door only once it's open
     if (Math.abs(apothemDist - APOTHEM_IN - 0.15) < 0.2 + r) {
-      if (Math.abs(localAng) >= (GRAND_DOOR_HALF - 0.12) / APOTHEM_IN) return true;
+      if (Math.abs(localAng) >= (sector === 0 ? 0.42 : GRAND_DOOR_HALF - 0.12) / APOTHEM_IN) return true;
       if (Math.abs(sector) !== 4) {
         const yi = sector === 0 ? -2 : YEAR_ANGLES.findIndex((ya) => Math.abs(wrapAngle(ya - sector * (Math.PI / 4))) < 0.01);
         const door = grandDoors.find((d) => d.yi === yi);
@@ -2131,14 +2174,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
 
   // Lighting: Ambient + 3 dynamic ceiling pool lights (Lobby / Rotunda / Current Wedge)
   scene.add(new THREE.AmbientLight(0xfff6e8, 1.25));
-  const lobbyPool = new THREE.PointLight(0xf6edd8, 5.5, 11);
+  const lobbyPool = new THREE.PointLight(0xf6edd8, 7.5, 12);
   lobbyPool.position.set(0, ROOM.h - 0.3, -BACKLOG_LOBBY_D / 2);
   scene.add(lobbyPool);
   const rotundaPool = new THREE.PointLight(0xffeec8, 34, 46, 1);
   rotundaPool.position.set(0, ROT_H + 4, CZ);
   scene.add(rotundaPool);
-  // light through the stained glass: four coloured lamps high in the dome
-  ['#ef5dff', '#5ac8fa', '#ffd866', '#a3f7bf'].forEach((c, i) => {
+  // light through the water: four sea-coloured lamps high in the dome
+  ['#7fd8ff', '#4fd1d9', '#fff1c9', '#a3f7bf'].forEach((c, i) => {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
     const l = new THREE.PointLight(c, 14, 30, 1);
     l.position.set(Math.sin(a) * 7, ROT_H + 3, CZ + Math.cos(a) * 7);
@@ -2186,7 +2229,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   camera.position.set(BACKLOG_ENTRY[0], 1.6, BACKLOG_ENTRY[1]);
   camera.lookAt(0, 1.35, -BACKLOG_LOBBY_D);
 
-  return {
+  const stageRef: BacklogStage = {
     scene,
     camera,
     year: years[0],
@@ -2203,6 +2246,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     isCheckedIn: () => checkedIn,
     reception,
     focus,
+    setBelow(b: boolean) {
+      center?.setBelow(b);
+    },
+    stairsTo(down: boolean) {
+      const at = center?.stairsTo(down) ?? { x: 0, z: 0, yaw: 0, floor: 0 };
+      return { ...at, z: at.z + CZ };
+    },
     update(dt, t) {
       if (portalCooldown > 0) portalCooldown = Math.max(0, portalCooldown - dt);
       if (hallDoorPivot && hallDoorT !== hallDoorTarget) {
@@ -2216,16 +2266,23 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
       for (const d of grandDoors) {
         if (d.t === d.target) continue;
-        // heavy doors: slow to start, slow to stop
+        if (!d.right) {
+          // an ordinary door: quick, into the Rotunda
+          d.t = d.target > d.t ? Math.min(1, d.t + dt * 2.2) : Math.max(0, d.t - dt * 2.2);
+          d.left.rotation.y = d.t * d.t * (3 - 2 * d.t) * Math.PI * 0.52;
+          continue;
+        }
+        // heavy doors: slow to start, slow to stop, into the room they lead to
         d.t = d.target > d.t ? Math.min(1, d.t + dt * 0.7) : Math.max(0, d.t - dt * 0.8);
         const e = d.t * d.t * (3 - 2 * d.t) * 1.42;
-        // into the room they lead to; the entrance swings into the rotunda
-        const sgn = d.yi === -2 ? -1 : 1;
-        d.left.rotation.y = -e * sgn;
-        d.right.rotation.y = e * sgn;
+        d.left.rotation.y = -e;
+        d.right.rotation.y = e;
       }
-      if (crownBox) crownBox.rotation.y = t * 0.6;
-      if (rotunda.visible) shafts.forEach((sh) => (sh.mat.opacity = sh.base * (0.75 + 0.25 * Math.sin(t * 0.7 + sh.phase))));
+      if (rotunda.visible) {
+        shafts.forEach((sh) => (sh.mat.opacity = sh.base * (0.75 + 0.25 * Math.sin(t * 0.7 + sh.phase))));
+        oceanDome?.update(t);
+        center?.update(dt, t);
+      }
       if (bobDoorPivot && bobDoorT !== bobDoorTarget) {
         bobDoorT = bobDoorTarget > bobDoorT ? Math.min(1, bobDoorT + dt * 1.8) : Math.max(0, bobDoorT - dt * 1.4);
         bobDoorPivot.rotation.y = bobDoorT * bobDoorT * (3 - 2 * bobDoorT) * 1.45;
@@ -2275,7 +2332,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       boxGeos.forEach((g) => g.dispose());
       planeGeos.forEach((g) => g.dispose());
       customGeos.forEach((g) => g.dispose());
+      oceanDome?.dispose();
+      center?.dispose();
       disposeScene(scene);
     },
   };
+  return stageRef;
 }
