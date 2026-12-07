@@ -12,7 +12,7 @@ import HeaderStats from './classic/HeaderStats';
 import SyncStatus from './classic/SyncStatus';
 import Ticker from './classic/Ticker';
 import HeaderSearch from './classic/HeaderSearch';
-import PhoneTabs from './classic/PhoneTabs';
+import PhoneTabs, { PhoneCorner } from './classic/PhoneTabs';
 
 /**
  * Classic v2's header, on every classic page: the logo, your three numbers, ENTER THE STORE (desktop)
@@ -66,7 +66,8 @@ const Header = ({ phoneBare = false }: { phoneBare?: boolean } = {}) => {
           {isLoading ? <div className="h-9 w-9 animate-pulse bg-[#2E352F]" /> : <UserDropdown />}
         </div>
         <div className="ml-auto flex items-center gap-2 md:hidden">
-          <MobileMenu isOpen={mobileMenuOpen} onToggle={() => setMobileMenuOpen(!mobileMenuOpen)} />
+          {/* signed in, the bottom tabs replace the menu (board PhoneToday): Zen and your card up here */}
+          {user ? <PhoneCorner /> : <MobileMenu isOpen={mobileMenuOpen} onToggle={() => setMobileMenuOpen(!mobileMenuOpen)} />}
         </div>
         <div className="w-full md:hidden">
           <HeaderStats compact />

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { OTHER_AISLE, type Inventory, type StoreItem } from '@/store/data/inventory';
 import { bcp47, canTranslate, fetchReasons, languageName, steamLanguage, translateText, type Reason } from '@/lib/steam-reasons';
 import { useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { safeStorage } from '@/lib/safe-storage';
 import { readPile, shortlist } from '@/lib/pile';
 import { Art } from './TodayPanels';
 import { PlayOrTonight } from '../PlayOrTonight';
+import { savePick } from '@/hooks/use-pick-history';
 import {
   FILTER_GROUPS,
   MOODS,
@@ -69,6 +71,7 @@ function pickLine(i: StoreItem): string {
  * repeats) are remembered in this browser. Three rerolls, and the LAST PICK strip with a line from a Steam review.
  */
 export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: string }) {
+  const queryClient = useQueryClient();
   const [phase, setPhase] = useState<Phase>('sealed');
   const [pick, setPick] = useState<StoreItem | null>(null);
   const [moods, setMoods] = useState<string[]>([]);
@@ -142,11 +145,12 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
           setPick(next);
           setPhase('open');
           setHistory(recordPick(userId, next.appId, new Date(), next.playtimeMinutes));
+          void savePick(next.appId, queryClient, userId);
         },
         reducedMotion() ? 0 : SHUFFLE_MS,
       );
     },
-    [pool, rules.noRepeats, history, userId],
+    [pool, rules.noRepeats, history, userId, queryClient],
   );
 
   const again = useCallback(() => {

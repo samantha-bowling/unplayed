@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useFullScreenMode } from '@/context/FullScreenModeContext';
+import { useProfile } from '@/hooks/use-profile';
 
 /**
  * Classic v2's phone tabs (boards PhoneToday / PhonePile / PhoneLibrary / PhoneMe): TODAY · PILE ·
@@ -45,12 +46,12 @@ export default function PhoneTabs() {
   }, [show]);
 
   if (!show) return null;
-  const me = `/u/${user.id}`;
+  const own = `/u/${user.id}`;
   const tabs = [
     { id: 'today', label: 'TODAY', to: '/', on: pathname === '/' },
     { id: 'pile', label: 'PILE', to: '/pile', on: pathname.startsWith('/pile') },
     { id: 'library', label: 'LIBRARY', to: '/library', on: pathname.startsWith('/library') },
-    { id: 'me', label: 'ME', to: me, on: pathname === me || pathname.startsWith('/me') },
+    { id: 'me', label: 'ME', to: '/me', on: pathname === '/me' || pathname === own },
   ];
   return (
     <nav
@@ -72,5 +73,35 @@ export default function PhoneTabs() {
         </Link>
       ))}
     </nav>
+  );
+}
+
+/**
+ * The top-right corner of the phone header, signed in (board PhoneToday): ZEN (the full-screen shelf,
+ * on Today) and your avatar to Me. The hamburger menu is gone for members; the tabs and Me cover it.
+ */
+export function PhoneCorner() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { enterFullScreenMode } = useFullScreenMode();
+  const { profile } = useProfile();
+  const name = (profile?.steam_name || profile?.profile_username || 'ME').trim();
+  const zen = () => {
+    if (pathname !== '/') navigate('/');
+    enterFullScreenMode('library');
+  };
+  return (
+    <>
+      <button onClick={zen} aria-label="Zen: just the shelf" className="grid h-11 place-items-center border-[3px] border-[#2E352F] bg-[#0B0C0B] px-2.5 font-pixel text-[9px] text-[#A8B2A8] hover:text-unplayed-mint">
+        ZEN
+      </button>
+      <Link to="/me" aria-label="Me: your card and account" className="block h-11 w-11 overflow-hidden border-[3px] border-black bg-[#2E352F] shadow-[2px_2px_0_#000]">
+        {profile?.steam_avatar ? (
+          <img src={profile.steam_avatar} alt="" className="h-full w-full object-cover [image-rendering:pixelated]" />
+        ) : (
+          <span className="grid h-full w-full place-items-center font-pixel text-[9px] text-unplayed-amber">{name.slice(0, 2).toUpperCase()}</span>
+        )}
+      </Link>
+    </>
   );
 }
