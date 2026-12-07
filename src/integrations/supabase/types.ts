@@ -187,6 +187,7 @@ export type Database = {
           filters: Json | null
           game_id: number
           id: string
+          minutes_at_pick: number | null
           picked_at: string
           user_id: string
         }
@@ -195,6 +196,7 @@ export type Database = {
           filters?: Json | null
           game_id: number
           id?: string
+          minutes_at_pick?: number | null
           picked_at?: string
           user_id: string
         }
@@ -202,6 +204,7 @@ export type Database = {
           filters?: Json | null
           game_id?: number
           id?: string
+          minutes_at_pick?: number | null
           picked_at?: string
           user_id?: string
         }
@@ -1224,6 +1227,7 @@ export type Database = {
           playtime_minutes: number
         }[]
       }
+      save_pick: { Args: { p_game_id: number }; Returns: boolean }
       get_floor_totals: {
         Args: Record<PropertyKey, never>
         Returns: {

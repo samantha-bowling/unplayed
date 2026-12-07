@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
-import { useUserGames } from '@/hooks/use-user-games';
+import { useMyMembership, useCardSnapshot } from '@/hooks/use-card-snapshot';
 import { useUserMetrics } from '@/hooks/use-user-metrics';
 import { useMetricsRefresh } from '@/hooks/useMetricsRefresh';
 import { queryKeys } from '@/hooks/use-query-keys';
@@ -12,13 +12,9 @@ import { getImportState, startImport, subscribeImport } from '@/lib/library-impo
 import { PROFILE_BADGES, type ProfileBadgeType } from '@/lib/profile-badges';
 import { ANIMATION_PACKS } from '@/lib/profile-animation-packs';
 import { MAX_BADGES, TAGLINE_MAX, providerLabel, sameSettings, settingsFrom, settingsPatch, shareLinks, toggleBadge, withFeatured, type MemberSettings } from '@/lib/member-file';
-import { buildInventory } from '@/store/data/inventory';
-import { buildMembership, type Membership } from '@/store/lib/membership';
+import type { Membership } from '@/store/lib/membership';
 import { drawCard, H, SIGNATURE_FONT, W } from '@/store/ui/cardArt';
 import { CARD_THEMES } from '@/lib/card-themes';
-import { sameSnapshot, toSnapshot } from '@/lib/card-snapshot';
-import { supabase } from '@/integrations/supabase/client';
-import type { Json } from '@/integrations/supabase/types';
 import AccountDeletionModal from '@/components/AccountDeletionModal';
 import SteamLoader from '@/components/SteamLoader';
 import { Label, PageTitle, TabPanel } from '../parts';
@@ -36,26 +32,9 @@ const LB_LABEL: Record<string, string> = { public: 'PUBLIC', anonymous: 'ANON', 
 
 export default function ClassicMember() {
   const { user } = useAuth();
-  const { profile, isLoading } = useProfile();
-  const { data: rows, isLoading: rowsLoading } = useUserGames();
-  const inv = useMemo(() => buildInventory(rows ?? []), [rows]);
+  const { profile, isLoading, inv, rowsLoading, membership } = useMyMembership();
   // CARD THEME repaints the card as you click, before SAVE
   const [previewTheme, setPreviewTheme] = useState<string | null>(null);
-  const membership = useMemo(
-    () =>
-      user && inv.owned
-        ? buildMembership(inv, {
-            id: user.id,
-            name: profile?.steam_name || profile?.profile_username,
-            photoUrl: profile?.steam_avatar,
-            tagline: profile?.profile_tagline,
-            createdAt: profile?.created_at,
-            publicProfile: profile?.profile_visibility !== 'private',
-            theme: profile?.profile_theme,
-          })
-        : null,
-    [inv, user, profile],
-  );
   const shown = useMemo(() => (membership && previewTheme ? { ...membership, theme: previewTheme } : membership), [membership, previewTheme]);
   useCardSnapshot(membership, profile?.profile_theme, profile?.public_card);
   const url = user ? `${window.location.origin}/u/${user.id}` : '';
@@ -126,31 +105,6 @@ export default function ClassicMember() {
       </main>
     </div>
   );
-}
-
-/**
- * Saves the card snapshot (`users.public_card`) so visitors see the same card: when this page has a
- * card to draw and it differs from the saved one. Quiet: before the column exists (runbook
- * docs/runbooks/public-card-2026-12.md) the save just fails and nothing shows.
- */
-function useCardSnapshot(membership: Membership | null, theme: string | null | undefined, saved: unknown) {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-  const tried = useRef<string | null>(null);
-  useEffect(() => {
-    if (!user || !membership) return;
-    const next = toSnapshot({ ...membership, theme }, theme || 'dust_tier');
-    if (sameSnapshot(saved, next)) return;
-    const key = JSON.stringify(next);
-    if (tried.current === key) return;
-    // after a short pause, so a burst of re-renders saves once; one attempt per distinct card
-    const t = window.setTimeout(async () => {
-      tried.current = key;
-      const { error } = await supabase.from('users').update({ public_card: next as unknown as Json }).eq('id', user.id);
-      if (!error) queryClient.setQueryData(['profile', user.id], (old: Record<string, unknown> | undefined) => (old ? { ...old, public_card: next } : old));
-    }, 1500);
-    return () => window.clearTimeout(t);
-  }, [user, membership, theme, saved, queryClient]);
 }
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
