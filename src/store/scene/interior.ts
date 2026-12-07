@@ -1622,8 +1622,11 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) px(g, bars[(r * 4 + c * 3) % bars.length], 1 + c * 4, 1 + r * 4 + (c % 2), 3, 3);
   });
   // Sam's snack rack, countertop size, toward the door end of the counter: in from the edge with counter
-  // all round it, angled a little toward the door so it catches you on the way in (the candy box stands in)
-  const SNACKS = { x: 3.92, z: -1.6, ry: -Math.PI / 2 + 0.45 };
+  // all round it, its front (model +Z) turned to face you where you stand at the POS to check out
+  // (the candy box stands in)
+  const CHECKOUT = { x: 2.9, z: -3.4 }; // the customer's side of the counter, in front of the POS
+  const SNACKS = { x: 3.92, z: -1.6, ry: 0 };
+  SNACKS.ry = Math.atan2(CHECKOUT.x - SNACKS.x, CHECKOUT.z - SNACKS.z);
   const candyBox = box(0.12, 0.24, 0.3, [lam(0x2a2a2a), lam(0xffffff, { map: candyTex }), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a)], SNACKS.x, 1.23, SNACKS.z, SNACKS.ry + Math.PI / 2);
   // Its texture was cut to 128px offline and it takes extra vertex wobble here, so the generator's
   // nonsense labels read as colour only.
