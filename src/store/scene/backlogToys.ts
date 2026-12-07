@@ -56,6 +56,8 @@ export interface ToyOptions {
   ring?: { cx: number; cz: number; r: number; sectorAngles: number[] };
   /** Optional explicit Planetarium threshold (center x, far wall z). */
   planetariumAt?: { backZ: number; doorX: number };
+  /** No planetarium past the last year (the Backlog ends somewhere else). */
+  noPlanetarium?: boolean;
 }
 
 /** The intercom barely reaches back here. */
@@ -586,178 +588,181 @@ export function addBacklogToys(o: ToyOptions) {
     toys.push(coin);
   }
 
-  // ---- the planetarium: past the last year, a short dark passage into a round room under a dome.
-  // The dome is your library as a night sky (the Genre Galaxy: a star per game, a constellation per
-  // genre, played games bright by hours), the coin-op viewer stands in the middle for a closer look,
-  // and the door on the far side says EXIT. It lets you out at the front of the store.
-  const PR = 4.2; // the room's radius
-  const WALL_H = 2.2;
-  const PASSAGE = 0.9;
-  const backZ = o.planetariumAt ? o.planetariumAt.backZ : zOff - N * o.roomDepth; // the last room's far wall
-  const doorX = o.planetariumAt ? o.planetariumAt.doorX : o.lane.x;
-  const edgeAt = Math.sqrt(PR * PR - doorX * doorX); // how far the circle's edge is from its centre, in line with the doorway
-  const centre = new THREE.Vector3(0, 0, backZ - PASSAGE - edgeAt);
-  const extraDepth = PASSAGE + edgeAt + PR + 0.1;
+  let extraDepth = 0;
   const dome = new THREE.Group();
-  rooms[0].parent!.add(dome);
-  const dark = (c: number) => new THREE.MeshBasicMaterial({ color: c, fog: false });
-  {
-    // the passage: dark walls and ceiling, a floor that carries on
-    const pz = backZ - PASSAGE / 2;
-    const floorP = mesh(new THREE.PlaneGeometry(1.3, PASSAGE + 0.4), dark(0x15142a), dome, doorX, 0.002, pz - 0.2);
-    floorP.rotation.x = -Math.PI / 2;
-    [-1, 1].forEach((sd) => {
-      const w = mesh(new THREE.PlaneGeometry(PASSAGE + 0.3, 2.1), dark(0x1b1a33), dome, doorX + sd * 0.65, 1.05, pz - 0.15);
-      w.rotation.y = -sd * Math.PI / 2;
-      o.obstacles.push([doorX + sd * 0.65 - (sd > 0 ? 0 : 0.3), doorX + sd * 0.65 + (sd > 0 ? 0.3 : 0), backZ - PASSAGE - 0.3, backZ]);
-    });
-    const ceilP = mesh(new THREE.PlaneGeometry(1.3, PASSAGE + 0.3), dark(0x0e0d1e), dome, doorX, 2.1, pz - 0.15);
-    ceilP.rotation.x = Math.PI / 2;
-    // the last room's far wall is solid either side of the doorway
-    o.obstacles.push([-5, doorX - 0.6, backZ - 0.06, backZ + 0.06], [doorX + 0.6, 5, backZ - 0.06, backZ + 0.06]);
-
-    // the round room: a carpeted floor, a low wall with the store's pink stripe, then the dome
-    const floor = mesh(new THREE.CircleGeometry(PR, 40), dark(0x1d1a36), dome, centre.x, 0.003, centre.z);
-    floor.rotation.x = -Math.PI / 2;
-    const gapAt = Math.atan2(doorX, edgeAt);
-    const gapHalf = Math.asin(0.68 / PR);
-    const wall = new THREE.Mesh(new THREE.CylinderGeometry(PR, PR, WALL_H, 48, 1, true, gapAt + gapHalf, Math.PI * 2 - gapHalf * 2), new THREE.MeshBasicMaterial({ color: 0x232042, side: THREE.BackSide, fog: false }));
-    wall.position.set(centre.x, WALL_H / 2, centre.z);
-    dome.add(wall);
-    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(PR - 0.01, PR - 0.01, 0.06, 48, 1, true, gapAt + gapHalf, Math.PI * 2 - gapHalf * 2), new THREE.MeshBasicMaterial({ color: 0x7a2a8a, side: THREE.BackSide, fog: false }));
-    stripe.position.set(centre.x, 0.95, centre.z);
-    dome.add(stripe);
-    // above the passage's mouth, the wall carries on (a lintel)
-    const lintel = mesh(new THREE.PlaneGeometry(1.36, WALL_H - 2.1), dark(0x232042), dome, doorX, 2.15, backZ - PASSAGE);
-    lintel.rotation.y = Math.PI;
-    // the curve, as walls you can't walk through
-    for (let i = 0; i < 40; i++) {
-      const t = (i / 40) * Math.PI * 2;
-      if (Math.abs(Math.atan2(Math.sin(t - gapAt), Math.cos(t - gapAt))) < gapHalf + 0.05) continue;
-      const x = centre.x + Math.sin(t) * (PR + 0.25);
-      const z = centre.z + Math.cos(t) * (PR + 0.25);
-      o.obstacles.push([x - 0.45, x + 0.45, z - 0.45, z + 0.45]);
-    }
-
-    // the sky: the galaxy, mapped onto the dome from the zenith out
-    const sky = galaxy(o.inventory);
-    const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
-    const W = 1024;
-    const H = 256;
-    const skyTex = canvasTexture(W, H, (g, w, h) => {
-      const grad = g.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, '#070612');
-      grad.addColorStop(1, '#1a1636');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 900; i++) px(g, rnd() > 0.85 ? '#5a5a8a' : '#2e2c52', Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1);
-      const maxR = Math.max(0.01, ...sky.stars.map((st) => Math.hypot(st.x, st.y)));
-      const at = (x: number, y: number) => {
-        const r = Math.hypot(x, y) / maxR; // 0 zenith .. 1 near the horizon
-        const th = (Math.atan2(y, x) / (Math.PI * 2) + 1) % 1;
-        return [th * w, (0.08 + r * 0.8) * h] as const;
-      };
-      sky.constellations.forEach((cn) => {
-        const mine = sky.stars.filter((st) => st.item.genre === cn.genre).sort((a, b) => b.bright - a.bright).slice(0, 6);
-        g.strokeStyle = hex(cn.color) + '66';
-        g.lineWidth = 1;
-        g.beginPath();
-        mine.forEach((st, i) => {
-          const [x, y] = at(st.x, st.y);
-          if (i) g.lineTo(x, y);
-          else g.moveTo(x, y);
-        });
-        g.stroke();
-        const [lx, ly] = at(cn.x, cn.y);
-        g.fillStyle = hex(cn.color);
-        g.font = 'bold 9px monospace';
-        g.textAlign = 'center';
-        g.fillText(cn.genre.toUpperCase(), lx, Math.max(10, ly - 10));
+  if (!o.noPlanetarium) {
+    // ---- the planetarium: past the last year, a short dark passage into a round room under a dome.
+    // The dome is your library as a night sky (the Genre Galaxy: a star per game, a constellation per
+    // genre, played games bright by hours), the coin-op viewer stands in the middle for a closer look,
+    // and the door on the far side says EXIT. It lets you out at the front of the store.
+    const PR = 4.2; // the room's radius
+    const WALL_H = 2.2;
+    const PASSAGE = 0.9;
+    const backZ = o.planetariumAt ? o.planetariumAt.backZ : zOff - N * o.roomDepth; // the last room's far wall
+    const doorX = o.planetariumAt ? o.planetariumAt.doorX : o.lane.x;
+    const edgeAt = Math.sqrt(PR * PR - doorX * doorX); // how far the circle's edge is from its centre, in line with the doorway
+    const centre = new THREE.Vector3(0, 0, backZ - PASSAGE - edgeAt);
+    extraDepth = PASSAGE + edgeAt + PR + 0.1;
+    rooms[0].parent!.add(dome);
+    const dark = (c: number) => new THREE.MeshBasicMaterial({ color: c, fog: false });
+    {
+      // the passage: dark walls and ceiling, a floor that carries on
+      const pz = backZ - PASSAGE / 2;
+      const floorP = mesh(new THREE.PlaneGeometry(1.3, PASSAGE + 0.4), dark(0x15142a), dome, doorX, 0.002, pz - 0.2);
+      floorP.rotation.x = -Math.PI / 2;
+      [-1, 1].forEach((sd) => {
+        const w = mesh(new THREE.PlaneGeometry(PASSAGE + 0.3, 2.1), dark(0x1b1a33), dome, doorX + sd * 0.65, 1.05, pz - 0.15);
+        w.rotation.y = -sd * Math.PI / 2;
+        o.obstacles.push([doorX + sd * 0.65 - (sd > 0 ? 0 : 0.3), doorX + sd * 0.65 + (sd > 0 ? 0.3 : 0), backZ - PASSAGE - 0.3, backZ]);
       });
-      sky.stars.forEach((st) => {
-        const [x, y] = at(st.x, st.y);
-        const r = 1 + Math.round(st.bright * 3);
-        g.globalAlpha = 0.35 + st.bright * 0.65;
-        g.fillStyle = hex(st.color);
-        g.fillRect(Math.round(x - r / 2), Math.round(y - r / 2), r, r);
-        if (st.bright > 0.6) {
-          g.globalAlpha = 0.25;
-          g.fillRect(Math.round(x - r), Math.round(y - r), r * 2, r * 2);
-        }
-      });
-      g.globalAlpha = 1;
-    });
-    // seen from inside, so mirrored, or the writing reads backwards
-    skyTex.wrapS = THREE.RepeatWrapping;
-    skyTex.repeat.x = -1;
-    const sphere = new THREE.Mesh(new THREE.SphereGeometry(PR, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false }));
-    sphere.scale.y = 0.55;
-    sphere.position.set(centre.x, WALL_H, centre.z);
-    dome.add(sphere);
-    toys.push({ obj: sphere, hit: { kind: 'note', label: 'The dome', lines: [faint("That's your library up there."), faint(`${sky.stars.length} stars. The bright ones you've played.`)] } });
+      const ceilP = mesh(new THREE.PlaneGeometry(1.3, PASSAGE + 0.3), dark(0x0e0d1e), dome, doorX, 2.1, pz - 0.15);
+      ceilP.rotation.x = Math.PI / 2;
+      // the last room's far wall is solid either side of the doorway
+      o.obstacles.push([-5, doorX - 0.6, backZ - 0.06, backZ + 0.06], [doorX + 0.6, 5, backZ - 0.06, backZ + 0.06]);
 
-    // the viewer, in the middle, aimed at the far side of the sky
-    const holder = new THREE.Group();
-    holder.position.set(centre.x + 0.6, 0, centre.z + 0.4);
-    holder.rotation.y = Math.PI;
-    dome.add(holder);
-    o.obstacles.push([holder.position.x - 0.32, holder.position.x + 0.32, holder.position.z - 0.32, holder.position.z + 0.32]);
-    const standIn = new THREE.Group();
-    holder.add(standIn);
-    const steel = lam(0x5a6a7a);
-    mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.06, 10), steel, standIn, 0, 0.03, 0);
-    mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.05, 8), steel, standIn, 0, 0.55, 0);
-    const headG = new THREE.Group();
-    headG.position.set(0, 1.18, 0);
-    headG.rotation.x = 0.18;
-    standIn.add(headG);
-    mesh(new THREE.BoxGeometry(0.36, 0.2, 0.3), lam(0x7ab8ff), headG);
-    mesh(new THREE.BoxGeometry(0.12, 0.14, 0.08), lam(0xffd866), standIn, 0, 0.9, -0.06);
-    model('towerviewer', holder, standIn, 1.45, Math.PI); // its eyepieces are its front: toward you
-    // a little light on it, or it's a silhouette
-    const spot = new THREE.PointLight(0xc8c8ff, 2.2, 3.2);
-    spot.position.set(holder.position.x, 2.4, holder.position.z + 0.6);
-    dome.add(spot);
-    toys.push({ obj: holder, hit: { kind: 'telescope' } });
+      // the round room: a carpeted floor, a low wall with the store's pink stripe, then the dome
+      const floor = mesh(new THREE.CircleGeometry(PR, 40), dark(0x1d1a36), dome, centre.x, 0.003, centre.z);
+      floor.rotation.x = -Math.PI / 2;
+      const gapAt = Math.atan2(doorX, edgeAt);
+      const gapHalf = Math.asin(0.68 / PR);
+      const wall = new THREE.Mesh(new THREE.CylinderGeometry(PR, PR, WALL_H, 48, 1, true, gapAt + gapHalf, Math.PI * 2 - gapHalf * 2), new THREE.MeshBasicMaterial({ color: 0x232042, side: THREE.BackSide, fog: false }));
+      wall.position.set(centre.x, WALL_H / 2, centre.z);
+      dome.add(wall);
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(PR - 0.01, PR - 0.01, 0.06, 48, 1, true, gapAt + gapHalf, Math.PI * 2 - gapHalf * 2), new THREE.MeshBasicMaterial({ color: 0x7a2a8a, side: THREE.BackSide, fog: false }));
+      stripe.position.set(centre.x, 0.95, centre.z);
+      dome.add(stripe);
+      // above the passage's mouth, the wall carries on (a lintel)
+      const lintel = mesh(new THREE.PlaneGeometry(1.36, WALL_H - 2.1), dark(0x232042), dome, doorX, 2.15, backZ - PASSAGE);
+      lintel.rotation.y = Math.PI;
+      // the curve, as walls you can't walk through
+      for (let i = 0; i < 40; i++) {
+        const t = (i / 40) * Math.PI * 2;
+        if (Math.abs(Math.atan2(Math.sin(t - gapAt), Math.cos(t - gapAt))) < gapHalf + 0.05) continue;
+        const x = centre.x + Math.sin(t) * (PR + 0.25);
+        const z = centre.z + Math.cos(t) * (PR + 0.25);
+        o.obstacles.push([x - 0.45, x + 0.45, z - 0.45, z + 0.45]);
+      }
 
-    // EXIT, on the far side: a fire door in the curve. Click it or walk into it.
-    const exitAt = gapAt + Math.PI;
-    const ex = centre.x + Math.sin(exitAt) * (PR - 0.04);
-    const ez = centre.z + Math.cos(exitAt) * (PR - 0.04);
-    const door = new THREE.Group();
-    door.position.set(ex, 0, ez);
-    door.rotation.y = exitAt + Math.PI; // facing the middle
-    dome.add(door);
-    const doorStand = new THREE.Group();
-    door.add(doorStand);
-    mesh(new THREE.BoxGeometry(1.0, 2.1, 0.06), new THREE.MeshBasicMaterial({ color: 0x4a5060, fog: false }), doorStand, 0, 1.05, 0);
-    mesh(new THREE.BoxGeometry(0.8, 0.06, 0.06), new THREE.MeshBasicMaterial({ color: 0xb9bfc7, fog: false }), doorStand, 0, 1.0, 0.06);
-    mesh(new THREE.BoxGeometry(1.16, 2.2, 0.04), new THREE.MeshBasicMaterial({ color: 0x14132a, fog: false }), door, 0, 1.1, -0.03);
-    model('door-emergency', door, doorStand, 2.1);
-    const doorLight = new THREE.PointLight(0x46ff8a, 1.2, 2.6);
-    doorLight.position.set(0, 2.2, 0.5);
-    door.add(doorLight);
-    const sign = mesh(
-      new THREE.PlaneGeometry(0.5, 0.18),
-      new THREE.MeshBasicMaterial({
-        fog: false,
-        map: canvasTexture(64, 22, (g, w, h) => {
-          px(g, '#0b1b0e', 0, 0, w, h);
-          g.fillStyle = '#46ff8a';
-          g.font = 'bold 14px monospace';
+      // the sky: the galaxy, mapped onto the dome from the zenith out
+      const sky = galaxy(o.inventory);
+      const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+      const W = 1024;
+      const H = 256;
+      const skyTex = canvasTexture(W, H, (g, w, h) => {
+        const grad = g.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, '#070612');
+        grad.addColorStop(1, '#1a1636');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 900; i++) px(g, rnd() > 0.85 ? '#5a5a8a' : '#2e2c52', Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1);
+        const maxR = Math.max(0.01, ...sky.stars.map((st) => Math.hypot(st.x, st.y)));
+        const at = (x: number, y: number) => {
+          const r = Math.hypot(x, y) / maxR; // 0 zenith .. 1 near the horizon
+          const th = (Math.atan2(y, x) / (Math.PI * 2) + 1) % 1;
+          return [th * w, (0.08 + r * 0.8) * h] as const;
+        };
+        sky.constellations.forEach((cn) => {
+          const mine = sky.stars.filter((st) => st.item.genre === cn.genre).sort((a, b) => b.bright - a.bright).slice(0, 6);
+          g.strokeStyle = hex(cn.color) + '66';
+          g.lineWidth = 1;
+          g.beginPath();
+          mine.forEach((st, i) => {
+            const [x, y] = at(st.x, st.y);
+            if (i) g.lineTo(x, y);
+            else g.moveTo(x, y);
+          });
+          g.stroke();
+          const [lx, ly] = at(cn.x, cn.y);
+          g.fillStyle = hex(cn.color);
+          g.font = 'bold 9px monospace';
           g.textAlign = 'center';
-          g.textBaseline = 'middle';
-          g.fillText('EXIT', w / 2, h / 2 + 1);
+          g.fillText(cn.genre.toUpperCase(), lx, Math.max(10, ly - 10));
+        });
+        sky.stars.forEach((st) => {
+          const [x, y] = at(st.x, st.y);
+          const r = 1 + Math.round(st.bright * 3);
+          g.globalAlpha = 0.35 + st.bright * 0.65;
+          g.fillStyle = hex(st.color);
+          g.fillRect(Math.round(x - r / 2), Math.round(y - r / 2), r, r);
+          if (st.bright > 0.6) {
+            g.globalAlpha = 0.25;
+            g.fillRect(Math.round(x - r), Math.round(y - r), r * 2, r * 2);
+          }
+        });
+        g.globalAlpha = 1;
+      });
+      // seen from inside, so mirrored, or the writing reads backwards
+      skyTex.wrapS = THREE.RepeatWrapping;
+      skyTex.repeat.x = -1;
+      const sphere = new THREE.Mesh(new THREE.SphereGeometry(PR, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false }));
+      sphere.scale.y = 0.55;
+      sphere.position.set(centre.x, WALL_H, centre.z);
+      dome.add(sphere);
+      toys.push({ obj: sphere, hit: { kind: 'note', label: 'The dome', lines: [faint("That's your library up there."), faint(`${sky.stars.length} stars. The bright ones you've played.`)] } });
+
+      // the viewer, in the middle, aimed at the far side of the sky
+      const holder = new THREE.Group();
+      holder.position.set(centre.x + 0.6, 0, centre.z + 0.4);
+      holder.rotation.y = Math.PI;
+      dome.add(holder);
+      o.obstacles.push([holder.position.x - 0.32, holder.position.x + 0.32, holder.position.z - 0.32, holder.position.z + 0.32]);
+      const standIn = new THREE.Group();
+      holder.add(standIn);
+      const steel = lam(0x5a6a7a);
+      mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.06, 10), steel, standIn, 0, 0.03, 0);
+      mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.05, 8), steel, standIn, 0, 0.55, 0);
+      const headG = new THREE.Group();
+      headG.position.set(0, 1.18, 0);
+      headG.rotation.x = 0.18;
+      standIn.add(headG);
+      mesh(new THREE.BoxGeometry(0.36, 0.2, 0.3), lam(0x7ab8ff), headG);
+      mesh(new THREE.BoxGeometry(0.12, 0.14, 0.08), lam(0xffd866), standIn, 0, 0.9, -0.06);
+      model('towerviewer', holder, standIn, 1.45, Math.PI); // its eyepieces are its front: toward you
+      // a little light on it, or it's a silhouette
+      const spot = new THREE.PointLight(0xc8c8ff, 2.2, 3.2);
+      spot.position.set(holder.position.x, 2.4, holder.position.z + 0.6);
+      dome.add(spot);
+      toys.push({ obj: holder, hit: { kind: 'telescope' } });
+
+      // EXIT, on the far side: a fire door in the curve. Click it or walk into it.
+      const exitAt = gapAt + Math.PI;
+      const ex = centre.x + Math.sin(exitAt) * (PR - 0.04);
+      const ez = centre.z + Math.cos(exitAt) * (PR - 0.04);
+      const door = new THREE.Group();
+      door.position.set(ex, 0, ez);
+      door.rotation.y = exitAt + Math.PI; // facing the middle
+      dome.add(door);
+      const doorStand = new THREE.Group();
+      door.add(doorStand);
+      mesh(new THREE.BoxGeometry(1.0, 2.1, 0.06), new THREE.MeshBasicMaterial({ color: 0x4a5060, fog: false }), doorStand, 0, 1.05, 0);
+      mesh(new THREE.BoxGeometry(0.8, 0.06, 0.06), new THREE.MeshBasicMaterial({ color: 0xb9bfc7, fog: false }), doorStand, 0, 1.0, 0.06);
+      mesh(new THREE.BoxGeometry(1.16, 2.2, 0.04), new THREE.MeshBasicMaterial({ color: 0x14132a, fog: false }), door, 0, 1.1, -0.03);
+      model('door-emergency', door, doorStand, 2.1);
+      const doorLight = new THREE.PointLight(0x46ff8a, 1.2, 2.6);
+      doorLight.position.set(0, 2.2, 0.5);
+      door.add(doorLight);
+      const sign = mesh(
+        new THREE.PlaneGeometry(0.5, 0.18),
+        new THREE.MeshBasicMaterial({
+          fog: false,
+          map: canvasTexture(64, 22, (g, w, h) => {
+            px(g, '#0b1b0e', 0, 0, w, h);
+            g.fillStyle = '#46ff8a';
+            g.font = 'bold 14px monospace';
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillText('EXIT', w / 2, h / 2 + 1);
+          }),
         }),
-      }),
-      door,
-      0,
-      2.3,
-      0.04,
-    );
-    toys.push({ obj: door, hit: { kind: 'front-exit' } });
-    toys.push({ obj: sign, hit: { kind: 'front-exit' } });
-    exitPoint.set(ex, ez);
+        door,
+        0,
+        2.3,
+        0.04,
+      );
+      toys.push({ obj: door, hit: { kind: 'front-exit' } });
+      toys.push({ obj: sign, hit: { kind: 'front-exit' } });
+      exitPoint.set(ex, ez);
+    }
   }
 
   return {

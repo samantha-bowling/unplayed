@@ -900,7 +900,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         ['MADAME POUSSIERE', 'LOBBY'],
         ['LIBRARY ROTUNDA', 'CENTER'],
         ...years.map((y, idx) => [`WEDGE ${y}`, idx === 0 ? 'RECV' : idx < Math.ceil(N * 0.65) ? 'CLRN' : 'VAULT'] as [string, string]),
-        ['PLANETARIUM', 'NORTH'],
+        ['PLANETARIUM', 'BELOW'],
       ];
       rows.slice(0, 9).forEach(([l, r], i) => {
         const yy = 62 + i * 14.5;
@@ -1109,10 +1109,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const doorW = GRAND_DOOR_HALF * 2;
     const doorH = GRAND_DOOR_H;
     const WT = 0.3; // wall thickness
-    const faceInfo: Array<{ label: string; accent: string; kind: 'arch' | 'door' | 'sealed'; yi: number }> = [
-      { label: 'THE WAY OUT', accent: '#d8ceb8', kind: 'door', yi: -2 }, // the last door from the long hall
+    const faceInfo: Array<{ label: string; accent: string; kind: 'arch' | 'door' | 'sealed' | 'exit'; yi: number }> = [
+      { label: 'THE LOBBY', accent: '#d8ceb8', kind: 'door', yi: -2 }, // back down the hallway to the Lobby
       ...[0, 1, 2].map((i) => ({ label: years[i] ?? 'SEALED', accent: years[i] ? '#ffd866' : '#6c6878', kind: (i < N ? 'door' : 'sealed') as 'door' | 'sealed', yi: i })),
-      { label: 'PLANETARIUM', accent: '#5ac8fa', kind: 'arch', yi: -1 },
+      // the end of the Backlog: an ordinary fire door out to the front of the store
+      { label: 'EXIT', accent: '#46ff8a', kind: 'exit', yi: -3 },
       ...[3, 4, 5].map((i) => ({ label: years[i] ?? 'SEALED', accent: years[i] ? '#ffd866' : '#6c6878', kind: (i < N ? 'door' : 'sealed') as 'door' | 'sealed', yi: i })),
     ];
     const faceAngles = [0, -Math.PI / 4, -Math.PI / 2, (-3 * Math.PI) / 4, Math.PI, (3 * Math.PI) / 4, Math.PI / 2, Math.PI / 4];
@@ -1133,7 +1134,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       };
       const wz = APOTHEM_IN + WT / 2;
       // the way in and out is an ordinary door; the year rooms get grand ones
-      const small = info.yi === -2;
+      const small = info.yi === -2 || info.kind === 'exit';
       const oW = small ? DOOR_W + 2 * DOOR_LINER : doorW;
       const oH = small ? DOOR_H + DOOR_LINER : doorH;
       const sideW = (faceW - oW) / 2;
@@ -1242,7 +1243,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         });
         const num = fAdd(planeGeo(4.4, 0.62), new THREE.MeshBasicMaterial({ map: numTex, transparent: true, fog: false }), 0, archTop(0) + 1.0, APOTHEM_IN - 0.04, Math.PI);
         num.renderOrder = 1;
-      } else fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
+      } else if (info.kind !== 'exit') fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
       // tall hanging banners on the faces with rooms behind them
       if (info.kind === 'door' && info.yi >= 0) {
         const col = PALETTE[(info.yi * 3) % PALETTE.length];
@@ -1268,8 +1269,43 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         });
       }
 
-      // the way out: one ordinary door, hinged on the left, swinging into the Rotunda
-      if (small) {
+      // the exit: a fire door in a metal-lined opening, an EXIT sign over it; click it and you're out front
+      if (info.kind === 'exit') {
+        const liner = lam(0x5d646c);
+        [-1, 1].forEach((sd) => fAdd(boxGeo(DOOR_LINER, DOOR_H + DOOR_LINER, WT), liner, sd * (DOOR_W / 2 + DOOR_LINER / 2), (DOOR_H + DOOR_LINER) / 2, wz));
+        fAdd(boxGeo(DOOR_W + 2 * DOOR_LINER, DOOR_LINER, WT), liner, 0, DOOR_H + DOOR_LINER / 2, wz);
+        const exitDoor = new THREE.Group();
+        exitDoor.position.set(0, 0, APOTHEM_IN + 0.06);
+        exitDoor.rotation.y = Math.PI; // its push bar faces the Rotunda
+        faceG.add(exitDoor);
+        const slab = new THREE.Mesh(boxGeo(DOOR_W - 0.02, DOOR_H, 0.06), lam(0x4a5060));
+        slab.position.set(0, DOOR_H / 2, 0);
+        exitDoor.add(slab);
+        loadProp(`${import.meta.env.BASE_URL}models/props/door-emergency.glb`, {
+          fit: { min: [-DOOR_W / 2 + 0.005, 0.012, -0.035], max: [DOOR_W / 2 - 0.005, DOOR_H - 0.005, 0.035] },
+          tint: 0xeae6dc,
+        }).then((m) => {
+          if (!m || !alive) return;
+          slab.visible = false;
+          exitDoor.add(m);
+        });
+        const exitTex = canvasTexture(64, 22, (g, w, h) => {
+          px(g, '#0b1b0e', 0, 0, w, h);
+          g.fillStyle = '#46ff8a';
+          g.font = 'bold 14px monospace';
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText('EXIT', w / 2, h / 2 + 1);
+        });
+        const sign = fAdd(boxGeo(0.62, 0.22, 0.06), [lam(0x2a2d33), lam(0x2a2d33), lam(0x2a2d33), lam(0x2a2d33), new THREE.MeshBasicMaterial({ map: exitTex, fog: false }), lam(0x2a2d33)], 0, DOOR_H + 0.42, APOTHEM_IN - 0.05, Math.PI);
+        const exitGlow = new THREE.PointLight(0x46ff8a, 1.4, 3.2);
+        exitGlow.position.set(0, DOOR_H + 0.3, APOTHEM_IN - 0.6);
+        faceG.add(exitGlow);
+        heroToys.push({ obj: exitDoor, hit: { kind: 'front-exit' } });
+        heroToys.push({ obj: sign, hit: { kind: 'front-exit' } });
+      }
+      // the way back: one ordinary door, hinged on the left, swinging into the Rotunda
+      else if (small) {
         const pivot = new THREE.Group();
         // at the hallway face of the wall, in its frame, like every other ordinary door
         pivot.position.set(-DOOR_W / 2, 0, APOTHEM_IN + WT - 0.05);
@@ -2030,6 +2066,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     lane: { x: 0, z0: CZ + APOTHEM_IN, z1: CZ - APOTHEM_OUT },
     ring: { cx: 0, cz: CZ, r: R_RING, sectorAngles: YEAR_ANGLES.slice(0, N) },
     planetariumAt: { backZ: CZ - APOTHEM_OUT, doorX: 0 },
+    noPlanetarium: true,
     reduce: opts.reduce,
     fortunePlacement: {
       parent: lobby,
@@ -2102,11 +2139,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const localAng = wrapAngle(ang - sector * (Math.PI / 4));
     const apothemDist = dist * Math.cos(localAng);
 
-    // Outer octagonal ring wall (open only at South Lobby arch & North Planetarium arch)
+    // Outer octagonal ring wall (open only at the South hallway)
     if (apothemDist > APOTHEM_OUT - r) {
       const isSouthArch = sector === 0 && Math.abs(x) < 0.42 && hall2T >= 0.5;
-      const isNorthArch = Math.abs(sector) === 4 && Math.abs(x) < 0.62;
-      if (!isSouthArch && !isNorthArch) return true;
+      if (!isSouthArch) return true;
     }
 
     // the hallway to the Rotunda: its two long walls
@@ -2118,7 +2154,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // Inner Rotunda octagonal wall: through a doorway only, and a grand door only once it's open
     if (Math.abs(apothemDist - APOTHEM_IN - 0.15) < 0.2 + r) {
       if (Math.abs(localAng) >= (sector === 0 ? 0.42 : GRAND_DOOR_HALF - 0.12) / APOTHEM_IN) return true;
-      if (Math.abs(sector) !== 4) {
+      // the north door is the exit: it doesn't open, it lets you out (click)
+      if (Math.abs(sector) === 4) return true;
+      {
         const yi = sector === 0 ? -2 : YEAR_ANGLES.findIndex((ya) => Math.abs(wrapAngle(ya - sector * (Math.PI / 4))) < 0.01);
         const door = grandDoors.find((d) => d.yi === yi);
         if (!door || door.t < 0.5) return true;
