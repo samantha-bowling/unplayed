@@ -1,4 +1,5 @@
 
+import type { Json } from '@/integrations/supabase/types';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/context/AuthContext';
@@ -31,6 +32,8 @@ export type UserProfile = {
   created_at?: string;
   updated_at?: string;
   last_sync?: string;
+  /** The card snapshot visitors see (src/lib/card-snapshot.ts). Written by the member's own browser. */
+  public_card?: Json | null;
 };
 
 const PROFILE_CACHE_KEY = 'profile';

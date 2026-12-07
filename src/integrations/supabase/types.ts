@@ -969,6 +969,7 @@ export type Database = {
           profile_theme: string
           profile_username: string | null
           profile_visibility: string
+          public_card: Json | null
           show_library_value_on_leaderboard: boolean
           show_mint_glow: boolean
           steam_avatar: string | null
@@ -997,6 +998,7 @@ export type Database = {
           profile_theme?: string
           profile_username?: string | null
           profile_visibility?: string
+          public_card?: Json | null
           show_library_value_on_leaderboard?: boolean
           show_mint_glow?: boolean
           steam_avatar?: string | null
@@ -1024,6 +1026,7 @@ export type Database = {
           profile_theme?: string
           profile_username?: string | null
           profile_visibility?: string
+          public_card?: Json | null
           show_library_value_on_leaderboard?: boolean
           show_mint_glow?: boolean
           steam_avatar?: string | null
@@ -1088,6 +1091,7 @@ export type Database = {
           profile_theme: string | null
           profile_username: string | null
           profile_visibility: string | null
+          public_card: Json | null
           show_mint_glow: boolean | null
           steam_avatar: string | null
           steam_id: string | null
@@ -1107,6 +1111,7 @@ export type Database = {
           profile_theme?: string | null
           profile_username?: string | null
           profile_visibility?: string | null
+          public_card?: Json | null
           show_mint_glow?: boolean | null
           steam_avatar?: string | null
           steam_id?: string | null
@@ -1125,6 +1130,7 @@ export type Database = {
           profile_theme?: string | null
           profile_username?: string | null
           profile_visibility?: string | null
+          public_card?: Json | null
           show_mint_glow?: boolean | null
           steam_avatar?: string | null
           steam_id?: string | null

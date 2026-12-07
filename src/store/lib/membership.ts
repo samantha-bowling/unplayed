@@ -22,6 +22,8 @@ export interface Membership {
   topGenre: string | null;
   /** The public profile link, when the profile is public. */
   profileUrl: string | null;
+  /** The card theme (`users.profile_theme`; see src/lib/card-themes.ts). Missing = HOUSE, the original card. */
+  theme?: string | null;
 }
 
 /**
@@ -31,7 +33,7 @@ export interface Membership {
  */
 export function buildMembership(
   inv: Inventory,
-  who: { id?: string | null; name?: string | null; photoUrl?: string | null; tagline?: string | null; createdAt?: string | null; publicProfile?: boolean },
+  who: { id?: string | null; name?: string | null; photoUrl?: string | null; tagline?: string | null; createdAt?: string | null; publicProfile?: boolean; theme?: string | null },
 ): Membership {
   const counted = inv.counted;
   const played = counted.filter((i) => i.played);
@@ -90,5 +92,6 @@ export function buildMembership(
     hours: Math.round(minutes / 60),
     topGenre: inv.aisles.find((a) => a.genre !== 'Other')?.genre ?? null,
     profileUrl: who.publicProfile && who.id ? `${typeof window === 'undefined' ? '' : window.location.origin}/u/${who.id}` : null,
+    theme: who.theme ?? null,
   };
 }
