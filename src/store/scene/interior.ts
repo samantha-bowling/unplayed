@@ -1431,8 +1431,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     leaf.rotation.z = sgn * 0.32;
     tent.add(leaf);
   });
-  tent.position.set(3.75, 1.11, -1.85);
-  tent.rotation.y = 0.15;
+  tent.position.set(3.66, 1.11, -3.3); // customer side of the counter, just up from the POS
+  tent.rotation.y = 0.35;
   scene.add(tent);
   clickables.push({ obj: tent, hit: { kind: 'card' } });
 
@@ -1621,11 +1621,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const bars = ['#ff3c38', '#ffd866', '#5ac8fa', '#ef5dff', '#ff9f43', '#2ed3b7', '#f6f3ea'];
     for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) px(g, bars[(r * 4 + c * 3) % bars.length], 1 + c * 4, 1 + r * 4 + (c % 2), 3, 3);
   });
-  const candyBox = box(0.12, 0.24, 0.3, [lam(0x2a2a2a), lam(0xffffff, { map: candyTex }), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a)], 3.6, 1.23, -1.4);
-  // Sam's snack rack, countertop size, at the door end of the counter (the candy box stands in).
+  // Sam's snack rack, countertop size, toward the door end of the counter: in from the edge with counter
+  // all round it, its front (model +Z) turned to face you where you stand at the POS to check out
+  // (the candy box stands in)
+  const CHECKOUT = { x: 2.9, z: -3.4 }; // the customer's side of the counter, in front of the POS
+  const SNACKS = { x: 3.92, z: -1.6, ry: 0 };
+  SNACKS.ry = Math.atan2(CHECKOUT.x - SNACKS.x, CHECKOUT.z - SNACKS.z);
+  const candyBox = box(0.12, 0.24, 0.3, [lam(0x2a2a2a), lam(0xffffff, { map: candyTex }), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a)], SNACKS.x, 1.23, SNACKS.z, SNACKS.ry + Math.PI / 2);
   // Its texture was cut to 128px offline and it takes extra vertex wobble here, so the generator's
   // nonsense labels read as colour only.
-  loadProp(PROP_URL.snacks, { place: { at: [3.85, -1.35], height: 0.5, rotateY: -Math.PI / 2, y: 1.11 }, snapRes: 160, tint: 0xb0a79c }).then((model) => {
+  loadProp(PROP_URL.snacks, { place: { at: [SNACKS.x, SNACKS.z], height: 0.5, rotateY: SNACKS.ry, y: 1.11 }, snapRes: 160, tint: 0xb0a79c }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
     candyBox.visible = false;
@@ -1696,7 +1701,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   clickables.push({ obj: photo, hit: { kind: 'photo' } });
   const photoView = { at: new THREE.Vector3(PHOTO.x - 0.03, PHOTO.y + 0.02, PHOTO.z), normal: new THREE.Vector3(-1, 0, 0) };
 
-  const BOARD = { x: W / 2 - 0.1, y: 1.55, z: -2.0, w: 1.2, h: 0.84 }; // between the window gate and the photo, under the neon
+  const BOARD = { x: W / 2 - 0.1, y: 1.65, z: -2.0, w: 1.1, h: 0.76 }; // between the window gate and the photo; clear of the chair rail below and the neon above
   const corkStand = add(
     new THREE.PlaneGeometry(BOARD.w, BOARD.h),
     lam(0xffffff, {
