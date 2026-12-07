@@ -24,7 +24,7 @@ export function Overdue({ inv }: { inv: Inventory }) {
       <h2 id="od-h" className="classic-tab bg-[#FF3C38] text-[10px] md:text-xs">
         OVERDUE
       </h2>
-      <p className="m-0 mb-1 text-[13px] text-[#A8B2A8]">Oldest unopened, by release date.</p>
+      <p className="m-0 mb-1 text-[13px] text-[#A8B2A8]">Oldest unplayed, by release date.</p>
       {list.length ? (
         list.map((i) => {
           const yrs = now - (releaseYear(i.releaseDate) ?? now);
