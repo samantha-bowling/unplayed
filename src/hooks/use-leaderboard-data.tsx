@@ -51,6 +51,10 @@ export type OwnEntry = {
   score: number;
   /** Places moved since the snapshot before (positive = up). Dust board only; null when unknown. */
   move: number | null;
+  /** Your rank on the snapshot before (dust board only); null when you weren't on it. */
+  previous: number | null;
+  username: string | null;
+  is_anonymous: boolean;
 };
 
 type OwnRow = {
@@ -59,6 +63,8 @@ type OwnRow = {
   previous_ranking: number | null;
   dust_score: number | null;
   clean_score: number | null;
+  username?: string | null;
+  is_anonymous?: boolean | null;
 };
 
 /** Your line on the dust or clean board, from your snapshot row. Null when that board has no rank for you. */
@@ -70,10 +76,13 @@ export function ownEntry(row: OwnRow, type: LeaderboardType): OwnEntry | null {
     score: (type === 'dust' ? row.dust_score : row.clean_score) ?? 0,
     // the nightly snapshot keeps the previous dust rank only
     move: type === 'dust' && row.previous_ranking != null && row.ranking != null ? row.previous_ranking - row.ranking : null,
+    previous: type === 'dust' ? row.previous_ranking : null,
+    username: row.username ?? null,
+    is_anonymous: !!row.is_anonymous,
   };
 }
 
-export const useLeaderboardData = (type: LeaderboardType) => {
+export const useLeaderboardData = (type: LeaderboardType, initialPageSize: number = DEFAULT_PAGE_SIZE) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   // Always default to 'all' timeframe for all-time leaderboard
@@ -82,7 +91,7 @@ export const useLeaderboardData = (type: LeaderboardType) => {
     cursor: null,
     hasMore: true,
     page: 1,
-    pageSize: DEFAULT_PAGE_SIZE,
+    pageSize: initialPageSize,
     totalItems: 0
   });
   
@@ -244,7 +253,7 @@ export const useLeaderboardData = (type: LeaderboardType) => {
       if (!user || !lastUpdatedQuery.data) return null;
       const { data, error } = await supabase
         .from(LEADERBOARD_VIEW)
-        .select('ranking, clean_ranking, previous_ranking, dust_score, clean_score')
+        .select('ranking, clean_ranking, previous_ranking, dust_score, clean_score, username, is_anonymous')
         .eq('user_id', user.id)
         .eq('snapshot_date', lastUpdatedQuery.data)
         .maybeSingle();
