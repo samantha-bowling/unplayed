@@ -731,13 +731,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       officeProp('officedesk', deskX, deskZ, 0.74, Math.PI, 0, standBox(1.3, 0.05, 0.64, 0x7c6248, deskX, 0.72, deskZ));
       officeProp('oldpc', deskX - 0.45, deskZ - 0.02, 0.42, 2.66, 0.74, standBox(0.36, 0.3, 0.32, 0xd4ccb8, deskX - 0.45, 0.89, deskZ));
       officeProp('officechair', BACKLOG_BOB[0], BACKLOG_BOB[1] - 0.05, 1.02, 0, 0, standBox(0.55, 0.5, 0.55, 0x2a2a2e, BACKLOG_BOB[0], 0.25, BACKLOG_BOB[1]));
-      // a slim filing cabinet in the front-right corner, drawers to the window; the tall plant in the back corner
+      // a slim filing cabinet in the front-right corner, its drawers facing into the office; the tall plant in the back corner
       {
         const cx = offX1 - 0.26;
         const cz = fz - 0.36;
         const cab = standBox(0.42, 1.15, 0.6, 0x7d8078, cx, 0.575, cz);
         lobby.add(cab);
-        loadProp(`${import.meta.env.BASE_URL}models/props/filingcabinet.glb`, { fit: { min: [cx - 0.21, 0, cz - 0.3], max: [cx + 0.21, 1.15, cz + 0.3] }, tint: 0xeee8dc }).then((m) => {
+        loadProp(`${import.meta.env.BASE_URL}models/props/filingcabinet.glb`, { fit: { min: [cx - 0.21, 0, cz - 0.3], max: [cx + 0.21, 1.15, cz + 0.3], rotateY: Math.PI }, tint: 0xeee8dc }).then((m) => {
           if (!m || !alive) return;
           cab.visible = false;
           lobby.add(m);
