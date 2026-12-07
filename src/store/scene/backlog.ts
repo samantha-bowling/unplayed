@@ -723,13 +723,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         m.position.set(x, y, z);
         return m;
       };
-      // to Bob's left, so the PC sits in the window's left corner and doesn't hide him
-      const deskX = 1.78;
+      // the desk's knee-hole (left of its drawer pedestal, 12 cm off its middle) lines up with Bob's chair; the PC on
+      // its far-left end keeps clear of him
+      const deskX = BACKLOG_BOB[0] - 0.12;
       const deskZ = fz - 0.36;
       // Bob's desk facing the window, the PC and a little plant on it
       officeProp('officedesk', deskX, deskZ, 0.74, Math.PI, 0, standBox(1.3, 0.05, 0.64, 0x7c6248, deskX, 0.72, deskZ));
-      officeProp('oldpc', deskX - 0.48, deskZ - 0.02, 0.42, 2.66, 0.74, standBox(0.36, 0.3, 0.32, 0xd4ccb8, deskX - 0.48, 0.89, deskZ));
-      officeProp('deskplant', deskX + 0.02, deskZ + 0.12, 0.36, 0.4, 0.74);
+      officeProp('oldpc', deskX - 0.45, deskZ - 0.02, 0.42, 2.66, 0.74, standBox(0.36, 0.3, 0.32, 0xd4ccb8, deskX - 0.45, 0.89, deskZ));
       officeProp('officechair', BACKLOG_BOB[0], BACKLOG_BOB[1] - 0.05, 1.02, 0, 0, standBox(0.55, 0.5, 0.55, 0x2a2a2e, BACKLOG_BOB[0], 0.25, BACKLOG_BOB[1]));
       // a slim filing cabinet in the front-right corner, drawers to the window; the tall plant in the back corner
       {
@@ -744,6 +744,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         });
       }
       officeProp('officeplant', offX0 + 0.45, backZ + 0.45, 1.25, 0.6);
+      // the little plant lives on top of the filing cabinet
+      officeProp('deskplant', offX1 - 0.26, fz - 0.4, 0.36, 0.4, 1.15);
 
       // Projecting laminate check-in counter ledge + brushed aluminum sliding window frame
       const alum = lam(0xb8bec6);
