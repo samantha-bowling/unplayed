@@ -8,31 +8,20 @@ import { dustLevel } from '@/store/lib/arcade';
  */
 
 const TIER_LINES: Record<string, string> = {
-  'Freshly Polished': 'Your library sparkles. Barely a speck.',
+  'Freshly Polished': 'Barely a speck of dust on the pile.',
   'Light Dusting': "A few games gathering dust, nothing a quick session can't fix.",
-  'Dust Storm Brewing': 'Starting to accumulate dust. Time to dust off a few classics.',
+  'Dust Bunnies': 'Starting to accumulate dust. Time to dust off a few classics.',
   'Duststorm Warning': 'Your backlog is becoming concerning. Make a plan.',
-  "Hoarder's Horizon": 'Serious collector territory. Your backlog has its own ecosystem.',
-  'Dust Dynasty': 'A gaming empire. Your sealed games could stock a small store.',
-  'Legendary Collector': "Legendary status. You're preserving gaming history.",
+  'Stockroom Overflow': 'Serious collector territory. Your backlog has its own ecosystem.',
+  'Back-Room Empire': 'A gaming empire. Your sealed games could stock a small store.',
+  'Museum Wing': "Museum-grade. You're preserving gaming history.",
   'Mythical Archive': 'A library of Alexandria, mostly shrink-wrapped.',
 };
 
-/** DUST STORM BREWING · LVL 3, plus its line and how far the next level is. */
+/** DUST BUNNIES · LVL 3, plus its line and how far the next level is. */
 export function dustTier(total: number) {
   const lv = dustLevel(total);
   return { ...lv, line: TIER_LINES[lv.name] ?? '' };
-}
-
-export type Health = { status: 'EXCELLENT' | 'GOOD' | 'NEEDS WORK' | 'CRITICAL'; line: string; color: string };
-
-/** Library health from the share played 30 min+ and the average dust per game (the old Analysis tab's rules). */
-export function libraryHealth(playedPct: number, avgDust: number): Health {
-  const lowDust = avgDust <= 25;
-  if (playedPct >= 70 && lowDust) return { status: 'EXCELLENT', line: '70%+ played with the dust under control.', color: 'text-unplayed-mint' };
-  if (playedPct >= 50 || (playedPct >= 30 && lowDust)) return { status: 'GOOD', line: 'Half played, or the dust is under control.', color: 'text-unplayed-mint' };
-  if (playedPct >= 30) return { status: 'NEEDS WORK', line: '30-50% played with dust building up.', color: 'text-unplayed-amber' };
-  return { status: 'CRITICAL', line: 'Under 30% played and the dust is piling up.', color: 'text-[#FF3C38]' };
 }
 
 /** The genre with the highest average dust per game (3+ games, so one stray game can't win). */

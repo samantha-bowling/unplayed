@@ -55,8 +55,8 @@ function calcExplorer(genreStats: GenreStat[]): { score: number; stat: string; d
   const score = clamp(genreScore);
   const stat = `${uniqueGenres} genres explored`;
   const tiers: [number, string][] = [
-    [85, "A true renaissance gamer — you play it all"],
-    [60, "Adventurous and open-minded"],
+    [85, "Your shelf covers a bit of everything"],
+    [60, "A wide spread of genres"],
     [35, "You know what you like"],
     [0,  "Loyal to your favorites"],
   ];
@@ -72,8 +72,8 @@ function calcCompletionist(metrics: UserMetrics): { score: number; stat: string;
   const score = clamp((avgHoursPerPlayed / 20) * 100);
   const stat = `${avgHoursPerPlayed.toFixed(1)}h avg per game`;
   const tiers: [number, string][] = [
-    [85, "Every achievement unlocked, every secret found"],
-    [60, "You finish what you start"],
+    [85, "Once you start, you stay a while"],
+    [60, "You give games a proper go"],
     [35, "You give games a fair shot"],
     [0,  "So many games, so little time"],
   ];
@@ -124,10 +124,10 @@ function calcBargainHunter(spending: SpendingData): { score: number; stat: strin
   const cphText = costPerHour === null ? 'no playtime yet' : `$${costPerHour.toFixed(2)}/hr`;
   const stat = `$${(totalSpentCents / 100).toFixed(0)} value · ${cphText}`;
   const tiers: [number, string][] = [
-    [85, "Steam sale sniper — never pays full price"],
-    [60, "Savvy shopper with an eye for deals"],
-    [35, "You treat yourself sometimes"],
-    [0,  "Money is no object"],
+    [85, "Cheap shelf, lots of hours"],
+    [60, "An eye for value"],
+    [35, "A mix of bargains and big buys"],
+    [0,  "You buy the big releases"],
   ];
   const desc = tiers.find(([t]) => score >= t)?.[1] ?? tiers[tiers.length - 1][1];
   const explanation = `Avg regular price $${avgPricePaid.toFixed(2)} per paid game (40% weight, $0=100), ${Math.round(freePct)}% free games (30% weight), ${costPerHour === null ? 'no playtime yet' : `$${costPerHour.toFixed(2)}/hr of play`} (30% weight, $0=100). Prices are regular US prices; Steam doesn't share what you paid.`;
@@ -187,28 +187,28 @@ function detectArchetype(dims: DNADimension[]): { name: string; description: str
   if (topSet.has('collector') && topSet.has('hoarder'))
     return { name: 'The Digital Dragon', description: "Amasses games like treasure, plays them... eventually." };
   if (topSet.has('collector') && topSet.has('explorer'))
-    return { name: 'The Thoughtful Collector', description: "Curates a vast, diverse library with intention." };
+    return { name: 'The Thoughtful Collector', description: "A big library with a bit of everything on it." };
   if (topSet.has('completionist') && topSet.has('explorer'))
-    return { name: 'The Adventurer', description: "Dives deep into every genre with passion." };
+    return { name: 'The Adventurer', description: "Goes deep, across a lot of genres." };
   if (topSet.has('completionist') && topSet.has('bargain'))
     return { name: 'The Efficient Gamer', description: "Gets maximum value from every purchase." };
   if (topSet.has('retro') && topSet.has('completionist'))
-    return { name: 'The Nostalgia Seeker', description: "Revisits and masters the classics." };
+    return { name: 'The Nostalgia Seeker', description: "Old games, long sessions." };
   if (topSet.has('bargain') && topSet.has('hoarder'))
-    return { name: 'The Sale Hoarder', description: "Never misses a deal, rarely hits play." };
+    return { name: 'The Bargain Bin', description: "Cheap games, lots of them, mostly sealed." };
   if (topSet.has('retro') && topSet.has('explorer'))
     return { name: 'The Historian', description: "Explores gaming's rich past across all genres." };
   if (topSet.has('collector') && topSet.has('completionist'))
-    return { name: 'The Dedicated Gamer', description: "Owns many, plays most, finishes plenty." };
+    return { name: 'The Dedicated Gamer', description: "A big library and long sessions." };
 
   // Fallback based on single highest
   const highest = byScore[0];
   const fallbacks: Record<string, { name: string; description: string }> = {
     collector: { name: 'The Collector', description: "Building an empire, one game at a time." },
     explorer: { name: 'The Explorer', description: "No genre is off limits." },
-    completionist: { name: 'The Completionist', description: "100% or bust." },
+    completionist: { name: 'The Deep Diver', description: "Once you start, you stay a while." },
     hoarder: { name: 'The Hoarder', description: "Your backlog is legendary." },
-    bargain: { name: 'The Bargain Hunter', description: "Patience pays — literally." },
+    bargain: { name: 'The Value Hunter', description: "More hours per dollar than most." },
     retro: { name: 'The Retro Gamer', description: "They don't make 'em like they used to." },
   };
   return fallbacks[highest.key] || { name: 'The Gamer', description: "A unique blend of gaming styles." };
@@ -280,9 +280,9 @@ export function buildGameDNA(input: GameDNAInput): DNAProfile {
   const dimensions: DNADimension[] = [
     { key: 'collector', label: 'Collector', score: collector.score, icon: 'Library', stat: collector.stat, description: collector.desc, explanation: collector.explanation },
     { key: 'explorer', label: 'Explorer', score: explorer.score, icon: 'Compass', stat: explorer.stat, description: explorer.desc, explanation: explorer.explanation },
-    { key: 'completionist', label: 'Completionist', score: completionist.score, icon: 'Trophy', stat: completionist.stat, description: completionist.desc, explanation: completionist.explanation },
+    { key: 'completionist', label: 'Deep Diver', score: completionist.score, icon: 'Trophy', stat: completionist.stat, description: completionist.desc, explanation: completionist.explanation },
     { key: 'hoarder', label: 'Hoarder', score: hoarder.score, icon: 'PackageOpen', stat: hoarder.stat, description: hoarder.desc, explanation: hoarder.explanation },
-    { key: 'bargain', label: 'Bargain Hunter', score: bargain.score, icon: 'BadgeDollarSign', stat: bargain.stat, description: bargain.desc, explanation: bargain.explanation },
+    { key: 'bargain', label: 'Value Hunter', score: bargain.score, icon: 'BadgeDollarSign', stat: bargain.stat, description: bargain.desc, explanation: bargain.explanation },
     { key: 'retro', label: 'Retro Gamer', score: retro.score, icon: 'Gamepad2', stat: retro.stat, description: retro.desc, explanation: retro.explanation },
   ];
 

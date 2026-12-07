@@ -49,7 +49,7 @@ export const CLEAN_TIERS: Array<[number, string]> = [
   [75, 'DUST-FREE SHELF'],
   [50, 'REASONABLY CLEAN'],
   [25, 'NEEDS A WIPE'],
-  [0, 'FILTHY CASUAL'],
+  [0, 'GATHERING DUST'],
 ];
 
 export function cleanLog(inv: Inventory, row: CleanScoreRow | null, now = new Date()): CleanLog {

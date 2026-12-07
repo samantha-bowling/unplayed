@@ -1,22 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { buildInventory } from '@/store/data/inventory';
 import { row } from '@/test/library-rows';
-import { dustTier, dustiestGenre, factorAverages, howToImprove, libraryHealth, recommendation } from './dust-report';
+import { dustTier, dustiestGenre, factorAverages, howToImprove, recommendation } from './dust-report';
 import { priciestSealed, receipt, usd } from './damage';
 
 const counted = (rows: ReturnType<typeof row>[]) => buildInventory(rows).counted;
 
 describe('dust report', () => {
   it('names the tier and level the way the DUST DYNASTY cabinet does', () => {
-    expect(dustTier(3180)).toMatchObject({ level: 3, name: 'Dust Storm Brewing' });
+    expect(dustTier(3180)).toMatchObject({ level: 3, name: 'Dust Bunnies' });
     expect(dustTier(3180).line).toMatch(/dust/i);
-  });
-
-  it('grades library health on share played and average dust', () => {
-    expect(libraryHealth(75, 20).status).toBe('EXCELLENT');
-    expect(libraryHealth(55, 40).status).toBe('GOOD');
-    expect(libraryHealth(35, 40).status).toBe('NEEDS WORK');
-    expect(libraryHealth(10, 40).status).toBe('CRITICAL');
   });
 
   it('finds the dustiest genre with at least three games', () => {

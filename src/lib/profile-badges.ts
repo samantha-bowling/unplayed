@@ -1,3 +1,5 @@
+import { cleanTier } from '@/store/lib/arcade';
+
 /**
  * Profile badge configuration for user-selectable stats
  * Users can choose 2 badges to display on their profile
@@ -121,33 +123,34 @@ export const PROFILE_BADGES: Record<ProfileBadgeType, ProfileBadge> = {
     id: 'clean_score',
     name: 'Clean Score',
     icon: TrendingUp,
-    description: 'Your library engagement score',
+    description: 'How well you play what you own, out of 100',
     format: (metrics) => ({
       label: 'Clean Score',
       value: metrics?.clean_score?.toString() || '0',
-      subtitle: metrics?.clean_score_tier || 'Calculating',
+      // the database stores a slug ("needs-wipe"): show the tier's name for the score instead
+      subtitle: metrics?.clean_score != null ? cleanTier(metrics.clean_score) : 'Calculating',
     }),
   },
   clean_streak: {
     id: 'clean_streak',
     name: 'Clean Streak',
     icon: Flame,
-    description: 'Days in a row with a game played',
+    description: "Days in a row you've played something, going by each game's last-played date",
     format: (metrics) => ({
       label: 'Clean Streak',
       value: `${metrics?.clean_streak || 0} ${metrics?.clean_streak === 1 ? 'day' : 'days'}`,
-      subtitle: 'Days In A Row Played',
+      subtitle: 'Days In A Row',
     }),
   },
   library_value: {
     id: 'library_value',
     name: 'Library Value',
     icon: DollarSign,
-    description: 'Total value of your library',
+    description: "Your library at today's Steam prices",
     format: (metrics) => ({
       label: 'Library Value',
       value: `$${((metrics?.total_library_value_cents || 0) / 100).toFixed(0)}`,
-      subtitle: 'USD',
+      subtitle: "At Today's Prices",
     }),
   },
   recently_played: {

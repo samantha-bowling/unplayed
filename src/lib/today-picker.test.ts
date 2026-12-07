@@ -96,7 +96,7 @@ describe('labels', () => {
     expect(rarityOf({ metacritic: 93, dust: 0 }).label).toBe('LEGENDARY');
     expect(rarityOf({ metacritic: 81, dust: 1 }).label).toBe('EPIC');
     expect(rarityOf({ metacritic: null, dust: 0.8 }).label).toBe('DUSTY');
-    expect(rarityOf({ metacritic: 60, dust: 0.2 }).label).toBe('RARE');
+    expect(rarityOf({ metacritic: 60, dust: 0.2 }).label).toBe('COMMON');
   });
 
   it('era is the decade, or null without a date', () => {

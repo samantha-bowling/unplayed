@@ -37,9 +37,9 @@ import { TonightButton } from '../PlayOrTonight';
 
 const STEP = 30;
 const SHOWS: Array<[ShelfShow, string]> = [
-  ['unplayed', 'UNOPENED'],
+  ['unplayed', 'UNPLAYED'],
   ['played', 'PLAYED'],
-  ['all', 'ALL'],
+  ['all', 'EVERYTHING'],
 ];
 const SORTS: Array<[ShelfSort, string]> = [
   ['dust', 'DUSTIEST'],

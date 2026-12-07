@@ -59,20 +59,20 @@ const Index = () => {
     <FullScreenModeWrapper>
       <Helmet>
         <title>unplayed – Conquer Your Steam Backlog</title>
-        <meta name="description" content="Discover how many Steam games you've never played. Track your backlog, dust scores, and spending with unplayed." />
+        <meta name="description" content="Discover how many Steam games you've never played. Track your backlog, dust scores, and what it's all worth at today's prices." />
         <link rel="canonical" href="https://unplayed.wtf/" />
         <meta property="og:url" content="https://unplayed.wtf/" />
         <meta property="og:title" content="unplayed – Conquer Your Steam Backlog" />
-        <meta property="og:description" content="Discover how many Steam games you've never played. Track your backlog, dust scores, and spending with unplayed." />
+        <meta property="og:description" content="Discover how many Steam games you've never played. Track your backlog, dust scores, and what it's all worth at today's prices." />
         <meta property="og:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/gKolm4BO26SZgtzHFVTH9PMyhqV2/social-images/social-1759980433279-Screenshot 2025-10-04 082507.png" />
         <meta name="twitter:title" content="unplayed – Conquer Your Steam Backlog" />
-        <meta name="twitter:description" content="Discover how many Steam games you've never played. Track your backlog, dust scores, and spending with unplayed." />
+        <meta name="twitter:description" content="Discover how many Steam games you've never played. Track your backlog, dust scores, and what it's all worth at today's prices." />
         <script type="application/ld+json">{JSON.stringify({
           "@context": "https://schema.org",
           "@type": "WebSite",
           "name": "unplayed",
           "url": "https://unplayed.lovable.app",
-          "description": "Steam backlog tracker and gaming library analytics tool. Discover your unplayed games, dust scores, and spending insights.",
+          "description": "Steam backlog tracker and gaming library analytics tool. Discover your unplayed games, dust scores, and what they're worth at today's prices.",
           "potentialAction": {
             "@type": "SearchAction",
             "target": "https://unplayed.lovable.app/leaderboard",

@@ -1,128 +1,117 @@
-
-import React from "react";
-import { devLog } from '../lib/dev-log';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 interface PrivacyPolicyDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-const PrivacyPolicyDialog = ({ open, onOpenChange }: PrivacyPolicyDialogProps) => {
-  if (process.env.NODE_ENV === "development") {
-    devLog("PrivacyPolicyDialog render: open =", open);
-  }
+/** The Privacy Policy (rewritten 2026-12-07 to match what the app does; review doc "Unplayed copy, Terms & Privacy review"). */
+const PRIVACY_EFFECTIVE = "December 7, 2026";
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="text-2xl font-bold flex items-center gap-2">
-            <span className="text-unplayed-mint">📜 Privacy Policy</span>
-            <span className="text-unplayed-pink">– unplayed</span>
-          </DialogTitle>
-          <DialogDescription className="text-sm text-gray-400">
-            Effective Date: May 8, 2025 | Last Updated: May 28, 2025
-          </DialogDescription>
-        </DialogHeader>
+const H = ({ children }: { children: React.ReactNode }) => <h3 className="mb-2 text-lg font-bold text-white">{children}</h3>;
+const B = ({ children }: { children: React.ReactNode }) => <span className="font-medium text-unplayed-mint">{children}</span>;
 
-        <div className="text-sm text-gray-300 space-y-4 mt-4">
-          <p>
-            unplayed ("we", "our", or "us") respects your privacy and is committed to
-            protecting it through this Privacy Policy. This document outlines how we
-            collect, use, and safeguard your data when you use our website and platform
-            (unplayed.wtf).
-          </p>
+const PrivacyPolicyDialog = ({ open, onOpenChange }: PrivacyPolicyDialogProps) => (
+  <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className="max-h-[80vh] max-w-3xl overflow-y-auto">
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2 text-2xl font-bold">
+          <span className="text-unplayed-mint">Privacy Policy</span>
+          <span className="text-unplayed-pink">– unplayed</span>
+        </DialogTitle>
+        <DialogDescription className="text-sm text-gray-400">Effective {PRIVACY_EFFECTIVE}. Replaces the version of May 28, 2025.</DialogDescription>
+      </DialogHeader>
 
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">1. Information We Collect</h3>
-            <p className="mb-1">
-              <span className="font-medium text-unplayed-mint">Steam Account Data:</span> When you sign in using Steam, we access your SteamID,
-              display name, avatar, owned games, total and recent playtime, and other
-              publicly visible profile information using the official Steam Web API.
-            </p>
-            <p className="mb-1">
-              We do not collect or store your Steam password at any time. Login is
-              handled through Steam OpenID.
-            </p>
-            <p className="mb-1">
-              Your Steam data is stored securely on U.S.-based cloud infrastructure
-              provided by Supabase.
-            </p>
-            <p className="mb-1">
-              <span className="font-medium text-unplayed-mint">Usage Data:</span> We collect anonymized usage analytics (e.g., pages visited,
-              button clicks, time on page) to help improve our platform.
-            </p>
-            <p>
-              <span className="font-medium text-unplayed-mint">Cookies:</span> We use minimal first-party cookies for login sessions and
-              platform functionality. No third-party tracking cookies are used.
-            </p>
-          </div>
+      <div className="mt-4 space-y-4 text-sm text-gray-300">
+        <p>
+          unplayed ("we") helps you see the Steam games you own and haven't played. This policy explains what we collect, why, who else is involved, and what
+          you can do about it. Questions: <a className="text-unplayed-mint hover:underline" href="mailto:unplayed.wtf@gmail.com">unplayed.wtf@gmail.com</a>.
+        </p>
 
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">2. How We Use Your Data</h3>
-            <ul className="list-disc pl-5 space-y-1">
-              <li>To create and display your personalized unplayed dashboard.</li>
-              <li>To provide features like the Random Game Picker and Dust Score.</li>
-              <li>To improve the platform experience through anonymized usage patterns.</li>
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">3. What We Don't Do</h3>
-            <ul className="list-disc pl-5 space-y-1">
-              <li>We do not sell your data.</li>
-              <li>We do not run ads or partner with third-party ad networks.</li>
-              <li>
-                We do not collect sensitive information like your location, contacts, or
-                payment details.
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">4. Data Retention & Deletion</h3>
-            <p>
-              We retain only the data required to operate unplayed. You may 
-              delete your profile and subsequent data at any time.
-            </p>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">5. Children's Privacy</h3>
-            <p>
-              unplayed is not intended for users under 13 years old. If we become aware
-              that we have collected personal information from a child under 13, we will
-              delete it immediately.
-            </p>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">6. Changes to This Policy</h3>
-            <p>
-              We may update this Privacy Policy from time to time. Any material changes
-              will be posted to our site. Continued use of unplayed after updates
-              constitutes acceptance of those changes.
-            </p>
-          </div>
-
-          <div className="pt-2 border-t border-gray-800">
-            <p className="text-gray-400 text-xs italic">
-              Note: unplayed uses Valve's Steam Web API in accordance with their Terms
-              of Use. We respect Steam's privacy rules and operate well below their API
-              rate limits.
-            </p>
-          </div>
+        <div>
+          <H>1. What we collect</H>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              <B>Your sign-in account.</B> You sign in with Discord or Twitch. They give us your username, avatar and email address. We use the email only to run
+              your account; we don't send you marketing.
+            </li>
+            <li>
+              <B>Your Steam data.</B> When you link Steam (through Steam's own sign-in page), we store your SteamID, Steam name and avatar, the games you own,
+              your total playtime and when you last played each one. Steam only shares this if your profile's game details are public. We never see your Steam
+              password.
+            </li>
+            <li>
+              <B>What we work out from it.</B> Dust scores, your Clean Score and streak, grades, your Library DNA and membership card, prices at today's Steam
+              prices, and daily leaderboard snapshots.
+            </li>
+            <li>
+              <B>What you add.</B> Your profile settings and tagline, notes on games (only you can see them), games you ignore, your last 50 picks from the
+              picker (with the playtime each game had when picked), and the date of your first visit to the store.
+            </li>
+            <li>
+              <B>Service logs.</B> Records of our calls to Steam (time, result, your user ID) so we can keep within Steam's limits and fix errors.
+            </li>
+          </ul>
         </div>
-      </DialogContent>
-    </Dialog>
-  );
-};
 
-export default React.memo(PrivacyPolicyDialog);
+        <div>
+          <H>2. What's public</H>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              <B>Your member page is public unless you turn it off</B> (Member file → Customize → Public page). It shows your Steam name, avatar, a link to your
+              Steam profile, your tagline, the stats you choose, and your membership card.
+            </li>
+            <li>
+              <B>The leaderboard is opt-in.</B> You can appear by name, anonymously, or not at all, and change it any time.
+            </li>
+            <li>Your notes, picks, ignored games and email are never public.</li>
+          </ul>
+        </div>
+
+        <div>
+          <H>3. In your browser</H>
+          <p>
+            We keep your sign-in session and a few settings (view, sound, picker rules, today's Pile, dismissed tips) in your browser's local storage. We don't
+            use advertising or tracking cookies, and we don't run analytics.
+          </p>
+        </div>
+
+        <div>
+          <H>4. Other services involved</H>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>Supabase stores our database and runs sign-in.</li>
+            <li>Discord and Twitch handle sign-in.</li>
+            <li>Valve's Steam Web API and store provide library data, prices, reviews and game images (images load from Steam's servers).</li>
+            <li>Google Fonts serves the site's fonts (your browser requests them from Google).</li>
+            <li>Lovable hosts and builds the site.</li>
+            <li>Translate on review quotes uses your browser's built-in translator; the text doesn't come to us.</li>
+          </ul>
+          <p className="mt-2">We don't sell your data, run ads, or share it with advertisers.</p>
+        </div>
+
+        <div>
+          <H>5. Keeping and deleting</H>
+          <p>
+            We keep your data while your account exists. Leaderboard snapshots are kept 30 days. You can delete your account at any time from the footer or
+            your Member file; that removes your account, Steam data, scores, picks and notes. If you fill in the optional reason or feedback on the way out, we
+            keep those with your username so we can learn from them.
+          </p>
+        </div>
+
+        <div>
+          <H>6. Children</H>
+          <p>unplayed isn't for anyone under 13. If we learn we hold data from a child under 13, we delete it.</p>
+        </div>
+
+        <div>
+          <H>7. Changes</H>
+          <p>We'll post changes here and update the date above. If a change affects what's public or what we share, we'll say so on the site first.</p>
+        </div>
+
+        <p className="text-xs text-gray-400">unplayed isn't affiliated with or endorsed by Valve. Steam and the Steam logo are trademarks of Valve Corporation.</p>
+      </div>
+    </DialogContent>
+  </Dialog>
+);
+
+export default PrivacyPolicyDialog;

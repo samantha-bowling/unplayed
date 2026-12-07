@@ -1,137 +1,80 @@
-
-import React from "react";
-import { devLog } from '../lib/dev-log';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 interface TermsOfServiceDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-const TermsOfServiceDialog = ({ open, onOpenChange }: TermsOfServiceDialogProps) => {
-  if (process.env.NODE_ENV === "development") {
-    devLog("TermsOfServiceDialog render: open =", open);
-  }
+/** The Terms of Service (rewritten 2026-12-07; review doc "Unplayed copy, Terms & Privacy review"). */
+const TERMS_EFFECTIVE = "December 7, 2026";
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="text-2xl font-bold flex items-center gap-2">
-            <span className="text-unplayed-mint">✅ Terms of Service</span>
-            <span className="text-unplayed-pink">– unplayed</span>
-          </DialogTitle>
-          <DialogDescription className="text-sm text-gray-400">
-            Effective Date: May 8, 2025 | Last Updated: May 10, 2025
-          </DialogDescription>
-        </DialogHeader>
+const TERMS: Array<[string, React.ReactNode]> = [
+  ["Who can use it.", "You need to be 13 or older. To see your own library you need a Steam account whose game details are public."],
+  [
+    "Your account.",
+    "You sign in with Discord or Twitch and link Steam through Steam's own sign-in page. You're responsible for what happens under your account. We never see your Steam, Discord or Twitch password.",
+  ],
+  [
+    "What you put on the site.",
+    "Your username, tagline and notes are yours. Public ones (username and tagline) must not be hateful, harassing, sexual, impersonate someone, or advertise anything. We can change or remove them, or hide a member page, if they break this.",
+  ],
+  [
+    "Fair play.",
+    "Don't use bots, scripts, fake accounts or other tricks to scrape the site, overload it, or change your place on the leaderboard. We can remove entries or accounts that do.",
+  ],
+  [
+    "Our numbers are estimates.",
+    "Dust, scores, grades, Library DNA and dollar figures are worked out from what Steam shares. Prices are Steam's current list prices in USD, not what you paid. Steam data can be incomplete or late. Nothing here is financial advice.",
+  ],
+  [
+    "Other people's content.",
+    "Game names, art and store details belong to their publishers and come from Steam. Review quotes are written by Steam users and shown as Steam provides them. Store characters and fortunes are for fun.",
+  ],
+  ["Our stuff.", "The site's design, code, characters and writing belong to unplayed. Don't copy or republish them without asking."],
+  [
+    "Steam.",
+    "We use Valve's Steam Web API under its terms. unplayed isn't affiliated with or endorsed by Valve. Breaking the Steam Subscriber Agreement through unplayed can get your access removed.",
+  ],
+  ["No guarantees.", "The site is provided as is. We don't promise it will always be available, error-free or accurate."],
+  ["Limits on liability.", "To the extent the law allows, unplayed isn't liable for indirect, incidental or consequential damages from using the site."],
+  ["Ending things.", "You can delete your account at any time. We can suspend or close accounts that break these terms."],
+  ["Changes.", "We'll post changes here and update the date. Using the site after a change means you accept it."],
+  [
+    "Law.",
+    <>
+      These terms are governed by the laws of the State of California. Questions:{" "}
+      <a className="text-unplayed-mint hover:underline" href="mailto:unplayed.wtf@gmail.com">
+        unplayed.wtf@gmail.com
+      </a>
+      .
+    </>,
+  ],
+];
 
-        <div className="text-sm text-gray-300 space-y-4 mt-4">
-          <p>
-            Welcome to unplayed! By accessing or using our platform, you agree to the
-            following Terms of Service ("Terms").
+const TermsOfServiceDialog = ({ open, onOpenChange }: TermsOfServiceDialogProps) => (
+  <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className="max-h-[80vh] max-w-3xl overflow-y-auto">
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2 text-2xl font-bold">
+          <span className="text-unplayed-mint">Terms of Service</span>
+          <span className="text-unplayed-pink">– unplayed</span>
+        </DialogTitle>
+        <DialogDescription className="text-sm text-gray-400">Effective {TERMS_EFFECTIVE}. Replaces the version of May 10, 2025.</DialogDescription>
+      </DialogHeader>
+
+      <div className="mt-4 space-y-3 text-sm text-gray-300">
+        <p>By using unplayed you agree to these terms. If you don't, please don't use the site.</p>
+        {TERMS.map(([title, body], k) => (
+          <p key={title}>
+            <span className="font-bold text-white">
+              {k + 1}. {title}
+            </span>{" "}
+            {body}
           </p>
+        ))}
+      </div>
+    </DialogContent>
+  </Dialog>
+);
 
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">1. Eligibility</h3>
-            <p>
-              You must be 13 years or older and have a valid Steam account to use
-              Unplayed.
-            </p>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">2. Account & Login</h3>
-            <p className="mb-1">
-              Unplayed uses Steam OpenID for authentication. You are responsible for
-              any activity that occurs under your Steam-linked session.
-            </p>
-            <p>
-              We never collect or store your Steam password. All authentication is
-              handled securely via Steam's OpenID system.
-            </p>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">3. Use of the Service</h3>
-            <p className="mb-2">You agree to use Unplayed only for lawful purposes. You may not:</p>
-            <ul className="list-disc pl-5 space-y-1">
-              <li>Attempt to reverse-engineer or disrupt the platform.</li>
-              <li>Use bots or scripts to scrape or exploit the service.</li>
-              <li>Resell or commercialize any part of the platform or its data.</li>
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">4. Intellectual Property</h3>
-            <p>
-              All content and code on Unplayed.wtf is the property of Unplayed, unless
-              otherwise stated. You may not reuse or republish our platform's source
-              materials without permission.
-            </p>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">5. Steam API Usage</h3>
-            <p className="mb-1">
-              Unplayed uses Valve's Steam Web API in accordance with its Terms of Use.
-              We are not affiliated with or endorsed by Valve Corporation.
-            </p>
-            <p>
-              We only access Steam Data with your explicit permission and do not store
-              or display private profile data unless you have made your Steam profile
-              public.
-            </p>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">6. Disclaimers</h3>
-            <p className="mb-1">
-              Unplayed is provided "as is" without warranties of any kind. We do not
-              guarantee uninterrupted service or data accuracy.
-            </p>
-            <p>
-              Steam Data is provided by Valve Corporation and may be incomplete,
-              delayed, or unavailable at times due to API limitations or user privacy
-              settings.
-            </p>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">7. Limitation of Liability</h3>
-            <p>
-              To the fullest extent permitted by law, Unplayed shall not be liable for
-              any indirect, incidental, or consequential damages arising out of your use
-              of the service.
-            </p>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">8. Termination</h3>
-            <p className="mb-1">
-              We reserve the right to suspend or terminate your access to Unplayed for
-              any reason, especially in case of misuse or violation of these Terms.
-            </p>
-            <p>
-              If you violate the Steam Subscriber Agreement or Steam Web API Terms,
-              your access to Unplayed may also be revoked.
-            </p>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">9. Governing Law</h3>
-            <p>These Terms are governed by the laws of the State of Washington, USA.</p>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-};
-
-export default React.memo(TermsOfServiceDialog);
+export default TermsOfServiceDialog;

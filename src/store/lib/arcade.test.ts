@@ -12,7 +12,7 @@ describe('dust levels (the DUST DYNASTY cabinet and the Dust Report)', () => {
     expect(dustLevel(0)).toMatchObject({ level: 1, name: 'Freshly Polished' });
     expect(dustLevel(499)).toMatchObject({ level: 1 });
     expect(dustLevel(500)).toMatchObject({ level: 2, name: 'Light Dusting' });
-    expect(dustLevel(3180)).toMatchObject({ level: 3, name: 'Dust Storm Brewing', next: { level: 4, toGo: 320 } });
+    expect(dustLevel(3180)).toMatchObject({ level: 3, name: 'Dust Bunnies', next: { level: 4, toGo: 320 } });
     expect(dustLevel(1_000_000)).toMatchObject({ level: 8, of: 8, name: 'Mythical Archive', next: null, progress: 1 });
   });
 
@@ -24,7 +24,7 @@ describe('dust levels (the DUST DYNASTY cabinet and the Dust Report)', () => {
 
 describe('clean tiers', () => {
   it('uses the classic site tiers', () => {
-    expect(cleanTier(0)).toBe('Filthy Casual');
+    expect(cleanTier(0)).toBe('Gathering Dust');
     expect(cleanTier(54)).toBe('Reasonably Clean');
     expect(cleanTier(90)).toBe('Pristine Collection');
   });

@@ -8,7 +8,7 @@ export const CLEAN_SCORE_TIERS: CleanScoreTier[] = [
   { name: 'Dust-Free Shelf', color: '#22d3ee', range: [75, 89] },
   { name: 'Reasonably Clean', color: '#60a5fa', range: [50, 74] },
   { name: 'Needs a Wipe', color: '#f59e0b', range: [25, 49] },
-  { name: 'Filthy Casual', color: '#f87171', range: [0, 24] }
+  { name: 'Gathering Dust', color: '#f87171', range: [0, 24] }
 ];
 
 /**
