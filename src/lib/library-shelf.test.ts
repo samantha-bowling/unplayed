@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { buildInventory } from '@/store/data/inventory';
 import { mixedLibrary, row } from '@/test/library-rows';
-import { DEFAULT_SHELF, SHELF_GROUPS, notCountedKind, pageWindow, shelfGroupCounts, shelfIntro, shelfItems, shelfList, shelfMoodCounts, type ShelfQuery } from './library-shelf';
+import {
+  DEFAULT_SHELF,
+  SHELF_GROUPS,
+  notCountedKind,
+  pageWindow,
+  rowMeta,
+  shelfAlsoCounts,
+  shelfGroupCounts,
+  shelfIntro,
+  shelfItems,
+  shelfList,
+  shelfMoodCounts,
+  shelfShowCounts,
+  type ShelfQuery,
+} from './library-shelf';
 
 const q = (over: Partial<ShelfQuery> = {}): ShelfQuery => ({ ...DEFAULT_SHELF, ...over });
 const titles = (items: { title: string }[]) => items.map((i) => i.title);
@@ -66,5 +80,29 @@ describe('library shelves', () => {
   it('pages: first, last and a window around the current page', () => {
     expect(pageWindow(1, 4)).toEqual([1, 2, 3, 4]);
     expect(pageWindow(9, 20)).toEqual([1, null, 7, 8, 9, 10, 11, null, 20]);
+  });
+
+  it('counts SHOW options with everything else applied', () => {
+    expect(shelfShowCounts(items, q())).toEqual({ unplayed: 3, played: 3, all: 6 });
+    expect(shelfShowCounts(items, q({ hideIgnored: false })).all).toBe(7);
+  });
+
+  it('ALSO narrows to noted, ignored or not-counted games; IGNORED overrides HIDE IGNORED', () => {
+    const rpg = inv.shelved.find((i) => i.title === 'Sealed RPG')!.key;
+    const noted = new Set([rpg]);
+    expect(titles(shelfList(items, q({ also: ['notes'], noted })))).toEqual(['Sealed RPG']);
+    expect(titles(shelfList(items, q({ show: 'all', also: ['ignored'] })))).toEqual(['Hidden Strategy']);
+    expect(titles(shelfList(items, q({ show: 'all', also: ['notcounted'], sort: 'name' })))).toEqual(['Sealed RPG Demo', 'Sealed RPG Soundtrack']);
+    expect(shelfList(items, q({ show: 'all', also: ['notes', 'ignored'], noted }))).toHaveLength(2);
+    expect(shelfAlsoCounts(items, q({ show: 'all', noted }))).toEqual([1, 1, 2]);
+  });
+
+  it('writes a phone row line: status, genre, year', () => {
+    const base = { tags: ['RPG', 'Story Rich'], releaseDate: '2009-10-01', played: false, playtimeMinutes: 0, hidden: false, extra: false };
+    expect(rowMeta(base)).toBe('RPG · 2009');
+    expect(rowMeta({ ...base, played: true, playtimeMinutes: 720 })).toBe('PLAYED 12 H · RPG · 2009');
+    expect(rowMeta({ ...base, hidden: true, tags: ['Indie', 'Action'] })).toBe('IGNORED · ACTION · 2009');
+    expect(rowMeta({ ...base, extra: true, tags: ['Utilities'] })).toBe('SOFTWARE · 2009');
+    expect(rowMeta({ ...base, tags: [], releaseDate: null })).toBe('');
   });
 });

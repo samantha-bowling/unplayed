@@ -17,6 +17,7 @@ import { shelfLifeStats } from '@/lib/library-stats';
 import { CLEAN_FACTORS, dustTier, dustiestGenre, factorAverages, howToImprove, libraryHealth, recommendation } from '@/lib/dust-report';
 import SteamLoader from '@/components/SteamLoader';
 import { BarRow, Chip, Label, PageTitle, TabPanel, hours } from '../parts';
+import { PlayOrTonight } from '../PlayOrTonight';
 
 /**
  * Classic v2's Dust Report (board V2Dust): the old four tabs as one scrolling report, with anchors
@@ -262,9 +263,7 @@ export default function ClassicDust() {
                         )}
                       </td>
                       <td className="py-2 text-right">
-                        <a href={`steam://run/${i.appId}`} className="whitespace-nowrap text-unplayed-mint hover:text-unplayed-amber">
-                          ▶ PLAY
-                        </a>
+                        <PlayOrTonight item={i} look="link" play="whitespace-nowrap text-unplayed-mint hover:text-unplayed-amber" tonight="text-[13px]" />
                       </td>
                     </tr>
                   );

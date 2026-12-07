@@ -44,12 +44,16 @@ export function readPile(userId: string, now: Date = new Date()): PileDay {
   }
 }
 
+/** Fired on window after a save, so every TONIGHT button on the page agrees. */
+export const PILE_EVENT = 'unplayed:pile';
+
 export function savePile(userId: string, p: PileDay) {
   try {
     safeStorage.set(pileKey(userId), JSON.stringify(p));
   } catch {
     /* private mode: the pile still works for this visit */
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(PILE_EVENT, { detail: p }));
 }
 
 /** Add a swipe: right = tonight, left = later. A game moves, never sits in both. */
@@ -58,6 +62,14 @@ export function swipe(p: PileDay, key: string, right: boolean): PileDay {
   const later = p.later.filter((k) => k !== key);
   return right ? { ...p, tonight: [...tonight, key], later } : { ...p, tonight, later: [...later, key] };
 }
+
+/** TONIGHT as a toggle (the phone's stand-in for PLAY): on adds to the end of tonight's list, off removes it. */
+export function setTonight(p: PileDay, key: string, on: boolean): PileDay {
+  return on ? swipe(p, key, true) : { ...p, tonight: p.tonight.filter((k) => k !== key) };
+}
+
+/** Can a game go on tonight's list? Only pile games: counted and still in the wrap. */
+export const canTonight = (i: Pick<StoreItem, 'played' | 'hidden' | 'extra'>) => !i.played && !i.hidden && !i.extra;
 
 const released = (i: StoreItem) => (i.releaseDate ? Date.parse(i.releaseDate) : NaN);
 

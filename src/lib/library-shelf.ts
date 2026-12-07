@@ -21,7 +21,19 @@ export interface ShelfQuery {
   moods: string[];
   filters: FilterSel;
   sort: ShelfSort;
+  /** Phone Library's ALSO filter: only games with a note, ignored games, or not-counted ones (any of them). */
+  also?: ShelfAlso[];
+  /** Keys of games with a note (for ALSO · HAS A NOTE). */
+  noted?: ReadonlySet<string>;
 }
+
+export type ShelfAlso = 'notes' | 'ignored' | 'notcounted';
+export const ALSO_OPTIONS: Array<[ShelfAlso, string]> = [
+  ['notes', 'HAS A NOTE'],
+  ['ignored', 'IGNORED'],
+  ['notcounted', 'NOT COUNTED'],
+];
+type Skip = FilterGroup['id'] | 'mood' | 'also' | 'show';
 
 export const DEFAULT_SHELF: ShelfQuery = { q: '', show: 'unplayed', hideIgnored: true, moods: [], filters: {}, sort: 'dust' };
 
@@ -49,15 +61,39 @@ export const notCountedKind = (item: Pick<StoreItem, 'extra' | 'tags'>): 'SOFTWA
 
 const norm = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
+/** Does a game fit one ALSO option? */
+export function fitsAlso(item: StoreItem, also: ShelfAlso, noted?: ReadonlySet<string>): boolean {
+  if (also === 'notes') return !!noted?.has(item.key);
+  if (also === 'ignored') return item.hidden;
+  return notCountedKind(item) !== null;
+}
+
 /** Does a game pass the query, optionally ignoring one filter group (to count that group's options)? */
-export function shelfFits(item: StoreItem, q: ShelfQuery, skip?: FilterGroup['id'] | 'mood'): boolean {
-  if (q.show === 'unplayed' && item.played) return false;
-  if (q.show === 'played' && !item.played) return false;
-  if (q.hideIgnored && item.hidden) return false;
+export function shelfFits(item: StoreItem, q: ShelfQuery, skip?: Skip): boolean {
+  if (skip !== 'show' && q.show === 'unplayed' && item.played) return false;
+  if (skip !== 'show' && q.show === 'played' && !item.played) return false;
+  const also = skip === 'also' ? [] : q.also ?? [];
+  // asking for IGNORED games (or counting that option) overrides HIDE IGNORED
+  if (q.hideIgnored && item.hidden && !also.includes('ignored') && skip !== 'also') return false;
+  if (also.length && !also.some((a) => fitsAlso(item, a, q.noted))) return false;
   const term = q.q.trim();
   if (term && !norm(item.title).includes(norm(term))) return false;
   if (skip !== 'mood' && q.moods.length && !q.moods.some((m) => fitsMood(item, m))) return false;
-  return fitsFilters(item, q.filters, skip === 'mood' ? undefined : skip);
+  return fitsFilters(item, q.filters, skip === 'mood' || skip === 'also' || skip === 'show' ? undefined : skip);
+}
+
+/** How many games each SHOW option would list, given everything else that's set. */
+export function shelfShowCounts(items: StoreItem[], q: ShelfQuery): Record<ShelfShow, number> {
+  const base = items.filter((i) => shelfFits(i, q, 'show'));
+  const played = base.filter((i) => i.played).length;
+  return { unplayed: base.length - played, played, all: base.length };
+}
+
+/** How many games each ALSO option would list, given everything else that's set. */
+export function shelfAlsoCounts(items: StoreItem[], q: ShelfQuery): number[] {
+  const base = items.filter((i) => shelfFits(i, q, 'also'));
+  // HIDE IGNORED still applies to the other options; picking IGNORED is what brings ignored games back
+  return ALSO_OPTIONS.map(([a]) => base.filter((i) => fitsAlso(i, a, q.noted) && (a === 'ignored' || !q.hideIgnored || !i.hidden)).length);
 }
 
 const yearOf = (i: StoreItem) => releaseYear(i.releaseDate) ?? 9999;
@@ -93,6 +129,20 @@ export function shelfMoodCounts(items: StoreItem[], q: ShelfQuery, moodIds: stri
 }
 
 export const SHELF_GROUPS = FILTER_GROUPS.filter((g) => g.id !== 'critics');
+
+export const shelfHours = (min: number) => (min >= 60 ? `${Math.round(min / 60).toLocaleString()} H` : min > 0 ? `${min} MIN` : '0 H');
+export const shelfMoney = (cents: number | null) => (cents == null ? null : cents === 0 ? 'FREE' : `$${(cents / 100).toFixed(2)}`);
+
+const GENRE_OPTS = FILTER_GROUPS.find((g) => g.id === 'genre')?.opts ?? [];
+
+/** A phone row's second line: RPG · 2009 / PLAYED 12 H · RPG · 2016 / SOFTWARE · 2018 / IGNORED · ACTION · 2007 */
+export function rowMeta(i: Pick<StoreItem, 'tags' | 'releaseDate' | 'played' | 'playtimeMinutes' | 'hidden' | 'extra'>): string {
+  const kind = notCountedKind(i);
+  const year = releaseYear(i.releaseDate);
+  const genre = kind ? null : i.tags.map((t) => GENRE_OPTS.find(([v]) => v === t)?.[1]).find(Boolean) ?? i.tags[0]?.toUpperCase() ?? null;
+  const status = kind ?? (i.hidden ? 'IGNORED' : i.played ? `PLAYED ${shelfHours(i.playtimeMinutes)}` : null);
+  return [status, genre, year].filter(Boolean).join(' · ');
+}
 
 /** "97 games. 56 still in the wrap. 3 on the shelf aren't counted (software and extras). 4 ignored." */
 export function shelfIntro(inv: Inventory): string {

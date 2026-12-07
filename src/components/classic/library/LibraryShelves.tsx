@@ -12,6 +12,8 @@ import {
   SORT_OPTIONS,
   notCountedKind,
   pageWindow,
+  shelfHours as hours,
+  shelfMoney as money,
   shelfGroupCounts,
   shelfItems,
   shelfList,
@@ -22,6 +24,7 @@ import { releaseYear } from '@/lib/today-picker';
 import FloatingIcons from '@/components/FloatingIcons';
 import FloatingGameNames from '@/components/FloatingGameNames';
 import { Art } from '../today/TodayPanels';
+import { PlayOrTonight } from '../PlayOrTonight';
 
 const steamPage = (appId: number) => `https://store.steampowered.com/app/${appId}`;
 const PAGE_SIZES = [12, 24, 48, 96];
@@ -29,8 +32,6 @@ const MOOD_OPTS = MOODS.filter((m) => m.id !== null) as Array<{ id: string; labe
 type MenuId = 'show' | 'sort' | 'mood' | 'size' | (typeof SHELF_GROUPS)[number]['id'];
 export type ShelfView = 'grid' | 'list' | 'zen';
 
-const hours = (min: number) => (min >= 60 ? `${Math.round(min / 60).toLocaleString()} H` : min > 0 ? `${min} MIN` : '0 H');
-const money = (cents: number | null) => (cents == null ? null : cents === 0 ? 'FREE' : `$${(cents / 100).toFixed(2)}`);
 
 /** SEALED · 2009 / PLAYED 12 H · 2016 / SOFTWARE · 2018 / IGNORED · 2007 */
 function metaLine(i: StoreItem): string {
@@ -178,9 +179,7 @@ function Drawer({ item, row, onClose }: { item: StoreItem; row: UserGame | undef
           <span className="text-[#A8B2A8]">{hours(item.playtimeMinutes)} PLAYED</span>
         </div>
         <div className="flex flex-wrap gap-2.5 pt-1">
-          <a href={`steam://run/${item.appId}`} className="classic-btn bg-unplayed-mint px-3.5 text-sm text-[#0B0C0B] md:text-[15px]">
-            ▶ PLAY
-          </a>
+          <PlayOrTonight item={item} play="classic-btn bg-unplayed-mint px-3.5 text-sm text-[#0B0C0B] md:text-[15px]" />
           <a href={steamPage(item.appId)} target="_blank" rel="noopener noreferrer" className={btn}>
             STEAM PAGE
           </a>
