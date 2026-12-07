@@ -722,7 +722,7 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
                 ? rules.whole || moods.length
                   ? 'Nothing fits that mood. Try another, or ANY MOOD.'
                   : 'Nothing sealed on your shelves. Turn on WHOLE LIBRARY for a rematch.'
-                : `Pulled from your ${rules.whole ? 'whole library' : 'unopened shelf'}: ${pool.length.toLocaleString()} ${pool.length === 1 ? 'game' : 'games'}${moods.length ? ' in the mood' : ''}. The covers stay sealed until one lands.`}
+                : `Pulled from your ${rules.whole ? 'whole library' : 'unplayed shelf'}: ${pool.length.toLocaleString()} ${pool.length === 1 ? 'game' : 'games'}${moods.length ? ' in the mood' : ''}. The covers stay sealed until one lands.`}
             </p>
             <button onClick={() => shuffle()} disabled={none || phase === 'shuffling'} className="classic-btn self-start bg-unplayed-pink">
               SHUFFLE &amp; OPEN <span className="classic-key">SPACE</span>
