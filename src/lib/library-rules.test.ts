@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXTRA_TITLE_WORDS, SOFTWARE_TAGS, isCounted, isExtraTitle, isNotAGame, isPlayedMinutes, isSoftwareTags, isUnplayedMinutes } from './library-rules';
+import { EXTRA_TITLE_WORDS, PLAY_TAGS, SOFTWARE_TAGS, isCounted, isExtraTitle, isNotAGame, isPlayedMinutes, isSoftwareTags, isUnplayedMinutes } from './library-rules';
 
 describe('unplayed: under 30 minutes', () => {
   it('draws the line at 30', () => {
@@ -75,7 +75,16 @@ describe('software is not a game', () => {
     expect(isNotAGame('Some Game Soundtrack', ['Action'])).toBe(true);
   });
 
+  it('"Game Development" is software only without a play tag: RPG Maker yes, Mad Games Tycoon no', () => {
+    expect(isSoftwareTags(['RPG', 'Game Development', 'Anime', 'Design & Illustration', 'JRPG'])).toBe(true); // RPG Maker MV
+    expect(isSoftwareTags(['Management', 'Economy', 'Simulation', 'Game Development', 'Strategy'])).toBe(false); // Mad Games Tycoon 2
+    expect(isSoftwareTags(['Game Development', 'Building', 'Simulation', 'Physics', 'Early Access'])).toBe(false); // Gamecraft
+    expect(isSoftwareTags(['Sandbox', 'Game Development', 'Building', 'Casual', 'Action'])).toBe(false); // s&box
+    expect(isSoftwareTags(['Sandbox', 'Tabletop', 'Free to Play', 'Board Game', 'Game Development'])).toBe(false); // Tabletopia
+  });
+
   it('matches the database rule word for word (public.is_software_tags)', () => {
-    expect([...SOFTWARE_TAGS]).toEqual(['software', 'utilities', 'game development', 'benchmark', 'software training']);
+    expect([...SOFTWARE_TAGS]).toEqual(['software', 'utilities', 'benchmark', 'software training']);
+    expect([...PLAY_TAGS]).toEqual(['management', 'simulation', 'economy', 'building', 'sandbox', 'strategy', 'board game', 'tabletop', 'action', 'puzzle']);
   });
 });

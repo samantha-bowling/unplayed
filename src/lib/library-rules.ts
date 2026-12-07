@@ -35,16 +35,29 @@ export const isExtraTitle = (title: string | null | undefined): boolean => !!tit
 
 /**
  * Steam tags that mark an app as software rather than a game, when one is in its
- * top 5 tags (Steam orders tags by votes): Wallpaper Engine, RPG Maker, Blender,
- * 3DMark, mod loaders. "Design & Illustration" alone isn't enough: House Flipper
- * and SuchArt! carry it. The database's public.is_software_tags() uses the same
- * list; change both together.
+ * top 5 tags (Steam orders tags by votes): Wallpaper Engine, Blender, 3DMark, mod
+ * loaders. "Design & Illustration" alone isn't enough: House Flipper and SuchArt!
+ * carry it. The database's public.is_software_tags() uses the same lists; change
+ * both together.
  */
-export const SOFTWARE_TAGS = ['software', 'utilities', 'game development', 'benchmark', 'software training'] as const;
+export const SOFTWARE_TAGS = ['software', 'utilities', 'benchmark', 'software training'] as const;
+
+/**
+ * "Game Development" marks tools (RPG Maker, GameMaker, Godot) but also games ABOUT
+ * making games (Mad Games Tycoon 2, City Game Studio, Gamecraft) and game platforms
+ * (s&box, Tabletopia). It counts as software only without one of these play tags
+ * in the top 5.
+ */
+export const GAME_DEV_TAG = 'game development';
+export const PLAY_TAGS = ['management', 'simulation', 'economy', 'building', 'sandbox', 'strategy', 'board game', 'tabletop', 'action', 'puzzle'] as const;
 
 /** True when a game's top 5 Steam tags say it's software. */
-export const isSoftwareTags = (tags: readonly string[] | null | undefined): boolean =>
-  !!tags && tags.slice(0, 5).some((t) => (SOFTWARE_TAGS as readonly string[]).includes(String(t).trim().toLowerCase()));
+export const isSoftwareTags = (tags: readonly string[] | null | undefined): boolean => {
+  if (!tags) return false;
+  const top = tags.slice(0, 5).map((t) => String(t).trim().toLowerCase());
+  if (top.some((t) => (SOFTWARE_TAGS as readonly string[]).includes(t))) return true;
+  return top.includes(GAME_DEV_TAG) && !top.some((t) => (PLAY_TAGS as readonly string[]).includes(t));
+};
 
 /** An extra (by title) or software (by tags): shelved and listed, never counted, picked or featured. */
 export const isNotAGame = (title: string | null | undefined, tags?: readonly string[] | null): boolean =>

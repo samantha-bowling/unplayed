@@ -2,9 +2,9 @@
 
 **Software no longer counts.** Wallpaper Engine, RPG Maker, Blender, 3DMark, mod loaders and other tools that Steam lists like games are left out of every number and the picker, the same way extras (demos, soundtracks, test servers) are since the numbers fixes. They still show in the library list and on the store's shelves.
 
-**The rule:** one of these in a game's top 5 Steam tags (Steam orders tags by player votes): *Software, Utilities, Game Development, Benchmark, Software Training*. "Design & Illustration" alone doesn't count (House Flipper, SuchArt! and Builder Simulator carry it and are games). One place on each side: `public.is_software_tags()` / `public.is_not_a_game()` in the database, `isSoftwareTags()` / `isNotAGame()` in `src/lib/library-rules.ts`.
+**The rule:** in a game's top 5 Steam tags (Steam orders tags by player votes), one of *Software, Utilities, Benchmark, Software Training*; or *Game Development* without a play tag (*Management, Simulation, Economy, Building, Sandbox, Strategy, Board Game, Tabletop, Action, Puzzle*). So RPG Maker and Godot are software, while Mad Games Tycoon 2, City Game Studio, Gamecraft, s&box and Tabletopia stay games. "Design & Illustration" alone doesn't count (House Flipper, SuchArt! and Builder Simulator carry it and are games). One place on each side: `public.is_software_tags()` / `public.is_not_a_game()` in the database, `isSoftwareTags()` / `isNotAGame()` in `src/lib/library-rules.ts`.
 
-Checked against the whole catalog (2026-12-06): 413 games, 0.9% of owned copies.
+Checked against the whole catalog (2026-12-06): about 400 games, under 1% of owned copies. Sam's preview of the first rule caught games about making games (Mad Games Tycoon 2, City Game Studio, Gamecraft) and platforms (s&box, Tabletopia) through "Game Development"; the play-tag exception keeps them in.
 
 Run each step in the Supabase SQL editor, one at a time.
 
@@ -18,9 +18,12 @@ join public.games g on g.id = ug.game_id
 where ug.removed_at is null
   and coalesce(ug.hidden, false) = false
   and not public.is_extra_title(g.name)
-  and exists (
-    select 1 from unnest(g.tags[1:5]) as t
-    where lower(btrim(t)) = any (array['software','utilities','game development','benchmark','software training'])
+  and (
+    exists (select 1 from unnest(g.tags[1:5]) as t
+            where lower(btrim(t)) = any (array['software','utilities','benchmark','software training']))
+    or (exists (select 1 from unnest(g.tags[1:5]) as t where lower(btrim(t)) = 'game development')
+        and not exists (select 1 from unnest(g.tags[1:5]) as t
+                        where lower(btrim(t)) = any (array['management','simulation','economy','building','sandbox','strategy','board game','tabletop','action','puzzle'])))
   )
 group by g.name, g.tags
 order by owners desc, g.name
@@ -36,17 +39,23 @@ Adds the two rule functions and re-creates the functions from `numbers-fixes-202
 ```sql
 -- ===== Software is not a game: left out of every number, like extras =====
 
--- 1. The software rule (src/lib/library-rules.ts isSoftwareTags uses the same tags):
---    one of these in the game's top 5 Steam tags (Steam orders tags by votes).
+-- 1. The software rule (src/lib/library-rules.ts isSoftwareTags uses the same lists), on the
+--    game's top 5 Steam tags (Steam orders tags by votes): Software, Utilities, Benchmark or
+--    Software Training; or Game Development without a play tag (so RPG Maker is software,
+--    Mad Games Tycoon 2 and s&box are games).
 create or replace function public.is_software_tags(p_tags text[])
 returns boolean
 language sql
 immutable
 set search_path = pg_temp, public
 as $$
+  with top as (select lower(btrim(t)) as t from unnest(p_tags[1:5]) as t)
   select coalesce(
-    (select bool_or(lower(btrim(t)) = any (array['software','utilities','game development','benchmark','software training']))
-       from unnest(p_tags[1:5]) as t),
+    (select bool_or(t = any (array['software','utilities','benchmark','software training'])) from top)
+    or (
+      (select bool_or(t = 'game development') from top)
+      and not coalesce((select bool_or(t = any (array['management','simulation','economy','building','sandbox','strategy','board game','tabletop','action','puzzle'])) from top), false)
+    ),
     false)
 $$;
 
