@@ -9,80 +9,11 @@ import { buildGameDNA, type DNADimension } from '@/utils/game-dna-utils';
 import GenreGalaxy from '@/components/GenreGalaxy';
 import SteamLoader from '@/components/SteamLoader';
 import { AGE_BUCKETS, PLAYTIME_BUCKETS, genreStats, nicheGenres, overviewStats, pizzaSlices, shelfLifeStats } from '@/lib/library-stats';
-import { Art } from '../today/TodayPanels';
+import { BarRow, Big, Chip, GameRow, Label, Section, hours } from '../parts';
 
 /** Genres, Shelf Life, DNA and Overview in the Classic v2 look (board V2Library, "the other four tabs"). */
 
 const PALETTE = ['#EF5DFF', '#FFD866', '#A3F7BF', '#7AB8FF', '#FF3C38', '#FF9F5A', '#B48CFF', '#5E665F'];
-const steamPage = (appId: number) => `https://store.steampowered.com/app/${appId}`;
-const hours = (min: number) => (min >= 60 ? `${Math.round(min / 60).toLocaleString()} H` : `${min} MIN`);
-
-function Label({ children, color = 'text-[#A8B2A8]' }: { children: React.ReactNode; color?: string }) {
-  return <div className={`font-pixel text-[8px] leading-relaxed md:text-[9px] ${color}`}>{children}</div>;
-}
-
-function Big({ value, label, color = 'text-white' }: { value: React.ReactNode; label: string; color?: string }) {
-  return (
-    <div className="min-w-0">
-      <div className={`font-vt text-[42px] leading-[0.9] [text-shadow:3px_3px_0_#000] md:text-[54px] ${color}`}>{value}</div>
-      <Label>{label}</Label>
-    </div>
-  );
-}
-
-function Chip({ children, on = false, onClick }: { children: React.ReactNode; on?: boolean; onClick?: () => void }) {
-  const cls = `inline-flex min-h-[34px] items-center whitespace-nowrap border-[3px] px-2.5 text-xs font-bold ${
-    on ? 'border-unplayed-mint bg-unplayed-mint text-[#0B0C0B]' : 'border-[#2E352F] text-[#C9D1C9]'
-  }`;
-  return onClick ? (
-    <button onClick={onClick} aria-pressed={on} className={cls}>
-      {children}
-    </button>
-  ) : (
-    <span className={cls}>{children}</span>
-  );
-}
-
-/** A labelled bar: label | bar | value. `parts` stack left to right as shares of `max`. */
-function BarRow({ label, parts, max, value, valueColor = 'text-unplayed-amber', title }: { label: string; parts: Array<[number, string]>; max: number; value: string; valueColor?: string; title?: string }) {
-  return (
-    <div className="grid grid-cols-[minmax(0,118px)_1fr_64px] items-center gap-2.5 text-xs font-bold md:grid-cols-[190px_1fr_70px] md:text-[13px]" title={title}>
-      <span className="truncate text-[#E8EDE8]">{label}</span>
-      <div className="flex h-4 border-2 border-[#2E352F] bg-[#0B0C0B]" aria-hidden="true">
-        {parts.map(([n, color], k) => (
-          <i key={k} style={{ width: `${max ? (n / max) * 100 : 0}%`, background: color }} />
-        ))}
-      </div>
-      <span className={`text-right ${valueColor}`}>{value}</span>
-    </div>
-  );
-}
-
-function Section({ title, children, className = '' }: { title: string; children: React.ReactNode; className?: string }) {
-  return (
-    <section className={`flex min-w-0 flex-col gap-3 ${className}`}>
-      <Label color="text-unplayed-amber">{title}</Label>
-      {children}
-    </section>
-  );
-}
-
-function GameRow({ item, right, rightColor }: { item: StoreItem; right: string; rightColor: string }) {
-  return (
-    <a
-      href={steamPage(item.appId)}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="flex min-h-[40px] items-center gap-2.5 border-b-2 border-dotted border-[#2E352F] text-[13px] font-bold text-[#E8EDE8] hover:text-unplayed-amber"
-    >
-      <span aria-hidden="true" className="block h-[26px] w-[56px] flex-none overflow-hidden border-2 border-black bg-[repeating-linear-gradient(135deg,#2A2A3E_0_6px,#33334A_6px_12px)]">
-        <Art item={item} wide className="h-full w-full object-cover" />
-      </span>
-      <span className="min-w-0 flex-1 truncate">{item.title.toUpperCase()}</span>
-      <span className={`flex-none ${rightColor}`}>{right}</span>
-    </a>
-  );
-}
 
 export function GenresTab({ inv }: { inv: Inventory }) {
   const stats = useMemo(() => genreStats(inv.counted), [inv]);
