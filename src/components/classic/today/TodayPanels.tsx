@@ -49,7 +49,7 @@ export function Overdue({ inv }: { inv: Inventory }) {
       )}
       {sealed > 0 && (
         <Link to="/library" className="pt-1.5 text-sm font-bold text-unplayed-mint hover:text-unplayed-amber">
-          ALL {sealed.toLocaleString()} UNOPENED ▸
+          ALL {sealed.toLocaleString()} UNPLAYED ▸
         </Link>
       )}
     </section>

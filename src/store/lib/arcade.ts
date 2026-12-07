@@ -25,17 +25,17 @@ export interface Board {
 export const DUST_TIERS = [
   { name: 'Freshly Polished', min: 0 },
   { name: 'Light Dusting', min: 500 },
-  { name: 'Dust Storm Brewing', min: 1500 },
+  { name: 'Dust Bunnies', min: 1500 },
   { name: 'Duststorm Warning', min: 3500 },
-  { name: "Hoarder's Horizon", min: 7500 },
-  { name: 'Dust Dynasty', min: 15000 },
-  { name: 'Legendary Collector', min: 35000 },
+  { name: 'Stockroom Overflow', min: 7500 },
+  { name: 'Back-Room Empire', min: 15000 },
+  { name: 'Museum Wing', min: 35000 },
   { name: 'Mythical Archive', min: 75000 },
 ] as const;
 
 /** The classic site's clean tiers, lowest first (out of 100). */
 export const CLEAN_TIERS = [
-  { name: 'Filthy Casual', min: 0 },
+  { name: 'Gathering Dust', min: 0 },
   { name: 'Needs a Wipe', min: 25 },
   { name: 'Reasonably Clean', min: 50 },
   { name: 'Dust-Free Shelf', min: 75 },

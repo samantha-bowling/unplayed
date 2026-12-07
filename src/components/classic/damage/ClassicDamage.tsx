@@ -84,7 +84,7 @@ export default function ClassicDamage() {
             <Line label={`${r.unpriced.toLocaleString()} FREE OR DELISTED`} value={usd(0)} />
             <Line label="AVG PRICE PER GAME" value={usd(r.avgCents)} />
             <div className="my-1.5 border-t-2 border-dashed border-[#8a8678]" />
-            <Line label={`SEALED, NEVER OPENED (${r.sealed.toLocaleString()})`} value={usd(r.sealedCents)} />
+            <Line label={`SEALED, UNDER 30 MIN (${r.sealed.toLocaleString()})`} value={usd(r.sealedCents)} />
             {r.onSale && r.onSale.count > 0 && <Line label={`ON SALE TODAY: ${r.onSale.count.toLocaleString()} SEALED`} value={`${usd(r.onSale.offCents)} OFF`} />}
             {r.perHourCents != null && <Line label="PER HOUR ACTUALLY PLAYED" value={usd(r.perHourCents)} />}
             <div className="mt-3.5 flex justify-between border-t-[3px] border-[#1B1C22] pt-2 text-[30px] md:text-[34px]">

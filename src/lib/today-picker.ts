@@ -132,13 +132,13 @@ export function pickTonight(pool: StoreItem[], opts: { noRepeats: boolean; recen
   return from[from.length - 1];
 }
 
-export type Rarity = { label: 'LEGENDARY' | 'EPIC' | 'DUSTY' | 'RARE'; color: string };
+export type Rarity = { label: 'LEGENDARY' | 'EPIC' | 'DUSTY' | 'COMMON'; color: string };
 /** The label on the opened case: critics' darlings first, then the dustiest quarter. */
 export function rarityOf(item: Pick<StoreItem, 'metacritic' | 'dust'>): Rarity {
   if ((item.metacritic ?? 0) >= 90) return { label: 'LEGENDARY', color: '#FFD866' };
   if ((item.metacritic ?? 0) >= 80) return { label: 'EPIC', color: '#EF5DFF' };
   if (item.dust >= 0.75) return { label: 'DUSTY', color: '#FF3C38' };
-  return { label: 'RARE', color: '#A3F7BF' };
+  return { label: 'COMMON', color: '#A3F7BF' };
 }
 
 // ---- pick history (this browser), for NO REPEATS and the LAST PICK strip
