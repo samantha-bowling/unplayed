@@ -142,6 +142,12 @@ export interface BacklogStage extends Stage {
   reception: Reception;
   /** Update visibility & lighting for the player's current world position. */
   focus(z: number, x?: number): void;
+  /** Set by the backroom: the hatch to the planetarium (down) or its stairs (up) was used. */
+  onStairs?: (down: boolean) => void;
+  /** Down in the planetarium under the Rotunda (or back up). */
+  setBelow(below: boolean): void;
+  /** Where the stairs put you, in world space, and the floor height there. */
+  stairsTo(down: boolean): { x: number; z: number; yaw: number; floor: number };
 }
 
 const DUST = new THREE.Color(0xa49fb2);
@@ -719,18 +725,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       };
       const deskX = BACKLOG_BOB[0];
       const deskZ = fz - 0.36;
-      // Bob works the window from his chair; his desk is along the left wall, turned to face him, the PC on it
-      void deskX;
-      void deskZ;
-      const sdX = offX0 + 0.37;
-      const sdZ = fz - 0.72;
-      officeProp('officedesk', sdX, sdZ, 0.74, Math.PI / 2, 0, standBox(0.64, 0.05, 1.3, 0x7c6248, sdX, 0.72, sdZ));
-      officeProp('oldpc', sdX - 0.06, sdZ + 0.22, 0.42, 1.09, 0.74, standBox(0.32, 0.3, 0.36, 0xd4ccb8, sdX - 0.06, 0.89, sdZ + 0.22));
-      officeProp('deskplant', sdX - 0.12, sdZ - 0.42, 0.36, 0.4, 0.74);
+      // Bob's desk in front of him, facing the window, the PC and a little plant on it
+      officeProp('officedesk', deskX, deskZ, 0.74, Math.PI, 0, standBox(1.3, 0.05, 0.64, 0x7c6248, deskX, 0.72, deskZ));
+      officeProp('oldpc', deskX - 0.48, deskZ - 0.02, 0.42, 2.66, 0.74, standBox(0.36, 0.3, 0.32, 0xd4ccb8, deskX - 0.48, 0.89, deskZ));
+      officeProp('deskplant', deskX + 0.5, deskZ + 0.12, 0.36, 0.4, 0.74);
       officeProp('officechair', BACKLOG_BOB[0], BACKLOG_BOB[1] - 0.05, 1.02, 0, 0, standBox(0.55, 0.5, 0.55, 0x2a2a2e, BACKLOG_BOB[0], 0.25, BACKLOG_BOB[1]));
-      // the filing cabinet against the back wall, drawers out to the window; the tall plant in the front corner,
-      // across from Bob's door
-      officeProp('filingcabinet', offX0 + 0.96, backZ + 0.46, 1.2, 0, 0, standBox(0.53, 1.2, 0.85, 0x7d8078, offX0 + 0.96, 0.6, backZ + 0.46));
+      // the filing cabinet behind Bob, in the back corner on the door's wall, drawers out to the window; the tall
+      // plant in the opposite (front) corner, across from his door
+      officeProp('filingcabinet', offX0 + 0.31, backZ + 0.46, 1.2, 0, 0, standBox(0.53, 1.2, 0.85, 0x7d8078, offX0 + 0.31, 0.6, backZ + 0.46));
       officeProp('officeplant', offX1 - 0.43, fz - 0.42, 1.15, 0.6);
 
       // Projecting laminate check-in counter ledge + brushed aluminum sliding window frame
@@ -1434,6 +1436,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     });
     rotunda.add(center.group);
     heroToys.push(...center.toys);
+    center.onStairs = (down) => stageRef.onStairs?.(down);
   }
 
   // ============================================================================
@@ -2042,6 +2045,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   };
 
   const blocked = (x: number, z: number, r: number): boolean => {
+    // down in the planetarium under the Rotunda: its own walls, nothing else
+    if (center?.isBelow()) return center.blocked(x, z - CZ, r);
     // 1. Axis-aligned prop obstacles (Lobby props, Madame Poussière, Inchworm foot, Planetarium walls)
     for (let i = 0; i < obstacles.length; i++) {
       const [x0, x1, z0, z1] = obstacles[i];
@@ -2094,6 +2099,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
 
     // the hallway to the Rotunda: its two long walls
     if (sector === 0 && apothemDist > APOTHEM_IN + 0.3 && Math.abs(x) > ENTRY_HALL_W / 2 - r) return true;
+    // the hatch, when it's open
+    if (center?.blocked(x, z - CZ, r)) return true;
     // the hole in the floor: you walk round the rail
     if (dist < RAIL_R + 0.12 + r) return true;
     // Inner Rotunda octagonal wall: through a doorway only, and a grand door only once it's open
@@ -2210,7 +2217,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   camera.position.set(BACKLOG_ENTRY[0], 1.6, BACKLOG_ENTRY[1]);
   camera.lookAt(0, 1.35, -BACKLOG_LOBBY_D);
 
-  return {
+  const stageRef: BacklogStage = {
     scene,
     camera,
     year: years[0],
@@ -2227,6 +2234,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     isCheckedIn: () => checkedIn,
     reception,
     focus,
+    setBelow(b: boolean) {
+      center?.setBelow(b);
+    },
+    stairsTo(down: boolean) {
+      const at = center?.stairsTo(down) ?? { x: 0, z: 0, yaw: 0, floor: 0 };
+      return { ...at, z: at.z + CZ };
+    },
     update(dt, t) {
       if (portalCooldown > 0) portalCooldown = Math.max(0, portalCooldown - dt);
       if (hallDoorPivot && hallDoorT !== hallDoorTarget) {
@@ -2311,4 +2325,5 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       disposeScene(scene);
     },
   };
+  return stageRef;
 }
