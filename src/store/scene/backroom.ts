@@ -440,7 +440,6 @@ export function createBackroom(deps: BackroomDeps) {
     if (!stage || !bob) return;
     const rec = stage.reception;
     deskT += dt;
-    if (talkFor > 0 && (talkFor -= dt) <= 0 && bobSeated) bob.setMode('seated');
     if (desk === 'arriving') {
       // the door opens, he walks in to stand in front of the chair, then sits back into it
       if (deskT > 0.3 && !bob.holder.visible) {
@@ -609,7 +608,9 @@ export function createBackroom(deps: BackroomDeps) {
       showWhenSafe = false;
     }
     if (bobSeated) {
-      bob.holder.rotation.y = 0;
+      // done talking: settle back in the chair
+      if (talkFor > 0 && (talkFor -= dt) <= 0) bob.setMode('seated');
+      bob.holder.rotation.y = bobRest;
       bob.update(dt, t);
       return;
     }
@@ -644,10 +645,13 @@ export function createBackroom(deps: BackroomDeps) {
   const enterHall = (at: { x: number; z: number; yaw: number }) => {
     hall ??= buildHall({ inventory, reduce: deps.reduce, stats: deps.stats });
     place = 'hall';
-    // Bob's on his break by the vending machine (whatever room you last saw him in)
+    // Bob's on his break at the table (whatever room you last saw him in)
     hall.addBob(ensureBob().holder);
     bobAt.set(HALL_BOB[0], HALL_BOB[1]);
     bobRest = bobLook = bobYaw = bobTurn = HALL_BOB[2];
+    // sitting at the break room table over the pizza
+    bobSeated = true;
+    bob!.setMode('seated');
     greeted = false;
     resetPizza();
     pos.set(at.x, EYE, at.z);
@@ -791,9 +795,10 @@ export function createBackroom(deps: BackroomDeps) {
         bobNext = 6;
         return;
       }
-      bob.react(pick<ClerkClip>(['acknowledge', 'look-away', 'whatever', 'nod-sarcastic', 'sigh']));
-      if (place === 'hall') say('bob', breakLines[bobPokes++ % breakLines.length]);
-      else if (stage) say('bob', bobLines(stage.years[bobRoom] ?? stage.year)[bobPokes++ % 7]);
+      // standing reactions would pop him out of a chair: seated, he just talks
+      if (!bobSeated) bob.react(pick<ClerkClip>(['acknowledge', 'look-away', 'whatever', 'nod-sarcastic', 'sigh']));
+      if (place === 'hall') bobSays(breakLines[bobPokes++ % breakLines.length]);
+      else if (stage) bobSays(bobLines(stage.years[bobRoom] ?? stage.year)[bobPokes++ % 7]);
       bobNext = 6;
     },
     /** Lean over the pizza box (it opens first) or stand back up. Only in the break room. */
@@ -863,8 +868,8 @@ export function createBackroom(deps: BackroomDeps) {
         camera.lookAt(standLook);
         if (bob && !greeted && Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 2.6) {
           greeted = true;
-          say('bob', pick(breakLines.slice(0, 5)));
-          bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
+          bobSays(pick(breakLines.slice(0, 5)));
+          if (!bobSeated) bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
           bobNext = 5;
         }
         tickBob(dt, t);

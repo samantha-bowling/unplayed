@@ -53,7 +53,8 @@ export const HALL_ENTRY = { x: 0, z: -0.7, yaw: 0 };
 /** Back in through the emergency exit, from the Backlog: by the door, facing up the hall. */
 export const HALL_FROM_EXIT = { x: 0, z: -9.2, yaw: Math.PI };
 /** Where Bob spends his break: by the vending machine, on his phone (x, z, facing). */
-export const HALL_BOB: [number, number, number] = [4.45, -1.25, Math.atan2(3.2 - 4.45, -2.9 + 1.25)];
+/** Bob on his break: sitting at the table, in the chair on the near side, facing the pizza box (x, z, facing). */
+export const HALL_BOB: [number, number, number] = [3.1, -2.35 + 0.68, Math.PI];
 /** Walk this close to the end wall and you're through the emergency exit. */
 export const HALL_EXIT_Z = -HALL.len + 0.45;
 
@@ -1181,7 +1182,7 @@ export function buildHall(opts: HallOptions): HallStage {
     // the counter along the back wall (Sam's, with its sink), and what's on it
     const TOP = 0.86; // counter-top height: the top sits at 0.69 of the model, faucet above
     const ccz = BREAK.z0 + 0.33;
-    const CX = 3.6; // counter centre; its sink is at the right-hand end
+    const CX = 3.36; // counter centre; its sink is at the right-hand end (clear of the fridge)
     prop('counter-break', CX, 0, ccz, 2.0, TOP / 0.69, 0.66, 0, box(2.0, TOP, 0.62, lam(0xb8b4aa), 0, TOP / 2, 0));
     block(CX, ccz, 2.0, 0.66);
     const onTop = (name: string, x: number, w: number, h: number, d: number, ry: number, line: [string, string] | null, standColor = 0xdddad0) => {
@@ -1196,9 +1197,10 @@ export function buildHall(opts: HallOptions): HallStage {
 
     // the fridge: built here (Sam's models are static, and it's never opening anyway)
     // Sam's fridge (it came untextured, so it's painted appliance off-white here), never opening
-    const FW = 0.72;
-    const FH = 1.5;
-    const FD = 0.7;
+    // 30% bigger than it came: a proper break-room fridge
+    const FW = 0.72 * 1.3;
+    const FH = 1.5 * 1.3;
+    const FD = 0.7 * 1.3;
     const fx = BREAK.x1 - FW / 2 - 0.02;
     const fz = BREAK.z0 + FD / 2 + 0.02;
     const fridgeStand = new THREE.Group();
