@@ -36,9 +36,9 @@ export const useGameDNAData = () => {
           .single(),
         // Every counted game (paged past the 1,000-row limit; removed games are
         // skipped by fetchAllUserGames, hidden ones and extras below).
-        fetchAllUserGames(user.id, 'game_id, hidden, games!user_games_game_id_fkey(release_date, name)'),
+        fetchAllUserGames(user.id, 'game_id, hidden, games!user_games_game_id_fkey(release_date, name, tags)'),
       ]);
-      const counted = (ageResult as Array<{ hidden: boolean | null; games: { name: string | null; release_date: string | null } | null }>).filter(
+      const counted = (ageResult as Array<{ hidden: boolean | null; games: { name: string | null; release_date: string | null; tags: string[] | null } | null }>).filter(
         (ug) => isCounted(ug),
       );
 

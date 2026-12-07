@@ -33,6 +33,8 @@ type UserGame = {
 
 export type LibraryGame = Game & {
   userGame: UserGame;
+  /** Steam tags (for the software rule in isCounted) */
+  tags?: string[] | null;
 }
 
 export type SortOption = 'name' | 'dust_score' | 'acquisition_date' | 'playtime_minutes' | 'last_played_date';
@@ -121,6 +123,7 @@ export function useLibraryData() {
             metacritic_score,
             genres,
             categories,
+            tags,
             price_cents
           )
         `
@@ -236,7 +239,7 @@ export function useLibraryData() {
   // Games that count toward numbers (not hidden, not a demo/soundtrack/test server),
   // regardless of the list filters. Stats and charts use this; the game list uses `games`.
   const countedGames = useMemo(
-    () => (data ?? []).filter(game => isCounted(game.userGame, game.name)),
+    () => (data ?? []).filter(game => isCounted(game.userGame, game.name, game.tags)),
     [data]
   );
 

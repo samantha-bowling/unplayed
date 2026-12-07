@@ -11,6 +11,8 @@
  * about 2% of tagged copies in no mood). The same rules run in SQL for those checks: keep them in step.
  */
 
+import { isSoftwareTags } from '@/lib/library-rules';
+
 export type MoodId = 'cozy' | 'spooky' | 'story' | 'friends' | 'quick' | 'big' | 'challenge' | 'adrenaline' | 'thinky';
 
 export interface MoodRule {
@@ -117,10 +119,5 @@ export const moodsOf = (tags: readonly string[]): MoodId[] => MOODS.filter((m) =
 /** Old mood ids from saved settings (the old picker and the store counter) → the new ones. */
 export const LEGACY_MOODS: Record<string, MoodId> = { adventure: 'big' };
 
-/**
- * Tools, not games: Wallpaper Engine, RPG Maker, Blender, benchmarks, mod loaders. Steam files them as
- * apps like any game; their own top tags give them away. ("Design & Illustration" alone doesn't count:
- * House Flipper and SuchArt! carry it.)
- */
-const SOFTWARE_TAGS = ['software', 'utilities', 'game development', 'benchmark', 'software training'];
-export const isSoftware = (tags: readonly string[]): boolean => norm(tags, 5).some((t) => SOFTWARE_TAGS.includes(t));
+/** Tools, not games (Wallpaper Engine, RPG Maker…): the counting rule in library-rules. */
+export const isSoftware = (tags: readonly string[]): boolean => isSoftwareTags(tags);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXTRA_TITLE_WORDS, isCounted, isExtraTitle, isPlayedMinutes, isUnplayedMinutes } from './library-rules';
+import { EXTRA_TITLE_WORDS, PLAY_TAGS, SOFTWARE_TAGS, isCounted, isExtraTitle, isNotAGame, isPlayedMinutes, isSoftwareTags, isUnplayedMinutes } from './library-rules';
 
 describe('unplayed: under 30 minutes', () => {
   it('draws the line at 30', () => {
@@ -53,5 +53,38 @@ describe('counted: not hidden, still owned, not an extra', () => {
   it('works with filter((g) => isCounted(g))', () => {
     const rows = [{ games: { name: 'A' } }, { games: { name: 'A Demo' } }, { hidden: true, games: { name: 'B' } }];
     expect(rows.filter((g) => isCounted(g)).length).toBe(1);
+  });
+});
+
+describe('software is not a game', () => {
+  it('reads the top 5 Steam tags', () => {
+    expect(isSoftwareTags(['Utilities', 'Anime', 'Software', 'Design & Illustration'])).toBe(true); // Wallpaper Engine
+    expect(isSoftwareTags(['Game Development', 'RPG', 'Software'])).toBe(true); // RPG Maker
+    expect(isSoftwareTags(['Benchmark', 'Utilities', 'Software', '3D'])).toBe(true); // 3DMark
+    // House Flipper carries Design & Illustration but is a game
+    expect(isSoftwareTags(['Cleaning', 'Simulation', 'Design & Illustration', 'Singleplayer', 'Multiplayer', 'Building'])).toBe(false);
+    // only the top 5 count
+    expect(isSoftwareTags(['Action', 'FPS', 'Shooter', 'Multiplayer', 'Co-op', 'Utilities'])).toBe(false);
+    expect(isSoftwareTags(null)).toBe(false);
+  });
+
+  it('isCounted leaves software out, from the nested row or the arguments', () => {
+    expect(isCounted({ games: { name: 'Wallpaper Engine', tags: ['Utilities', 'Software'] } })).toBe(false);
+    expect(isCounted({}, 'Wallpaper Engine', ['Utilities'])).toBe(false);
+    expect(isCounted({ games: { name: 'House Flipper', tags: ['Cleaning', 'Simulation', 'Design & Illustration'] } })).toBe(true);
+    expect(isNotAGame('Some Game Soundtrack', ['Action'])).toBe(true);
+  });
+
+  it('"Game Development" is software only without a play tag: RPG Maker yes, Mad Games Tycoon no', () => {
+    expect(isSoftwareTags(['RPG', 'Game Development', 'Anime', 'Design & Illustration', 'JRPG'])).toBe(true); // RPG Maker MV
+    expect(isSoftwareTags(['Management', 'Economy', 'Simulation', 'Game Development', 'Strategy'])).toBe(false); // Mad Games Tycoon 2
+    expect(isSoftwareTags(['Game Development', 'Building', 'Simulation', 'Physics', 'Early Access'])).toBe(false); // Gamecraft
+    expect(isSoftwareTags(['Sandbox', 'Game Development', 'Building', 'Casual', 'Action'])).toBe(false); // s&box
+    expect(isSoftwareTags(['Sandbox', 'Tabletop', 'Free to Play', 'Board Game', 'Game Development'])).toBe(false); // Tabletopia
+  });
+
+  it('matches the database rule word for word (public.is_software_tags)', () => {
+    expect([...SOFTWARE_TAGS]).toEqual(['software', 'utilities', 'benchmark', 'software training']);
+    expect([...PLAY_TAGS]).toEqual(['management', 'simulation', 'economy', 'building', 'sandbox', 'strategy', 'board game', 'tabletop', 'action', 'puzzle']);
   });
 });
