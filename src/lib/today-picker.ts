@@ -73,7 +73,8 @@ export const FILTER_GROUPS: FilterGroup[] = [
 export interface PoolRules {
   /** HOUSE RULES · WHOLE LIBRARY: played games too (off by default: sealed only) */
   whole: boolean;
-  mood: MoodId | string | null;
+  /** one mood, several (a game fits if it's in any of them), or none for ANY */
+  mood: MoodId | string | readonly string[] | null;
   filters?: FilterSel;
   /** skip one group (to count what each option of that group would leave) */
   skipGroup?: FilterGroupId;
@@ -89,8 +90,9 @@ export function fitsFilters(item: StoreItem, sel: FilterSel = {}, skip?: FilterG
 
 /** The games a shuffle can land on. */
 export function pickPool(inv: Inventory, rules: PoolRules): StoreItem[] {
+  const moods: readonly string[] = Array.isArray(rules.mood) ? rules.mood : rules.mood ? [rules.mood as string] : [];
   return inv.counted.filter(
-    (i) => (rules.whole || !i.played) && (!rules.mood || fitsMood(i, rules.mood)) && fitsFilters(i, rules.filters, rules.skipGroup),
+    (i) => (rules.whole || !i.played) && (!moods.length || moods.some((m) => fitsMood(i, m))) && fitsFilters(i, rules.filters, rules.skipGroup),
   );
 }
 

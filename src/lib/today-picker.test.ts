@@ -44,6 +44,18 @@ describe('pickPool', () => {
     // with CRITICS 85+ set, each PLAYERS option counts what's left after the other groups
     expect(optionCounts(lib, { whole: false, mood: null, filters: { critics: ['85'], players: ['Multiplayer'] } }, players)).toEqual([1, 0, 1]);
   });
+
+  it('takes several moods as either-or, and none as ANY', () => {
+    const lib = buildInventory([
+      row('Cozy Solo', { game: { tags: ['Relaxing', 'Singleplayer'] } }),
+      row('Spooky Co-op', { game: { tags: ['Horror', 'Co-op'] } }),
+      row('Story Solo', { game: { tags: ['Story Rich', 'Singleplayer'] } }),
+    ]);
+    const names = (mood: string[]) => pickPool(lib, { whole: false, mood }).map((i) => i.title).sort();
+    expect(names(['cozy', 'spooky'])).toEqual(['Cozy Solo', 'Spooky Co-op']);
+    expect(names(['cozy'])).toEqual(['Cozy Solo']);
+    expect(names([])).toEqual(['Cozy Solo', 'Spooky Co-op', 'Story Solo']);
+  });
 });
 
 describe('pickTonight', () => {
