@@ -38,6 +38,7 @@ import type { DustGrade } from '../lib/dustGrade';
 import type { AttractTables } from '../lib/arcade';
 import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { loadProp } from '../engine/props';
+import { applyPS1Material } from '../engine/ps1Material';
 import { dressGuideRack, type GuideRack } from './guideRack';
 import { ShelfArt } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
@@ -290,6 +291,8 @@ const PROP_URL = {
   spinner: `${import.meta.env.BASE_URL}models/props/spinnerrack.glb`,
   floormat: `${import.meta.env.BASE_URL}models/props/floormat.glb`,
   dotmatrix: `${import.meta.env.BASE_URL}models/props/dotmatrix.glb`,
+  eastower: `${import.meta.env.BASE_URL}models/props/eastower.glb`,
+  securitygate: `${import.meta.env.BASE_URL}models/props/securitygate.glb`,
 };
 
 export function buildInterior(opts: InteriorOptions): InteriorStage {
@@ -392,9 +395,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     // Fallback when no playtime is logged yet
     track(-0.1, -0.2, -0.2, -(D - 2.5), 1.0);
   }
-  // Sam's WELCOME TO UNPLAYED rubber entrance mat, just inside the front glass doors
+  // Sam's WELCOME TO UNPLAYED rubber entrance mat, just inside the front glass doors: 2 m wide (the model is
+  // 1.5 x 0.9, scaled evenly), its front edge right up against the threshold so there's no gap at the door
   // (sits at y = 0.005 so it clears the worn-path plane at 0.004, snapRes: 0 avoids floor z-fighting)
-  loadProp(PROP_URL.floormat, { place: { at: [0, -0.68], height: 0.011, rotateY: 0, y: 0.005 }, snapRes: 0 }).then((model) => {
+  const MAT = { w: 2.0, edge: -0.04 };
+  const matScale = MAT.w / 1.5;
+  loadProp(PROP_URL.floormat, { place: { at: [0, MAT.edge - (0.9 * matScale) / 2], height: 0.011 * matScale, rotateY: 0, y: 0.005 }, snapRes: 0 }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
     scene.add(model);
@@ -1263,13 +1269,27 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       onLoad?.(model);
     });
   };
-  // front-left corner: Sam's monstera, wide and low, its long side along the front wall
+  // front-left, stepped out of the corner so it has room between the window gate and New Arrivals:
+  // Sam's monstera, wide and low, its long side along the front wall
   // (full brightness, no dither: dark leaves in a dim corner otherwise read as one green smudge)
-  dress(PROP_URL.monstera, -5.15, -0.8, 1.1, 0.12, [1.4, 0.8], (m) => egg(m, 'ficus'), { tint: 0xffffff, dither: false });
+  dress(PROP_URL.monstera, -4.6, -1.2, 1.1, 0.12, [1.4, 0.8], (m) => egg(m, 'ficus'), { tint: 0xffffff, dither: false });
   dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
   // flush to the wall under the Slay the Spire poster; its RETURNS sign is on the end facing the counter, so leave a gap to read it
   dress(PROP_URL.returncart, W / 2 - 0.35, -6.0, 1.05, -Math.PI / 2, [0.5, 0.9]);
-  dress(PROP_URL.baskets, 1.3, -0.35, 0.45, 0.25, [0.5, 0.4], (m) => egg(m, 'baskets')); // by the door, between it and Staff Picks
+  dress(PROP_URL.baskets, 1.55, -0.38, 0.45, Math.PI / 2 + 0.15, [0.4, 0.5], (m) => egg(m, 'baskets')); // by the door, turned sideways between the tower and Staff Picks
+
+  // ---- security (Sam's models): an anti-theft pedestal either side of the doors, just inside and in line
+  // with the door frame (the mat runs between them), broad faces turned to each other; nothing in here has a tag on it.
+  [-1, 1].forEach((s) => dress(PROP_URL.eastower, s * 1.15, -0.45, 1.7, (s * -Math.PI) / 2, [0.28, 0.5]));
+  // and a folding scissor gate stowed at the far end of each window, floor to the top of the glass (WIN.y1),
+  // hinge side to the side wall, ready to be dragged across at closing (the right-hand model's hinges are on
+  // its right, so the left one is mirrored). Scaled evenly, it's 0.505 wide and 0.194 deep per metre of height.
+  const GATE = { h: WIN.y1, w: WIN.y1 * 0.505, d: WIN.y1 * 0.194 };
+  [-1, 1].forEach((s) =>
+    dress(PROP_URL.securitygate, s * (W / 2 - 0.12 - GATE.w / 2), -0.08 - GATE.d / 2, GATE.h, Math.PI, [GATE.w + 0.04, GATE.d + 0.04], (m) => {
+      if (s < 0) m.scale.x *= -1;
+    }),
+  );
 
   // ---- the spinner rack beside New Arrivals (Sam's): strategy guides for the games you quit inside
   // an hour (the Open Box table's games), over Sam's own invented covers. Click a guide for its game;
@@ -1676,7 +1696,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   clickables.push({ obj: photo, hit: { kind: 'photo' } });
   const photoView = { at: new THREE.Vector3(PHOTO.x - 0.03, PHOTO.y + 0.02, PHOTO.z), normal: new THREE.Vector3(-1, 0, 0) };
 
-  const BOARD = { x: W / 2 - 0.1, y: 1.6, z: -0.9, w: 1.2, h: 0.84 };
+  const BOARD = { x: W / 2 - 0.1, y: 1.55, z: -2.0, w: 1.2, h: 0.84 }; // between the window gate and the photo, under the neon
   const corkStand = add(
     new THREE.PlaneGeometry(BOARD.w, BOARD.h),
     lam(0xffffff, {
@@ -2073,6 +2093,25 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     });
   });
   sign('ARCADE', 1.3, 0.28, '#120f18', '#a3f7bf', -4.7, 2.6, -D + 0.12, 0, 20);
+
+  // Sam's PC GAMES ARE GOOD FOR YOU! as a die-cut vinyl sticker (off-white kiss-cut border, a gloss sweep),
+  // high on the back wall over the TV and the bargain bin. It gets the props' PS1 treatment (hard texels,
+  // vertex snap, dither) and their warm dim, and it's lit like the paint it's stuck to, so it dims at closing.
+  const SLOGAN = { x: 0.75, y: 2.47, w: 2.2, aspect: 699 / 1072 };
+  const slogan: THREE.Mesh = add(new THREE.PlaneGeometry(SLOGAN.w, SLOGAN.w * SLOGAN.aspect), new THREE.MeshBasicMaterial({ visible: false }), SLOGAN.x, SLOGAN.y, -D + 0.105);
+  new THREE.TextureLoader().load(assetUrl(`${import.meta.env.BASE_URL}textures/pc-games-decal.png`), (t) => {
+    if (!alive) return t.dispose();
+    (slogan.material as THREE.Material).dispose();
+    slogan.material = new THREE.MeshStandardMaterial({ map: t });
+    applyPS1Material(slogan, { snapRes: 220, dither: true, scanlines: false, flat: true });
+    const m = slogan.material as THREE.MeshLambertMaterial;
+    m.color.set(0xd4cdc2);
+    m.side = THREE.FrontSide;
+    m.alphaTest = 0.5;
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = -2;
+    m.needsUpdate = true;
+  });
   const worm = new THREE.Group();
   [0xffd866, 0x2ed3b7, 0xff9f43, 0xff3c38, 0xef5dff].forEach((c, i) => {
     const seg = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07 + i * 0.004, 0), lam(c));
