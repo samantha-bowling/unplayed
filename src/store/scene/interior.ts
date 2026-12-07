@@ -394,9 +394,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     // Fallback when no playtime is logged yet
     track(-0.1, -0.2, -0.2, -(D - 2.5), 1.0);
   }
-  // Sam's WELCOME TO UNPLAYED rubber entrance mat, just inside the front glass doors
+  // Sam's WELCOME TO UNPLAYED rubber entrance mat, just inside the front glass doors: 2 m wide (the model is
+  // 1.5 x 0.9, scaled evenly), its front edge right up against the threshold so there's no gap at the door
   // (sits at y = 0.005 so it clears the worn-path plane at 0.004, snapRes: 0 avoids floor z-fighting)
-  loadProp(PROP_URL.floormat, { place: { at: [0, -0.68], height: 0.011, rotateY: 0, y: 0.005 }, snapRes: 0 }).then((model) => {
+  const MAT = { w: 2.0, edge: -0.04 };
+  const matScale = MAT.w / 1.5;
+  loadProp(PROP_URL.floormat, { place: { at: [0, MAT.edge - (0.9 * matScale) / 2], height: 0.011 * matScale, rotateY: 0, y: 0.005 }, snapRes: 0 }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
     scene.add(model);
@@ -1267,19 +1270,21 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   };
   // front-left corner: Sam's monstera, wide and low, its long side along the front wall
   // (full brightness, no dither: dark leaves in a dim corner otherwise read as one green smudge)
-  dress(PROP_URL.monstera, -5.15, -0.8, 1.1, 0.12, [1.4, 0.8], (m) => egg(m, 'ficus'), { tint: 0xffffff, dither: false });
+  dress(PROP_URL.monstera, -5.15, -1.05, 1.1, 0.12, [1.4, 0.8], (m) => egg(m, 'ficus'), { tint: 0xffffff, dither: false });
   dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
   // flush to the wall under the Slay the Spire poster; its RETURNS sign is on the end facing the counter, so leave a gap to read it
   dress(PROP_URL.returncart, W / 2 - 0.35, -6.0, 1.05, -Math.PI / 2, [0.5, 0.9]);
-  dress(PROP_URL.baskets, 1.4, -0.35, 0.45, 0.25, [0.5, 0.4], (m) => egg(m, 'baskets')); // by the door, between the tower and Staff Picks
+  dress(PROP_URL.baskets, 1.55, -0.38, 0.45, Math.PI / 2 + 0.15, [0.4, 0.5], (m) => egg(m, 'baskets')); // by the door, turned sideways between the tower and Staff Picks
 
-  // ---- security (Sam's models): an anti-theft pedestal either side of the doors, just inside, broad
-  // faces turned to each other across the doorway; nothing in here has a tag on it.
-  [-1, 1].forEach((s) => dress(PROP_URL.eastower, s * 0.95, -0.45, 1.7, (s * -Math.PI) / 2, [0.28, 0.5]));
-  // and a folding scissor gate stowed at the far end of each window, hinge side to the side wall,
-  // ready to be dragged across the glass at closing (the right-hand model's hinges are on its right, so the left one is mirrored)
+  // ---- security (Sam's models): an anti-theft pedestal either side of the doors, just inside and in line
+  // with the door frame (the mat runs between them), broad faces turned to each other; nothing in here has a tag on it.
+  [-1, 1].forEach((s) => dress(PROP_URL.eastower, s * 1.15, -0.45, 1.7, (s * -Math.PI) / 2, [0.28, 0.5]));
+  // and a folding scissor gate stowed at the far end of each window, floor to the top of the glass (WIN.y1),
+  // hinge side to the side wall, ready to be dragged across at closing (the right-hand model's hinges are on
+  // its right, so the left one is mirrored). Scaled evenly, it's 0.505 wide and 0.194 deep per metre of height.
+  const GATE = { h: WIN.y1, w: WIN.y1 * 0.505, d: WIN.y1 * 0.194 };
   [-1, 1].forEach((s) =>
-    dress(PROP_URL.securitygate, s * 5.34, -0.29, 2.1, Math.PI, [1.1, 0.45], (m) => {
+    dress(PROP_URL.securitygate, s * (W / 2 - 0.12 - GATE.w / 2), -0.08 - GATE.d / 2, GATE.h, Math.PI, [GATE.w + 0.04, GATE.d + 0.04], (m) => {
       if (s < 0) m.scale.x *= -1;
     }),
   );
@@ -1689,7 +1694,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   clickables.push({ obj: photo, hit: { kind: 'photo' } });
   const photoView = { at: new THREE.Vector3(PHOTO.x - 0.03, PHOTO.y + 0.02, PHOTO.z), normal: new THREE.Vector3(-1, 0, 0) };
 
-  const BOARD = { x: W / 2 - 0.1, y: 1.6, z: -0.9, w: 1.2, h: 0.84 };
+  const BOARD = { x: W / 2 - 0.1, y: 1.55, z: -2.0, w: 1.2, h: 0.84 }; // between the window gate and the photo, under the neon
   const corkStand = add(
     new THREE.PlaneGeometry(BOARD.w, BOARD.h),
     lam(0xffffff, {
