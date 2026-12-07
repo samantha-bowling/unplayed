@@ -1306,6 +1306,13 @@ export function buildHall(opts: HallOptions): HallStage {
     block(BREAK.x1 - 0.41, -2.4, 0.82, 1.46);
     click(vend, note('Vending machine', '(intercom) It only takes exact change.', '(intercom) Nobody has had exact change since 2004.'));
 
+    // the water cooler, moved back here off the sales floor: front corner by Employee of the Month, facing
+    // into the room, at its own proportions (0.372 x 0.285 per metre of height)
+    const WC = { h: 1.25, x: BREAK.x1 - 0.27, z: BREAK.z1 - 0.21 };
+    const cooler = prop('watercooler', WC.x, 0, WC.z, WC.h * 0.372, WC.h, WC.h * 0.285, Math.PI, box(0.44, WC.h, 0.34, lam(0xdcd8cc), 0, WC.h / 2, 0));
+    block(WC.x, WC.z, 0.5, 0.4);
+    click(cooler, note('Water cooler', '(intercom) It got moved back here. The gossip followed.', "(intercom) Nobody's changed the jug. Nobody admits to drinking from it."));
+
     // the table, three chairs (one left pulled out), fruit nobody eats, a mug nobody washed
     const tx = 3.1;
     const tz = -2.35;

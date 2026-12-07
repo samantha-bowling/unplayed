@@ -280,7 +280,6 @@ const PROP_URL = {
   indoorreturn: `${import.meta.env.BASE_URL}models/props/indoorreturn.glb`,
   baskets: `${import.meta.env.BASE_URL}models/props/baskets.glb`,
   gumball: `${import.meta.env.BASE_URL}models/props/gumball.glb`,
-  watercooler: `${import.meta.env.BASE_URL}models/props/watercooler.glb`,
   arcade1: `${import.meta.env.BASE_URL}models/props/arcade1.glb`,
   arcade2: `${import.meta.env.BASE_URL}models/props/arcade2.glb`,
   crt: `${import.meta.env.BASE_URL}models/props/crt.glb`,
@@ -805,11 +804,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   }
   const shelfArt = new ShelfArt(inst, byInstance.filter(Boolean));
 
-  // ---- new arrivals wall (left front): newest releases, real box art, five across and tight, so
-  // the spinner rack fits in beside it
-  box(0.3, 2.0, 2.2, lam(0xffffff, { map: repeatOf(peg, 2.2 / 0.5, 2.0 / 0.5) }), -5.7, 1.0, -2.2);
-  block(-5.75, -2.2, 0.5, 2.4);
-  sign('NEW ARRIVALS', 2.0, 0.36, '#a3f7bf', '#0b0c0b', -5.53, 2.35, -2.2, Math.PI / 2, 26);
+  // ---- new arrivals wall (left wall): newest releases, real box art, five across and tight. It sits back
+  // from the front (NA.z is its centre) so the spinner rack fits in front of it, by the monstera
+  const NA = { z: -3.25 };
+  box(0.3, 2.0, 2.2, lam(0xffffff, { map: repeatOf(peg, 2.2 / 0.5, 2.0 / 0.5) }), -5.7, 1.0, NA.z);
+  block(-5.75, NA.z, 0.5, 2.4);
+  sign('NEW ARRIVALS', 2.0, 0.36, '#a3f7bf', '#0b0c0b', -5.53, 2.35, NA.z, Math.PI / 2, 26);
   const ARRIVAL_COLORS = [0xef5dff, 0xffd866, 0xa3f7bf, 0x5ac8fa, 0xff9f43, 0x9b8cff, 0xff3c38];
   for (let r = 0; r < 3; r++)
     for (let c = 0; c < 5; c++) {
@@ -817,7 +817,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       const side = lam(ARRIVAL_COLORS[(r * 3 + c) % 7]);
       const face = item ? lam(0xffffff, { map: coverTexture(item, colorFor(item.genre)) }) : side;
       // +x face (index 0) shows the cover toward the room
-      const m = box(0.05, 0.34, 0.25, [face, side, side, side, side, side], -5.53, 0.65 + r * 0.52, -1.4 - c * 0.4);
+      const m = box(0.05, 0.34, 0.25, [face, side, side, side, side, side], -5.53, 0.65 + r * 0.52, NA.z + 0.8 - c * 0.4);
       if (item) clickables.push({ obj: m, hit: { kind: 'item', item } });
     }
 
@@ -1291,10 +1291,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     }),
   );
 
-  // ---- the spinner rack beside New Arrivals (Sam's): strategy guides for the games you quit inside
+  // ---- the spinner rack in front of New Arrivals (Sam's): strategy guides for the games you quit inside
   // an hour (the Open Box table's games), over Sam's own invented covers. Click a guide for its game;
   // anywhere else on the rack gives it a spin.
-  const RACK = { x: -5.22, z: -3.85 };
+  const RACK = { x: -5.38, z: -1.85 }; // in front of New Arrivals, between it and the monstera
   block(RACK.x, RACK.z, 0.45, 0.45);
   const rackStandIn = [
     box(0.03, 1.4, 0.03, lam(0x2a2a2a), RACK.x, 0.7, RACK.z),
@@ -1329,7 +1329,6 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     });
   };
   dress(PROP_URL.hightop, -3.1, -D + 0.55, 1.05, 0, [0.8, 0.8]); // beside the arcade cabinets
-  dress(PROP_URL.watercooler, -2.45, -D + 0.35, 1.25, 0, [0.5, 0.45]); // under the poster
   dress(PROP_URL.gumball, -1.8, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // the other side of the water cooler
   // a TV hung from the ceiling in the front-left corner, over the ficus, angled
   // into the store: same loop as the cart
@@ -2099,10 +2098,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   });
   sign('ARCADE', 1.3, 0.28, '#120f18', '#a3f7bf', -4.7, 2.6, -D + 0.12, 0, 20);
 
-  // Sam's PC GAMES ARE GOOD FOR YOU! as a die-cut vinyl sticker (off-white kiss-cut border, a gloss sweep),
-  // high on the back wall over the TV and the bargain bin. It gets the props' PS1 treatment (hard texels,
+  // Sam's PC GAMES ARE GOOD FOR YOU! as cut vinyl lettering: just the letters (no backing), a faint sheen,
+  // on the back wall over the TV and the bargain bin. It gets the props' PS1 treatment (hard texels,
   // vertex snap, dither) and their warm dim, and it's lit like the paint it's stuck to, so it dims at closing.
-  const SLOGAN = { x: 0.75, y: 2.47, w: 2.2, aspect: 699 / 1072 };
+  const SLOGAN = { x: 0.25, y: 2.33, w: 2.0, aspect: 651 / 1024 }; // its bottom clears the bargain sign at its biggest (top ~1.69)
   const slogan: THREE.Mesh = add(new THREE.PlaneGeometry(SLOGAN.w, SLOGAN.w * SLOGAN.aspect), new THREE.MeshBasicMaterial({ visible: false }), SLOGAN.x, SLOGAN.y, -D + 0.105);
   new THREE.TextureLoader().load(assetUrl(`${import.meta.env.BASE_URL}textures/pc-games-decal.png`), (t) => {
     if (!alive) return t.dispose();
