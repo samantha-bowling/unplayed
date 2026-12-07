@@ -1,5 +1,6 @@
 
 import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Helmet } from "react-helmet-async";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -13,6 +14,9 @@ import { useLibraryData } from "@/hooks/use-library-data";
 import { isUnplayedMinutes } from '@/lib/library-rules';
 
 const LibraryPage = () => {
+  // the header's "Find a game" opens the Games tab already searched
+  const [params] = useSearchParams();
+  const search = params.get('q') ?? '';
   const { countedGames: libraryGames, markAsPlayed } = useLibraryData();
 
   // Calculate stats from library data
@@ -53,7 +57,7 @@ const LibraryPage = () => {
             </p>
           </div>
 
-          <Tabs defaultValue="overview" className="space-y-6">
+          <Tabs defaultValue={search ? "games" : "overview"} className="space-y-6">
             <TabsList className="grid w-full max-w-3xl mx-auto grid-cols-5 bg-black/40 border border-unplayed-mint/20">
               <TabsTrigger 
                 value="overview"
@@ -92,7 +96,7 @@ const LibraryPage = () => {
             </TabsContent>
             
             <TabsContent value="games" className="space-y-4">
-              <LibraryGamesTab />
+              <LibraryGamesTab initialSearch={search} />
             </TabsContent>
             
             <TabsContent value="genres" className="space-y-4">

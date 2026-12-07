@@ -1,13 +1,7 @@
 /**
- * The classic picker's moods, re-exported for the store without pulling in its UI (the dropdown imports
- * lucide and the shadcn menu). The genre mapping itself lives in utils/game-mapping, shared with the old site.
+ * The moods, for the store (the counter's PICK FOR ME): the same nine as classic Today, from Steam tags
+ * (src/lib/moods.ts). Re-exported here so the store doesn't pull in the classic UI.
  */
-export { mapMoodToGenres } from '@/utils/game-mapping';
+import { MOODS } from '@/lib/moods';
 
-export const moodIds = [
-  { id: 'cozy', name: 'COZY' },
-  { id: 'adventure', name: 'ADVENTURE' },
-  { id: 'challenge', name: 'CHALLENGE' },
-  { id: 'story', name: 'STORY' },
-  { id: 'quick', name: 'QUICK' },
-] as const;
+export const moodIds = MOODS.map((m) => ({ id: m.id as string, name: m.label }));

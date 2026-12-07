@@ -2,39 +2,20 @@ import { useMemo } from 'react';
 import { useUserGames } from '@/hooks/use-user-games';
 import { useProfile } from '@/hooks/use-profile';
 import { buildInventory } from '@/store/data/inventory';
-import { buildMembership } from '@/store/lib/membership';
-import { isDesktop, isStoreEnabled } from '@/store';
 import SteamLoader from '@/components/SteamLoader';
 import TonightsPick from './TonightsPick';
 import PlainSteps from './PlainSteps';
-import { MemberPanel, Overdue, SamLine, ShelfHealth, StaffPicks, StorePanel, StoreTeaser } from './TodayPanels';
+import { Overdue, SamLine, StaffPicks } from './TodayPanels';
 
 /**
- * Classic v2's Today (signed in): Tonight's pick (+ the store panel on desktop), a line from SAM, then
- * Overdue, Staff Picks and Member (phones: shelf health). Before there's a library: the plain steps.
- * Boards: DesktopClassic, PhoneToday.
+ * Classic v2's Today (signed in): Tonight's pick on its own, a line from SAM, then your shelves (Overdue,
+ * Staff Picks). The store is the header's button; the Member card lives on the MEMBER tab and the grade on
+ * the Dust Report. Before there's a library: the plain steps. Boards: V2TodayStandalone, PhoneToday.
  */
 export default function ClassicToday({ userId }: { userId: string }) {
   const { profile, isLoading: profileLoading } = useProfile();
   const { data: rows, isLoading } = useUserGames();
   const inv = useMemo(() => buildInventory(rows ?? []), [rows]);
-  const membership = useMemo(
-    () =>
-      inv.total
-        ? buildMembership(inv, {
-            id: userId,
-            name: profile?.steam_name || profile?.profile_username,
-            photoUrl: profile?.steam_avatar,
-            tagline: profile?.profile_tagline,
-            createdAt: profile?.created_at,
-            publicProfile: profile?.profile_visibility === 'public',
-          })
-        : null,
-    [inv, userId, profile],
-  );
-  const storeOn = isStoreEnabled();
-  const desktop = isDesktop();
-
   let body: JSX.Element;
   if ((isLoading && !rows) || (profileLoading && !profile)) {
     body = (
@@ -47,17 +28,11 @@ export default function ClassicToday({ userId }: { userId: string }) {
   } else {
     body = (
       <>
-        <div className="flex flex-wrap gap-x-8 gap-y-10">
-          <TonightsPick inv={inv} userId={userId} />
-          {storeOn && desktop && <StorePanel />}
-        </div>
+        <TonightsPick inv={inv} userId={userId} />
         <SamLine inv={inv} />
-        <div className="grid grid-cols-1 gap-x-8 gap-y-9 md:grid-cols-[repeat(auto-fit,minmax(330px,1fr))] md:gap-y-10">
+        <div className="grid grid-cols-1 gap-x-8 gap-y-9 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-y-10">
           <Overdue inv={inv} />
           <StaffPicks inv={inv} />
-          <MemberPanel inv={inv} membership={membership} userId={userId} />
-          <ShelfHealth inv={inv} membership={membership} />
-          {storeOn && !desktop && <StoreTeaser />}
         </div>
       </>
     );

@@ -13,6 +13,7 @@ import {
   rarityOf,
   readPicks,
   recordPick,
+  sincePick,
   saveReview,
 } from './today-picker';
 
@@ -112,5 +113,13 @@ describe('pick history', () => {
     saveReview('u1', 20, { line: 'Great.', score: 'Very Positive' });
     expect(readPicks('u1')[1].review?.score).toBe('Very Positive');
     expect(readPicks('u2')).toEqual([]);
+  });
+});
+
+describe('sincePick', () => {
+  it('says how long you played since the pick, or that it is still sealed', () => {
+    expect(sincePick({ minutesAtPick: 30 }, 210)).toEqual({ played: true, minutes: 180, known: true });
+    expect(sincePick({ minutesAtPick: 30 }, 30)).toEqual({ played: false, minutes: 0, known: true });
+    expect(sincePick({}, 90)).toEqual({ played: true, minutes: 90, known: false });
   });
 });
