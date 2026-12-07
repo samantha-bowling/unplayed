@@ -57,11 +57,15 @@ const ROT_H = 9.5; // marble walls; the dome rises another R_IN above them
 const PIT_R = 4.6; // the round hole in the Rotunda floor (open sky below)
 const RAIL_R = PIT_R + 0.45; // the brass rail round it
 const ENTRY_HALL_W = 2.4; // the plain hallway from the second door to the Rotunda
-const SMALL_DOOR_W = 0.96; // an ordinary door (the vestibule's, the Rotunda's way in and out)
-const SMALL_DOOR_H = 2.08;
+// every ordinary door in the Backlog is the same size, and the door model is fitted to it exactly
+const DOOR_W = 0.96;
+const DOOR_H = 2.08;
 const WEDGE_H = 5.0; // ceiling height of the wedge rooms (the grand doors are 4.6 m)
 const GRAND_DOOR_H = 4.6;
 const GRAND_DOOR_HALF = 1.3; // half the grand doorway's width
+// the grand door model's round top: straight sides up to the springline, then a half-ellipse to the top
+const ARCH_RISE = 1.32;
+const ARCH_SPRING = GRAND_DOOR_H - ARCH_RISE;
 const CZ = -BACKLOG_LOBBY_D - VESTIBULE_D - APOTHEM_OUT; // -35.4m (South Entry Wedge meets vestibule at z = -8.2!)
 
 /** Where you enter the Backlog: inside the Liminal Lobby, centered on the emergency exit door. */
@@ -236,6 +240,17 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const pedestalSlots: Array<{ group: THREE.Group; fallback: THREE.Group }> = [];
   const covers = new Map<string, THREE.MeshLambertMaterial>();
   let alive = true;
+  /** Sam's standard door, fitted to an ordinary doorway (DOOR_W x DOOR_H) on its hinge pivot; `dir` is the way the
+   * leaf runs from the hinge (+1: +x, -1: -x). The stand-ins hide once it lands. */
+  const standardDoor = (pivot: THREE.Group, dir: 1 | -1, standIns: THREE.Object3D[], tint = 0xeae4d6) =>
+    loadProp(`${import.meta.env.BASE_URL}models/props/door-standard.glb`, {
+      fit: { min: [dir > 0 ? 0.005 : -(DOOR_W - 0.005), 0.012, -0.035], max: [dir > 0 ? DOOR_W - 0.005 : -0.005, DOOR_H - 0.005, 0.035] },
+      tint,
+    }).then((m) => {
+      if (!m || !alive) return;
+      standIns.forEach((o) => (o.visible = false));
+      pivot.add(m);
+    });
   const WAINSCOT = 0.95;
 
   // Shared geometry cache
@@ -496,8 +511,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // Left-of-center (x = HALL_DOOR_X = -1.65): Door to the Rotunda Hall (buzz-locked until Bob checks you in!)
     // Right-of-center (x = +0.25..+2.65): Bob's Recessed Sliding-Glass Receptionist Window!
     const fz = -BACKLOG_LOBBY_D;
-    const hDoorW = 0.96;
-    const hDoorH = 2.08;
+    const hDoorW = DOOR_W;
+    const hDoorH = DOOR_H;
     const hDoorL = HALL_DOOR_X - hDoorW / 2;
     const hDoorR = HALL_DOOR_X + hDoorW / 2;
     // clear of the Archives vestibule (x = -2.4..+0.8): the office behind the glass starts at x = +0.9
@@ -538,12 +553,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const doorKnob = new THREE.Mesh(boxGeo(0.06, 0.06, 0.14), lam(0xd9a73e));
     doorKnob.position.set(hDoorW - 0.14, 1.0, 0.04);
     hallDoorPivot.add(doorKnob);
-    loadProp(`${import.meta.env.BASE_URL}models/props/door-standard.glb`, { place: { at: [hDoorW / 2, 0.015], height: hDoorH, rotateY: 0 }, tint: 0xeae4d6 }).then((m) => {
-      if (!m || !alive || !hallDoorPivot) return;
-      doorSlab.visible = false;
-      doorKnob.visible = false;
-      hallDoorPivot.add(m);
-    });
+    standardDoor(hallDoorPivot, 1, [doorSlab, doorKnob]);
     heroToys.push({
       obj: hallDoorPivot,
       hit: {
@@ -583,8 +593,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       lAdd(planeGeo(1.6, ROOM.h - 2.15), lPaintM(1.6, ROOM.h - 2.15), 0, 2.15 + (ROOM.h - 2.15) / 2, vz1, 0);
 
       // The second door, at the end of the vestibule: the opening narrows to a door and a frame
-      const d2W = 0.96;
-      const d2H = 2.08;
+      const d2W = DOOR_W;
+      const d2H = DOOR_H;
       const fillM = lam(0xd6cdb9);
       [-1, 1].forEach((sd) => lAdd(boxGeo(0.8 - d2W / 2, 2.15, 0.1), fillM, sd * (d2W / 2 + (0.8 - d2W / 2) / 2), 1.075, vz1));
       lAdd(boxGeo(d2W, 2.15 - d2H, 0.1), fillM, 0, d2H + (2.15 - d2H) / 2, vz1);
@@ -595,11 +605,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const slab2 = new THREE.Mesh(boxGeo(d2W - 0.02, d2H, 0.06), lam(0x6e543a));
       slab2.position.set(d2W / 2, d2H / 2, 0);
       pivot2.add(slab2);
-      loadProp(`${import.meta.env.BASE_URL}models/props/door-standard.glb`, { place: { at: [d2W / 2, 0.015], height: d2H, rotateY: 0 }, tint: 0xeae4d6 }).then((m) => {
-        if (!m || !alive) return;
-        slab2.visible = false;
-        pivot2.add(m);
-      });
+      standardDoor(pivot2, 1, [slab2]);
       hall2Pivot = pivot2;
       heroToys.push({
         obj: pivot2,
@@ -621,10 +627,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const offD = 1.65; // z = -6.4..-8.05 (the Entry Wedge's outer wall is at -8.2)
       const backZ = fz - offD;
       const offWallM = lam(0xc8c0ae);
-      // back wall around Bob's door (x = 2.92..3.78)
-      const dX0 = 2.92;
-      const dX1 = 3.78;
-      const dH = 2.05;
+      // back wall around Bob's door (x = 2.85..3.81: an ordinary door, like every other)
+      const dX0 = 2.85;
+      const dX1 = dX0 + DOOR_W;
+      const dH = DOOR_H;
       lAdd(planeGeo(dX0 - offX0, 2.55), offWallM, (offX0 + dX0) / 2, 1.275, backZ, 0);
       lAdd(planeGeo(offX1 - dX1, 2.55), offWallM, (dX1 + offX1) / 2, 1.275, backZ, 0);
       lAdd(planeGeo(dX1 - dX0, 2.55 - dH), offWallM, (dX0 + dX1) / 2, dH + (2.55 - dH) / 2, backZ, 0);
@@ -652,11 +658,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const slab = new THREE.Mesh(boxGeo(dX1 - dX0 - 0.02, dH, 0.05), lam(0x7a6a52));
       slab.position.set(-(dX1 - dX0) / 2, dH / 2, 0);
       pivot.add(slab);
-      loadProp(`${import.meta.env.BASE_URL}models/props/door-standard.glb`, { place: { at: [-(dX1 - dX0) / 2, 0], height: dH, rotateY: 0 }, tint: 0xe6dfd0 }).then((m) => {
-        if (!m || !alive) return;
-        slab.visible = false;
-        pivot.add(m);
-      });
+      standardDoor(pivot, -1, [slab], 0xe6dfd0);
       bobDoorPivot = pivot;
 
       // Sam's office furniture (each with a code stand-in until it lands)
@@ -1055,12 +1057,27 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const wz = APOTHEM_IN + WT / 2;
       // the way in and out is an ordinary door; the year rooms get grand ones
       const small = info.yi === -2;
-      const oW = small ? SMALL_DOOR_W : doorW;
-      const oH = small ? SMALL_DOOR_H : doorH;
+      const oW = small ? DOOR_W : doorW;
+      const oH = small ? DOOR_H : doorH;
       const sideW = (faceW - oW) / 2;
       // marble either side of the opening, and over it
       [-1, 1].forEach((sd) => fAdd(boxGeo(sideW, ROT_H, WT), marble(sideW, ROT_H), sd * (oW / 2 + sideW / 2), ROT_H / 2, wz));
-      fAdd(boxGeo(oW, ROT_H - oH, WT), marble(oW, ROT_H - oH), 0, oH + (ROT_H - oH) / 2, wz);
+      // a grand door's opening is the door's own shape: straight jambs up to the springline, then its round top
+      const arched = info.kind === 'door' && !small;
+      if (arched) {
+        const sp = new THREE.Shape();
+        sp.moveTo(-oW / 2, ARCH_SPRING);
+        for (let k = 0; k <= 24; k++) {
+          const t = Math.PI - (k / 24) * Math.PI;
+          sp.lineTo(Math.cos(t) * (oW / 2), ARCH_SPRING + Math.sin(t) * ARCH_RISE);
+        }
+        sp.lineTo(oW / 2, ROT_H);
+        sp.lineTo(-oW / 2, ROT_H);
+        sp.closePath();
+        const spandrel = new THREE.ExtrudeGeometry(sp, { depth: WT, bevelEnabled: false, curveSegments: 24 });
+        customGeos.push(spandrel);
+        fAdd(spandrel, marble(1, 1), 0, 0, APOTHEM_IN);
+      } else fAdd(boxGeo(oW, ROT_H - oH, WT), marble(oW, ROT_H - oH), 0, oH + (ROT_H - oH) / 2, wz);
       if (info.kind === 'sealed') fAdd(boxGeo(doorW, doorH, WT), darkMarble, 0, doorH / 2, wz);
       // a dark skirting band and a gold dado rail, stopping at the opening
       const railSpans: Array<[number, number]> = info.kind === 'sealed' ? [[0, faceW]] : [-1, 1].map((sd) => [sd * (oW / 2 + sideW / 2), sideW] as [number, number]);
@@ -1093,6 +1110,24 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         // an ordinary door gets a slim gold casing (the joke is the size of the wall round it)
         [-1, 1].forEach((sd) => fAdd(boxGeo(0.09, oH + 0.09, 0.08), gold, sd * (oW / 2 + 0.045), (oH + 0.09) / 2, APOTHEM_IN - 0.03));
         fAdd(boxGeo(oW + 0.18, 0.09, 0.08), gold, 0, oH + 0.045, APOTHEM_IN - 0.03);
+      } else if (arched) {
+        // gold architrave that follows the arch, on the Rotunda side (and a slimmer one on the room side)
+        [
+          [APOTHEM_IN - 0.05, 0.14, 0.28],
+          [APOTHEM_IN + WT + 0.03, 0.07, 0.14],
+        ].forEach(([z, half, wdt]) => {
+          [-1, 1].forEach((sd) => fAdd(boxGeo(wdt, ARCH_SPRING, half * 1.4), gold, sd * (oW / 2 + wdt / 2), ARCH_SPRING / 2, z));
+          const pts: THREE.Vector3[] = [];
+          for (let k = 0; k <= 32; k++) {
+            const t = Math.PI - (k / 32) * Math.PI;
+            pts.push(new THREE.Vector3(Math.cos(t) * (oW / 2 + wdt / 2), ARCH_SPRING + Math.sin(t) * (ARCH_RISE + wdt / 2), z));
+          }
+          const trim = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, wdt / 2, 4, false);
+          customGeos.push(trim);
+          fAdd(trim, gold, 0, 0, 0);
+        });
+        const key = fAdd(boxGeo(0.5, 0.6, 0.3), gold, 0, ARCH_SPRING + ARCH_RISE + 0.28, APOTHEM_IN - 0.08);
+        key.rotation.z = Math.PI / 4;
       } else if (info.kind !== 'sealed') {
         [-1, 1].forEach((sd) => fAdd(boxGeo(0.28, doorH + 0.3, 0.2), gold, sd * (doorW / 2 + 0.14), (doorH + 0.3) / 2, APOTHEM_IN - 0.05));
         fAdd(boxGeo(doorW + 0.56, 0.32, 0.22), gold, 0, doorH + 0.15, APOTHEM_IN - 0.05);
@@ -1140,11 +1175,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const slab = new THREE.Mesh(boxGeo(oW - 0.02, oH, 0.06), lam(0x6e543a));
         slab.position.set(oW / 2, oH / 2, 0);
         pivot.add(slab);
-        loadProp(`${import.meta.env.BASE_URL}models/props/door-standard.glb`, { place: { at: [oW / 2, 0.015], height: oH, rotateY: 0 }, tint: 0xeae4d6 }).then((m) => {
-          if (!m || !alive) return;
-          slab.visible = false;
-          pivot.add(m);
-        });
+        standardDoor(pivot, 1, [slab]);
         const door = { yi: info.yi, left: pivot, right: null, t: 0, target: 0 };
         grandDoors.push(door);
         heroToys.push({
@@ -1366,8 +1397,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     [-1, 1].forEach((sd) => wallSeg(ENTRY_HALL_W / 2 - 0.8, sd * (0.8 + (ENTRY_HALL_W / 2 - 0.8) / 2), zOut - 0.012, Math.PI));
     eAdd(planeGeo(1.6, H - 2.15), paintM(1.6, H - 2.15), 0, 2.15 + (H - 2.15) / 2, zOut - 0.012, Math.PI);
     // the far end: the back of the Rotunda wall, painted like the hall, round an ordinary door
-    const dw = SMALL_DOOR_W;
-    const dh = SMALL_DOOR_H;
+    const dw = DOOR_W;
+    const dh = DOOR_H;
     [-1, 1].forEach((sd) => wallSeg(ENTRY_HALL_W / 2 - dw / 2, sd * (dw / 2 + (ENTRY_HALL_W / 2 - dw / 2) / 2), zIn + 0.012, 0));
     eAdd(planeGeo(dw, H - dh), paintM(dw, H - dh), 0, dh + (H - dh) / 2, zIn + 0.012, 0);
     // a hollow-metal frame like the Lobby's, and a small sign over it
