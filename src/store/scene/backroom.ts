@@ -126,7 +126,7 @@ export function createBackroom(deps: BackroomDeps) {
         ['bob', 'Inventory.', 'nod-hard'],
       ],
       [
-        ['bob', `Everything from ${year} ends up back here.`, 'look-away'],
+        ['bob', `Everything ends up in ${year} eventually.`, 'look-away'],
         ['sam', 'They bought it. They meant well.', 'whatever'],
         ['bob', 'Vintage.', 'nod-lengthy'],
       ],
@@ -152,7 +152,7 @@ export function createBackroom(deps: BackroomDeps) {
     "I'm doing inventory.",
     hidden ? `${hidden} in the cage. I counted twice.` : 'Nobody hides anything anymore.',
     "Tell SAM I'm on break.",
-    `This is the ${year} room. Mostly.`,
+    `This is ${year}. Mostly.`,
     "Don't touch the pallet. It's load-bearing.",
     'You came back here on purpose?',
   ];
@@ -169,11 +169,11 @@ export function createBackroom(deps: BackroomDeps) {
     .filter((i) => !i.played && !i.extra && i.releaseDate)
     .sort((a, b) => a.releaseDate!.localeCompare(b.releaseDate!))[0];
   const roomLines = (year: string) => [
-    `This is ${year}. I like ${year}.`,
+    `${year}. I like it in here.`,
     'You took the long way.',
     "I've been here. Inventory.",
     'I walk fast. You walk normal.',
-    `${year} was a good year. For shrink wrap.`,
+    `${year}. Good room for shrink wrap.`,
     "Don't make it weird.",
   ];
   const lastRoomLine = oldestSealed ? `Sometimes I think about opening ${oldestSealed.title.split(':')[0]}. Then I don't.` : 'Sometimes I think about opening one. Then I don\'t.';

@@ -9,6 +9,7 @@ import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { addBacklogToys, type Toy } from './backlogToys';
+import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 
 /**
@@ -161,15 +162,6 @@ const roman = (n: number) => {
   }
   return out;
 };
-/** A year room's label in Roman numerals: '2024' -> 'MMXXIV', '2024-26' -> 'MMXXIV – MMXXVI'. */
-const romanYears = (label: string) => {
-  const m = label.match(/^(\d{4})(?:[-–](\d{2,4}))?$/);
-  if (!m) return label;
-  const a = Number(m[1]);
-  if (!m[2]) return roman(a);
-  const b = m[2].length === 2 ? Math.floor(a / 100) * 100 + Number(m[2]) : Number(m[2]);
-  return `${roman(a)} – ${roman(b)}`;
-};
 const wrapAngle = (a: number) => {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a <= -Math.PI) a += Math.PI * 2;
@@ -206,8 +198,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       buckets.push({ label, items });
     }
   }
-  const N = buckets.length;
-  const years = buckets.map((b) => b.label);
+  // the year buckets still drive the orrery's rings; the six rooms sort the backlog by why it's waiting
+  const whyItems = sortIntoWhyRooms(all.filter((i) => !i.played));
+  const N = WHY_ROOMS.length;
+  const years = WHY_ROOMS.map((r) => r.name);
 
   const grade = opts.inventory.total ? dustGrade(opts.inventory) : null;
   const maxFade = { A: 0.55, B: 0.65, C: 0.75, D: 0.85, F: 0.95 }[grade?.grade ?? 'C'];
@@ -268,6 +262,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const roomGenreColors: number[] = [];
   const aisleColorByGenre = new Map(opts.inventory.aisles.map((a) => [a.genre, a.color]));
   const motes: Array<{ pts: THREE.Points; base: Float32Array }> = [];
+  const swirls: THREE.Mesh[] = [];
   const flickers: Array<{ mat: THREE.MeshBasicMaterial; on: number; off: number; room: THREE.Group; phase: number; rate: number; harsh: boolean }> = [];
   const heroStands: Array<{ box: THREE.Object3D; room: THREE.Group; baseY: number; phase: number }> = [];
   const heroToys: Toy[] = [];
@@ -899,7 +894,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         ['RECEPTION (BOB)', 'DESK'],
         ['MADAME POUSSIERE', 'LOBBY'],
         ['LIBRARY ROTUNDA', 'CENTER'],
-        ...years.map((y, idx) => [`WEDGE ${y}`, idx === 0 ? 'RECV' : idx < Math.ceil(N * 0.65) ? 'CLRN' : 'VAULT'] as [string, string]),
+        ...WHY_ROOMS.map((r, idx) => [r.name.toUpperCase().slice(0, 18), `${whyItems[idx].length}`] as [string, string]),
         ['PLANETARIUM', 'BELOW'],
       ];
       rows.slice(0, 9).forEach(([l, r], i) => {
@@ -1111,10 +1106,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const WT = 0.3; // wall thickness
     const faceInfo: Array<{ label: string; accent: string; kind: 'arch' | 'door' | 'sealed' | 'exit'; yi: number }> = [
       { label: 'THE LOBBY', accent: '#d8ceb8', kind: 'door', yi: -2 }, // back down the hallway to the Lobby
-      ...[0, 1, 2].map((i) => ({ label: years[i] ?? 'SEALED', accent: years[i] ? '#ffd866' : '#6c6878', kind: (i < N ? 'door' : 'sealed') as 'door' | 'sealed', yi: i })),
+      ...[0, 1, 2].map((i) => ({ label: years[i], accent: '#ffd866', kind: 'door' as const, yi: i })),
       // the end of the Backlog: an ordinary fire door out to the front of the store
       { label: 'EXIT', accent: '#46ff8a', kind: 'exit', yi: -3 },
-      ...[3, 4, 5].map((i) => ({ label: years[i] ?? 'SEALED', accent: years[i] ? '#ffd866' : '#6c6878', kind: (i < N ? 'door' : 'sealed') as 'door' | 'sealed', yi: i })),
+      ...[3, 4, 5].map((i) => ({ label: years[i], accent: '#ffd866', kind: 'door' as const, yi: i })),
     ];
     const faceAngles = [0, -Math.PI / 4, -Math.PI / 2, (-3 * Math.PI) / 4, Math.PI, (3 * Math.PI) / 4, Math.PI / 2, Math.PI / 4];
     const doorSlots: Array<{ group: THREE.Group; left: THREE.Group; right: THREE.Group; standIns: THREE.Mesh[] }> = [];
@@ -1223,10 +1218,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.fillText(info.label, w / 2, 32);
       });
       if (info.kind === 'door' && info.yi >= 0) {
-        // the room's years in gold Roman numerals, straight over its door
+        // how many games wait in there, in gold Roman numerals, straight over its door
         const numTex = canvasTexture(512, 72, (g, w, h) => {
           g.clearRect(0, 0, w, h);
-          const t = romanYears(info.label);
+          const t = whyItems[info.yi].length ? roman(whyItems[info.yi].length) : 'NIHIL';
           let size = 56;
           g.font = `bold ${size}px serif`;
           while (g.measureText(t).width > w - 20 && size > 24) g.font = `bold ${(size -= 2)}px serif`;
@@ -1253,9 +1248,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           g.fillStyle = col;
           g.font = 'bold 13px monospace';
           g.textAlign = 'center';
-          (info.label.length > 4 ? info.label.split(/[-–]/) : [info.label]).forEach((t, i) => g.fillText(t.trim(), w / 2, 40 + i * 18));
+          const words = info.label.toUpperCase().split(' ');
+          g.font = 'bold 8px monospace';
+          words.forEach((t, i) => g.fillText(t, w / 2, 26 + i * 12));
           g.font = 'bold 9px monospace';
-          g.fillText('SEALED', w / 2, 92);
+          g.fillText(`${whyItems[info.yi].length}`, w / 2, 98);
+          g.font = 'bold 7px monospace';
+          g.fillText('WAITING', w / 2, 108);
           // a swallowtail at the bottom
           g.clearRect(w / 2 - 6, h - 14, 12, 14);
         });
@@ -1621,409 +1620,832 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   }
 
   // ============================================================================
-  // 5. SIX WEDGE-SHAPED YEAR ROOMS (Sectors 1,2,3 West & 5,6,7 East)
+  // 5. SIX WEDGE ROOMS: WHY IT'S WAITING (Sectors 1,2,3 West & 5,6,7 East)
+  // Front half (APOTHEM_IN..ZM): the Stacks, five release years to an aisle, in the room's own motif.
+  // A themed doorway through a partition at ZM, then the back half: the room itself and its pedestal.
+  // Walkways stay clear in every room: the centre aisle (|x| < 1.1) and the cross aisle along the
+  // Inchworm's ring (r = R_RING ± 0.9), where the side doors are.
   // ============================================================================
-  const buildYearWedge = (ri: number) => {
-    const bucket = buckets[ri];
-    const year = bucket.label;
-    const ang = YEAR_ANGLES[ri];
-    const depth = N > 1 ? ri / (N - 1) : 0;
-    const era: 'receiving' | 'clearance' | 'archive' = depth < 0.25 ? 'receiving' : depth < 0.65 ? 'clearance' : 'archive';
+  const ZM = APOTHEM_IN + BAND; // 19.6: the partition between the Stacks and the room
+  const OPEN_W = 2.6;
+  const OPEN_H = 3.1;
+  const halfAt = (z: number) => z * Math.tan(Math.PI / 8);
+  type Motif = {
+    wall: number;
+    wains: number;
+    floor: [string, string];
+    floorKind: 'planks' | 'check' | 'confetti';
+    ceil: number;
+    light: number;
+    frame: number;
+    shelf: number;
+    sign: [string, string];
+    back: { wall: number; floor: number; ceil: number; floorKind?: 'check' };
+    fog: number;
+  };
+  const MOTIF: Record<WhyRoomId, Motif> = {
+    tried: { wall: 0x4a2f2a, wains: 0x2e1c18, floor: ['#5a2a2a', '#3e1d1d'], floorKind: 'planks', ceil: 0x2a221e, light: 0xffc477, frame: 0x5a3a2a, shelf: 0xcfc4b0, sign: ['#1b1410', '#ffd27a'], back: { wall: 0x6d5a4a, floor: 0x4a3a30, ceil: 0xd9d0be }, fog: 0x2a1e18 },
+    free: { wall: 0x6b7f8a, wains: 0x4a5a64, floor: ['#9aa8b0', '#86949c'], floorKind: 'planks', ceil: 0xdfe6ea, light: 0xe8f4ff, frame: 0x9fb3bf, shelf: 0xdfe8ee, sign: ['#eef4f8', '#2a4a5a'], back: { wall: 0x5b6b72, floor: 0x3c4448, ceil: 0xcfd5d8 }, fog: 0x56646c },
+    mood: { wall: 0x2f3a34, wains: 0x3a2a1c, floor: ['#3a3a42', '#2e2e35'], floorKind: 'planks', ceil: 0x2a2826, light: 0x9fffb0, frame: 0x8a6a40, shelf: 0xcfc4b0, sign: ['#2a1f12', '#e8d4a0'], back: { wall: 0x3d4a3a, floor: 0x55504a, ceil: 0xe0dcd0 }, fog: 0x1e2420 },
+    big: { wall: 0x3e4a30, wains: 0x5a4428, floor: ['#6a5236', '#54412a'], floorKind: 'planks', ceil: 0x2a2620, light: 0xffb04a, frame: 0x9a7a4a, shelf: 0x8a6a3a, sign: ['#7a5a32', '#fff3d0'], back: { wall: 0x4a5a3a, floor: 0x5a4a38, ceil: 0x2a2620 }, fog: 0x24281c },
+    friends: { wall: 0x2a2040, wains: 0x1e1430, floor: ['#2a1a40', '#3a2458'], floorKind: 'confetti', ceil: 0x1a1428, light: 0xff7ae0, frame: 0x1e1430, shelf: 0x2a1e40, sign: ['#140c24', '#ff7ae0'], back: { wall: 0x3e3358, floor: 0x5a4466, ceil: 0x2a2438 }, fog: 0x1c1428 },
+    bin: { wall: 0xd8d6c8, wains: 0xb8b4a8, floor: ['#e8e6dc', '#b8b4a8'], floorKind: 'check', ceil: 0xf0f0ea, light: 0xf0fff4, frame: 0xeeeeee, shelf: 0xffffff, sign: ['#c01818', '#ffffff'], back: { wall: 0xd8d6c8, floor: 0x8c8a80, ceil: 0xe8e6dc, floorKind: 'check' }, fog: 0x8a8a80 },
+  };
+  const MOOD_LIGHT: Record<string, number> = {
+    cozy: 0xffc98a,
+    spooky: 0x8a6cff,
+    story: 0x9fffb0,
+    friends: 0xff9fe0,
+    quick: 0x5ad7ff,
+    big: 0xffb04a,
+    challenge: 0xff5a5a,
+    adrenaline: 0xff4a3a,
+    thinky: 0x8ab4ff,
+  };
+  const roomLook: Array<{ light: number; fog: number }> = [];
+  const poolTex = canvasTexture(64, 64, (g, w, h) => {
+    const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,0.85)');
+    gr.addColorStop(0.55, 'rgba(255,255,255,0.32)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+  });
+  poolTex.magFilter = THREE.LinearFilter;
+  poolTex.minFilter = THREE.LinearFilter;
+  /** A trapezoid of the wedge between z0 and z1, with UVs in metres (for repeating textures). */
+  const zoneQuad = (z0: number, z1: number, down = false) => {
+    const a = halfAt(z0);
+    const b = halfAt(z1);
+    const g = new THREE.BufferGeometry();
+    const up = [-a, 0, z0, b, 0, z1, a, 0, z0, -a, 0, z0, -b, 0, z1, b, 0, z1];
+    const dn = [-a, 0, z0, a, 0, z0, b, 0, z1, -a, 0, z0, b, 0, z1, -b, 0, z1];
+    const v = new Float32Array(down ? dn : up);
+    const uv = new Float32Array((v.length / 3) * 2);
+    for (let i = 0; i < v.length / 3; i++) {
+      uv[i * 2] = v[i * 3];
+      uv[i * 2 + 1] = v[i * 3 + 2];
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(v, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    customGeos.push(g);
+    return g;
+  };
+  const stacksFloorGeo = zoneQuad(APOTHEM_IN, ZM);
+  const stacksCeilGeo = zoneQuad(APOTHEM_IN, ZM, true);
+  const backFloorGeo = zoneQuad(ZM, APOTHEM_OUT);
+  const backCeilGeo = zoneQuad(ZM, APOTHEM_OUT, true);
+  const repeatTex = (t: THREE.CanvasTexture, perMetre: number) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(perMetre, perMetre);
+    return t;
+  };
+  const floorTex = (m: Motif) => {
+    const [a, b] = m.floor;
+    if (m.floorKind === 'check')
+      return repeatTex(
+        canvasTexture(8, 8, (g) => {
+          for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) px(g, ((i >> 2) + (j >> 2)) % 2 ? a : b, i, j, 1, 1);
+        }),
+        1.5,
+      );
+    if (m.floorKind === 'confetti')
+      return repeatTex(
+        canvasTexture(32, 32, (g) => {
+          px(g, a, 0, 0, 32, 32);
+          for (let i = 0; i < 14; i++) px(g, WR_PAL[i % WR_PAL.length], (i * 13) % 32, (i * 7 + (i >> 2) * 5) % 32, 1, 1);
+        }),
+        0.35,
+      );
+    return repeatTex(
+      canvasTexture(16, 16, (g) => {
+        px(g, a, 0, 0, 16, 16);
+        for (let i = 0; i < 16; i += 4) px(g, b, 0, i, 16, 1);
+        for (let i = 0; i < 4; i++) px(g, b, (i * 5) % 16, i * 4, 1, 4);
+      }),
+      0.6,
+    );
+  };
+  const checkTex = (a: string, b: string) =>
+    repeatTex(
+      canvasTexture(8, 8, (g) => {
+        for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) px(g, ((i >> 2) + (j >> 2)) % 2 ? a : b, i, j, 1, 1);
+      }),
+      1.5,
+    );
+  const signTex = (lines: string[], bg: string, fg: string, w = 128, h = 32, size = 13) =>
+    canvasTexture(w, h, (g) => {
+      px(g, bg, 0, 0, w, h);
+      g.fillStyle = fg;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      lines.forEach((l, i) => {
+        let s = size;
+        g.font = `bold ${s}px monospace`;
+        while (g.measureText(l).width > w - 6 && s > 7) g.font = `bold ${(s -= 1)}px monospace`;
+        g.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * (size + 2));
+      });
+    });
+  const WR_PAL = ['#a3f7bf', '#ef5dff', '#ffd866', '#ff3c38', '#5ac8fa', '#8a5cff', '#ff8a3c', '#2fd0b8'];
+  const WR_PAL_HEX = WR_PAL.map((c) => parseInt(c.slice(1), 16));
+  const PALETTE_HEX = WR_PAL.map((c) => parseInt(c.slice(1), 16));
+  const isFold = (a: number, b: number) => (a === 2 && b === 3) || (a === 3 && b === 2) || (a === 5 && b === 0) || (a === 0 && b === 5);
+  const REAL_COVERS = 80; // per room: the rest are plain spines, so a huge library stays light
+
+  const buildWhyRoom = (ri: number) => {
+    const def = WHY_ROOMS[ri];
+    const items = whyItems[ri];
+    const mood = def.id === 'mood' ? topMoodOf(items) : null;
+    const M = MOTIF[def.id];
+    const age = WHY_ROOM_AGE[ri];
+    const era: 'receiving' | 'clearance' | 'archive' = age < 0.25 ? 'receiving' : age < 0.75 ? 'clearance' : 'archive';
     roomEras.push(era);
-    const f = N > 1 ? (maxFade * ri) / (N - 1) : 0;
+    const f = maxFade * age * 0.35;
+    const ang = YEAR_ANGLES[ri];
+    const lightHex = mood ? (MOOD_LIGHT[mood] ?? M.light) : M.light;
+    roomLook.push({ light: lightHex, fog: M.fog });
+    roomGenreColors.push(lightHex);
 
     const room = new THREE.Group();
     room.position.set(0, 0, CZ);
     room.rotation.y = ang;
     scene.add(room);
     rooms.push(room);
-
     const cosA = Math.cos(ang);
     const sinA = Math.sin(ang);
-    /** Transform wedge-local (lx, lz) into world (wx, wz) for collision & Bob/pedestal placement. */
     const toWorld = (lx: number, lz: number): [number, number] => [lx * cosA + lz * sinA, CZ - lx * sinA + lz * cosA];
-
-    // what's built goes into `into`: the room itself for its walls, or one of its bands (shifted out by zShift)
-    let into: THREE.Object3D = room;
-    let zShift = 0;
-    const add = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0) => {
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0, parent: THREE.Object3D = room) => {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z);
       m.rotation.y = ry;
-      into.add(m);
+      parent.add(m);
       return m;
     };
-    const box = (w: number, h: number, d: number, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0) =>
-      add(boxGeo(w, h, d), mat, x, y, z, ry);
-    const blockLocal = (lx: number, lz: number, hw: number, hd: number, ry = 0) => {
-      const [wx, wz] = toWorld(lx, lz + zShift);
+    const box = (w: number, h: number, d: number, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0, parent: THREE.Object3D = room) =>
+      add(boxGeo(w, h, d), mat, x, y, z, ry, parent);
+    const block = (lx: number, lz: number, hw: number, hd: number, ry = 0) => {
+      const [wx, wz] = toWorld(lx, lz);
       addOBB(wx, wz, hw, hd, ang + ry);
     };
+    const L = (hex: number, extra: THREE.MeshLambertMaterialParameters = {}) => lam(fc(hex, f), extra);
+    const glow = (hex: number) => new THREE.MeshBasicMaterial({ color: fc(hex, f * 0.5), fog: false });
+    const pool = (x: number, z: number, r: number, hex: number, strength = 0.55) => {
+      const p = add(planeGeo(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: poolTex, color: hex, transparent: true, opacity: strength * (1 - f * 0.4), blending: THREE.AdditiveBlending, depthWrite: false }), x, 0.012, z);
+      p.rotation.x = -Math.PI / 2;
+      return p;
+    };
+    const caseM = L(0x3a3644);
+    const coverTint = new THREE.Color(0xffffff).lerp(new THREE.Color(0xc4bdd0), f * 0.85).getHex();
+    const gameBox = (item: StoreItem, x: number, y: number, z: number, ry: number, scale = 1, parent: THREE.Object3D = room) => {
+      const face = getCoverMat(item, f, coverTint);
+      return box(0.17 * scale, 0.24 * scale, 0.04 * scale, [caseM, caseM, caseM, caseM, face, caseM], x, y + 0.12 * scale, z, ry, parent);
+    };
+    const realEvery = Math.max(1, Math.ceil(items.length / REAL_COVERS));
+    let placed = 0;
+    const spines: Array<{ m: THREE.Matrix4; c: THREE.Color }> = [];
+    const tmpO = new THREE.Object3D();
+    /** One game on a shelf: a real cover for a sample, a plain spine in its aisle colour for the rest. */
+    const shelveGame = (item: StoreItem, parent: THREE.Object3D, x: number, y: number, z: number, ry: number) => {
+      if (placed++ % realEvery === 0) gameBox(item, x, y, z, ry, 1, parent);
+      else {
+        tmpO.position.set(x, y + 0.12, z);
+        tmpO.rotation.set(0, ry, 0);
+        tmpO.updateMatrix();
+        parent.updateMatrixWorld(true);
+        const m = new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(parent.matrix), tmpO.matrix);
+        spines.push({ m, c: new THREE.Color(fc(aisleColorByGenre.get(item.genre?.trim() ?? '') ?? 0x8a8494, f)) });
+      }
+    };
 
-    const bought = bucket.items;
-    const sealed = bought.filter((i) => !i.played);
-    const stock = sealed.length ? sealed : all.filter((i) => !i.played).slice(0, 24);
-    if (!stock.length) stock.push(...all.slice(0, 24));
-
-    const genreCounts = new Map<string, number>();
-    (sealed.length ? sealed : bought).forEach((item) => {
-      const g = item.genre?.trim();
-      if (g) genreCounts.set(g, (genreCounts.get(g) ?? 0) + 1);
-    });
-    const topGenre = [...genreCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'Mixed';
-    const genreHex = aisleColorByGenre.get(topGenre) ?? 0xef5dff;
-    const genreCol = new THREE.Color(genreHex);
-    const genreTintAmt = 0.28 * (1 - f * 0.35);
-    roomGenreColors.push(genreHex);
-
-    const paint = ft(basePaint, f);
-    const wains = ft(baseWains, f);
-    const stripeM = lam(fc(genreHex, f * 0.85));
-    const paintM = (len: number, h: number) => lam(0xffffff, { map: repeatOf(paint, len / 1.2, h / 1.2) });
-
-    // Wedge floor & ceiling
-    add(wedgeFloorGeo, lam(0xffffff, { map: ft(baseCarpet, f) }), 0, 0, 0);
-    add(wedgeCeilGeo, lam(0xffffff, { map: ft(baseCeil, f) }), 0, WEDGE_H, 0);
-
-    // Outer faceted wall (z = APOTHEM_OUT, width ~10.44m, facing inward = Math.PI)
+    // ---- floors, ceilings, the outer wall
+    add(stacksFloorGeo, L(0xffffff, { map: floorTex(M) }), 0, 0, 0);
+    add(stacksCeilGeo, L(M.ceil), 0, WEDGE_H, 0);
+    add(backFloorGeo, L(M.back.floorKind === 'check' ? 0xffffff : M.back.floor, M.back.floorKind === 'check' ? { map: checkTex('#8c8a80', '#7a786e') } : {}), 0, 0, 0);
+    add(backCeilGeo, L(M.back.ceil), 0, WEDGE_H, 0);
     const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
-    add(planeGeo(outW, WEDGE_H - WAINSCOT - 0.06), paintM(outW, WEDGE_H - WAINSCOT), 0, WAINSCOT + 0.06 + (WEDGE_H - WAINSCOT - 0.06) / 2, APOTHEM_OUT, Math.PI);
-    add(planeGeo(outW, 0.06), stripeM, 0, WAINSCOT + 0.03, APOTHEM_OUT, Math.PI);
-    add(planeGeo(outW, WAINSCOT), lam(0xffffff, { map: repeatOf(wains, outW / 0.4, 1) }), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
+    add(planeGeo(outW, WEDGE_H), L(M.back.wall), 0, WEDGE_H / 2, APOTHEM_OUT, Math.PI);
 
-    // Radial side walls along ±22.5°, each with an open Ring Doorway at r ∈ [R_RING - RING_DOOR_HALF, R_RING + RING_DOOR_HALF]
+    // ---- side walls: Stacks colours up to the partition, the room's beyond; a framed side door on the ring
+    const rMid = ZM / Math.cos(Math.PI / 8);
     const drawRadialWall = (sd: -1 | 1) => {
       const a = sd * (Math.PI / 8);
       const ry = a - sd * (Math.PI / 2);
       const d0 = R_RING - RING_DOOR_HALF;
       const d1 = R_RING + RING_DOOR_HALF;
-      const seg = (rA: number, rB: number) => {
+      const at = (r: number) => [Math.sin(a) * r, Math.cos(a) * r] as const;
+      const seg = (rA: number, rB: number, wallHex: number, wainsHex: number | null) => {
         const len = rB - rA;
-        const rm = (rA + rB) / 2;
-        const wx = Math.sin(a) * rm;
-        const wz = Math.cos(a) * rm;
-        add(planeGeo(len, WEDGE_H - WAINSCOT - 0.06), paintM(len, WEDGE_H - WAINSCOT), wx, WAINSCOT + 0.06 + (WEDGE_H - WAINSCOT - 0.06) / 2, wz, ry);
-        add(planeGeo(len, 0.06), stripeM, wx, WAINSCOT + 0.03, wz, ry);
-        add(planeGeo(len, WAINSCOT), lam(0xffffff, { map: repeatOf(wains, len / 0.4, 1) }), wx, WAINSCOT / 2, wz, ry);
+        const [wx, wz] = at((rA + rB) / 2);
+        if (wainsHex === null) add(planeGeo(len, WEDGE_H), L(wallHex), wx, WEDGE_H / 2, wz, ry);
+        else {
+          add(planeGeo(len, WEDGE_H - WAINSCOT), L(wallHex), wx, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, wz, ry);
+          add(planeGeo(len, WAINSCOT), L(wainsHex), wx, WAINSCOT / 2, wz, ry);
+        }
       };
-      seg(R_IN, d0);
-      seg(d1, R_OUT);
-      // Header over the radial doorway
-      const mx = Math.sin(a) * R_RING;
-      const mz = Math.cos(a) * R_RING;
-      add(planeGeo(d1 - d0, WEDGE_H - 2.15), paintM(d1 - d0, WEDGE_H - 2.15), mx, 2.15 + (WEDGE_H - 2.15) / 2, mz, ry);
-      // Neighbor year sign above the radial doorway (including non-Euclidean folded neighbors!)
-      const nextIdx = (ri + (sd < 0 ? 1 : N - 1)) % N;
-      const nt = canvasTexture(72, 18, (g, w, h) => {
-        px(g, '#b08a58', 0, 0, w, h);
-        g.fillStyle = '#1b1c22';
-        g.font = 'bold 11px monospace';
-        g.textAlign = 'center';
-        g.fillText(`${years[nextIdx]} >`, w / 2, 13);
-      });
-      add(planeGeo(0.74, 0.2), lam(fc(0xffffff, f), { map: nt }), mx - Math.cos(a) * sd * 0.04, 2.34, mz + Math.sin(a) * sd * 0.04, ry);
+      seg(R_IN, d0, M.wall, M.wains);
+      seg(d1, rMid, M.wall, M.wains);
+      seg(rMid, R_OUT, M.back.wall, null);
+      const [mx, mz] = at(R_RING);
+      add(planeGeo(d1 - d0, WEDGE_H - 2.15), L(M.wall), mx, 2.15 + (WEDGE_H - 2.15) / 2, mz, ry);
+      // the door's frame and its sign: gold to the next room along, violet where it folds across the Rotunda
+      const next = (ri + (sd < 0 ? 1 : N - 1)) % N;
+      const fold = isFold(ri, next);
+      const frameM = new THREE.MeshBasicMaterial({ color: fold ? 0x9a6aff : 0xc9a227, fog: false });
+      const inset = (r: number, y: number, h: number, w = 0.1) => {
+        const [x, z] = at(r);
+        return add(boxGeo(w, h, 0.1), frameM, x - Math.cos(a) * sd * 0.05, y, z + Math.sin(a) * sd * 0.05, ry);
+      };
+      inset(d0, 1.075, 2.15);
+      inset(d1, 1.075, 2.15);
+      inset(R_RING, 2.2, 0.1, d1 - d0 + 0.1);
+      const label = sd < 0 ? `< ${WHY_ROOMS[next].name.toUpperCase()}` : `${WHY_ROOMS[next].name.toUpperCase()} >`;
+      const lines = fold ? [label, 'ACROSS THE ROTUNDA'] : [label];
+      const tex = signTex(lines, fold ? '#1d1236' : '#1b1410', fold ? '#d9c8ff' : '#ffd27a', 224, fold ? 44 : 26, 12);
+      const sgn = add(planeGeo(1.7, fold ? 0.34 : 0.2), new THREE.MeshBasicMaterial({ map: tex, fog: false }), mx - Math.cos(a) * sd * 0.07, 2.52, mz + Math.sin(a) * sd * 0.07, ry);
+      sgn.renderOrder = 1;
+      if (fold) {
+        const swirl = add(
+          new THREE.RingGeometry(0.25, 0.85, 24, 1),
+          new THREE.MeshBasicMaterial({ color: 0xb89aff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, fog: false }),
+          mx + Math.cos(a) * sd * 0.02,
+          1.1,
+          mz - Math.sin(a) * sd * 0.02,
+          ry,
+        );
+        swirls.push(swirl);
+      }
     };
     drawRadialWall(-1);
     drawRadialWall(1);
 
-    // One band of the room: the old room's layout (laid out from BAND_IN), built twice, the second further out
-    const fill = (band: number) => {
-    // Ceiling troffers (era-specific flicker)
-    const tubeOnHex = new THREE.Color(0xfffbf0).lerp(new THREE.Color(0xe9e4f2), f).lerp(genreCol, genreTintAmt * 0.65).getHex();
-    const tubeOffHex = fc(0xb8b4a0, f);
-    const tubeOn = new THREE.MeshBasicMaterial({ color: tubeOnHex, fog: false });
-    const tubeOff = new THREE.MeshBasicMaterial({ color: tubeOffHex });
-    const deadChance = era === 'receiving' ? 0.04 : era === 'clearance' ? 0.16 + f * 0.2 : 0.32 + f * 0.35;
-    let flickCount = 0;
-    const maxFlick = era === 'receiving' ? 0 : era === 'clearance' ? 1 : 2;
-    [
-      [0, 6.8],
-      [-1.8, 10.6],
-      [1.8, 10.6],
-    ].forEach(([tx, tz]) => {
-      let mat: THREE.MeshBasicMaterial;
-      if (rnd() < deadChance) mat = tubeOff;
-      else if (flickCount < maxFlick && rnd() < (era === 'archive' ? 0.45 : 0.25)) {
-        flickCount++;
-        mat = new THREE.MeshBasicMaterial({ color: tubeOnHex, fog: false });
-        flickers.push({ mat, on: tubeOnHex, off: tubeOffHex, room, phase: rnd() * 20, rate: era === 'archive' ? 7.5 : 3.2, harsh: era === 'archive' });
-      } else mat = tubeOn;
-      const t = add(planeGeo(1.2, 0.55), mat, tx, WEDGE_H - 0.01, tz);
-      t.rotation.x = Math.PI / 2;
-    });
-    if (era === 'archive') {
-      const hole = add(planeGeo(0.62, 0.62), new THREE.MeshBasicMaterial({ color: 0x0c0b12 }), 1.2, WEDGE_H - 0.004, 8.2);
-      hole.rotation.x = Math.PI / 2;
-      const ajar = box(0.6, 0.025, 0.6, lam(fc(0xcac4b2, f)), 1.26, WEDGE_H - 0.03, 8.26, 0.28);
-      ajar.rotation.z = 0.16;
-    }
-
-    // Stock helpers
-    const caseM = lam(fc(0x3a3644, f));
-    const coverTint = new THREE.Color(0xffffff).lerp(new THREE.Color(0xc4bdd0), f * 0.85).getHex();
-    const gameBox = (item: StoreItem, x: number, y: number, z: number, ry: number, scale = 1) => {
-      const face = getCoverMat(item, f, coverTint);
-      return box(0.17 * scale, 0.24 * scale, 0.04 * scale, [caseM, caseM, caseM, caseM, face, caseM], x, y + 0.12 * scale, z, ry);
-    };
-    const cartonTex = canvasTexture(32, 24, (g, w) => {
-      px(g, '#b08a58', 0, 0, w, 24);
-      px(g, '#c8a46a', 0, 10, w, 4);
-      g.fillStyle = '#3a2614';
-      g.font = 'bold 8px monospace';
-      g.fillText(year.slice(0, 4), 6, 22);
-    });
-    const cartonM = lam(fc(0xffffff, f * 0.8), { map: ft(cartonTex, f) });
-    const carton = (x: number, y: number, z: number, ry: number) => box(0.5, 0.36, 0.4, cartonM, x, y + 0.18, z, ry);
-
-    // Era-specific wedge shelving (keeps r ∈ [8.1, 10.1] radial ring completely clear for the Inchworm!)
-    const peg = ft(basePeg, f);
-    const lamTex = ft(baseLam, f);
-    let k = 0;
-    const placeGondola = (gx: number, gz: number, ry = 0, tiers = 5, L = 2.1) => {
-      const H = 0.2 + tiers * 0.36 - 0.1;
-      const g = new THREE.Group();
-      g.position.set(gx, 0, gz);
-      g.rotation.y = ry;
-      into.add(g);
-      const gMesh = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, rY = 0) => {
-        const m = new THREE.Mesh(geo, mat);
-        m.position.set(x, y, z);
-        m.rotation.y = rY;
-        g.add(m);
-        return m;
-      };
-      gMesh(boxGeo(0.5, H, L), lam(0xffffff, { map: repeatOf(peg, L / 0.5, H / 0.5) }), 0, H / 2, 0);
-      gMesh(boxGeo(0.92, H + 0.05, 0.06), lam(fc(0x5d5a68, f)), 0, (H + 0.05) / 2, L / 2 + 0.03);
-      blockLocal(gx, gz, 0.48, L / 2 + 0.06, ry);
-      // Data-driven density: sparse years leave more empty pegboard!
-      const emptyChance = Math.min(0.82, Math.max(0.1 + f * 0.3, 1 - sealed.length / 18));
-      for (let sh = 0; sh < tiers; sh++) {
-        const y = 0.2 + sh * 0.36;
-        gMesh(boxGeo(0.9, 0.03, L), lam(0xffffff, { map: repeatOf(lamTex, 1, L / 0.6) }), 0, y, 0);
-        [-1, 1].forEach((side) => {
-          for (let b = 0; b < 9; b++) {
-            if (rnd() < emptyChance) continue;
-            const item = stock[k++ % stock.length];
-            const bz = -L / 2 + 0.15 + b * 0.22;
-            const m = gameBox(item, 0, 0, 0, side > 0 ? Math.PI / 2 : -Math.PI / 2);
-            into.remove(m);
-            m.position.set(side * 0.4, y + 0.015 + 0.12, bz);
-            g.add(m);
-          }
-        });
-      }
-      return g;
-    };
-
-    // Hanging genre-tinted Aisle Sign inside the wedge
-    const signHex = '#' + genreCol.getHexString();
-    if (band === 0) {
-    const signM = new THREE.MeshBasicMaterial({ map: ft(aisleSignTexture(`AISLE ${year}`, signHex), f * 0.85) });
-    const sign = add(planeGeo(1.15, 0.42), signM, 0, 2.24, 7.2, Math.PI);
-    // its back, so it reads the right way round from deeper in the room too
-    const signBack = new THREE.Mesh(planeGeo(1.15, 0.42), signM);
-    signBack.rotation.y = Math.PI;
-    sign.add(signBack);
-    sign.rotation.z = f * 0.12 * (ri % 2 === 0 ? 1 : -1);
-    [-0.42, 0.42].forEach((dx) => box(0.012, WEDGE_H - 2.45, 0.012, lam(0x8a8794), dx, (2.45 + WEDGE_H) / 2, 7.2));
-    }
-
-    if (era === 'receiving') {
-      // Open Staging Wedge: single right-side shelf + angled shrink-wrapped staging pallet + overhead pennants
-      placeGondola(2.4, 11.1, 0.32, 5, 2.0);
-      const sx = -2.3;
-      const sz = 11.1;
-      const sry = -0.25;
-      blockLocal(sx, sz, 0.6, 0.55, sry);
-      box(1.1, 0.12, 1.0, lam(fc(0x9a7a52, f)), sx, 0.06, sz, sry);
-      for (let i = 0; i < 2; i++) {
-        carton(sx - 0.24, 0.12 + i * 0.36, sz, sry);
-        carton(sx + 0.26, 0.12 + i * 0.36, sz, sry + 0.08);
-      }
-      box(1.12, 0.76, 0.86, new THREE.MeshLambertMaterial({ color: 0xe8f0f4, transparent: true, opacity: 0.3, depthWrite: false }), sx, 0.5, sz, sry);
-      // Pennant banner strung across the wedge
-      box(4.6, 0.012, 0.012, lam(0x2a2a30), 0, 2.42, 6.4);
-      const cols = [0x46ff8a, 0xffd866, 0xef5dff, 0x5ad7ff];
-      for (let i = 0; i < 9; i++) {
-        const flag = add(sharedFlagGeo, lam(fc(cols[i % cols.length], f)), -2.0 + i * 0.5, 2.27, 6.4);
-        flag.rotation.x = Math.PI;
-      }
-    } else if (era === 'clearance') {
-      // Chevron-angled clearance islands flanking the outer bay + Bargain Dump Bin
-      placeGondola(-2.5, 11.0, -0.35, 5, 2.0);
-      placeGondola(2.5, 11.0, 0.35, 5, 2.0);
-      const bx = -1.6;
-      const bz = 7.3;
-      blockLocal(bx, bz, 0.48, 0.36, 0.2);
-      const binCarton = lam(fc(0xb08a58, f));
-      const binRim = lam(fc(0xc92a2a, f));
-      box(0.92, 0.58, 0.04, binCarton, bx, 0.29, bz + 0.32);
-      box(0.92, 0.58, 0.04, binCarton, bx, 0.29, bz - 0.32);
-      box(0.04, 0.58, 0.64, binCarton, bx - 0.44, 0.29, bz);
-      box(0.04, 0.58, 0.64, binCarton, bx + 0.44, 0.29, bz);
-      box(0.96, 0.06, 0.68, binRim, bx, 0.59, bz);
-      box(0.86, 0.36, 0.58, lam(fc(0x524538, f)), bx, 0.2, bz);
-      for (let i = 0; i < 6; i++) {
-        const m = gameBox(stock[k++ % stock.length], bx - 0.25 + (i % 3) * 0.24, 0.44, bz - 0.1 + Math.floor(i / 3) * 0.22, (rnd() - 0.5) * 1.4, 1.15);
-        m.rotation.x = -0.55;
-      }
-      const saleTex = canvasTexture(96, 56, (g, w, h) => {
-        px(g, '#ffd866', 0, 0, w, h);
-        px(g, '#c92a2a', 0, 0, w, 20);
-        g.fillStyle = '#fffdf5';
-        g.font = 'bold 12px monospace';
-        g.textAlign = 'center';
-        g.fillText('CLEARANCE', w / 2, 14);
-        g.fillStyle = '#c92a2a';
-        g.font = 'bold 18px monospace';
-        g.fillText('80% OFF!', w / 2, 39);
-        g.fillStyle = '#1b1c22';
-        g.font = 'bold 9px monospace';
-        g.fillText(`ALL ${year}`, w / 2, 51);
-      });
-      add(planeGeo(0.76, 0.44), lam(fc(0xffffff, f * 0.6), { map: ft(saleTex, f * 0.7), side: THREE.DoubleSide }), 1.8, 2.24, 7.6, Math.PI);
-    } else {
-      // Archive Vault: taller 6-tier radial stacks + concrete pilasters + steel ceiling beam + cobwebs + dust bunnies
-      placeGondola(-2.45, 11.0, -0.22, 6, 2.1);
-      placeGondola(2.45, 11.0, 0.22, 6, 2.1);
-      const concrete = lam(fc(0x8a8690, f));
-      const steelBeam = lam(fc(0x4a4852, f));
-      box(0.32, WEDGE_H, 0.32, concrete, -3.9, WEDGE_H / 2, 12.2);
-      box(0.32, WEDGE_H, 0.32, concrete, 3.9, WEDGE_H / 2, 12.2);
-      box(6.4, 0.24, 0.22, steelBeam, 0, WEDGE_H - 0.12, 10.6);
-      // Corner cobwebs & dust bunnies
-      [-4.6, 4.6].forEach((wx) => {
-        add(planeGeo(0.68, 0.68), cobwebMat, wx, WEDGE_H - 0.34, APOTHEM_OUT - 0.04 - zShift, Math.PI);
-      });
-      const bunnyMat = lam(fc(0xb8b2c4, f));
-      [
-        [-3.2, 12.2],
-        [3.3, 12.2],
-        [-1.8, 12.3],
-      ].forEach(([dx, dz]) => {
-        for (let p = 0; p < 3; p++) {
-          const r = 0.045 + rnd() * 0.035;
-          const puff = add(sharedBunnyGeo, bunnyMat, dx + (rnd() - 0.5) * 0.14, r * 0.7, dz + (rnd() - 0.5) * 0.14);
-          puff.scale.setScalar(r);
+    // ---- the Stacks: ten units fanned like the Rotunda's spokes, five release years to an aisle
+    const aisles = yearAisles(items);
+    const units: Array<{ x: number; z0: number; z1: number }> = [
+      ...[-1.55, 1.55, -3.3, 3.3].map((x) => ({ x, z0: 12.7, z1: 14.5 })),
+      ...[-1.55, 1.55, -3.3, 3.3, -5.05, 5.05].map((x) => ({ x, z0: 17.35, z1: 19.1 })),
+    ];
+    // give each aisle units in proportion to its games (at least one), newest aisle nearest the door
+    const counts = aisles.map((a) => a.items.length);
+    const total = counts.reduce((t, c) => t + c, 0);
+    const share = aisles.map(() => 1);
+    let spare = units.length - share.reduce((t, c) => t + c, 0);
+    while (spare > 0 && total > 0) {
+      let best = 0;
+      let need = -Infinity;
+      aisles.forEach((_, i) => {
+        const n = counts[i] / Math.max(1, share[i]);
+        if (n > need) {
+          need = n;
+          best = i;
         }
       });
+      if (need <= 32) break; // that aisle already fits
+      share[best]++;
+      spare--;
     }
-
-    // the outer band only: the room's poster on the far wall and its rescue pedestal
-    if (band === 1) {
-    // CLASS OF {year} Poster on the outer wall
-    const unopenedCents = sealed.reduce((t, i) => t + (i.priceCents ?? 0), 0);
-    const oldest = [...sealed].filter((i) => i.releaseDate).sort((a, b) => a.releaseDate!.localeCompare(b.releaseDate!))[0];
-    const crown =
-      [...sealed].filter((i) => i.metacritic).sort((a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0))[0] ??
-      oldest ??
-      stock[0];
-    {
-      const posterTex = canvasTexture(160, 210, (g, w, h) => {
-        const bg = era === 'receiving' ? '#132436' : era === 'clearance' ? '#fff2b8' : '#e5ddc4';
-        const border = era === 'receiving' ? '#46ff8a' : era === 'clearance' ? '#c92a2a' : '#5e5648';
-        const headCol = era === 'receiving' ? '#ffd866' : era === 'clearance' ? '#c92a2a' : '#2f2b26';
-        const bodyCol = era === 'receiving' ? '#f4f0e4' : '#1f1d1a';
-        px(g, bg, 0, 0, w, h);
-        g.strokeStyle = border;
-        g.lineWidth = 6;
-        g.strokeRect(5, 5, w - 10, h - 10);
-        g.fillStyle = border;
-        g.fillRect(10, 12, w - 20, 22);
-        g.fillStyle = era === 'receiving' ? '#0e1b28' : '#fffdf5';
-        g.font = 'bold 11px monospace';
-        g.textAlign = 'center';
-        g.fillText(era === 'receiving' ? 'NEW ARRIVALS' : era === 'clearance' ? 'CLEARANCE ANNEX' : 'ARCHIVE VAULT', w / 2, 27);
-        g.fillStyle = headCol;
-        g.font = year.length > 4 ? 'bold 22px monospace' : 'bold 34px monospace';
-        g.fillText(year, w / 2, 68);
-        g.fillStyle = bodyCol;
-        g.font = 'bold 10px monospace';
-        g.fillText(`TOP: ${topGenre.toUpperCase().slice(0, 14)}`, w / 2, 96);
-        g.fillText(`${sealed.length} SEALED / ${bought.length} TOTAL`, w / 2, 116);
-        g.fillText(`$${Math.round(unopenedCents / 100)} UNOPENED`, w / 2, 136);
-        g.fillStyle = headCol;
-        g.font = 'bold 9px monospace';
-        g.fillText(era === 'archive' ? 'OLDEST RELIC:' : 'CROWN JEWEL:', w / 2, 166);
-        g.fillStyle = bodyCol;
-        g.font = 'bold 10px monospace';
-        g.fillText((crown?.title.split(':')[0] ?? 'MYSTERY BOX').toUpperCase().slice(0, 17), w / 2, 184);
+    const tiers = 4;
+    const unitH = 0.25 + tiers * 0.42;
+    let u = 0;
+    const signStyle = M.sign;
+    const unitGroups: THREE.Group[] = [];
+    const placeUnit = (spec: { x: number; z0: number; z1: number }, label: string | null, games: StoreItem[]) => {
+      const len = spec.z1 - spec.z0;
+      const zc = (spec.z0 + spec.z1) / 2;
+      const ry = Math.atan2(spec.x, zc) * 0.9;
+      const g = new THREE.Group();
+      g.position.set(spec.x, 0, zc);
+      g.rotation.y = ry;
+      room.add(g);
+      unitGroups.push(g);
+      block(spec.x, zc, 0.5, len / 2 + 0.05, ry);
+      const frameM = L(M.frame);
+      const shelfM = L(M.shelf);
+      {
+        box(0.5, unitH, len, frameM, 0, unitH / 2, 0, 0, g);
+        for (let t = 0; t < tiers; t++) {
+          const y = 0.3 + t * 0.42;
+          if (def.id === 'mood' && t === 0) {
+            // card catalog drawers under the shelves
+            for (let c = 0; c < Math.floor(len / 0.3); c++)
+              [-1, 1].forEach((sd) => {
+                box(0.05, 0.36, 0.27, L(0xa07a48), sd * 0.47, y + 0.16, -len / 2 + 0.15 + c * 0.3, 0, g);
+                box(0.02, 0.04, 0.06, glow(0xd8b050), sd * 0.5, y + 0.2, -len / 2 + 0.15 + c * 0.3, 0, g);
+              });
+            continue;
+          }
+          box(0.95, 0.03, len, shelfM, 0, y, 0, 0, g);
+          if (def.id === 'bin') [-1, 1].forEach((sd) => box(0.02, 0.05, len, glow(0xffe14d), sd * 0.48, y - 0.02, 0, 0, g));
+          if (def.id === 'friends') [-1, 1].forEach((sd) => box(0.02, 0.02, len, glow(t % 2 ? 0xff4fd8 : 0x4cc9f0), sd * 0.48, y, 0, 0, g));
+          if (def.id === 'free') for (let c = 0; c <= Math.floor(len / 0.4); c++) box(0.92, 0.38, 0.02, frameM, 0, y + 0.2, -len / 2 + c * 0.4, 0, g);
+          if (def.id === 'big') {
+            for (let c = 0; c <= Math.floor(len / 0.6); c++) box(0.92, 0.38, 0.03, frameM, 0, y + 0.2, -len / 2 + c * 0.6, 0, g);
+            [-1, 1].forEach((sd) => box(0.03, 0.03, len, L(0xc8a46a), sd * 0.48, y + 0.02, 0, 0, g));
+          }
+        }
+      }
+      // the games, front to back, both sides
+      const slots: Array<[number, number, number]> = [];
+      const per = Math.floor((len - 0.1) / 0.21);
+      for (let t = def.id === 'mood' ? 1 : 0; t < tiers; t++) for (const sd of [-1, 1]) for (let b = 0; b < per; b++) slots.push([sd, t, b]);
+      games.slice(0, slots.length).forEach((item, i) => {
+        const [sd, t, b] = slots[i];
+        const y = 0.3 + t * 0.42 + 0.015;
+        shelveGame(item, g, sd * 0.4, y, -len / 2 + 0.15 + b * 0.21, sd > 0 ? Math.PI / 2 : -Math.PI / 2);
       });
-      const poster = add(planeGeo(0.95, 1.24), lam(fc(0xffffff, f * 0.65), { map: ft(posterTex, f * 0.8) }), 1.25, 1.58, APOTHEM_OUT - 0.02 - zShift, Math.PI);
-      if (era === 'archive') poster.rotation.z = 0.08;
+      // where the games run out, the shelf holds the room's own stuff
+      for (let i = games.length + 1, k = 0; i < slots.length && k < 12; i += 3, k++) {
+        const [sd, t, b] = slots[i];
+        const y = 0.3 + t * 0.42 + 0.015;
+        const z = -len / 2 + 0.15 + b * 0.21;
+        const v = (i + t) % 2;
+        if (def.id === 'free' || (def.id === 'big' && v)) box(0.3, 0.22, 0.2, L(0xc89a62), sd * 0.28, y + 0.11, z, 0, g);
+        else if (def.id === 'big') {
+          const roll = box(0.07, 0.07, 0.34, L(0xe8dcb0), sd * 0.32, y + 0.04, z, 0, g);
+          roll.rotation.z = 0.02;
+        } else if (def.id === 'bin') {
+          box(0.1, 0.24, 0.17, L(v ? 0xd8d0c0 : 0xc0c8d0), sd * 0.4, y + 0.12, z, 0, g);
+          box(0.02, 0.05, 0.08, glow(0xffe14d), sd * 0.46, y + 0.2, z, 0, g);
+        } else if (def.id === 'tried') box(0.06, 0.26, 0.15, L(v ? 0x15151a : 0x2a2a30), sd * 0.4, y + 0.13, z, 0, g);
+        else if (def.id === 'friends') {
+          box(0.16, 0.04, 0.1, L(0x18181e), sd * 0.3, y + 0.02, z, 0.3, g);
+          box(0.03, 0.02, 0.03, glow(WR_PAL_HEX[(i + t) % WR_PAL_HEX.length]), sd * 0.3, y + 0.05, z + 0.02, 0, g);
+        } else box(0.05, 0.28, 0.2, L([0x8a2a2a, 0x2a4a6a, 0x4a6a2a, 0xe8dcc0][(i + t) % 4]), sd * 0.4, y + 0.14, z, 0, g);
+      }
+      if (label) {
+        const st = signTex(def.id === 'bin' ? [`AISLE ${u + 1}`, label] : [label], signStyle[0], signStyle[1], 96, def.id === 'bin' ? 40 : 28, 12);
+        const sm = new THREE.MeshBasicMaterial({ map: st, fog: false });
+        const sg = box(0.66, def.id === 'bin' ? 0.32 : 0.24, 0.04, [frameM, frameM, frameM, frameM, sm, sm], 0, unitH + 0.25, 0, 0, g);
+        // hang it over the unit, readable from the centre aisle side
+        sg.rotation.y = spec.x < 0 ? Math.PI / 2 : -Math.PI / 2;
+        if (def.id === 'big') sg.rotation.z = 0.1;
+        if (def.id === 'bin') box(0.01, WEDGE_H - unitH - 0.4, 0.01, L(0x888888), 0, (WEDGE_H + unitH + 0.4) / 2, 0, 0, g);
+      }
+      u++;
+    };
+    let ui = 0;
+    aisles.forEach((aisle, ai) => {
+      const n = share[ai];
+      const cap = Math.ceil(aisle.items.length / Math.max(1, n));
+      for (let k = 0; k < n && ui < units.length; k++, ui++) placeUnit(units[ui], aisle.label, aisle.items.slice(k * cap, (k + 1) * cap));
+    });
+    for (; ui < units.length; ui++) placeUnit(units[ui], null, []);
+    if (!items.length) {
+      const pt = signTex(['NOTHING WAITING HERE.', 'SUSPICIOUS.'], '#16171f', '#ffd866', 192, 40, 13);
+      add(planeGeo(1.9, 0.4), new THREE.MeshBasicMaterial({ map: pt, fog: false }), 0, 2.2, 15.2, Math.PI);
     }
 
-    // Calacatta Marble Hero Rescue Display Pedestal at the outer focal center of the wedge (z = 11.4, facing Rotunda!)
-    if (crown) {
-      const hx = 0;
-      const hz = 11.4;
-      blockLocal(hx, hz, 0.32, 0.32, 0);
-      const plinth = lam(fc(0x262430, f * 0.7));
-      const trimCol = new THREE.Color(genreHex).lerp(DUST, f * 0.45).getHex();
+    // ---- the Stacks' lights: lamps over the aisles with pools of light under them
+    [
+      [-2.4, 13.6],
+      [2.4, 13.6],
+      [0, 15.4],
+      [-2.4, 18.2],
+      [2.4, 18.2],
+      [-4.2, 18.2],
+      [4.2, 18.2],
+    ].forEach(([x, z]) => {
+      if (def.id === 'bin') box(1.2, 0.06, 0.22, glow(0xf0fff4), x, WEDGE_H - 0.04, z, Math.atan2(x, z));
+      else if (def.id === 'big') {
+        box(0.18, 0.26, 0.18, glow(0xffd27a), x, WEDGE_H - 1.1, z);
+        box(0.012, 0.9, 0.012, L(0x222222), x, WEDGE_H - 0.5, z);
+      } else if (def.id === 'friends') box(0.3, 0.06, 0.3, glow(lightHex), x, WEDGE_H - 0.05, z);
+      else {
+        box(0.42, 0.1, 0.42, glow(lightHex), x, WEDGE_H - 0.55, z);
+        box(0.012, 0.5, 0.012, L(0x222222), x, WEDGE_H - 0.25, z);
+      }
+      pool(x, z, 1.5, lightHex, def.id === 'bin' ? 0.25 : 0.5);
+    });
+    if (def.id === 'friends')
+      [-1, 1].forEach((sd) => {
+        for (let i = 0; i < 16; i++) {
+          const z = APOTHEM_IN + 0.5 + i * 0.45;
+          box(0.07, 0.07, 0.07, glow(PALETTE_HEX[i % PALETTE_HEX.length]), sd * (halfAt(z) - 0.15), WEDGE_H - 0.4 - Math.sin(i) * 0.15, z);
+        }
+      });
+
+    // ---- the Stacks' motif props, off the walkways
+    if (def.id === 'tried') {
+      // a returns cart and the drop slot
+      box(0.9, 0.04, 0.5, L(0x777777), -4.4, 0.75, 13.4, 0.3);
+      box(0.9, 0.04, 0.5, L(0x777777), -4.4, 0.25, 13.4, 0.3);
+      items.slice(0, 6).forEach((it, i) => gameBox(it, -4.6 + (i % 3) * 0.22, 0.77, 13.3 + Math.floor(i / 3) * 0.2, 0.3 + Math.PI / 2));
+      block(-4.4, 13.4, 0.5, 0.3, 0.3);
+      box(0.6, 1.0, 0.45, L(0x3a3a44), 4.4, 0.5, 13.4, -0.3);
+      box(0.4, 0.05, 0.02, L(0x111111), 4.36, 0.82, 13.18, -0.3);
+      add(planeGeo(0.5, 0.14), new THREE.MeshBasicMaterial({ map: signTex(['RETURNS'], '#1b1410', '#ffd27a', 64, 18, 10), fog: false }), 4.36, 0.95, 13.17, Math.PI - 0.3);
+      block(4.4, 13.4, 0.35, 0.28, -0.3);
+    } else if (def.id === 'free') {
+      [
+        [-4.4, 13.4],
+        [4.4, 13.4],
+      ].forEach(([x, z]) => {
+        box(0.62, 0.32, 0.42, L(0xb08850), x, 0.16, z);
+        items.slice(0, 4).forEach((it, i) => gameBox(it, x - 0.2 + i * 0.13, 0.28, z, (i - 1.5) * 0.3));
+        add(planeGeo(0.5, 0.14), new THREE.MeshBasicMaterial({ map: signTex(['TAKE ONE'], '#ffffff', '#2a4a5a', 64, 18, 10), fog: false }), x, 0.42, z - 0.22, Math.PI);
+        block(x, z, 0.33, 0.23);
+      });
+    } else if (def.id === 'mood') {
+      // queue lines down the centre aisle, a NOW SERVING sign over the doorway
+      for (let i = 0; i < 5; i++) {
+        const q = add(planeGeo(0.9, 0.06), glow(0xffe14d), 0, 0.011, 12.6 + i * 1.35);
+        q.rotation.x = -Math.PI / 2;
+      }
+    } else if (def.id === 'big') {
+      // trail signpost at the corner of the crossing, trailhead posts at the door
+      const sx = -1.25;
+      const sz = 14.9;
+      box(0.1, 2.0, 0.1, L(0x6b4a2a), sx, 1.0, sz);
+      block(sx, sz, 0.08, 0.08);
+      const arrow = (txt: string, y: number, ry: number) => {
+        const m = new THREE.MeshBasicMaterial({ map: signTex([txt], '#7a5a32', '#fff3d0', 96, 18, 10), fog: false });
+        const b = box(0.62, 0.15, 0.03, [L(0x7a5a32), L(0x7a5a32), L(0x7a5a32), L(0x7a5a32), m, m], sx, y, sz, ry);
+        b.translateX(0.3);
+      };
+      arrow(`< ${WHY_ROOMS[(ri + 1) % N].name.toUpperCase().slice(0, 14)}`, 1.75, 0);
+      arrow(`${WHY_ROOMS[(ri + N - 1) % N].name.toUpperCase().slice(0, 14)} >`, 1.55, Math.PI);
+      arrow('BASE CAMP ^', 1.35, -Math.PI / 2);
+      [-1, 1].forEach((sd) => {
+        box(0.1, 0.9, 0.1, L(0x7a5a32), sd * 1.35, 0.45, 12.45);
+        box(0.04, 0.04, 0.7, L(0xc8a46a), sd * 1.35, 0.82, 12.75);
+        block(sd * 1.35, 12.45, 0.08, 0.08);
+      });
+    } else if (def.id === 'bin') {
+      for (let i = 0; i < 9; i++) {
+        const fl = add(sharedFlagGeo, glow(i % 2 ? 0xe02020 : 0xffe14d), -3.2 + i * 0.8, 4.4, 15.6);
+        fl.rotation.x = Math.PI;
+      }
+    }
+
+    // ---- the partition and its doorway into the room
+    const wHalf = halfAt(ZM);
+    const sideW = wHalf - OPEN_W / 2;
+    const partFace = [L(M.wall), L(M.wall), L(M.wall), L(M.wall), L(M.back.wall), L(M.wall)];
+    [-1, 1].forEach((sd) => {
+      box(sideW, WEDGE_H, 0.24, partFace, sd * (OPEN_W / 2 + sideW / 2), WEDGE_H / 2, ZM);
+      block(sd * (OPEN_W / 2 + sideW / 2), ZM, sideW / 2, 0.14);
+    });
+    box(OPEN_W, WEDGE_H - OPEN_H, 0.24, partFace, 0, OPEN_H + (WEDGE_H - OPEN_H) / 2, ZM);
+    const nameTex = signTex([def.name.toUpperCase(), `${items.length} WAITING`], '#c9a227', '#2a1d0c', 256, 44, 15);
+    add(planeGeo(2.5, 0.43), new THREE.MeshBasicMaterial({ map: nameTex, fog: false }), 0, OPEN_H + 0.45, ZM - 0.13, Math.PI);
+    const tz = ZM - 0.02;
+    if (def.id === 'tried') {
+      // a bead curtain
+      const bead = new THREE.InstancedMesh(boxGeo(0.026, 0.026, 0.026), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), 13 * 16);
+      let n = 0;
+      for (let i = 0; i < 13; i++)
+        for (let j = 0; j < 16; j++) {
+          tmpO.position.set(-OPEN_W / 2 + 0.1 + (i * (OPEN_W - 0.2)) / 12, OPEN_H - 0.12 - j * 0.19, tz);
+          tmpO.rotation.set(0, 0, 0);
+          tmpO.updateMatrix();
+          bead.setMatrixAt(n, tmpO.matrix);
+          bead.setColorAt(n++, new THREE.Color(fc(PALETTE_HEX[(i + j) % PALETTE_HEX.length], f * 0.6)));
+        }
+      room.add(bead);
+    } else if (def.id === 'bin') {
+      const sm = new THREE.MeshLambertMaterial({ color: 0xd8f0ff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+      for (let i = 0; i < 9; i++) add(planeGeo(0.3, OPEN_H), sm, -OPEN_W / 2 + 0.15 + i * 0.29, OPEN_H / 2, tz - (i % 2) * 0.02);
+    } else if (def.id === 'free') {
+      // a half door swung open against the jamb, the counter top on the other side
+      box(0.05, 1.05, 1.1, L(0x6b4a33), -OPEN_W / 2 + 0.05, 0.52, ZM - 0.6);
+      box(0.9, 0.06, 0.42, L(0x8a6a4a), OPEN_W / 2 - 0.45, 1.05, ZM - 0.18);
+      box(0.18, 0.06, 0.18, L(0xdddddd), OPEN_W / 2 - 0.3, 1.11, ZM - 0.2);
+      add(planeGeo(0.6, 0.14), new THREE.MeshBasicMaterial({ map: signTex(['PLEASE RING'], '#ffffff', '#333333', 64, 16, 9), fog: false }), OPEN_W / 2 - 0.45, 1.3, ZM - 0.15, Math.PI);
+      block(OPEN_W / 2 - 0.45, ZM - 0.18, 0.45, 0.21);
+    } else if (def.id === 'friends') {
+      const strand = new THREE.InstancedMesh(boxGeo(0.01, OPEN_H - 0.1, 0.004), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), 26);
+      for (let i = 0; i < 26; i++) {
+        tmpO.position.set(-OPEN_W / 2 + 0.05 + (i * (OPEN_W - 0.1)) / 25, OPEN_H / 2 + 0.05, tz - (i % 2) * 0.015);
+        tmpO.rotation.set(0, 0, 0);
+        tmpO.updateMatrix();
+        strand.setMatrixAt(i, tmpO.matrix);
+        strand.setColorAt(i, new THREE.Color([0xd0d0ff, 0xffd27a, 0xff9fe0][i % 3]));
+      }
+      room.add(strand);
+    } else if (def.id === 'mood') {
+      const velvet = L(0x8a1a2a);
+      [-1, 1].forEach((sd) => {
+        box(0.42, OPEN_H, 0.14, velvet, sd * (OPEN_W / 2 - 0.2), OPEN_H / 2, tz - 0.08);
+        box(0.48, 0.07, 0.17, glow(0xd8b050), sd * (OPEN_W / 2 - 0.22), 1.3, tz - 0.08);
+        // brass stanchions funnel you in, rope to the curtain
+        box(0.07, 0.95, 0.07, glow(0xd8b050), sd * 0.95, 0.47, ZM - 0.9);
+        box(0.18, 0.04, 0.18, glow(0xd8b050), sd * 0.95, 0.02, ZM - 0.9);
+        const rope = box(0.04, 0.04, Math.hypot(OPEN_W / 2 - 0.95, 0.9), velvet, sd * ((0.95 + OPEN_W / 2) / 2), 0.85, ZM - 0.45, sd * Math.atan2(OPEN_W / 2 - 0.95, 0.9));
+        rope.rotation.order = 'YXZ';
+        block(sd * 0.95, ZM - 0.9, 0.06, 0.06);
+      });
+      box(OPEN_W, 0.36, 0.14, velvet, 0, OPEN_H - 0.18, tz - 0.08);
+    } else if (def.id === 'big') {
+      const canvasM = L(0xd8a860, { side: THREE.DoubleSide });
+      [-1, 1].forEach((sd) => {
+        const g = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(sd * (OPEN_W / 2), OPEN_H, 0),
+          new THREE.Vector3(sd * (OPEN_W / 2), 0, 0),
+          new THREE.Vector3(sd * (OPEN_W / 2 - 0.45), 0, 0),
+          new THREE.Vector3(sd * (OPEN_W / 2), OPEN_H, 0),
+          new THREE.Vector3(sd * (OPEN_W / 2 - 0.45), 0, 0),
+          new THREE.Vector3(sd * 0.5, OPEN_H, 0),
+        ]);
+        g.computeVertexNormals();
+        customGeos.push(g);
+        add(g, canvasM, 0, 0, tz - 0.05);
+        box(0.05, 0.05, 0.2, L(0x7a5a32), sd * (OPEN_W / 2 - 0.35), 1.2, tz - 0.05);
+      });
+      box(OPEN_W, 0.22, 0.2, L(0xb0a07a), 0, OPEN_H - 0.1, tz - 0.05);
+    }
+
+    // ---- the room
+    const B = (x: number, z: number) => [x, z] as const;
+    const sceneLight = (x: number, z: number, hex = lightHex, r = 2.4) => pool(x, z, r, hex, 0.45);
+    const pile = (x: number, z: number, from: StoreItem[], n: number, ry = 0) => {
+      from.slice(0, n).forEach((it, i) => {
+        const m = gameBox(it, x, 0, z, ry + (rnd() - 0.5) * 0.5);
+        m.rotation.x = -Math.PI / 2;
+        m.position.y = 0.025 + i * 0.045;
+      });
+    };
+    const couch = (x: number, z: number, hex: number, w = 2.6) => {
+      box(w, 0.45, 0.9, L(hex), x, 0.22, z);
+      box(w, 0.6, 0.2, L(hex), x, 0.6, z - 0.4);
+      [-1, 1].forEach((sd) => box(0.2, 0.6, 0.9, L(hex), x + sd * (w / 2), 0.35, z));
+      block(x, z, w / 2 + 0.1, 0.5);
+    };
+    const screen = (x: number, y: number, z: number, w: number, h: number, tex: THREE.Texture) => {
+      box(w + 0.1, h + 0.1, 0.08, L(0x111111), x, y, z);
+      add(planeGeo(w, h), new THREE.MeshBasicMaterial({ map: tex, fog: false }), x, y, z - 0.045, Math.PI);
+      pool(x, z - 1.2, 1.6, 0x9fd8ff, 0.35);
+    };
+    const wallSign = (lines: string[], bg: string, fg: string, w: number, h: number, y: number) =>
+      add(planeGeo(w, h), new THREE.MeshBasicMaterial({ map: signTex(lines, bg, fg, 256, Math.round((256 * h) / w), 18), fog: false }), 0, y, APOTHEM_OUT - 0.05, Math.PI);
+    let ped = B(2.8, 22.6);
+    switch (def.id) {
+      case 'tried': {
+        couch(0, 24.0, 0x7a4a3a);
+        box(1.8, 0.6, 0.5, L(0x3a2a22), 0, 0.3, 26.7);
+        block(0, 26.7, 0.9, 0.25);
+        screen(0, 1.45, 26.95, 1.6, 0.95, signTex(['II  PAUSED', '', 'back in 5'], '#101828', '#ffffff', 128, 72, 13));
+        box(1.2, 0.04, 0.6, L(0x3a2a22), 0, 0.4, 22.6);
+        block(0, 22.6, 0.6, 0.3);
+        box(0.18, 0.05, 0.1, L(0xffffff), 1.35, 0.7, 23.9, 0.3);
+        box(0.16, 0.16, 0.005, glow(0xfff176), 1.35, 0.74, 23.75);
+        pile(-1.6, 22.4, items.slice(1), 3, 0.4);
+        box(0.35, 0.35, 0.35, glow(0xffd59a), -3.6, 1.8, 24.2);
+        sceneLight(-3.6, 24.2, 0xffb86b, 2.2);
+        ped = B(3.0, 21.9);
+        break;
+      }
+      case 'bin': {
+        [B(-2.6, 22.2), B(2.6, 22.2), B(-1.3, 25.1), B(1.6, 25.3)].forEach(([x, z], k) => {
+          box(1.6, 0.8, 1.0, L(0xb0b6bc, { wireframe: true }), x, 0.4, z);
+          box(1.6, 0.02, 1.0, L(0x777777), x, 0.05, z);
+          block(x, z, 0.82, 0.52);
+          items.slice(k * 12, k * 12 + 12).forEach((it, i) => {
+            const m = gameBox(it, x + (rnd() - 0.5) * 1.3, 0.45 + rnd() * 0.25, z + (rnd() - 0.5) * 0.7, rnd() * 3);
+            m.rotation.z = (rnd() - 0.5) * 1.2;
+            void i;
+          });
+        });
+        wallSign(['EVERYTHING UNDER $10'], '#ffe14d', '#c01818', 3.2, 0.6, 3.6);
+        box(3, 0.06, 0.3, glow(0xf0fff4), 0, WEDGE_H - 0.04, 23.5);
+        sceneLight(0, 23.5, 0xf0fff4, 3.2);
+        ped = B(0, 23.6);
+        break;
+      }
+      case 'free': {
+        box(3.4, 1.0, 0.7, L(0x6b4a33), 0, 0.5, 25.6);
+        box(3.6, 0.06, 0.8, L(0x8a6a4a), 0, 1.03, 25.6);
+        block(0, 25.6, 1.8, 0.4);
+        wallSign(['LOST & FOUND'], '#1c2a33', '#fff3c4', 2.6, 0.5, 3.2);
+        [B(-3.0, 22.4), B(-2.2, 21.4), B(2.7, 22.6), B(3.3, 21.5), B(-3.6, 24.4)].forEach(([x, z], k) => {
+          box(0.7, 0.45, 0.5, L(0xc89a62), x, 0.22, z, k * 0.4);
+          block(x, z, 0.38, 0.28, k * 0.4);
+          items.slice(k * 4, k * 4 + 4).forEach((it, i) => {
+            const m = gameBox(it, x - 0.2 + i * 0.13, 0.32, z, k * 0.4 + (rnd() - 0.5));
+            m.rotation.z = (rnd() - 0.5) * 0.6;
+          });
+        });
+        for (let i = 0; i < 8; i++) add(planeGeo(0.25, 0.18), glow(0xfff8d0), -1.2 + (i % 4) * 0.6, 2.0 + Math.floor(i / 4) * 0.35, APOTHEM_OUT - 0.06, Math.PI);
+        sceneLight(0, 24.0, 0xfff1c4, 2.8);
+        ped = B(0, 22.8);
+        break;
+      }
+      case 'friends': {
+        couch(0, 24.2, 0x3a6ea5, 3.4);
+        screen(
+          0,
+          1.5,
+          26.95,
+          1.9,
+          1.05,
+          canvasTexture(64, 36, (g, w, h) => {
+            px(g, '#101020', 0, 0, w, h);
+            ['#3cff8a', '#222233', '#222233', '#222233'].forEach((c, i) => px(g, c, (i % 2) * 33 + 1, Math.floor(i / 2) * 18 + 1, 30, 16));
+            g.fillStyle = '#9aa0b0';
+            g.font = '6px monospace';
+            ['', 'PRESS START', 'PRESS START', 'PRESS START'].forEach((t, i) => g.fillText(t, (i % 2) * 33 + 3, Math.floor(i / 2) * 18 + 11));
+          }),
+        );
+        box(1.8, 0.6, 0.5, L(0x222228), 0, 0.3, 26.7);
+        block(0, 26.7, 0.9, 0.25);
+        [-1.2, -0.4, 0.4, 1.2].forEach((x, i) => box(0.18, 0.05, 0.1, L([0x222222, 0xffffff, 0xd63031, 0x0984e3][i]), x, 0.5, 23.95));
+        box(1.4, 0.4, 0.7, L(0x3a2a22), 0, 0.2, 22.8);
+        block(0, 22.8, 0.7, 0.35);
+        box(0.5, 0.05, 0.5, L(0xd9a066), -0.3, 0.43, 22.8, 0.2);
+        box(0.14, 0.02, 0.26, glow(0x9fd8ff), 0.45, 0.42, 22.7, 0.3);
+        add(planeGeo(0.8, 0.16), new THREE.MeshBasicMaterial({ map: signTex(['anyone on tonight?'], '#0b1b2b', '#cfe8ff', 128, 24, 11), fog: false }), 0.45, 1.05, 22.6, Math.PI);
+        pile(2.0, 23.4, items.slice(1), 6, 0.2);
+        sceneLight(0, 24.5, 0xff9fe0, 3.0);
+        ped = B(-3.0, 22.0);
+        break;
+      }
+      case 'mood': {
+        for (let i = 0; i < 6; i++) {
+          const x = -2.5 + i * 1.0;
+          box(0.6, 0.45, 0.55, L(0x2f6f8f), x, 0.25, 21.4);
+          box(0.6, 0.55, 0.1, L(0x2f6f8f), x, 0.7, 21.65);
+        }
+        block(0, 21.5, 3.0, 0.35);
+        box(1.4, 0.4, 0.6, L(0x6b4a33), 0, 0.2, 23.0);
+        block(0, 23.0, 0.7, 0.3);
+        pile(0, 23.0, items.slice(1), 6);
+        box(0.5, 1.2, 0.4, L(0xd63031), 3.6, 0.6, 25.0, -0.4);
+        box(0.3, 0.12, 0.02, glow(0xffffff), 3.53, 1.0, 24.8, -0.4);
+        block(3.6, 25.0, 0.25, 0.2, -0.4);
+        wallSign(['NOW SERVING', '07'], '#111111', '#ff4d4d', 1.6, 0.6, 3.5);
+        // dressed by its top mood
+        if (mood === 'story' || mood === 'thinky' || mood === 'spooky') {
+          box(1.8, 1.2, 0.03, L(0xb08a5a), -2.6, 2.3, APOTHEM_OUT - 0.04);
+          for (let i = 0; i < 7; i++) add(planeGeo(0.2, 0.26), glow(0xf5efe0), -3.3 + (i % 4) * 0.45, 2.0 + Math.floor(i / 4) * 0.5, APOTHEM_OUT - 0.06, Math.PI);
+          for (let i = 0; i < 4; i++) {
+            const ln = add(planeGeo(0.9, 0.015), glow(0xd62828), -2.7 + (i % 2) * 0.3, 2.15 + i * 0.18, APOTHEM_OUT - 0.07, Math.PI);
+            ln.rotation.z = i % 2 ? 0.5 : -0.4;
+          }
+          box(0.9, 0.75, 0.5, L(0x4a3424), 2.6, 0.38, 26.5);
+          box(0.3, 0.12, 0.2, glow(mood === 'spooky' ? 0x8a6cff : 0x3cbf6a), 2.6, 1.05, 26.5);
+          block(2.6, 26.5, 0.45, 0.25);
+        } else if (mood === 'adrenaline' || mood === 'challenge' || mood === 'quick') {
+          [-1, 1].forEach((sd) => {
+            box(0.7, 1.2, 0.6, L(0x111111), sd * 3.0, 0.6, 26.4);
+            block(sd * 3.0, 26.4, 0.35, 0.3);
+          });
+          add(
+            planeGeo(2.0, 1.0),
+            new THREE.MeshBasicMaterial({
+              map: canvasTexture(16, 8, (g) => {
+                for (let i = 0; i < 16; i++) for (let j = 0; j < 8; j++) px(g, (i + j) % 2 ? '#111111' : '#eeeeee', i, j, 1, 1);
+              }),
+              fog: false,
+            }),
+            -2.4,
+            2.6,
+            APOTHEM_OUT - 0.05,
+            Math.PI,
+          );
+        } else {
+          // cozy and the rest: a rug, a lamp, a plant
+          const rug = add(planeGeo(2.4, 1.6), L(0xb8644a), 0, 0.014, 24.6);
+          rug.rotation.x = -Math.PI / 2;
+          box(0.35, 0.35, 0.35, glow(0xffd59a), -3.2, 1.7, 25.6);
+          box(0.4, 0.5, 0.4, L(0x6b4a33), 3.0, 0.25, 26.2);
+          box(0.5, 0.6, 0.5, L(0x3d7a3a), 3.0, 0.8, 26.2);
+          block(3.0, 26.2, 0.25, 0.25);
+        }
+        sceneLight(0, 23.8, lightHex, 3.0);
+        ped = B(-3.6, 24.4);
+        break;
+      }
+      case 'big': {
+        add(
+          planeGeo(3.4, 2.0),
+          L(0xffffff, {
+            map: canvasTexture(32, 20, (g) => {
+              px(g, '#d8c79a', 0, 0, 32, 20);
+              px(g, '#7fae7a', 3, 3, 9, 6);
+              px(g, '#7fae7a', 18, 9, 10, 8);
+              px(g, '#6fa3c8', 12, 2, 6, 5);
+              [
+                [6, 5],
+                [22, 12],
+                [14, 4],
+                [26, 15],
+              ].forEach(([x, y]) => px(g, '#c84a3a', x, y, 1, 1));
+            }),
+          }),
+          0,
+          2.4,
+          APOTHEM_OUT - 0.04,
+          Math.PI,
+        );
+        box(0.6, 0.8, 0.35, L(0x8a5a2a), 2.8, 0.4, 24.6, -0.3);
+        box(0.5, 0.3, 0.3, L(0x6b8f3a), 2.8, 0.95, 24.6, -0.3);
+        const bag = add(new THREE.CylinderGeometry(0.18, 0.18, 0.7, 10), L(0x2e6fa8), 2.8, 1.25, 24.6);
+        bag.rotation.z = Math.PI / 2;
+        block(2.8, 24.6, 0.35, 0.25, -0.3);
+        [-0.15, 0.15].forEach((dx) => box(0.14, 0.25, 0.32, L(0x5a3a1a), -3.2 + dx, 0.12, 21.6, 0.2));
+        add(
+          planeGeo(0.6, 0.75),
+          new THREE.MeshBasicMaterial({
+            map: canvasTexture(14, 16, (g) => {
+              px(g, '#ffffff', 0, 0, 14, 16);
+              px(g, '#c02020', 0, 0, 14, 3);
+              for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) px(g, '#cccccc', 1 + i * 2.6, 5 + j * 2.6, 2, 2);
+              g.strokeStyle = '#d62828';
+              g.strokeRect(11, 13, 3, 2);
+            }),
+            fog: false,
+          }),
+          -halfAt(23.5) + 0.06,
+          2.2,
+          23.5,
+          Math.PI / 2 - Math.PI / 8,
+        );
+        box(0.3, 0.45, 0.3, L(0x333333), -1.0, 0.22, 25.8);
+        box(0.18, 0.2, 0.18, glow(0xffd27a), -1.0, 0.55, 25.8);
+        block(-1.0, 25.8, 0.15, 0.15);
+        pile(1.2, 25.9, items.slice(1), 5, 0.3);
+        sceneLight(-1.0, 25.6, 0xffc06b, 2.4);
+        ped = B(0.6, 23.0);
+        break;
+      }
+    }
+    // a room with nothing in it gets a plaque and no pedestal
+    const pick = pedestalPick(def.id, items, mood);
+    if (pick) {
+      const [hx, hz] = ped;
+      block(hx, hz, 0.32, 0.32, 0);
+      const trimCol = new THREE.Color(lightHex).lerp(DUST, f * 0.45).getHex();
       const trimGlow = new THREE.MeshBasicMaterial({ color: trimCol, fog: false });
       const standGroup = new THREE.Group();
       standGroup.position.set(hx, 0, hz);
-      standGroup.rotation.y = Math.PI; // faces inward toward the Rotunda doorway
-      into.add(standGroup);
-
+      standGroup.rotation.y = Math.PI;
+      room.add(standGroup);
       const fallback = new THREE.Group();
       standGroup.add(fallback);
-      const fbPart = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
-        const m = new THREE.Mesh(geo, mat);
-        m.position.set(x, y, z);
+      const plinth = L(0x262430);
+      [
+        [boxGeo(0.48, 0.08, 0.48), 0.04],
+        [boxGeo(0.38, 0.82, 0.38), 0.49],
+      ].forEach(([geo, y]) => {
+        const m = new THREE.Mesh(geo as THREE.BufferGeometry, plinth);
+        m.position.y = y as number;
         fallback.add(m);
-      };
-      fbPart(boxGeo(0.48, 0.08, 0.48), plinth, 0, 0.04, 0);
-      fbPart(boxGeo(0.38, 0.82, 0.38), plinth, 0, 0.49, 0);
-      fbPart(boxGeo(0.4, 0.03, 0.4), lam(fc(0x4b1d2f, f * 0.6)), 0, 0.945, 0);
+      });
       pedestalSlots.push({ group: standGroup, fallback });
-
-      const part = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
-        const m = new THREE.Mesh(geo, mat);
-        m.position.set(x, y, z);
-        standGroup.add(m);
-      };
-      part(boxGeo(0.42, 0.025, 0.42), trimGlow, 0, 0.945, 0);
+      const trim = new THREE.Mesh(boxGeo(0.42, 0.025, 0.42), trimGlow);
+      trim.position.y = 0.945;
+      standGroup.add(trim);
+      const why =
+        def.id === 'tried'
+          ? `${pick.playtimeMinutes} MIN IN`
+          : def.id === 'free'
+            ? 'FREE'
+            : def.id === 'bin'
+              ? `$${((pick.priceCents ?? 0) / 100).toFixed(2)}`
+              : def.id === 'friends'
+                ? 'BRING FRIENDS'
+                : def.id === 'big'
+                  ? 'WAITED LONGEST'
+                  : moodLabel(mood);
       const badgeTex = canvasTexture(96, 64, (g, w, h) => {
         px(g, '#16171f', 0, 0, w, h);
-        g.strokeStyle = '#' + new THREE.Color(trimCol).getHexString();
+        const c = '#' + new THREE.Color(trimCol).getHexString();
+        g.strokeStyle = c;
         g.lineWidth = 4;
         g.strokeRect(3, 3, w - 6, h - 6);
-        g.fillStyle = '#' + new THREE.Color(trimCol).getHexString();
+        g.fillStyle = c;
         g.font = 'bold 11px monospace';
         g.textAlign = 'center';
         g.fillText('RESCUE ME', w / 2, 19);
         g.fillStyle = '#f4f0e4';
         g.font = 'bold 10px monospace';
-        g.fillText(crown.metacritic ? `SCORE ${crown.metacritic}` : era === 'archive' ? 'OLDEST SEALED' : `TOP ${year.slice(0, 4)}`, w / 2, 36);
+        g.fillText(why.slice(0, 15), w / 2, 36);
         g.fillStyle = '#ffd866';
         g.font = 'bold 9px monospace';
         g.fillText('CLICK TO PICK', w / 2, 53);
       });
-      part(planeGeo(0.3, 0.2), new THREE.MeshBasicMaterial({ map: badgeTex }), 0, 0.56, 0.215);
-
-      const heroBox = gameBox(crown, 0, 0, 0, 0, 1.85);
-      into.remove(heroBox);
+      const badge = new THREE.Mesh(planeGeo(0.3, 0.2), new THREE.MeshBasicMaterial({ map: badgeTex }));
+      badge.position.set(0, 0.56, 0.215);
+      standGroup.add(badge);
+      const heroBox = gameBox(pick, 0, 0, 0, 0, 1.85, standGroup);
       heroBox.position.set(0, 1.24, 0);
-      standGroup.add(heroBox);
       heroStands.push({ box: heroBox, room, baseY: 1.24, phase: ri * 1.3 });
-      heroToys.push({ obj: standGroup, hit: { kind: 'item', item: crown } });
-    }
+      heroToys.push({ obj: standGroup, hit: { kind: 'item', item: pick } });
+      pool(hx, hz, 1.2, trimCol, 0.6);
     }
 
-    };
-    for (let band = 0; band < 2; band++) {
-      const g = new THREE.Group();
-      zShift = APOTHEM_IN - BAND_IN + band * BAND;
-      g.position.z = zShift;
-      room.add(g);
-      into = g;
-      fill(band);
+    // the plain spines, one draw call for the room
+    if (spines.length) {
+      const inst = new THREE.InstancedMesh(boxGeo(0.17, 0.24, 0.04), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), spines.length);
+      spines.forEach(({ m, c }, i) => {
+        inst.setMatrixAt(i, m);
+        inst.setColorAt(i, c);
+      });
+      room.add(inst);
     }
-    into = room;
-    zShift = 0;
 
-    // Floating dust motes inside the wedge
+    // dust: cobwebs and motes in the rooms games have waited longest in
+    if (era === 'archive')
+      [-1, 1].forEach((sd) => add(planeGeo(0.68, 0.68), cobwebMat, sd * (halfAt(APOTHEM_OUT) - 0.4), WEDGE_H - 0.34, APOTHEM_OUT - 0.04, Math.PI));
     const nMotes = Math.floor((0.15 + f) * 140);
     if (nMotes > 0) {
       const p = new Float32Array(nMotes * 3);
@@ -2040,9 +2462,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       room.add(pts);
       motes.push({ pts, base: p });
     }
+    void unitGroups;
   };
 
-  for (let i = 0; i < N; i++) buildYearWedge(i);
+  for (let i = 0; i < N; i++) buildWhyRoom(i);
   if (pedestalSlots.length) {
     loadProp(`${import.meta.env.BASE_URL}models/props/pedestal.glb`, { place: { at: [0, 0], height: 0.94 }, tint: 0xf4f0e8 }).then((model) => {
       if (!model || !alive) return;
@@ -2058,7 +2481,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     inventory: opts.inventory,
     rooms,
     roomDepth: ROOM.d,
-    fade: (ri) => (N > 1 ? (maxFade * ri) / (N - 1) : 0),
+    fade: (ri) => maxFade * (WHY_ROOM_AGE[ri] ?? 0) * 0.35,
     dusty: fc,
     rnd,
     obstacles,
@@ -2244,7 +2667,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     if (at === shown) return;
     shown = at;
     toyBox.focus(Math.max(0, at));
-    const fh = at < 0 ? 0.12 : N > 1 ? (maxFade * at) / (N - 1) : 0;
+    const fh = at < 0 ? 0.12 : maxFade * WHY_ROOM_AGE[at] * 0.35;
     const fog = scene.fog as THREE.Fog;
     // the rotunda and its halls see a long way; the year rooms get dustier the deeper they are
     fog.near = at < 0 ? 30 : 14 - fh * 6;
@@ -2252,10 +2675,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     if (at >= 0) {
       const a = YEAR_ANGLES[at];
       const gCol = new THREE.Color(roomGenreColors[at] ?? 0xef5dff);
-      wedgePool.intensity = 14;
-      wedgePool.color.setHex(0xfff4e0).lerp(new THREE.Color(0xe9e4f2), fh).lerp(gCol, 0.28 * (1 - fh * 0.35));
+      wedgePool.intensity = 10;
+      wedgePool.color.setHex(0xfff4e0).lerp(new THREE.Color(0xe9e4f2), fh).lerp(gCol, 0.35);
+      fog.color.setHex(roomLook[at]?.fog ?? hazeCol);
+      (scene.background as THREE.Color).copy(fog.color);
       wedgePool.position.set(Math.sin(a) * (APOTHEM_IN + BAND), WEDGE_H - 0.3, CZ + Math.cos(a) * (APOTHEM_IN + BAND));
     } else {
+      fog.color.setHex(hazeCol);
+      (scene.background as THREE.Color).setHex(hazeCol);
       wedgePool.intensity = 8;
       wedgePool.color.setHex(0xfff2dc);
       wedgePool.position.set(0, WEDGE_H - 0.3, CZ + APOTHEM_IN + 7);
@@ -2349,8 +2776,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
       if (shown >= 0 && roomEras[shown] === 'archive') {
         const pulse = Math.sin(t * 7.5) * Math.sin(t * 17.3) > 0.62 ? 0.68 : 1;
-        wedgePool.intensity = 14 * pulse;
+        wedgePool.intensity = 10 * pulse;
       }
+      swirls.forEach((m) => {
+        if (m.parent?.visible) m.rotateZ(0.01);
+      });
       motes.forEach(({ pts, base }, j) => {
         if (!pts.parent?.visible) return;
         const a = pts.geometry.getAttribute('position') as THREE.BufferAttribute;
