@@ -5,10 +5,7 @@ import { useUserGames } from '@/hooks/use-user-games';
 import { buildInventory } from '@/store/data/inventory';
 import { shelfIntro } from '@/lib/library-shelf';
 import SteamLoader from '@/components/SteamLoader';
-import LibraryOverview from '@/components/LibraryOverview';
-import LibraryGenresTab from '@/components/LibraryGenresTab';
-import LibraryShelfLifeTab from '@/components/LibraryShelfLifeTab';
-import LibraryGameDNA from '@/components/LibraryGameDNA';
+import { DnaTab, GenresTab, OverviewTab, ShelfLifeTab } from './LibraryTabs';
 import LibraryShelves, { type ShelfView } from './LibraryShelves';
 
 const TABS = [
@@ -99,10 +96,10 @@ export default function ClassicLibrary() {
         </div>
         <section role="tabpanel" className="classic-panel flex flex-col gap-5 px-3 pb-5 pt-4 md:px-[22px] md:pb-[26px] md:pt-[22px]">
           {tab === 'shelves' && <LibraryShelves inv={inv} rows={rows ?? []} initialSearch={search} view={view} onExitZen={() => setView('grid')} />}
-          {tab === 'genres' && <LibraryGenresTab />}
-          {tab === 'shelf-life' && <LibraryShelfLifeTab />}
-          {tab === 'dna' && <LibraryGameDNA />}
-          {tab === 'overview' && <LibraryOverview />}
+          {tab === 'genres' && <GenresTab inv={inv} />}
+          {tab === 'shelf-life' && <ShelfLifeTab inv={inv} />}
+          {tab === 'dna' && <DnaTab />}
+          {tab === 'overview' && <OverviewTab inv={inv} />}
         </section>
       </div>
     );
