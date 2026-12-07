@@ -78,7 +78,7 @@ const R = 0.25;
 export function createBackroom(deps: BackroomDeps) {
   const { inventory, sam, clerk, walk } = deps;
   const { keys } = walk;
-  const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 40);
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 140); // the Backlog's rotunda is 26 m across and 22 m high
   let stage: BacklogStage | null = null;
   let hall: HallStage | null = null;
   let place: 'hall' | 'backlog' | null = null;
