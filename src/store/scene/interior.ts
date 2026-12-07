@@ -315,6 +315,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // A small library gets a small store: the back wall sits BACK_ZONE behind the last shelf.
   const D = Math.min(MAX_DEPTH, Math.max(MIN_DEPTH, -Z0 + longest + 0.1 + BACK_ZONE));
   const VIEWS = viewsFor(D);
+  const CART = { z: -D + 1.45 }; // the reshelf cart, back by the ficus
 
   const scene = new THREE.Scene();
   const BG = 0x1a1626;
@@ -568,14 +569,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     return out;
   };
   const mostPlayed = take(opts.posters.filter((i) => i.playtimeMinutes > 0), 2);
-  const newest = take([...byDate].reverse(), 3);
-  const oldest = take(byDate, 2);
+  const newest = take([...byDate].reverse(), 2);
+  const oldest = take(byDate, 3);
   const yearOf = (i: StoreItem) => i.releaseDate!.slice(0, 4);
   type PosterSpot = { at: [number, number, number, number]; item?: StoreItem; plate: (i: StoreItem) => string; tint: string };
   const POSTER_SPOTS: PosterSpot[] = [
-    ...[sideZ(0), sideZ(0.5), sideZ(1)].map((z, i) => ({ at: [-W / 2 + 0.12, 1.95, z, Math.PI / 2] as [number, number, number, number], item: newest[i], plate: (it: StoreItem) => `NEW · ${yearOf(it)}`, tint: '#a3f7bf' })),
-    ...[-2.4, -1.4].map((x, i) => ({ at: [x, 1.95, -D + 0.12, 0] as [number, number, number, number], item: oldest[i], plate: (it: StoreItem) => `CLASSIC · ${yearOf(it)}`, tint: '#ffd866' })),
-    ...[sideZ(0.15), sideZ(0.95)].map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
+    ...[sideZ(0.15), sideZ(0.85)].map((z, i) => ({ at: [-W / 2 + 0.12, 1.95, z, Math.PI / 2] as [number, number, number, number], item: newest[i], plate: (it: StoreItem) => `NEW · ${yearOf(it)}`, tint: '#a3f7bf' })),
+    ...[-3.4, -2.4, -1.4].map((x, i) => ({ at: [x, 1.95, -D + 0.12, 0] as [number, number, number, number], item: oldest[i], plate: (it: StoreItem) => `CLASSIC · ${yearOf(it)}`, tint: '#ffd866' })),
+    ...[sideZ(0.5), sideZ(0.95)].map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
   ];
   const fallbackPosters = inventedPosters();
   POSTER_SPOTS.forEach(({ at: [x, y, z, ry], item, plate, tint }, i) => {
@@ -806,10 +807,11 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
 
   // ---- new arrivals wall (left wall): newest releases, real box art, five across and tight. It sits back
   // from the front (NA.z is its centre) so the spinner rack fits in front of it, by the monstera
-  const NA = { z: -3.25 };
-  box(0.3, 2.0, 2.2, lam(0xffffff, { map: repeatOf(peg, 2.2 / 0.5, 2.0 / 0.5) }), -5.7, 1.0, NA.z);
-  block(-5.75, NA.z, 0.5, 2.4);
-  sign('NEW ARRIVALS', 2.0, 0.36, '#a3f7bf', '#0b0c0b', -5.53, 2.35, NA.z, Math.PI / 2, 26);
+  // A slim pegboard (10 cm, hung on the wall), so the left aisle keeps its width
+  const NA = { z: -3.25, face: -W / 2 + 0.2 };
+  box(0.1, 2.0, 2.2, lam(0xffffff, { map: repeatOf(peg, 2.2 / 0.5, 2.0 / 0.5) }), NA.face - 0.05, 1.0, NA.z);
+  block(NA.face - 0.05, NA.z, 0.2, 2.3);
+  sign('NEW ARRIVALS', 2.0, 0.36, '#a3f7bf', '#0b0c0b', NA.face + 0.005, 2.35, NA.z, Math.PI / 2, 26);
   const ARRIVAL_COLORS = [0xef5dff, 0xffd866, 0xa3f7bf, 0x5ac8fa, 0xff9f43, 0x9b8cff, 0xff3c38];
   for (let r = 0; r < 3; r++)
     for (let c = 0; c < 5; c++) {
@@ -817,7 +819,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       const side = lam(ARRIVAL_COLORS[(r * 3 + c) % 7]);
       const face = item ? lam(0xffffff, { map: coverTexture(item, colorFor(item.genre)) }) : side;
       // +x face (index 0) shows the cover toward the room
-      const m = box(0.05, 0.34, 0.25, [face, side, side, side, side, side], -5.53, 0.65 + r * 0.52, NA.z + 0.8 - c * 0.4);
+      const m = box(0.05, 0.34, 0.25, [face, side, side, side, side, side], NA.face + 0.03, 0.65 + r * 0.52, NA.z + 0.8 - c * 0.4);
       if (item) clickables.push({ obj: m, hit: { kind: 'item', item } });
     }
 
@@ -1274,8 +1276,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // (full brightness, no dither: dark leaves in a dim corner otherwise read as one green smudge)
   dress(PROP_URL.monstera, -4.6, -1.2, 1.1, 0.12, [1.4, 0.8], (m) => egg(m, 'ficus'), { tint: 0xffffff, dither: false });
   dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
-  // flush to the wall under the Slay the Spire poster; its RETURNS sign is on the end facing the counter, so leave a gap to read it
-  dress(PROP_URL.returncart, W / 2 - 0.35, -6.0, 1.05, -Math.PI / 2, [0.5, 0.9]);
+  // flush to the wall at the back, by the ficus, under the far most-played poster; its RETURNS sign is on
+  // the end facing the counter, so leave a gap to read it
+  dress(PROP_URL.returncart, W / 2 - 0.35, CART.z, 1.05, -Math.PI / 2, [0.5, 0.9]);
   dress(PROP_URL.baskets, 1.55, -0.38, 0.45, Math.PI / 2 + 0.15, [0.4, 0.5], (m) => egg(m, 'baskets')); // by the door, turned sideways between the tower and Staff Picks
 
   // ---- security (Sam's models): an anti-theft pedestal either side of the doors, just inside and in line
@@ -2221,7 +2224,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     { at: [-1.9, -1.2], face: 0, clip: 'sigh', lines: ['Somebody returned something. Weird.'] },
     { at: [-3.3, -1.5], face: 0, clip: 'shake-annoyed', lines: ['Rebooting the kiosk. Percussively.'] },
     { at: [0.6, -2.6], face: Math.PI, clip: 'dismiss', lines: ['Open box. Opened, closed, ignored.'] },
-    { at: [4.85, -6.0], face: Math.PI / 2, clip: 'thoughtful', lines: ['Reshelving. Allegedly.'] },
+    { at: [4.85, CART.z], face: Math.PI / 2, clip: 'thoughtful', lines: ['Reshelving. Allegedly.'] },
   ];
   // Her walk grid: every blocker in the store (not the staff-only zone, that's hers) plus the counter's
   // real footprint, grown by her half-width. Built on her first round, once every prop has registered.
