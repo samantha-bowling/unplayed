@@ -911,8 +911,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     placeLobbyProp('lobbychair', 2.05, -3.72, 0.88, 0.14, 0, [1.65, 2.45, -4.12, -3.32]);
     // Spinning Magazine Rack & small wastebasket near the seating area
     placeLobbyProp('spinnerrack', 3.52, -4.55, 1.65, -0.3, 0, [3.12, 3.95, -4.95, -4.15]);
-    // Wastebasket in the back-left corner, under the NOW SERVING screen
-    placeLobbyProp('smalltrashcan', -3.85, -6.05, 0.42, 0.6, 0, [-4.15, -3.55, -6.35, -5.75]);
+    // A full-size trash can in the back-left corner, under the NOW SERVING screen (about counter height)
+    placeLobbyProp('smalltrashcan', -3.82, -5.98, 0.85, 0.6, 0, [-4.2, -3.44, -6.4, -5.6]);
   }
 
   // ============================================================================
