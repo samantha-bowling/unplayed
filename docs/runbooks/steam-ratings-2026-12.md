@@ -32,7 +32,7 @@ Expected: `*/5 * * * *`, active, the command from `review-fixes-2026-12.md` (res
 stuck and failed queue rows, then calls `fetch-steam-app-details` with
 `{"processBatch": true, "batchSize": 25}` when the queue has work or box art is due).
 
-## 3. Add the columns
+## 3. Add the columns — ran 2026-12-07: 4 columns, read true/true, write false/false, 24,334 to fill
 
 ```sql
 alter table public.games
