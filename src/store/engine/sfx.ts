@@ -177,6 +177,55 @@ function noise(dur: number, opts: { at?: number; gain?: number; freq?: number; q
   src.stop(t + dur + 0.02);
 }
 
+/** A sound that keeps going: `level` (0..1) sets how loud it is from where you stand, `stop` ends it. */
+export interface SoundLoop {
+  level(k: number): void;
+  stop(): void;
+}
+const SILENT: SoundLoop = { level: () => undefined, stop: () => undefined };
+
+/** A filtered noise bed that runs until you stop it (running water, a microwave's fan). */
+function noiseLoop(opts: { gain?: number; freq?: number; q?: number; type?: BiquadFilterType; fade?: number } = {}): SoundLoop {
+  const a = audio();
+  if (!a) return SILENT;
+  const { ctx: c } = a;
+  const len = c.sampleRate * 2;
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  const f = c.createBiquadFilter();
+  f.type = opts.type ?? 'bandpass';
+  f.frequency.value = opts.freq ?? 1800;
+  f.Q.value = opts.q ?? 0.8;
+  const g = c.createGain();
+  const fade = opts.fade ?? 0.15;
+  g.gain.setValueAtTime(0.0001, c.currentTime);
+  const peak = opts.gain ?? 0.08;
+  g.gain.exponentialRampToValueAtTime(peak, c.currentTime + fade);
+  // the distance control sits after the fade, so the two don't fight
+  const dist = c.createGain();
+  src.connect(f).connect(g).connect(dist).connect(a.out);
+  src.start();
+  let stopped = false;
+  return {
+    level(k) {
+      if (!stopped) dist.gain.setTargetAtTime(Math.max(0, Math.min(1, k)), c.currentTime, 0.08);
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      const t = c.currentTime;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + fade);
+      src.stop(t + fade + 0.05);
+    },
+  };
+}
+
 export const sfx = {
   /** Picker card passing the needle. */
   tick: (pitch = 1) => tone(1400 * pitch, 0.03, { type: 'square', gain: 0.07 }),
@@ -244,4 +293,83 @@ export const sfx = {
     tone(110, 1.3, { type: 'sawtooth', gain: 0.022 });
     for (let i = 0; i < 9; i++) noise(0.06, { at: 0.1 + i * 0.13, gain: 0.1, freq: 900, q: 2 });
   },
+  /** A tap running, until you turn it off: call the function it returns. */
+  water: () => noiseLoop({ gain: 0.07, freq: 2400, q: 0.5, fade: 0.2 }),
+  /** A toilet flushing: the handle, the rush, the tank refilling. */
+  flush: () => {
+    tone(320, 0.05, { type: 'square', gain: 0.08 });
+    noise(1.6, { at: 0.08, gain: 0.32, freq: 700, q: 0.4 });
+    noise(1.2, { at: 0.3, gain: 0.12, freq: 2400, q: 0.6 });
+    [0.9, 1.25, 1.5].forEach((at) => tone(180, 0.18, { type: 'sine', gain: 0.08, at, slide: 0.6 }));
+    noise(1.8, { at: 1.6, gain: 0.04, freq: 3000, q: 0.5 });
+  },
+  /** Paper off a roll or out of a dispenser. */
+  tear: () => {
+    noise(0.12, { gain: 0.16, freq: 3600, q: 0.8, type: 'highpass' });
+    noise(0.08, { at: 0.11, gain: 0.1, freq: 2000, q: 1 });
+  },
+  /** An empty roll spinning on its holder. */
+  spin: () => [0, 0.07, 0.15, 0.24, 0.35].forEach((at, i) => tone(520 - i * 40, 0.03, { type: 'square', gain: 0.04, at })),
+  /** A microwave's hum, until you stop it. */
+  hum: (): SoundLoop => {
+    const fan = noiseLoop({ gain: 0.04, freq: 380, q: 1.4, fade: 0.1 });
+    const a = audio();
+    if (!a) return fan;
+    const o = a.ctx.createOscillator();
+    const g = a.ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.value = 60;
+    g.gain.value = 0.015;
+    o.connect(g).connect(a.out);
+    o.start();
+    let stopped = false;
+    return {
+      level(k) {
+        fan.level(k);
+        if (!stopped) g.gain.setTargetAtTime(0.015 * Math.max(0, Math.min(1, k)), a.ctx.currentTime, 0.08);
+      },
+      stop() {
+        if (stopped) return;
+        stopped = true;
+        fan.stop();
+        g.gain.setTargetAtTime(0.0001, a.ctx.currentTime, 0.03);
+        o.stop(a.ctx.currentTime + 0.2);
+      },
+    };
+  },
+  /** Ding. */
+  ding: () => {
+    tone(1975, 1.2, { type: 'sine', gain: 0.14 });
+    tone(1975 * 2.4, 0.4, { type: 'sine', gain: 0.03 });
+  },
+  /** A coin down the slot. */
+  coin: () => {
+    tone(2600, 0.08, { type: 'triangle', gain: 0.08 });
+    tone(3300, 0.12, { type: 'triangle', gain: 0.05, at: 0.06 });
+    [0.18, 0.27, 0.34].forEach((at) => noise(0.03, { at, gain: 0.1, freq: 4000, q: 3 }));
+  },
+  /** A vending machine's spiral turning, then the drop. */
+  vend: () => {
+    tone(140, 0.9, { type: 'sawtooth', gain: 0.03, slide: 1.1 });
+    noise(0.9, { gain: 0.04, freq: 500, q: 1.5 });
+    noise(0.12, { at: 0.95, gain: 0.35, freq: 260, q: 0.9 });
+  },
+  /** A snack bag. */
+  crinkle: () => [0, 0.05, 0.09, 0.16, 0.22, 0.27].forEach((at) => noise(0.05, { at, gain: 0.13, freq: 5200, q: 1.5, type: 'highpass' })),
+  /** The anti-theft towers going off. */
+  alarm: () => {
+    for (let i = 0; i < 6; i++) tone(i % 2 ? 2350 : 2900, 0.16, { type: 'square', gain: 0.07, at: i * 0.18 });
+  },
+  /** Coffee into a mug. */
+  pour: () => {
+    noise(1.3, { gain: 0.1, freq: 900, q: 1.2 });
+    [0.2, 0.45, 0.7, 0.95].forEach((at, i) => tone(300 + i * 70, 0.1, { type: 'sine', gain: 0.05, at }));
+  },
+  /** A pallet jack's handle: one pump of the hydraulics. */
+  pump: () => {
+    noise(0.06, { gain: 0.2, freq: 1400, q: 4 });
+    tone(95, 0.25, { type: 'sawtooth', gain: 0.05, at: 0.05, slide: 1.3 });
+  },
+  /** A box cutter through packing tape. */
+  slice: () => noise(0.35, { gain: 0.2, freq: 3000, q: 0.7 }),
 };

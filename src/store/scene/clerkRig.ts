@@ -56,7 +56,8 @@ export interface ClerkController {
 interface Rig {
   root: THREE.Object3D;
   walkSpeed: number;
-  setMode(mode: ClerkMode): void;
+  /** `instant`: straight into the pose, no blend (catching up on a mode asked for before the model loaded). */
+  setMode(mode: ClerkMode, instant?: boolean): void;
   react(clip: ClerkClip): void;
   update(dt: number, t: number, point: THREE.Vector3 | null, w: number): void;
   dispose(): void;
@@ -180,7 +181,17 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
   return {
     root,
     walkSpeed,
-    setMode(mode) {
+    setMode(mode, instant = false) {
+      if (instant) {
+        // already there: 'sit' is the chair it ends in
+        const a = actions.get(mode === 'walk' ? WALK : mode === 'stand' ? STAND : mode === 'seated' || mode === 'sit' ? SIT_IDLE : mode === 'talk' ? SIT_TALK : idle) ?? actions.get(IDLE);
+        if (!a) return;
+        mixer.stopAllAction();
+        a.reset().setLoop(THREE.LoopRepeat, Infinity).setEffectiveWeight(1).play();
+        if (mode === 'walk') a.setEffectiveTimeScale(WALK_RATE);
+        base = current = a;
+        return;
+      }
       if (mode === 'sit') {
         // into the chair once, then the seated loop (the 'finished' handler crossfades to base)
         const down = actions.get(SIT_DOWN);
@@ -238,6 +249,9 @@ export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): Cle
   holder.add(rig.root);
   let loaded = false;
   let disposed = false;
+  // the last mode asked for: one asked for before the model loaded is applied the moment it does (Bob
+  // put in the break room chair while still downloading used to load standing, then sit when you walked in)
+  let mode: ClerkMode | null = null;
   let point: THREE.Vector3 | null = null;
   let lastPoint: THREE.Vector3 | null = null; // keeps aiming while the arm lowers
   let w = 0;
@@ -249,6 +263,7 @@ export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): Cle
       rig.dispose();
       rig = m;
       holder.add(m.root);
+      if (mode) m.setMode(mode, true);
       loaded = true;
       onLoaded?.();
     })
@@ -262,7 +277,10 @@ export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): Cle
     get walkSpeed() {
       return rig.walkSpeed * scale; // shorter legs, shorter steps
     },
-    setMode: (mode) => rig.setMode(mode),
+    setMode: (next) => {
+      mode = next;
+      rig.setMode(next);
+    },
     react: (clip) => rig.react(clip),
     pointAt(target) {
       point = target ? target.clone() : null;

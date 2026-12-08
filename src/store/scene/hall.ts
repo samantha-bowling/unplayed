@@ -4,12 +4,13 @@ import { loadProp } from '../engine/props';
 import { assetUrl } from '../engine/assets';
 import { canvasTexture, coverTexture, fittedLabelTexture, px } from '../engine/textures';
 import { ceilingTexture, repeatOf, trofferTexture } from '../engine/surfaces';
-import { sfx } from '../engine/sfx';
+import { sfx, type SoundLoop } from '../engine/sfx';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { cleanLog, dustJars, heightMarks, pizzaSliceLines, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
 import type { Readable, ReadableDraw } from '../engine/readable';
+import { speak } from '../engine/speech';
 
 /**
  * Behind EMPLOYEES ONLY: a perfectly normal back of house. A hall, a stockroom on the left, the break
@@ -76,6 +77,8 @@ export interface HallStage extends Stage {
   pizzaPoints(): { centre: THREE.Vector3; radius: number; eye: THREE.Vector3; up: THREE.Vector3; slices: THREE.Vector3[] };
   /** Something you clicked to read up close (the cleaning log): where to lean in to. Cleared when you step away. */
   inspecting: { eye: THREE.Vector3; look: THREE.Vector3 } | null;
+  /** Turn off anything left running back here (taps, the microwave): you've gone through a door. */
+  quiet(): void;
 }
 
 export interface HallOptions {
@@ -133,6 +136,90 @@ export function buildHall(opts: HallOptions): HallStage {
     clickables.push({ obj, hit });
   };
   const note = (label: string, ...lines: string[]): HallHit => ({ kind: 'note', label, lines });
+
+  // ---- easter eggs: one-off animations (each runs until it returns false), and things left running (a tap,
+  // the microwave) that get quieter the further you walk off and stop when you leave the back of house
+  const anims: Array<(dt: number) => boolean> = [];
+  type Running = { at: THREE.Vector3; snd: SoundLoop; off: () => void };
+  const running = new Set<Running>();
+  const quietAll = () => [...running].forEach((r) => r.off());
+  /** A click that runs `act` and says whatever it hands back (often nothing: the egg speaks for itself). */
+  const egg = (obj: THREE.Object3D, label: string, act: () => string[] | void) => {
+    const hit = { kind: 'note' as const, label, lines: [] as string[], act: () => void (hit.lines = act() || []) };
+    clickables.push({ obj, hit });
+    return hit;
+  };
+  /** A running tap on a sink model's group `g` (its own space, metres): the spout at y `top`, the basin at `bottom`. */
+  const tap = (g: THREE.Object3D, x: number, z: number, top: number, bottom: number, label: string, lines: string[][]) => {
+    const len = top - bottom;
+    const waterM = new THREE.MeshBasicMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.75, depthWrite: false });
+    const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.011, len, 6, 1, true), waterM);
+    stream.position.set(x, bottom + len / 2, z);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(0.045, 12), waterM);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(x, bottom + 0.004, z);
+    stream.visible = pool.visible = false;
+    g.add(stream, pool);
+    let on: Running | null = null;
+    let turns = 0;
+    return egg(g, label, () => {
+      sfx.tick(0.45); // the handle
+      if (on) {
+        on.off();
+        return;
+      }
+      const at = g.getWorldPosition(new THREE.Vector3());
+      const snd = sfx.water();
+      stream.visible = pool.visible = true;
+      const me: Running = {
+        at,
+        snd,
+        off: () => {
+          snd.stop();
+          stream.visible = pool.visible = false;
+          running.delete(me);
+          on = null;
+        },
+      };
+      on = me;
+      running.add(me);
+      let t = 0;
+      anims.push((dt) => {
+        if (on !== me) return false;
+        t += dt;
+        if (!opts.reduce) {
+          stream.scale.x = stream.scale.z = 1 + Math.sin(t * 47) * 0.18;
+          pool.scale.setScalar(1 + Math.sin(t * 31) * 0.12);
+        }
+        return true;
+      });
+      return lines[turns++ % lines.length];
+    });
+  };
+  /** A sheet of paper (a towel, a square of toilet roll) dropping from `from` to the floor and staying there. */
+  const sheetM = new THREE.MeshLambertMaterial({ color: 0xf4f1e6, side: THREE.DoubleSide });
+  const sheetGeo = new THREE.PlaneGeometry(1, 1);
+  const dropSheet = (from: THREE.Vector3, w: number, h: number) => {
+    const s = new THREE.Mesh(sheetGeo, sheetM);
+    s.scale.set(w, h, 1);
+    s.position.copy(from);
+    const spin = (rnd() - 0.5) * 2;
+    const drift = new THREE.Vector3((rnd() - 0.5) * 0.3, 0, (rnd() - 0.5) * 0.3);
+    scene.add(s);
+    let t = 0;
+    anims.push((dt) => {
+      t += dt;
+      s.position.y = Math.max(0.004, s.position.y - dt * (opts.reduce ? 4 : 0.9));
+      if (s.position.y > 0.004) {
+        // flutters down, then lies flat
+        s.position.addScaledVector(drift, dt);
+        s.rotation.set(Math.sin(t * 5) * 0.5, spin * t, Math.cos(t * 4) * 0.4);
+        return true;
+      }
+      s.rotation.set(-Math.PI / 2, 0, spin);
+      return false;
+    });
+  };
   // the break room's pizza box: its lid (the stand-in's and the model's) opens when you click it, and stays open
   const ease = (t: number) => t * t * (3 - 2 * t);
   const pizza = {
@@ -740,6 +827,8 @@ export function buildHall(opts: HallOptions): HallStage {
     return g;
   };
   const shown = Math.min(cartons, slots.length - 4);
+  // the sealed cartons, each with its ten games (the box cutter opens them)
+  const sealedCartons: Array<{ g: THREE.Group; items: StoreItem[]; slot: Slot }> = [];
   for (let k = 0; k < shown; k++) {
     const last = k === shown - 1 && cartons > shown;
     const c = carton(
@@ -750,6 +839,7 @@ export function buildHall(opts: HallOptions): HallStage {
           ? [`SEALED ${k + 1}-${cartons}`, `+${cartons - shown} MORE`, 'IN THE BACK']
           : [`SEALED ${k + 1}/${cartons}`],
     );
+    sealedCartons.push({ g: c, items: last ? sealedItems.slice(k * 10) : sealedItems.slice(k * 10, k * 10 + 10), slot: slots[k] });
     click(
       c,
       note(
@@ -855,9 +945,139 @@ export function buildHall(opts: HallOptions): HallStage {
     ),
   );
 
-  // the box cutter on the floor by the pallet that nobody owns
+  // the box cutter on the floor by the pallet that nobody owns. Pick it up, then click a SEALED carton: it slices
+  // the tape, one of the games inside rises out to look at (click it), and a while later it goes back in
   const cutter = box(0.15, 0.03, 0.04, lam(0xe8c440), -3.0, 0.015, -2.35, 0.7);
-  click(cutter, note('Box cutter', "(intercom) That's not my box cutter.", "(intercom) It's nobody's. It came with the building."));
+  // it's tiny: a bigger, invisible target round it so it can be clicked from standing
+  box(0.4, 0.12, 0.3, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, 0.03, 0, 0, cutter);
+  let cutterHeld = false;
+  egg(cutter, 'Box cutter', () => {
+    cutterHeld = true;
+    cutter.visible = false;
+    sfx.tick(0.7);
+    return ["(intercom) That's not my box cutter.", sealedCartons.length ? '(intercom) Fine. Open a carton. Put it back after.' : "(intercom) There's nothing sealed to open. Congratulations?"];
+  });
+  let opened = 0;
+  sealedCartons.forEach((sc) => {
+    const entry = clickables.find((c) => c.obj === sc.g);
+    if (!entry || entry.hit.kind !== 'note') return;
+    const plain = entry.hit;
+    let out: THREE.Mesh | null = null;
+    const sliced: typeof plain = {
+      ...plain,
+      act: () => {
+        plain.act?.();
+        if (!cutterHeld || out || !sc.items.length) return;
+        // slice: the tape goes, a game comes up out of it
+        sfx.slice();
+        const item = sc.items[opened++ % sc.items.length];
+        const tapes: THREE.Object3D[] = [];
+        sc.g.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).material === tapeM && tapes.push(o));
+        tapes.forEach((o) => (o.visible = false));
+        // it slides out of the carton's front toward you (the shelf above is too close to come out the top)
+        const fx = Math.sin(sc.slot.ry);
+        const fz = Math.cos(sc.slot.ry);
+        const cy = sc.slot.y + 0.14;
+        const it = add(caseGeo, [lam(0x1b1c22), lam(0x1b1c22), lam(0x1b1c22), lam(0x1b1c22), lam(0xffffff, { map: coverTexture(item, colorFor(item.genre), 40, 60) }), lam(0x1b1c22)], sc.slot.x, cy, sc.slot.z, sc.slot.ry);
+        out = it;
+        clickables.push({ obj: it, hit: { kind: 'item', item } });
+        let t = 0;
+        anims.push((dt) => {
+          t += dt;
+          // out over a second, holds there ~25 s, then back into the carton and the tape's back on
+          const k = Math.min(1, t / (opts.reduce ? 0.1 : 1)) * (t < 26 ? 1 : Math.max(0, 1 - (t - 26)));
+          const reach = k * (sc.slot.d / 2 + 0.16);
+          it.position.set(sc.slot.x + fx * reach, cy, sc.slot.z + fz * reach);
+          if (!opts.reduce) it.rotation.y = sc.slot.ry + Math.sin(t * 1.3) * 0.25 * k;
+          if (t < 27) return true;
+          scene.remove(it);
+          (it.material as THREE.Material[]).forEach((m) => m.dispose());
+          clickables.splice(clickables.findIndex((c) => c.obj === it), 1);
+          tapes.forEach((o) => (o.visible = true));
+          out = null;
+          return false;
+        });
+        sliced.lines = [`(intercom) ${item.title}. Sealed since ${item.releaseDate ? item.releaseDate.slice(0, 4) : 'forever'}.`, "(intercom) Look all you want. It's going back in the box."];
+      },
+    };
+    // until you've got the cutter (or once it's open), the carton says what it always said
+    const act = sliced.act!;
+    sliced.act = () => {
+      sliced.lines = plain.lines;
+      act();
+    };
+    entry.hit = sliced;
+  });
+
+  // ---- RETURNS: your demos, soundtracks, test servers and software, on a wire rack by the side wall. They're
+  // yours, so they're shelved, but they never count (src/lib/library-rules); the log on the rack says what each is
+  {
+    const extras = [...inventory.shelved, ...inventory.stockroom].filter((i) => i.extra).sort((a, b) => a.title.localeCompare(b.title));
+    const kindOf = (title: string) =>
+      /soundtrack|\bost\b/i.test(title) ? 'SOUNDTRACK' : /\bdemo\b/i.test(title) ? 'DEMO' : /server/i.test(title) ? 'SERVER' : /playtest|\btest\b/i.test(title) ? 'PLAYTEST' : /\bsdk\b/i.test(title) ? 'SDK' : 'SOFTWARE';
+    const RX = STOCK.x0 + 0.26;
+    const RZ = -1.72;
+    const rack = shelving(WIRE, 'shelf-wire', RX, RZ, 0.95, Math.PI / 2);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.14), new THREE.MeshLambertMaterial({ map: fittedLabelTexture('RETURNS', 140, 28, '#c2321e', '#f6f3ea', 20) }));
+    sign.position.set(STOCK.x0 + 0.03, 2.12, RZ);
+    sign.rotation.y = Math.PI / 2;
+    scene.add(sign);
+    // face out, three to a shelf, cover to the room (+x)
+    extras.slice(0, 9).forEach((item, i) => {
+      const lvl = rack[[1, 2, 0][Math.floor(i / 3)]];
+      const m = add(
+        caseGeo,
+        [lam(0x1b1c22), lam(0x1b1c22), lam(0x1b1c22), lam(0x1b1c22), lam(0xffffff, { map: coverTexture(item, 0xc9b79c, 40, 60) }), lam(0x1b1c22)],
+        RX + 0.06,
+        lvl.y + 0.13,
+        RZ - 0.3 + (i % 3) * 0.3,
+        Math.PI / 2,
+      );
+      m.rotation.x = -0.1;
+      click(m, { kind: 'item', item });
+    });
+    const drawReturns: ReadableDraw = (g, w, h) => {
+      px(g, '#f6f2e4', 0, 0, w, h);
+      g.fillStyle = '#c2321e';
+      g.font = 'bold 9px monospace';
+      g.textAlign = 'center';
+      g.fillText('RETURNS LOG', w / 2, 12);
+      g.fillStyle = '#6a6878';
+      g.font = 'bold 5px monospace';
+      g.fillText("YOURS. SHELVED. NOT COUNTED.", w / 2, 20);
+      px(g, '#1b1c22', 6, 24, w - 12, 1);
+      g.textAlign = 'left';
+      g.font = 'bold 5px monospace';
+      const rows = extras.slice(0, 17);
+      rows.forEach((item, i) => {
+        const y = 32 + i * 6.5;
+        g.fillStyle = '#1b1c22';
+        g.fillText(item.title.toUpperCase().slice(0, 21), 6, y);
+        g.fillStyle = '#2b3e7a';
+        g.textAlign = 'right';
+        g.fillText(kindOf(item.title), w - 6, y);
+        g.textAlign = 'left';
+      });
+      g.fillStyle = '#6a6878';
+      if (!extras.length) {
+        g.textAlign = 'center';
+        g.fillText('NOTHING RETURNED.', w / 2, 40);
+        g.fillText('EVERYTHING HERE IS A GAME.', w / 2, 48);
+      } else if (extras.length > rows.length) g.fillText(`+${extras.length - rows.length} MORE IN THE BACK`, 6, 32 + rows.length * 6.5);
+    };
+    const logRead: Readable = { title: 'Returns log', w: 96, h: 150, draw: drawReturns };
+    const board = prop('clipboard', STOCK.x0 + 0.02, 1.35, RZ + 0.62, 0.22, 0.3, 0.03, Math.PI / 2, box(0.22, 0.3, 0.02, lam(0x8a6a44), 0, 0.15, 0));
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.24), new THREE.MeshLambertMaterial({ map: canvasTexture(96, 150, drawReturns) }));
+    sheet.position.set(0, 0.14, 0.02);
+    board.add(sheet);
+    click(board, {
+      kind: 'note',
+      label: 'Returns log',
+      lines: extras.length ? [`(intercom) ${extras.length} returns. Demos, soundtracks, a server nobody runs.`, "(intercom) They're yours. They just don't count."] : ['(intercom) No returns.'],
+      read: logRead,
+    });
+    obstacles.push([STOCK.x0, STOCK.x0 + 0.5, RZ - 0.55, RZ + 0.55]);
+  }
 
   // ---- Sam's mop and bucket, parked against the wall between the doorway and the cage
   const mop = prop('mop', STOCK.x1 - 0.42, 0, -3.95, 0.74, 1.5, 0.77, -Math.PI / 2, box(0.5, 0.4, 0.4, lam(0xe8c440), 0, 0.2, 0));
@@ -887,6 +1107,47 @@ export function buildHall(opts: HallOptions): HallStage {
   [-0.5, 0, 0.5].forEach((x) => box(0.1, 0.1, 1.0, woodM, x, 0.05, 0, 0, pallet));
   [-0.42, 0, 0.42].forEach((z) => box(1.2, 0.03, 0.12, woodM, 0, 0.115, z, 0, pallet));
   prop('box-stack', 0, 0.13, 0, 1.1, 0.84, 1.0, 0.1, box(1.0, 0.7, 0.9, cartonM, 0, 0.35, 0), pallet);
+
+  // ---- the pallet jack (Sam's), forks under the pallet from the front: pump the handle and the pallet comes up;
+  // once more and it drops. It's one piece, so a pump rocks the whole jack a little.
+  {
+    const jack = new THREE.Group();
+    jack.position.copy(pallet.position);
+    jack.rotation.y = pallet.rotation.y;
+    scene.add(jack);
+    // the model's forks point down its -x; turned so they run in under the pallet (-z), body and handle out front.
+    // Scaled from 1.9 long to 1.6 (a real one), evenly
+    const JK = 1.6 / 1.9;
+    const jackModel = prop('palletjack', 0, 0, 0.3, 1.9 * JK, 1.772 * JK, 0.962 * JK, -Math.PI / 2, box(0.56, 0.2, 0.3, lam(0xc2321e), 0, 0.1, 0.5), jack);
+    block(pallet.position.x, pallet.position.z + 0.95, 0.75, 0.55);
+    const LIFT = [0, 0.03, 0.06, 0.09];
+    let notch = 0;
+    let lift = 0;
+    let pumpT = 1;
+    egg(jackModel, 'Pallet jack', () => {
+      pumpT = 0;
+      if (notch < LIFT.length - 1) {
+        notch++;
+        sfx.pump();
+        return notch === 1 ? ["(intercom) You're not certified for that."] : notch === LIFT.length - 1 ? ["(intercom) That's as high as it goes.", '(intercom) Put it down gently.'] : [];
+      }
+      notch = 0;
+      sfx.thump();
+      return ['(intercom) ...That was not gently.'];
+    });
+    anims.push((dt) => {
+      const to = LIFT[notch];
+      lift += (to - lift) * Math.min(1, dt * (notch === 0 ? 14 : 5));
+      pallet.position.y = lift;
+      // each pump rocks it on its wheels
+      if (pumpT < 1) {
+        pumpT = Math.min(1, pumpT + dt * 3);
+        if (!opts.reduce) jack.rotation.x = Math.sin(pumpT * Math.PI) * 0.025;
+      }
+      return true;
+    });
+  }
+
   // a spare gondola shelf, now the dust-sample shelf: five specimen jars on its top shelf, one per dust factor,
   // each filled to the library's average, with a label strip on the shelf edge that says what they are
   const SAMPLE_Y = 1.21; // the model's top shelf (0.875 of its 1.37 m)
@@ -980,7 +1241,7 @@ export function buildHall(opts: HallOptions): HallStage {
     // sink on the right as you come in, with Sam's sink model; the mirror over it
     const sinkStand = new THREE.Group();
     box(0.56, 0.16, 0.42, lam(0xeeeeea), 0, 0.46, 0, 0, sinkStand);
-    prop('sink', 1.75, 0.32, LOO.z1 - 0.21, 0.58, 0.54, 0.4, Math.PI, sinkStand);
+    const looSink = prop('sink', 1.75, 0.32, LOO.z1 - 0.21, 0.58, 0.54, 0.4, Math.PI, sinkStand);
     block(1.75, LOO.z1 - 0.21, 0.6, 0.42);
     // the mirror: reflections are off (for performance)
     box(0.62, 0.82, 0.03, lam(0x9aa0a6), 1.75, 1.55, LOO.z1 - 0.02);
@@ -1060,7 +1321,7 @@ export function buildHall(opts: HallOptions): HallStage {
     }
 
     // paper towels next to it
-    prop('papertowel', 2.35, 1.1, LOO.z1 - 0.1, 0.32, 0.27, 0.2, Math.PI, box(0.3, 0.3, 0.18, lam(0xd8d2c0), 0, 0.15, 0));
+    const towels = prop('papertowel', 2.35, 1.1, LOO.z1 - 0.1, 0.32, 0.27, 0.2, Math.PI, box(0.3, 0.3, 0.18, lam(0xd8d2c0), 0, 0.15, 0));
     // a little bin under the towels: Sam's trash can (the break room's), smaller; the cylinder stands in until it loads
     const canStand = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.42, 10), lam(0x8a8f96));
     canStand.position.y = 0.21;
@@ -1089,10 +1350,10 @@ export function buildHall(opts: HallOptions): HallStage {
     obstacles.push([stall.x0 - 0.03, stall.x0 + 0.03, stall.z0, stall.z0 + 0.5]);
     obstacles.push([stall.x0 - 0.78, stall.x0 + 0.02, stall.z1 - 0.05, stall.z1 + 0.3]); // the open door
     // the toilet against the far wall, the roll holder beside it
-    prop('toilet', LOO.x1 - 0.38, 0, (stall.z0 + 0.5 + stall.z1) / 2 - 0.05, 0.42, 0.76, 0.74, -Math.PI / 2, box(0.42, 0.76, 0.6, lam(0xeeeeea), 0, 0.38, 0));
+    const toilet = prop('toilet', LOO.x1 - 0.38, 0, (stall.z0 + 0.5 + stall.z1) / 2 - 0.05, 0.42, 0.76, 0.74, -Math.PI / 2, box(0.42, 0.76, 0.6, lam(0xeeeeea), 0, 0.38, 0));
     block(LOO.x1 - 0.38, (stall.z0 + 0.5 + stall.z1) / 2 - 0.05, 0.74, 0.46);
     prop('seatcover', LOO.x1 - 0.045, 1.05, (stall.z0 + 0.5 + stall.z1) / 2 - 0.05, 0.38, 0.38, 0.08, -Math.PI / 2, box(0.38, 0.36, 0.06, lam(0xeeeeea), 0, 0.18, 0));
-    prop('tpholder', LOO.x1 - 0.42, 0.62, stall.z0 + 0.09, 0.42, 0.36, 0.14, 0, box(0.4, 0.34, 0.12, lam(0x8a8f96), 0, 0.17, 0));
+    const roll = prop('tpholder', LOO.x1 - 0.42, 0.62, stall.z0 + 0.09, 0.42, 0.36, 0.14, 0, box(0.4, 0.34, 0.12, lam(0x8a8f96), 0, 0.17, 0));
     // graffiti on the inside of the side panel: your stats in four colours of marker
     const top = [...inventory.shelved].filter((i) => !i.extra).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
     const dustiest = inventory.total ? dustGrade(inventory).dustiest[0] : undefined;
@@ -1134,6 +1395,67 @@ export function buildHall(opts: HallOptions): HallStage {
     graffiti.rotation.y = Math.PI;
     scene.add(graffiti);
     click(graffiti, note('Stall graffiti', "(intercom) Don't read the stall.", "(intercom) It's mostly about you."));
+
+    // ---- easter eggs: the tap runs, the toilet flushes, the paper runs out
+    tap(looSink, 0, -0.08, 0.49, 0.3, 'Sink', [["(intercom) Turn it off when you're done.", '(intercom) The water bill comes out of my yogurt budget.'], [], ['(intercom) Still running.'], []]);
+    let flushes = 0;
+    let flushT = 9;
+    anims.push((dt) => ((flushT += dt), true));
+    const FLUSH_LINES = [['(intercom) Did you just flush?'], [], ["(intercom) It's never flushed that well for me."], [], ["(intercom) It's a toilet, not a fidget toy."], []];
+    egg(toilet, 'Toilet', () => {
+      if (flushT < 2.6) return; // still refilling
+      flushT = 0;
+      sfx.flush();
+      // a shudder through the plumbing
+      if (!opts.reduce) {
+        const z0 = toilet.rotation.z;
+        let t = 0;
+        anims.push((dt) => {
+          t += dt;
+          toilet.rotation.z = z0 + Math.sin(t * 60) * 0.006 * Math.max(0, 1 - t / 0.9);
+          if (t < 0.9) return true;
+          toilet.rotation.z = z0;
+          return false;
+        });
+      }
+      return FLUSH_LINES[flushes++ % FLUSH_LINES.length];
+    });
+    let pulled = 0;
+    egg(towels, 'Paper towels', () => {
+      if (pulled >= 6) {
+        sfx.tick(0.6);
+        return pulled++ === 6 ? ["(intercom) That was the last one.", "(intercom) There's a box in the stockroom. There is not a box in the stockroom."] : [];
+      }
+      pulled++;
+      sfx.tear();
+      dropSheet(towels.localToWorld(new THREE.Vector3(0, -0.02, 0.32)), 0.2, 0.24);
+      return pulled === 3 ? ['(intercom) One is enough. One is always enough.'] : [];
+    });
+    // the roll: each pull lets out more, the fourth tears it off and that's the last of it
+    const ROLL = { x: 0.03, y: 0.12, z: 0.075 };
+    const strip = new THREE.Mesh(sheetGeo, sheetM);
+    strip.position.set(ROLL.x, ROLL.y, ROLL.z);
+    strip.visible = false;
+    roll.add(strip);
+    let squares = 0;
+    egg(roll, 'Toilet roll', () => {
+      if (squares >= 4) {
+        sfx.spin();
+        return squares++ === 4 ? ["(intercom) That's the last roll.", '(intercom) There is no other roll.'] : [];
+      }
+      squares++;
+      sfx.tear();
+      if (squares < 4) {
+        const len = 0.09 * squares;
+        strip.visible = true;
+        strip.scale.set(0.1, len, 1);
+        strip.position.y = ROLL.y - len / 2;
+        return [];
+      }
+      strip.visible = false;
+      dropSheet(roll.localToWorld(new THREE.Vector3(ROLL.x, ROLL.y - 0.15, ROLL.z)), 0.1, 0.3);
+      return [];
+    });
   }
 
   // ---- the break room: Sam's counter, table, chairs, vending machine and appliances; a fridge built
@@ -1171,7 +1493,7 @@ export function buildHall(opts: HallOptions): HallStage {
     const TOP = 0.86; // counter-top height: the top sits at 0.69 of the model, faucet above
     const ccz = BREAK.z0 + 0.33;
     const CX = 3.36; // counter centre; its sink is at the right-hand end (clear of the fridge)
-    prop('counter-break', CX, 0, ccz, 2.0, TOP / 0.69, 0.66, 0, box(2.0, TOP, 0.62, lam(0xb8b4aa), 0, TOP / 2, 0));
+    const counter = prop('counter-break', CX, 0, ccz, 2.0, TOP / 0.69, 0.66, 0, box(2.0, TOP, 0.62, lam(0xb8b4aa), 0, TOP / 2, 0));
     block(CX, ccz, 2.0, 0.66);
     const onTop = (name: string, x: number, w: number, h: number, d: number, ry: number, line: [string, string] | null, standColor = 0xdddad0) => {
       const g = prop(name, x, TOP, ccz + 0.04, w, h, d, ry, box(w * 0.9, h, d * 0.9, lam(standColor), 0, h / 2, 0));
@@ -1179,9 +1501,86 @@ export function buildHall(opts: HallOptions): HallStage {
       return g;
     };
     onTop('toaster', CX - 0.82, 0.3, 0.2, 0.19, Math.PI / 2, ['Toaster', "(intercom) That's Bob's toaster. Don't ask what he toasts."]);
-    onTop('microwave', CX - 0.38, 0.5, 0.27, 0.34, 0, ['Microwave', '(intercom) Someone microwaved fish in there once. It remembers.']);
+    const microwave = onTop('microwave', CX - 0.38, 0.5, 0.27, 0.34, 0, null);
     onTop('coffeemaker', CX + 0.08, 0.28, 0.35, 0.26, 0, ['Coffee maker', "(intercom) It's been on since we opened. Don't touch it."], 0x2a2a2a);
     onTop('mug1', CX + 0.3, 0.135, 0.1, 0.1, -0.5, null, 0x2a2a2a);
+
+    // ---- easter eggs: the counter's tap, and the microwave (it runs, it dings, it remembers the fish)
+    tap(counter, 0.67, -0.09, 1.1, 0.72, 'Sink', [["(intercom) Bob's mug is in there. Don't wash it.", "(intercom) It's a science project."], [], ['(intercom) Off. Off. Turn it off.'], []]);
+    const glowM = new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0, depthWrite: false });
+    const mwGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.27, 0.17), glowM);
+    mwGlow.position.set(-0.07, 0.135, 0.173);
+    mwGlow.visible = false;
+    microwave.add(mwGlow);
+    let mwClock: HTMLCanvasElement | null = null;
+    const mwTex = canvasTexture(32, 12, (g, w, h) => {
+      mwClock = g.canvas as HTMLCanvasElement;
+      px(g, '#0c140e', 0, 0, w, h);
+    });
+    const mwDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.028), new THREE.MeshBasicMaterial({ map: mwTex }));
+    mwDisplay.position.set(0.17, 0.2, 0.173);
+    microwave.add(mwDisplay);
+    const showTime = (sec: number | null) => {
+      const g = mwClock?.getContext('2d');
+      if (!g) return;
+      px(g, '#0c140e', 0, 0, 32, 12);
+      g.fillStyle = '#6dff8a';
+      g.font = 'bold 9px monospace';
+      g.textAlign = 'center';
+      g.fillText(sec === null ? 'END' : `0:${String(sec).padStart(2, '0')}`, 16, 9);
+      mwTex.needsUpdate = true;
+    };
+    let mwRun: Running | null = null;
+    let mwUses = 0;
+    const MW_DONE = [
+      ['(intercom) Was that the microwave?', "(intercom) If that was fish, I'm telling Bob."],
+      ["(intercom) There's nothing in it. You microwaved nothing.", '(intercom) Bold.'],
+      ['(intercom) It still smells like fish.'],
+    ];
+    egg(microwave, 'Microwave', () => {
+      if (mwRun) {
+        // opened before the ding
+        mwRun.off();
+        sfx.knock();
+        return ["(intercom) Don't open it before it dings.", "(intercom) That's how the fish happened."];
+      }
+      sfx.blip();
+      const snd = sfx.hum();
+      const at = microwave.getWorldPosition(new THREE.Vector3());
+      mwGlow.visible = true;
+      const me: Running = {
+        at,
+        snd,
+        off: () => {
+          snd.stop();
+          mwGlow.visible = false;
+          glowM.opacity = 0;
+          showTime(null);
+          running.delete(me);
+          mwRun = null;
+        },
+      };
+      mwRun = me;
+      running.add(me);
+      const RUN = 8;
+      let t = 0;
+      let shown = -1;
+      anims.push((dt) => {
+        if (mwRun !== me) return false;
+        t += dt;
+        glowM.opacity = 0.42 + (opts.reduce ? 0 : Math.sin(t * 9) * 0.06);
+        const left = Math.max(0, Math.ceil(RUN - t));
+        if (left !== shown) showTime((shown = left));
+        if (t < RUN) return true;
+        me.off();
+        sfx.ding();
+        // the intercom has opinions once it's done
+        speak(MW_DONE[Math.min(mwUses++, MW_DONE.length - 1)], 'sam');
+        talking = Math.max(talking, 3);
+        return false;
+      });
+      return [];
+    });
 
     // the fridge: built here (Sam's models are static, and it's never opening anyway)
     // Sam's fridge (it came untextured, so it's painted appliance off-white here), never opening
@@ -1292,7 +1691,33 @@ export function buildHall(opts: HallOptions): HallStage {
       vend.add(m);
     });
     block(BREAK.x1 - 0.41, -2.4, 0.82, 1.46);
-    click(vend, note('Vending machine', '(intercom) It only takes exact change.', '(intercom) Nobody has had exact change since 2004.'));
+    // ---- easter egg: it takes your quarter, mostly. Every third one, something drops into the tray (click it to take it)
+    let coins = 0;
+    const tray: THREE.Object3D[] = [];
+    const SNACK_COLORS = [0xff3c38, 0xffd866, 0x5ac8fa, 0xef5dff, 0x2ed3b7];
+    const EAT = [
+      ['(intercom) It ate your quarter.', '(intercom) It does that.'],
+      ['(intercom) Exact change. I told you.'],
+      [],
+    ];
+    egg(vend, 'Vending machine', () => {
+      sfx.coin();
+      if (++coins % 3 !== 0 || tray.length >= 3) return EAT[(coins - 1) % EAT.length];
+      window.setTimeout(() => {
+        if (!alive) return;
+        sfx.vend();
+        // a snack in the tray at the bottom of its front (the front faces into the room, -x)
+        const snack = box(0.05, 0.035, 0.13, lam(SNACK_COLORS[coins % SNACK_COLORS.length]), -0.45, 0.37, -0.2 + tray.length * 0.11, 0, vend);
+        tray.push(snack);
+        egg(snack, 'Snack', () => {
+          sfx.crinkle();
+          snack.visible = false;
+          tray.splice(tray.indexOf(snack), 1);
+          return [['(intercom) Best before 2004.'], ["(intercom) That's Bob's. He'll pretend it isn't."], ["(intercom) Don't eat that in the restroom."]][coins % 3];
+        });
+      }, 300);
+      return ['(intercom) Wait. It worked?', '(intercom) Nobody tell Bob.'];
+    });
 
     // the water cooler, moved back here off the sales floor: front corner by Employee of the Month, turned to
     // face the middle of the room (not the vending machine), at its own proportions (0.372 x 0.285 per metre of
@@ -1602,6 +2027,12 @@ export function buildHall(opts: HallOptions): HallStage {
       });
     },
     update(dt) {
+      // easter eggs: one-off animations, and running things getting quieter the further off you are
+      for (let i = anims.length - 1; i >= 0; i--) if (!anims[i](dt)) anims.splice(i, 1);
+      if (lastSeen) {
+        const [px0, pz0] = lastSeen;
+        running.forEach((r) => r.snd.level(Math.max(0, Math.min(1, 1.15 - Math.hypot(px0 - r.at.x, pz0 - r.at.z) / 5))));
+      }
       if (pizza.t !== pizza.target) {
         pizza.t = Math.min(pizza.target, pizza.t + dt * (opts.reduce ? 10 : 1.8));
         const angle = pizza.lidOpen * ease(pizza.t);
@@ -1648,9 +2079,15 @@ export function buildHall(opts: HallOptions): HallStage {
       amb.intensity += (0.28 + k * 0.5 - amb.intensity) * Math.min(1, dt * 4);
       hemi.intensity += (k * 0.5 - hemi.intensity) * Math.min(1, dt * 4);
     },
+    quiet() {
+      quietAll();
+    },
     dispose() {
       alive = false;
+      quietAll();
       disposeScene(scene);
+      sheetGeo.dispose();
+      sheetM.dispose();
     },
   };
   return stageApi;

@@ -309,6 +309,8 @@ export function createBackroom(deps: BackroomDeps) {
       showWhenSafe = !bob.loaded;
       sitBobDown(true);
       rec.setWindow(true);
+      // your Member file from the first visit, on the ledge where he left it (click it to read it again)
+      rec.setPaperwork(memberFile(dna, YOUR_NUMBER));
     } else {
       // first visit of the session: you walk in, he comes in through his office door and sits down, the window
       // slides open and a ticket pops out of the dispenser. Take it and he hands you your paperwork.
@@ -364,9 +366,9 @@ export function createBackroom(deps: BackroomDeps) {
       case 'regular':
         desk = 'done';
         stage.checkIn();
-        return bobSays(pick(['You again! Go on through.', "No ticket. You're a regular! Door's open.", 'Buzzed! Have fun in there.']));
+        return bobSays(pick(['You again! Go on through.', "No ticket. You're a regular! Door's open.", "Buzzed! Your file's on the ledge if you want it."]));
       case 'done':
-        return bobSays(pick(["You're checked in! The door's right there.", 'Still checked in!', 'The bell works! Great bell.']));
+        return bobSays(pick(["You're checked in! The door's right there.", "Your file's on the ledge! I keep it nice.", 'The bell works! Great bell.']));
       default:
         return;
     }
@@ -600,6 +602,7 @@ export function createBackroom(deps: BackroomDeps) {
     hall.sense(pos.x, pos.z); // the sensor by the door catches you straight away
   };
   const enterBacklogRoom = () => {
+    hall?.quiet(); // taps and the microwave don't follow you through the emergency exit
     const n = visits();
     countVisit(n + 1);
     // the whole chain of years, newest first; it looks the same at any hour
