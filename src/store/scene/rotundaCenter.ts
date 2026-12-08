@@ -1034,21 +1034,32 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
         px(g, `rgba(${230 + r() * 25},${230 + r() * 25},255,${a})`, Math.floor(r() * w), Math.floor(r() * h), r() < 0.05 ? 2 : 1, r() < 0.05 ? 2 : 1);
       }
       if (lines) {
-        // constellations, gold, and a faint grid like a projection dome's
-        g.strokeStyle = 'rgba(255, 216, 102, 0.35)';
-        g.lineWidth = 1;
-        for (let k = 0; k < 10; k++) {
-          let x = r() * w;
-          let y = r() * h * 0.8;
-          g.beginPath();
-          g.moveTo(x, y);
-          for (let j = 0; j < 4; j++) {
-            x += (r() - 0.5) * 60;
-            y += (r() - 0.5) * 30;
-            g.lineTo(x, y);
-            px(g, '#fff6d8', Math.floor(x) - 1, Math.floor(y) - 1, 2, 2);
+        // no constellations drawn on the walls (finding them is the viewer's job, Sam): a scatter of bright stars
+        // with a soft halo each, and a faint grid like a projection dome's
+        const SQUEEZE = ((CEIL - CH_FLOOR) / h) / ((2 * Math.PI * CH_R) / w);
+        for (let k = 0; k < 46; k++) {
+          const x = r() * w;
+          const y = 4 + r() * (h - 8);
+          const big = r() < 0.25;
+          const rad = big ? 5 : 3;
+          const tint = [`255, 246, 216`, `214, 230, 255`, `255, 226, 200`][k % 3];
+          // the wall stretches this texture ~1.7x wider than tall, so the stars are drawn narrow to land round
+          g.save();
+          g.translate(x, y);
+          g.scale(SQUEEZE, 1);
+          const halo = g.createRadialGradient(0, 0, 0, 0, 0, rad);
+          halo.addColorStop(0, `rgba(${tint}, 0.95)`);
+          halo.addColorStop(0.35, `rgba(${tint}, 0.35)`);
+          halo.addColorStop(1, `rgba(${tint}, 0)`);
+          g.fillStyle = halo;
+          g.fillRect(-rad, -rad, rad * 2, rad * 2);
+          if (big) {
+            g.fillStyle = `rgba(${tint}, 0.6)`;
+            g.fillRect(-4, -0.5, 8, 1);
+            g.fillRect(-0.5, -4, 1, 8);
           }
-          g.stroke();
+          g.restore();
+          px(g, '#ffffff', Math.floor(x), Math.floor(y), 1, 1);
         }
         for (let k = 1; k < 4; k++) px(g, 'rgba(127, 216, 255, 0.12)', 0, Math.floor((h * k) / 4), w, 1);
       }
