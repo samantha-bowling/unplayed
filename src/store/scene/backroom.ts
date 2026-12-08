@@ -235,7 +235,7 @@ export function createBackroom(deps: BackroomDeps) {
   let bobSeated = false; // at the reception desk, in the chair
   // your Gaming DNA, for the member file Bob hands you with your ticket
   const dna = buildMembership(inventory, {}).dna;
-  const ensureBob = () => (bob ??= createClerk(undefined, { url: BOB_MODEL_URL, idle: 'neutral-idle', standIn: false }));
+  const ensureBob = () => (bob ??= createClerk(undefined, { url: BOB_MODEL_URL, idle: 'neutral-idle' }));
   // Bob only ever appears where you aren't looking: a newly placed Bob stays hidden until his model
   // has loaded and his spot is out of view (or, when you walk in on him, he's shown at once if ready)
   let showWhenSafe = false;
