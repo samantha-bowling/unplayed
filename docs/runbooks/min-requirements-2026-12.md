@@ -13,6 +13,10 @@ the day"). Steam's appdetails has them (`pc_requirements.minimum`, HTML); nothin
 - The rest fill **lazily**: the first time anyone picks a game up, the new public function `steam-requirements`
   asks Steam once and saves it onto that game's row, so everyone after gets it from the database. No backfill:
   the database stays small (about 200 bytes a game that's actually been looked at, not all ~24k).
+- Since 2026-12-08 it (and `steam-trailers`) only asks Steam about games already in `games`: both are public,
+  and Steam limits `appdetails` by IP, so an open lookup would let anyone spend the project's quota. A game
+  outside `games` (a wishlisted game no member owns) answers `{ requirements: null, unlisted: true }` and the box
+  says the Steam page lists them.
 - The site doesn't read the column directly (the box back asks `steam-requirements`), so publishing before
   step 1 only means the box says the requirements aren't on file yet.
 

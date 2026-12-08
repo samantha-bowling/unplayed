@@ -4,7 +4,7 @@ import { coverSources } from '../engine/shelfArt';
 import { formatPlaytime } from '../lib/checkout';
 import { formatPrice, type Sale } from '../data/useStoreSales';
 import { isDemoItem } from '../data/demo';
-import { REQUIREMENT_LINES, requirementsFor, type MinRequirements } from '../engine/requirements';
+import { REQUIREMENT_LINES, requirementsFor, UNLISTED, type MinRequirements, type RequirementsAnswer } from '../engine/requirements';
 import { paperPrimary, paperSecondary } from './buttons';
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
@@ -52,8 +52,8 @@ const DEMO_REQS: MinRequirements[] = [
 
 /** MINIMUM SYSTEM REQUIREMENTS, boxed like a 90s PC box printed it. Always shown; asks once per game. */
 export function RequirementsPanel({ appId }: { appId: number }) {
-  // undefined: still asking; null: couldn't find out; {}: Steam lists none
-  const [reqs, setReqs] = useState<MinRequirements | null | undefined>(() => (isDemoItem(appId) ? DEMO_REQS[appId % DEMO_REQS.length] : undefined));
+  // undefined: still asking; null: couldn't find out; {}: Steam lists none; UNLISTED: not a game we keep
+  const [reqs, setReqs] = useState<RequirementsAnswer | undefined>(() => (isDemoItem(appId) ? DEMO_REQS[appId % DEMO_REQS.length] : undefined));
   useEffect(() => {
     if (isDemoItem(appId)) return setReqs(DEMO_REQS[appId % DEMO_REQS.length]);
     let live = true;
@@ -63,7 +63,7 @@ export function RequirementsPanel({ appId }: { appId: number }) {
       live = false;
     };
   }, [appId]);
-  const lines = reqs ? REQUIREMENT_LINES.filter(([k]) => reqs[k]) : [];
+  const lines = reqs && reqs !== UNLISTED ? REQUIREMENT_LINES.filter(([k]) => reqs[k]) : [];
   return (
     <div className="mt-2 border-2 border-black bg-white font-mono text-[11px] leading-tight">
       <div className="bg-black px-1.5 py-0.5 font-vt text-base uppercase leading-none tracking-wide text-[#f6f3ea]">Minimum system requirements</div>
@@ -72,6 +72,8 @@ export function RequirementsPanel({ appId }: { appId: number }) {
           <p className="opacity-50">Reading the back of the box…</p>
         ) : reqs === null ? (
           <p className="opacity-60">Not on file yet. Pick it up again in a bit.</p>
+        ) : reqs === UNLISTED ? (
+          <p className="opacity-60">Not on file. The Steam page lists them.</p>
         ) : lines.length ? (
           <dl className="grid grid-cols-[auto_1fr] gap-x-3">
             {lines.map(([k, label]) => (
