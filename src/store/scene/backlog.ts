@@ -263,6 +263,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const aisleColorByGenre = new Map(opts.inventory.aisles.map((a) => [a.genre, a.color]));
   const motes: Array<{ pts: THREE.Points; base: Float32Array }> = [];
   const swirls: THREE.Mesh[] = [];
+  const spinners: THREE.Object3D[] = [];
   const flickers: Array<{ mat: THREE.MeshBasicMaterial; on: number; off: number; room: THREE.Group; phase: number; rate: number; harsh: boolean }> = [];
   const heroStands: Array<{ box: THREE.Object3D; room: THREE.Group; baseY: number; phase: number }> = [];
   const heroToys: Toy[] = [];
@@ -1644,12 +1645,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     fog: number;
   };
   const MOTIF: Record<WhyRoomId, Motif> = {
-    tried: { wall: 0x4a2f2a, wains: 0x2e1c18, floor: ['#5a2a2a', '#3e1d1d'], floorKind: 'planks', ceil: 0x2a221e, light: 0xffc477, frame: 0x5a3a2a, shelf: 0xcfc4b0, sign: ['#1b1410', '#ffd27a'], back: { wall: 0x6d5a4a, floor: 0x4a3a30, ceil: 0xd9d0be }, fog: 0x2a1e18 },
+    tried: { wall: 0x8fc4bc, wains: 0x5f9a92, floor: ['#e8eef0', '#a8bcc2'], floorKind: 'check', ceil: 0xe8eeea, light: 0xe8fff8, frame: 0xdfe6e4, shelf: 0xffffff, sign: ['#ffffff', '#2a6a64'], back: { wall: 0x6d5a4a, floor: 0x4a3a30, ceil: 0xd9d0be }, fog: 0x4a6a66 },
     free: { wall: 0x6b7f8a, wains: 0x4a5a64, floor: ['#9aa8b0', '#86949c'], floorKind: 'planks', ceil: 0xdfe6ea, light: 0xe8f4ff, frame: 0x9fb3bf, shelf: 0xdfe8ee, sign: ['#eef4f8', '#2a4a5a'], back: { wall: 0x5b6b72, floor: 0x3c4448, ceil: 0xcfd5d8 }, fog: 0x56646c },
     mood: { wall: 0x2f3a34, wains: 0x3a2a1c, floor: ['#3a3a42', '#2e2e35'], floorKind: 'planks', ceil: 0x2a2826, light: 0x9fffb0, frame: 0x8a6a40, shelf: 0xcfc4b0, sign: ['#2a1f12', '#e8d4a0'], back: { wall: 0x3d4a3a, floor: 0x55504a, ceil: 0xe0dcd0 }, fog: 0x1e2420 },
     big: { wall: 0x3e4a30, wains: 0x5a4428, floor: ['#6a5236', '#54412a'], floorKind: 'planks', ceil: 0x2a2620, light: 0xffb04a, frame: 0x9a7a4a, shelf: 0x8a6a3a, sign: ['#7a5a32', '#fff3d0'], back: { wall: 0x4a5a3a, floor: 0x5a4a38, ceil: 0x2a2620 }, fog: 0x24281c },
     friends: { wall: 0x2a2040, wains: 0x1e1430, floor: ['#2a1a40', '#3a2458'], floorKind: 'confetti', ceil: 0x1a1428, light: 0xff7ae0, frame: 0x1e1430, shelf: 0x2a1e40, sign: ['#140c24', '#ff7ae0'], back: { wall: 0x3e3358, floor: 0x5a4466, ceil: 0x2a2438 }, fog: 0x1c1428 },
-    bin: { wall: 0xd8d6c8, wains: 0xb8b4a8, floor: ['#e8e6dc', '#b8b4a8'], floorKind: 'check', ceil: 0xf0f0ea, light: 0xf0fff4, frame: 0xeeeeee, shelf: 0xffffff, sign: ['#c01818', '#ffffff'], back: { wall: 0xd8d6c8, floor: 0x8c8a80, ceil: 0xe8e6dc, floorKind: 'check' }, fog: 0x8a8a80 },
+    bin: { wall: 0xc8c0ae, wains: 0x8a8478, floor: ['#8e8c86', '#84827c'], floorKind: 'planks', ceil: 0x6a6660, light: 0xfff0c8, frame: 0xeeeeee, shelf: 0xffffff, sign: ['#c01818', '#ffffff'], back: { wall: 0xd8d6c8, floor: 0x8c8a80, ceil: 0xe8e6dc, floorKind: 'check' }, fog: 0x8a8a80 },
   };
   const MOOD_LIGHT: Record<string, number> = {
     cozy: 0xffc98a,
@@ -1812,8 +1813,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         tmpO.position.set(x, y + 0.12, z);
         tmpO.rotation.set(0, ry, 0);
         tmpO.updateMatrix();
-        parent.updateMatrixWorld(true);
-        const m = new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(parent.matrix), tmpO.matrix);
+        room.updateMatrixWorld(true);
+        const m = new THREE.Matrix4().copy(room.matrixWorld).invert().multiply(parent.matrixWorld).multiply(tmpO.matrix);
         spines.push({ m, c: new THREE.Color(fc(aisleColorByGenre.get(item.genre?.trim() ?? '') ?? 0x8a8494, f)) });
       }
     };
@@ -1879,117 +1880,438 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     drawRadialWall(-1);
     drawRadialWall(1);
 
-    // ---- the Stacks: ten units fanned like the Rotunda's spokes, five release years to an aisle
+    // ---- the Stacks: each room its own floor plan, five release years to a span, newest nearest the door.
+    // Every layout keeps the centre aisle (|x| < 1.1) and the side-door aisle (r = R_RING ± 0.9) clear.
     const aisles = yearAisles(items);
-    const units: Array<{ x: number; z0: number; z1: number }> = [
-      ...[-1.55, 1.55, -3.3, 3.3].map((x) => ({ x, z0: 12.7, z1: 14.5 })),
-      ...[-1.55, 1.55, -3.3, 3.3, -5.05, 5.05].map((x) => ({ x, z0: 17.35, z1: 19.1 })),
-    ];
-    // give each aisle units in proportion to its games (at least one), newest aisle nearest the door
-    const counts = aisles.map((a) => a.items.length);
-    const total = counts.reduce((t, c) => t + c, 0);
-    const share = aisles.map(() => 1);
-    let spare = units.length - share.reduce((t, c) => t + c, 0);
-    while (spare > 0 && total > 0) {
-      let best = 0;
-      let need = -Infinity;
-      aisles.forEach((_, i) => {
-        const n = counts[i] / Math.max(1, share[i]);
-        if (n > need) {
-          need = n;
-          best = i;
-        }
-      });
-      if (need <= 32) break; // that aisle already fits
-      share[best]++;
-      spare--;
-    }
-    const tiers = 4;
-    const unitH = 0.25 + tiers * 0.42;
-    let u = 0;
+    const T8 = Math.tan(Math.PI / 8);
+    const onRing = (x: number, z: number, pad = 0) => {
+      const r = Math.hypot(x, z);
+      return r > R_RING - RING_DOOR_HALF - 0.15 - pad && r < R_RING + RING_DOOR_HALF + 0.15 + pad;
+    };
+    /** Facing straight in from the side wall sd (local +z of a group with this rotation). */
+    const inward = (sd: number) => -sd * ((3 * Math.PI) / 8);
+    /** Points along side wall sd, `inset` in from it, every `pitch` metres, skipping the side-door aisle. */
+    const alongWall = (sd: number, zA: number, zB: number, pitch: number, inset: number) => {
+      const out: Array<[number, number]> = [];
+      for (let z = zA; z <= zB + 1e-6; z += pitch * Math.cos(Math.PI / 8)) {
+        const x = sd * (z * T8 - inset / Math.cos(Math.PI / 8));
+        if (!onRing(x, z, 0.35)) out.push([x, z]);
+      }
+      return out;
+    };
+    type Slot = { parent: THREE.Object3D; x: number; y: number; z: number; ry: number; flat?: boolean; moving?: boolean };
+    const labelOn = (parent: THREE.Object3D, text: string, x: number, y: number, z: number, ry: number, w = 0.5) => {
+      const tape = signTex([text], signStyle[0], signStyle[1], 96, 22, 11);
+      add(planeGeo(w, w * 0.23), new THREE.MeshBasicMaterial({ map: tape, fog: false }), x, y, z, ry, parent);
+    };
     const signStyle = M.sign;
-    const unitGroups: THREE.Group[] = [];
-    const placeUnit = (spec: { x: number; z0: number; z1: number }, label: string | null, games: StoreItem[]) => {
-      const len = spec.z1 - spec.z0;
-      const zc = (spec.z0 + spec.z1) / 2;
-      const ry = Math.atan2(spec.x, zc) * 0.9;
+    /**
+     * Fill slots in order with the aisles' games (newest first); a span label where each span starts.
+     * Games that don't fit go to `overflow` as plain spines piled in the room's own containers.
+     */
+    const fillSlots = (slots: Slot[], label: (s: Slot, text: string) => void, overflow: Array<[number, number, number]>) => {
+      let i = 0;
+      const extra: StoreItem[] = [];
+      aisles.forEach((a) => {
+        a.items.forEach((item, k) => {
+          const s = slots[i];
+          if (!s) {
+            extra.push(item);
+            return;
+          }
+          if (k === 0) label(s, a.label);
+          if (s.flat) {
+            const m = gameBox(item, s.x, s.y, s.z, s.ry, 1, s.parent);
+            m.rotation.x = -Math.PI / 2;
+            m.position.y = s.y + 0.025;
+          } else if (s.moving) {
+            if (placed++ % realEvery === 0) gameBox(item, s.x, s.y, s.z, s.ry, 1, s.parent);
+            else box(0.17, 0.24, 0.04, L(aisleColorByGenre.get(item.genre?.trim() ?? '') ?? 0x8a8494), s.x, s.y + 0.12, s.z, s.ry, s.parent);
+          } else shelveGame(item, s.parent, s.x, s.y, s.z, s.ry);
+          i++;
+        });
+      });
+      pileSpines(extra, overflow);
+      return i;
+    };
+    /** Plain spines stacked in the room's baskets, boxes and crates. */
+    const pileSpines = (extra: StoreItem[], overflow: Array<[number, number, number]>) => {
+      if (overflow.length)
+        extra.forEach((item, k) => {
+          const [ox, oy, oz] = overflow[k % overflow.length];
+          const layer = Math.floor(k / overflow.length);
+          if (layer > 14) return;
+          tmpO.position.set(ox + ((k * 7) % 5) * 0.04 - 0.08, oy + 0.03 + layer * 0.045, oz + ((k * 3) % 4) * 0.05 - 0.08);
+          tmpO.rotation.set(-Math.PI / 2, 0, (k % 7) * 0.4);
+          tmpO.updateMatrix();
+          spines.push({ m: tmpO.matrix.clone(), c: new THREE.Color(fc(aisleColorByGenre.get(item.genre?.trim() ?? '') ?? 0x8a8494, f)) });
+        });
+    };
+    /**
+     * Each span gets its own containers (more for bigger spans), its games spread evenly across them,
+     * and a label on the first. What doesn't fit goes to the overflow piles.
+     */
+    const fillContainers = (containers: Slot[][], label: (s: Slot, text: string) => void, overflow: Array<[number, number, number]>) => {
+      const spans = aisles.filter((a) => a.items.length);
+      const share = spans.map(() => (containers.length >= spans.length ? 1 : 0));
+      let spare = containers.length - share.reduce((t, c) => t + c, 0);
+      const capOf = containers[0]?.length || 1;
+      while (spare > 0) {
+        let best = -1;
+        let need = 1;
+        spans.forEach((a, i) => {
+          const n = a.items.length / Math.max(1, share[i] * capOf);
+          if (n > need) {
+            need = n;
+            best = i;
+          }
+        });
+        if (best < 0) break;
+        share[best]++;
+        spare--;
+      }
+      const extra: StoreItem[] = [];
+      let ci = 0;
+      spans.forEach((a, si) => {
+        const mine = containers.slice(ci, ci + share[si]);
+        ci += share[si];
+        if (!mine.length) {
+          extra.push(...a.items);
+          return;
+        }
+        label(mine[0][0], a.label);
+        const per = Math.ceil(a.items.length / mine.length);
+        mine.forEach((c, k) => {
+          const games = a.items.slice(k * per, (k + 1) * per);
+          const fit = games.slice(0, c.length);
+          extra.push(...games.slice(c.length));
+          fit.forEach((item, j) => {
+            const sl = c[Math.min(c.length - 1, Math.floor(((j + 0.5) * c.length) / fit.length))];
+            if (sl.flat) {
+              const m = gameBox(item, sl.x, sl.y, sl.z, sl.ry, 1, sl.parent);
+              m.rotation.x = -Math.PI / 2;
+              m.position.y = sl.y + 0.025;
+            } else if (sl.moving) {
+              if (placed++ % realEvery === 0) gameBox(item, sl.x, sl.y, sl.z, sl.ry, 1, sl.parent);
+              else box(0.17, 0.24, 0.04, L(aisleColorByGenre.get(item.genre?.trim() ?? '') ?? 0x8a8494), sl.x, sl.y + 0.12, sl.z, sl.ry, sl.parent);
+            } else shelveGame(item, sl.parent, sl.x, sl.y, sl.z, sl.ry);
+          });
+        });
+      });
+      pileSpines(extra, overflow);
+    };
+    const containers: Slot[][] = [];
+    const group = (x: number, y: number, z: number, ry: number) => {
       const g = new THREE.Group();
-      g.position.set(spec.x, 0, zc);
+      g.position.set(x, y, z);
       g.rotation.y = ry;
       room.add(g);
-      unitGroups.push(g);
-      block(spec.x, zc, 0.5, len / 2 + 0.05, ry);
-      const frameM = L(M.frame);
-      const shelfM = L(M.shelf);
-      {
-        box(0.5, unitH, len, frameM, 0, unitH / 2, 0, 0, g);
-        for (let t = 0; t < tiers; t++) {
-          const y = 0.3 + t * 0.42;
-          if (def.id === 'mood' && t === 0) {
-            // card catalog drawers under the shelves
-            for (let c = 0; c < Math.floor(len / 0.3); c++)
-              [-1, 1].forEach((sd) => {
-                box(0.05, 0.36, 0.27, L(0xa07a48), sd * 0.47, y + 0.16, -len / 2 + 0.15 + c * 0.3, 0, g);
-                box(0.02, 0.04, 0.06, glow(0xd8b050), sd * 0.5, y + 0.2, -len / 2 + 0.15 + c * 0.3, 0, g);
-              });
-            continue;
-          }
-          box(0.95, 0.03, len, shelfM, 0, y, 0, 0, g);
-          if (def.id === 'bin') [-1, 1].forEach((sd) => box(0.02, 0.05, len, glow(0xffe14d), sd * 0.48, y - 0.02, 0, 0, g));
-          if (def.id === 'friends') [-1, 1].forEach((sd) => box(0.02, 0.02, len, glow(t % 2 ? 0xff4fd8 : 0x4cc9f0), sd * 0.48, y, 0, 0, g));
-          if (def.id === 'free') for (let c = 0; c <= Math.floor(len / 0.4); c++) box(0.92, 0.38, 0.02, frameM, 0, y + 0.2, -len / 2 + c * 0.4, 0, g);
-          if (def.id === 'big') {
-            for (let c = 0; c <= Math.floor(len / 0.6); c++) box(0.92, 0.38, 0.03, frameM, 0, y + 0.2, -len / 2 + c * 0.6, 0, g);
-            [-1, 1].forEach((sd) => box(0.03, 0.03, len, L(0xc8a46a), sd * 0.48, y + 0.02, 0, 0, g));
-          }
-        }
-      }
-      // the games, front to back, both sides
-      const slots: Array<[number, number, number]> = [];
-      const per = Math.floor((len - 0.1) / 0.21);
-      for (let t = def.id === 'mood' ? 1 : 0; t < tiers; t++) for (const sd of [-1, 1]) for (let b = 0; b < per; b++) slots.push([sd, t, b]);
-      games.slice(0, slots.length).forEach((item, i) => {
-        const [sd, t, b] = slots[i];
-        const y = 0.3 + t * 0.42 + 0.015;
-        shelveGame(item, g, sd * 0.4, y, -len / 2 + 0.15 + b * 0.21, sd > 0 ? Math.PI / 2 : -Math.PI / 2);
-      });
-      // where the games run out, the shelf holds the room's own stuff
-      for (let i = games.length + 1, k = 0; i < slots.length && k < 12; i += 3, k++) {
-        const [sd, t, b] = slots[i];
-        const y = 0.3 + t * 0.42 + 0.015;
-        const z = -len / 2 + 0.15 + b * 0.21;
-        const v = (i + t) % 2;
-        if (def.id === 'free' || (def.id === 'big' && v)) box(0.3, 0.22, 0.2, L(0xc89a62), sd * 0.28, y + 0.11, z, 0, g);
-        else if (def.id === 'big') {
-          const roll = box(0.07, 0.07, 0.34, L(0xe8dcb0), sd * 0.32, y + 0.04, z, 0, g);
-          roll.rotation.z = 0.02;
-        } else if (def.id === 'bin') {
-          box(0.1, 0.24, 0.17, L(v ? 0xd8d0c0 : 0xc0c8d0), sd * 0.4, y + 0.12, z, 0, g);
-          box(0.02, 0.05, 0.08, glow(0xffe14d), sd * 0.46, y + 0.2, z, 0, g);
-        } else if (def.id === 'tried') box(0.06, 0.26, 0.15, L(v ? 0x15151a : 0x2a2a30), sd * 0.4, y + 0.13, z, 0, g);
-        else if (def.id === 'friends') {
-          box(0.16, 0.04, 0.1, L(0x18181e), sd * 0.3, y + 0.02, z, 0.3, g);
-          box(0.03, 0.02, 0.03, glow(WR_PAL_HEX[(i + t) % WR_PAL_HEX.length]), sd * 0.3, y + 0.05, z + 0.02, 0, g);
-        } else box(0.05, 0.28, 0.2, L([0x8a2a2a, 0x2a4a6a, 0x4a6a2a, 0xe8dcc0][(i + t) % 4]), sd * 0.4, y + 0.14, z, 0, g);
-      }
-      if (label) {
-        const st = signTex(def.id === 'bin' ? [`AISLE ${u + 1}`, label] : [label], signStyle[0], signStyle[1], 96, def.id === 'bin' ? 40 : 28, 12);
-        const sm = new THREE.MeshBasicMaterial({ map: st, fog: false });
-        const sg = box(0.66, def.id === 'bin' ? 0.32 : 0.24, 0.04, [frameM, frameM, frameM, frameM, sm, sm], 0, unitH + 0.25, 0, 0, g);
-        // hang it over the unit, readable from the centre aisle side
-        sg.rotation.y = spec.x < 0 ? Math.PI / 2 : -Math.PI / 2;
-        if (def.id === 'big') sg.rotation.z = 0.1;
-        if (def.id === 'bin') box(0.01, WEDGE_H - unitH - 0.4, 0.01, L(0x888888), 0, (WEDGE_H + unitH + 0.4) / 2, 0, 0, g);
-      }
-      u++;
+      g.updateMatrix();
+      return g;
     };
-    let ui = 0;
-    aisles.forEach((aisle, ai) => {
-      const n = share[ai];
-      const cap = Math.ceil(aisle.items.length / Math.max(1, n));
-      for (let k = 0; k < n && ui < units.length; k++, ui++) placeUnit(units[ui], aisle.label, aisle.items.slice(k * cap, (k + 1) * cap));
-    });
-    for (; ui < units.length; ui++) placeUnit(units[ui], null, []);
+    const slots: Slot[] = [];
+    const overflow: Array<[number, number, number]> = [];
+    let labelFn: (s: Slot, text: string) => void = (s, t) => labelOn(s.parent, t, s.x, s.y + 0.32, s.z + 0.1, 0);
+
+    if (def.id === 'tried') {
+      // LAUNDROMAT: left mid-cycle. Every washer holds a game; the dial is minutes played out of 30.
+      const white = L(0xf2f2ee);
+      const grey = L(0x8a9094);
+      const machines: Array<{ g: THREE.Group }> = [];
+      const machine = (x: number, y0: number, z: number, ry: number) => {
+        const g = group(x, y0, z, ry);
+        box(0.68, 0.82, 0.62, white, 0, 0.41, 0, 0, g);
+        box(0.66, 0.1, 0.04, grey, 0, 0.76, 0.32, 0, g);
+        add(new THREE.RingGeometry(0.2, 0.25, 20), L(0xb8bcc0), 0, 0.38, 0.315, 0, g);
+        if (y0 === 0) block(x, z, 0.36, 0.34, ry);
+        machines.push({ g });
+        return g;
+      };
+      const twoHigh = items.length > 20;
+      [-1, 1].forEach((sd) => {
+        alongWall(sd, 12.8, 19.0, 0.74, 0.36).forEach(([x, z]) => {
+          machine(x, 0, z, inward(sd));
+          if (twoHigh) machine(x, 0.84, z, inward(sd));
+        });
+      });
+      // a bank of dryers along the partition, facing the door
+      for (let x = 1.55; x < halfAt(19.2) - 1.3; x += 0.72)
+        [-1, 1].forEach((sd) => {
+          machine(sd * x, 0, 19.12, Math.PI);
+          if (twoHigh) machine(sd * x, 0.84, 19.12, Math.PI);
+        });
+      // each machine: the game behind the porthole, its year and how far into the cycle you got
+      const order = aisles.flatMap((a) => a.items);
+      machines.forEach(({ g }, k) => {
+        const item = order[k];
+        if (!item) {
+          add(new THREE.CircleGeometry(0.2, 20), L(0x2a3036), 0, 0.38, 0.312, 0, g);
+          return;
+        }
+        add(new THREE.CircleGeometry(0.2, 20), getCoverMat(item, f, coverTint), 0, 0.38, 0.313, 0, g);
+        const min = Math.max(1, Math.min(29, item.playtimeMinutes));
+        const dial = canvasTexture(64, 16, (c, w, h) => {
+          px(c, '#101418', 0, 0, w, h);
+          px(c, '#2a3a30', 3, 10, w - 6, 3);
+          px(c, '#46ff8a', 3, 10, Math.round(((w - 6) * min) / 30), 3);
+          c.fillStyle = '#cfe8d8';
+          c.font = 'bold 7px monospace';
+          c.fillText(`${item.releaseDate?.slice(0, 4) ?? '----'}  ${min}/30`, 3, 8);
+        });
+        add(planeGeo(0.34, 0.085), new THREE.MeshBasicMaterial({ map: dial, fog: false }), 0.08, 0.76, 0.343, 0, g);
+      });
+      // folding tables with baskets: where the rest of the wash piles up
+      [
+        [-2.3, 13.5],
+        [2.3, 13.5],
+        [-2.6, 18.0],
+        [2.6, 18.0],
+      ].forEach(([x, z]) => {
+        box(1.4, 0.04, 0.7, L(0xdcd8cc), x, 0.76, z);
+        [-0.6, 0.6].forEach((dx) => box(0.04, 0.76, 0.6, L(0x9a9ea2), x + dx, 0.38, z));
+        block(x, z, 0.72, 0.37);
+        box(0.5, 0.26, 0.36, L(0x5aa0d8), x - 0.3, 0.92, z);
+        overflow.push([x - 0.3, 0.8, z]);
+      });
+      const note = add(planeGeo(0.16, 0.16), glow(0xfff176), 0, 0.6, 0.315, 0, machines[1]?.g ?? room);
+      note.rotation.z = 0.2;
+      pileSpines(order.slice(machines.length), overflow);
+    } else if (def.id === 'free') {
+      // MAIL ROOM: floor-to-ceiling cubbies on both walls, a game in each pigeonhole, a span to a row
+      const wood = L(0x8a6a4a);
+      const cab = (x: number, z: number, ry: number, cols: number, rows: number) => {
+        const g = group(x, 0, z, ry);
+        const w = cols * 0.32;
+        const h = 0.12 + rows * 0.3;
+        box(w + 0.04, h, 0.04, L(0x5a4430), 0, h / 2, -0.2, 0, g);
+        for (let c = 0; c <= cols; c++) box(0.02, h - 0.12, 0.4, wood, -w / 2 + c * 0.32, 0.12 + (h - 0.12) / 2, 0, 0, g);
+        for (let r = 0; r <= rows; r++) box(w, 0.02, 0.4, wood, 0, 0.12 + r * 0.3, 0, 0, g);
+        block(x, z, w / 2 + 0.02, 0.22, ry);
+        const mine: Slot[] = [];
+        for (let r = rows - 1; r >= 0; r--) for (let c = 0; c < cols; c++) mine.push({ parent: g, x: -w / 2 + 0.16 + c * 0.32, y: 0.15 + r * 0.3, z: 0.02, ry: 0 });
+        containers.push(mine);
+        return g;
+      };
+      [-1, 1].forEach((sd) => {
+        alongWall(sd, 12.9, 19.0, 1.0, 0.24).forEach(([x, z]) => cab(x, z, inward(sd), 3, 7));
+      });
+      labelFn = (s, t) => labelOn(s.parent, t, s.x, s.y - 0.02, 0.205, 0, 0.3);
+      // the sorting tables and parcel carts
+      [
+        [-2.3, 13.6],
+        [2.3, 13.6],
+      ].forEach(([x, z]) => {
+        box(1.6, 0.05, 0.85, L(0xc8c4b8), x, 0.86, z);
+        [-0.7, 0.7].forEach((dx) => box(0.05, 0.86, 0.75, L(0x7a7e82), x + dx, 0.43, z));
+        block(x, z, 0.82, 0.45);
+        for (let i = 0; i < 4; i++) box(0.3, 0.2, 0.24, L(0xc89a62), x - 0.5 + i * 0.34, 0.99, z + (i % 2) * 0.12, i * 0.2);
+        overflow.push([x + 0.3, 0.89, z - 0.2]);
+      });
+      [
+        [-3.0, 18.2, 0.3],
+        [3.1, 18.0, -0.4],
+      ].forEach(([x, z, ry]) => {
+        box(0.8, 0.5, 0.55, L(0x5a6a7a), x, 0.45, z, ry);
+        box(0.06, 0.8, 0.06, L(0x333333), x - 0.4, 0.6, z, ry);
+        block(x, z, 0.42, 0.3, ry);
+        overflow.push([x, 0.72, z]);
+      });
+    } else if (def.id === 'mood') {
+      // READING ROOM: curved shelves that follow the Rotunda; each curve is a span
+      const oak = L(0x6a4a2a);
+      const shelfM = L(0xcfc4b0);
+      [13.15, 14.35, 17.75, 18.95].forEach((r) => {
+        const aMin = Math.asin(1.25 / r);
+        const aMax = Math.PI / 8 - Math.asin(0.6 / r);
+        const step = 0.66 / r;
+        [-1, 1].forEach((sd) => {
+          for (let a = aMin + step / 2; a < aMax; a += step) {
+            const ang2 = sd * a;
+            const x = Math.sin(ang2) * r;
+            const z = Math.cos(ang2) * r;
+            const g = group(x, 0, z, ang2);
+            box(0.62, 1.95, 0.42, oak, 0, 0.975, 0, 0, g);
+            const mine: Slot[] = [];
+            containers.push(mine);
+            for (let t = 0; t < 4; t++) {
+              const y = 0.3 + t * 0.42;
+              box(0.62, 0.03, 0.44, shelfM, 0, y, 0, 0, g);
+              if (t === 0) continue; // drawers on the bottom tier
+              [-1, 1].forEach((face) => {
+                for (let c = 0; c < 2; c++) mine.push({ parent: g, x: -0.13 + c * 0.26, y: y + 0.015, z: face * 0.17, ry: face > 0 ? 0 : Math.PI });
+              });
+            }
+            [-1, 1].forEach((face) =>
+              [-0.15, 0.15].forEach((dx) => {
+                box(0.27, 0.34, 0.02, L(0xa07a48), dx, 0.14, face * 0.22, 0, g);
+                box(0.05, 0.03, 0.02, glow(0xd8b050), dx, 0.2, face * 0.235, 0, g);
+              }),
+            );
+            block(x, z, 0.33, 0.23, ang2);
+          }
+        });
+      });
+      labelFn = (s, t) => labelOn(s.parent, t, 0, 2.08, s.z > 0 ? 0.22 : -0.22, s.z > 0 ? 0 : Math.PI, 0.55);
+      // a card catalogue against the wall, a rolling ladder on the back curve
+      box(0.9, 1.3, 0.5, L(0x8a6238), -(halfAt(12.9) - 0.75), 0.65, 12.9, -Math.PI / 8);
+      block(-(halfAt(12.9) - 0.75), 12.9, 0.46, 0.26, -Math.PI / 8);
+      const lad = box(0.45, 2.3, 0.05, L(0x9a7a4a), 2.6, 1.15, 18.5, 0.15);
+      lad.rotation.x = -0.18;
+      overflow.push([-(halfAt(12.9) - 0.75), 1.32, 12.9]);
+    } else if (def.id === 'big') {
+      // OUTFITTER: gear stacks set at angles so the sides read as switchbacks; each stack a trail stop
+      const crate = L(0x8a6a3a);
+      const ropeM = L(0xc8a46a);
+      [
+        [-2.3, 13.0, 0.45],
+        [-3.9, 14.0, -0.45],
+        [2.3, 13.0, -0.45],
+        [3.9, 14.0, 0.45],
+        [-2.2, 17.8, 0.55],
+        [-4.0, 18.6, -0.4],
+        [2.2, 17.8, -0.55],
+        [4.0, 18.6, 0.4],
+      ].forEach(([x, z, ry]) => {
+        const g = group(x, 0, z, ry);
+        const mine: Slot[] = [];
+        containers.push(mine);
+        for (let t = 0; t < 4; t++) {
+          const y = 0.3 + t * 0.42;
+          box(1.4, 0.03, 0.62, L(0xb08a5a), 0, y, 0, 0, g);
+          for (let c = 0; c <= 2; c++) box(0.03, 0.38, 0.6, crate, -0.7 + c * 0.7, y + 0.2, 0, 0, g);
+          [-1, 1].forEach((face) => {
+            box(1.4, 0.03, 0.03, ropeM, 0, y + 0.03, face * 0.31, 0, g);
+            for (let c = 0; c < 6; c++) mine.push({ parent: g, x: -0.6 + c * 0.24, y: y + 0.015, z: face * 0.18, ry: face > 0 ? 0 : Math.PI });
+          });
+        }
+        box(1.4, 0.18, 0.62, crate, 0, 0.09, 0, 0, g);
+        block(x, z, 0.72, 0.33, ry);
+        overflow.push([x, 1.98, z]);
+      });
+      // trail markers on stakes at each stack's end
+      labelFn = (s, t) => {
+        if (!(s.parent instanceof THREE.Group)) return;
+        const g = s.parent;
+        box(0.05, 1.1, 0.05, L(0x6b4a2a), 0.78, 0.55, 0, 0, g);
+        labelOn(g, t, 0.82, 1.15, 0, Math.PI / 2, 0.5);
+        labelOn(g, t, 0.74, 1.15, 0, -Math.PI / 2, 0.5);
+      };
+      // a tent pitched in the back corner, a gear wall on the other side
+      const tx = halfAt(18.6) - 1.2;
+      const tent = add(new THREE.ConeGeometry(0.9, 1.4, 4), L(0xd87a2a), tx + 0.0, 0.7, 18.9, Math.PI / 4);
+      tent.scale.set(1.2, 1, 0.8);
+      block(tx, 18.9, 0.8, 0.6);
+      for (let i = 0; i < 6; i++) box(0.18, 0.3, 0.12, L([0x2e6fa8, 0x6b8f3a, 0xd8a840][i % 3]), -(halfAt(13.6 + i * 0.25) - 0.12), 1.4 + (i % 2) * 0.4, 13.6 + i * 0.25, -Math.PI / 8);
+    } else if (def.id === 'friends') {
+      // PARTY: spinner racks that slowly turn, a booth in the back corner
+      const rack = L(0x2a1e40);
+      [
+        [-2.2, 13.0],
+        [2.2, 13.0],
+        [-3.9, 14.0],
+        [3.9, 14.0],
+        [-2.3, 18.1],
+        [2.3, 18.1],
+        [-4.4, 18.3],
+        [4.4, 18.3],
+      ].forEach(([x, z], k) => {
+        const base = group(x, 0, z, 0);
+        const g = new THREE.Group();
+        base.add(g);
+        g.rotation.y = k * 0.7;
+        spinners.push(g);
+        add(new THREE.CylinderGeometry(0.42, 0.46, 0.1, 12), rack, 0, 0.05, 0, 0, base);
+        box(0.14, 1.95, 0.14, rack, 0, 1.0, 0, 0, g);
+        const mine: Slot[] = [];
+        containers.push(mine);
+        for (let row = 0; row < 5; row++)
+          for (let c = 0; c < 2; c++)
+            for (let face = 0; face < 4; face++) {
+              const a = (face * Math.PI) / 2;
+              const lx = -0.1 + c * 0.2;
+              const lz = 0.18;
+              mine.push({ parent: g, x: Math.cos(a) * lx + Math.sin(a) * lz, y: 0.3 + row * 0.33, z: -Math.sin(a) * lx + Math.cos(a) * lz, ry: a, moving: true });
+            }
+        for (let face = 0; face < 4; face++) {
+          const a = (face * Math.PI) / 2;
+          // a wire panel on each face, glowing edges top and bottom
+          box(0.46, 1.72, 0.02, L(0x3a2a58), Math.sin(a) * 0.12, 1.07, Math.cos(a) * 0.12, a, g);
+          [0.2, 1.95].forEach((y) => box(0.46, 0.025, 0.025, glow(face % 2 ? 0xff4fd8 : 0x4cc9f0), Math.sin(a) * 0.13, y, Math.cos(a) * 0.13, a, g));
+        }
+        block(x, z, 0.42, 0.42);
+      });
+      labelFn = (s, t) => {
+        const sgn = signTex([t], signStyle[0], signStyle[1], 96, 22, 11);
+        const m = new THREE.MeshBasicMaterial({ map: sgn, fog: false, side: THREE.DoubleSide });
+        add(planeGeo(0.5, 0.12), m, 0, 2.08, 0, 0, s.parent);
+        add(planeGeo(0.5, 0.12), m, 0, 2.08, 0, Math.PI / 2, s.parent);
+      };
+      // the booth, curved round a little table, in the back-left corner
+      const bx = -(halfAt(18.6) - 1.3);
+      for (let i = 0; i < 5; i++) {
+        const a = -0.2 + i * 0.55;
+        box(0.62, 0.45, 0.55, L(0xd63384), bx + Math.cos(a) * 0.95, 0.22, 18.6 + Math.sin(a) * 0.6 - 0.1, -a);
+      }
+      add(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 14), L(0x222228), bx, 0.72, 18.5);
+      block(bx, 18.6, 1.1, 0.75);
+      overflow.push([bx, 0.75, 18.5]);
+      const ball = add(new THREE.IcosahedronGeometry(0.28, 1), glow(0xe8e8f4), 0, WEDGE_H - 0.6, 16.1);
+      spinners.push(ball);
+    } else {
+      // GARAGE SALE: folding tables in loose rows, boxes marked ALL $5, a clothes rail of games in sleeves
+      const tables: Array<[number, number, number]> = [
+        [-2.3, 13.4, 0.08],
+        [2.3, 13.4, -0.08],
+        [-2.5, 18.0, -0.1],
+        [2.5, 18.0, 0.1],
+        [-4.7, 18.5, 0.25],
+        [4.7, 18.5, -0.25],
+      ];
+      tables.forEach(([x, z, ry]) => {
+        const g = group(x, 0, z, ry);
+        box(1.6, 0.04, 0.72, L(0xe8e2d0), 0, 0.74, 0, 0, g);
+        [-0.7, 0.7].forEach((dx) => box(0.04, 0.74, 0.62, L(0x8a8478), dx, 0.37, 0, 0, g));
+        block(x, z, 0.82, 0.38, ry);
+        const mine: Slot[] = [];
+        for (let r = 0; r < 2; r++) for (let c = 0; c < 6; c++) mine.push({ parent: g, x: -0.62 + c * 0.25, y: 0.76, z: -0.16 + r * 0.32, ry: 0, flat: true });
+        containers.push(mine);
+      });
+      labelFn = (s, t) => {
+        const tape = signTex([t], '#efe3c0', '#c0392b', 96, 22, 11);
+        const m = add(planeGeo(0.42, 0.1), new THREE.MeshBasicMaterial({ map: tape, fog: false }), 0, 0.7, -0.37, Math.PI, s.parent);
+        m.rotation.z = 0.05;
+      };
+      // cardboard boxes on the floor: ALL $5
+      [
+        [-4.4, 13.6],
+        [4.4, 13.6],
+        [-1.6, 18.9],
+        [1.6, 18.9],
+      ].forEach(([x, z], k) => {
+        box(0.6, 0.36, 0.45, L(0xc89a62), x, 0.18, z, k * 0.3);
+        add(planeGeo(0.36, 0.14), new THREE.MeshBasicMaterial({ map: signTex(['ALL $5'], '#c89a62', '#1b1b1b', 64, 24, 12), fog: false }), x, 0.24, z - 0.23, Math.PI + k * 0.3);
+        block(x, z, 0.32, 0.25, k * 0.3);
+        overflow.push([x, 0.2, z]);
+      });
+      // a clothes rail along the wall, games hanging in sleeves
+      const rz = 13.4;
+      const rx = halfAt(rz) - 0.5;
+      const rail = group(-rx, 0, rz, -Math.PI / 8);
+      box(0.03, 0.03, 1.6, L(0x9a9ea2), 0, 1.55, 0, 0, rail);
+      [-0.78, 0.78].forEach((dz) => box(0.03, 1.55, 0.03, L(0x9a9ea2), 0, 0.78, dz, 0, rail));
+      const railSlots: Slot[] = [];
+      for (let c = 0; c < 7; c++) railSlots.push({ parent: rail, x: 0.03, y: 1.2, z: -0.66 + c * 0.22, ry: Math.PI / 2 });
+      containers.push(railSlots);
+      block(-rx, rz, 0.15, 0.8, -Math.PI / 8);
+      add(planeGeo(1.4, 0.45), new THREE.MeshBasicMaterial({ map: signTex(['YARD SALE', 'TODAY ONLY'], '#f5e6c8', '#c0392b', 128, 44, 16), fog: false }), -1.9, 2.6, ZM - 0.14, Math.PI);
+      for (let i = 0; i < 9; i++) {
+        const fl = add(sharedFlagGeo, glow(i % 2 ? 0xe02020 : 0xffe14d), -3.2 + i * 0.8, 4.4, 15.6);
+        fl.rotation.x = Math.PI;
+      }
+    }
+    if (containers.length) fillContainers(containers, labelFn, overflow);
+    else if (slots.length) fillSlots(slots, labelFn, overflow);
+    void signStyle;
     if (!items.length) {
       const pt = signTex(['NOTHING WAITING HERE.', 'SUSPICIOUS.'], '#16171f', '#ffd866', 192, 40, 13);
       add(planeGeo(1.9, 0.4), new THREE.MeshBasicMaterial({ map: pt, fog: false }), 0, 2.2, 15.2, Math.PI);
@@ -2005,7 +2327,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       [-4.2, 18.2],
       [4.2, 18.2],
     ].forEach(([x, z]) => {
-      if (def.id === 'bin') box(1.2, 0.06, 0.22, glow(0xf0fff4), x, WEDGE_H - 0.04, z, Math.atan2(x, z));
+      if (def.id === 'tried') box(1.2, 0.06, 0.22, glow(0xf0fff4), x, WEDGE_H - 0.04, z, Math.atan2(x, z));
       else if (def.id === 'big') {
         box(0.18, 0.26, 0.18, glow(0xffd27a), x, WEDGE_H - 1.1, z);
         box(0.012, 0.9, 0.012, L(0x222222), x, WEDGE_H - 0.5, z);
@@ -2014,7 +2336,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         box(0.42, 0.1, 0.42, glow(lightHex), x, WEDGE_H - 0.55, z);
         box(0.012, 0.5, 0.012, L(0x222222), x, WEDGE_H - 0.25, z);
       }
-      pool(x, z, 1.5, lightHex, def.id === 'bin' ? 0.25 : 0.5);
+      pool(x, z, 1.5, lightHex, def.id === 'tried' ? 0.25 : 0.5);
     });
     if (def.id === 'friends')
       [-1, 1].forEach((sd) => {
@@ -2025,27 +2347,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
 
     // ---- the Stacks' motif props, off the walkways
-    if (def.id === 'tried') {
-      // a returns cart and the drop slot
-      box(0.9, 0.04, 0.5, L(0x777777), -4.4, 0.75, 13.4, 0.3);
-      box(0.9, 0.04, 0.5, L(0x777777), -4.4, 0.25, 13.4, 0.3);
-      items.slice(0, 6).forEach((it, i) => gameBox(it, -4.6 + (i % 3) * 0.22, 0.77, 13.3 + Math.floor(i / 3) * 0.2, 0.3 + Math.PI / 2));
-      block(-4.4, 13.4, 0.5, 0.3, 0.3);
-      box(0.6, 1.0, 0.45, L(0x3a3a44), 4.4, 0.5, 13.4, -0.3);
-      box(0.4, 0.05, 0.02, L(0x111111), 4.36, 0.82, 13.18, -0.3);
-      add(planeGeo(0.5, 0.14), new THREE.MeshBasicMaterial({ map: signTex(['RETURNS'], '#1b1410', '#ffd27a', 64, 18, 10), fog: false }), 4.36, 0.95, 13.17, Math.PI - 0.3);
-      block(4.4, 13.4, 0.35, 0.28, -0.3);
-    } else if (def.id === 'free') {
-      [
-        [-4.4, 13.4],
-        [4.4, 13.4],
-      ].forEach(([x, z]) => {
-        box(0.62, 0.32, 0.42, L(0xb08850), x, 0.16, z);
-        items.slice(0, 4).forEach((it, i) => gameBox(it, x - 0.2 + i * 0.13, 0.28, z, (i - 1.5) * 0.3));
-        add(planeGeo(0.5, 0.14), new THREE.MeshBasicMaterial({ map: signTex(['TAKE ONE'], '#ffffff', '#2a4a5a', 64, 18, 10), fog: false }), x, 0.42, z - 0.22, Math.PI);
-        block(x, z, 0.33, 0.23);
-      });
-    } else if (def.id === 'mood') {
+    if (def.id === 'mood') {
       // queue lines down the centre aisle, a NOW SERVING sign over the doorway
       for (let i = 0; i < 5; i++) {
         const q = add(planeGeo(0.9, 0.06), glow(0xffe14d), 0, 0.011, 12.6 + i * 1.35);
@@ -2070,11 +2372,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         box(0.04, 0.04, 0.7, L(0xc8a46a), sd * 1.35, 0.82, 12.75);
         block(sd * 1.35, 12.45, 0.08, 0.08);
       });
-    } else if (def.id === 'bin') {
-      for (let i = 0; i < 9; i++) {
-        const fl = add(sharedFlagGeo, glow(i % 2 ? 0xe02020 : 0xffe14d), -3.2 + i * 0.8, 4.4, 15.6);
-        fl.rotation.x = Math.PI;
-      }
     }
 
     // ---- the partition and its doorway into the room
@@ -2462,7 +2759,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       room.add(pts);
       motes.push({ pts, base: p });
     }
-    void unitGroups;
+
   };
 
   for (let i = 0; i < N; i++) buildWhyRoom(i);
@@ -2780,6 +3077,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
       swirls.forEach((m) => {
         if (m.parent?.visible) m.rotateZ(0.01);
+      });
+      spinners.forEach((m) => {
+        if (m.parent?.parent?.visible ?? m.parent?.visible) m.rotation.y += 0.004;
       });
       motes.forEach(({ pts, base }, j) => {
         if (!pts.parent?.visible) return;
