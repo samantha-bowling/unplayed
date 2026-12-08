@@ -9,3 +9,8 @@ import { SHARE_HOST, SITE } from '@/lib/share-card';
 export function memberShareUrl(id: string, shareCards: boolean = FEATURE_FLAGS.SHARE_CARDS): string {
   return `${shareCards ? SHARE_HOST : SITE}/u/${id}`;
 }
+
+/** A member's store link (visiting stores): the share address shows their name on the storefront (option C). */
+export function storeShareUrl(id: string, shareCards: boolean = FEATURE_FLAGS.SHARE_CARDS): string {
+  return `${memberShareUrl(id, shareCards)}/store`;
+}

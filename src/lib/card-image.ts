@@ -51,6 +51,94 @@ export function paintShareImage(out: HTMLCanvasElement, card: HTMLCanvasElement)
   g.fillText('UNPLAYED.WTF', 860, 600);
 }
 
+function loadLocal(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+/** "ROSA'S STORE", "JAMES' STORE" */
+const storeTitle = (name: string) => {
+  const n = name.trim().toUpperCase() || 'THEIR';
+  return `${n}${/S$/.test(n) ? "'" : "'S"} STORE`;
+};
+
+/**
+ * The store link's picture (board MemberLinks, option C): the storefront at night, their name on a
+ * banner top left, their card tilted bottom right, the address bottom left. The still is the front
+ * page's (public/front/storefront-wide.jpg), same origin, so the canvas can still be saved.
+ */
+export function paintStoreImage(out: HTMLCanvasElement, card: HTMLCanvasElement, front: HTMLImageElement | null, name: string) {
+  out.width = CARD_IMAGE.width;
+  out.height = CARD_IMAGE.height;
+  const g = out.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = '#0d0b1e';
+  g.fillRect(0, 0, out.width, out.height);
+  if (front) {
+    // fill the width; keep the sign and the doors, crop the sky and the lot
+    const s = out.width / front.width;
+    g.drawImage(front, 0, -80, out.width, front.height * s);
+    g.fillStyle = 'rgba(13,11,30,.28)';
+    g.fillRect(0, 0, out.width, out.height);
+  }
+  // the card, tilted, bottom right
+  const w = 450;
+  const h = (w * H) / W;
+  g.imageSmoothingEnabled = true;
+  g.save();
+  g.translate(920, 440);
+  g.rotate(-0.05);
+  g.fillStyle = '#000';
+  g.fillRect(-w / 2 + 10, -h / 2 + 10, w, h);
+  g.drawImage(card, -w / 2, -h / 2, w, h);
+  g.restore();
+  // the banner, top left, as big as fits
+  const title = storeTitle(name);
+  let size = 30;
+  g.font = `${size}px "Press Start 2P", monospace`;
+  while (size > 14 && g.measureText(title).width > 700) g.font = `${--size}px "Press Start 2P", monospace`;
+  const tw = g.measureText(title).width;
+  g.fillStyle = '#000';
+  g.fillRect(46, 46, tw + 48, size + 40);
+  g.fillStyle = '#FFD866';
+  g.fillRect(40, 40, tw + 48, size + 40);
+  g.fillStyle = '#0B0C0B';
+  g.textBaseline = 'middle';
+  g.fillText(title, 64, 40 + (size + 40) / 2 + 2);
+  g.textBaseline = 'alphabetic';
+  g.font = '18px "Press Start 2P", monospace';
+  g.fillStyle = '#FFD866';
+  g.fillText('UNPLAYED.WTF', 40, 600);
+}
+
+/** The card drawn at 2x, for either picture. */
+async function cardCanvas(snapshot: CardSnapshot): Promise<HTMLCanvasElement> {
+  await Promise.all(FONTS.map((f) => document.fonts?.load(f).catch(() => null)));
+  const photo = await loadPhoto(snapshot.photoUrl);
+  const card = document.createElement('canvas');
+  card.width = W * 2;
+  card.height = H * 2;
+  const cg = card.getContext('2d')!;
+  cg.scale(2, 2);
+  drawCard(cg, membershipFrom(snapshot, null), 'front', photo);
+  return card;
+}
+
+const toJpeg = (out: HTMLCanvasElement) =>
+  new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error('could not draw the card image'))), 'image/jpeg', 0.88));
+
+/** The store link's picture for a saved card, as a JPEG. */
+export async function drawStoreImage(snapshot: CardSnapshot): Promise<Blob> {
+  const [card, front] = await Promise.all([cardCanvas(snapshot), loadLocal(`${import.meta.env.BASE_URL}front/storefront-wide.jpg`)]);
+  const out = document.createElement('canvas');
+  paintStoreImage(out, card, front, snapshot.name);
+  return toJpeg(out);
+}
+
 /** The preview picture for a saved card, as a JPEG. */
 export async function drawShareImage(snapshot: CardSnapshot): Promise<Blob> {
   await Promise.all(FONTS.map((f) => document.fonts?.load(f).catch(() => null)));

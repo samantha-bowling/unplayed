@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { readSnapshot } from '@/lib/card-snapshot';
-import { drawShareImage } from '@/lib/card-image';
-import { CARD_BUCKET, cardFile, cardVersion } from '@/lib/share-card';
+import { drawShareImage, drawStoreImage } from '@/lib/card-image';
+import { CARD_BUCKET, cardFile, cardVersion, storeCardFile } from '@/lib/share-card';
 
 /** This browser's note of which card version it last uploaded (or 'removed'), so it uploads once per change. */
 const noteKey = (id: string) => `unplayed:card-image:${id}`;
@@ -23,9 +23,11 @@ const writeNote = (id: string, v: string | null) => {
 };
 
 /**
- * Keeps the member's link-preview picture (`cards/<id>.jpg`, see src/lib/share-card.ts) in step with
- * their saved public card: draws and uploads it when the card changes, and deletes it when the page
- * goes private. Runs on the Member file and phone Me, alongside useCardSnapshot.
+ * Keeps the member's link-preview pictures in step with their saved public card (see src/lib/share-card.ts):
+ * `cards/<id>.jpg` for their page and `cards/<id>-store.jpg` for their store link. Draws and uploads both
+ * when the card changes, and deletes both when the page goes private. Runs on the Member file and phone
+ * Me, alongside useCardSnapshot. The note says which card version is up, with "+store" once both are
+ * (a note without it, from before store links, uploads both again once).
  *
  * `isPublic` is null while the profile is still loading (do nothing yet). Quiet on failure: before
  * the bucket exists (runbook docs/runbooks/member-cards-2026-12.md) the upload just fails.
@@ -38,7 +40,7 @@ export function useCardImage(userId: string | null | undefined, savedCard: unkno
       if (!note || note === 'removed') return;
       void supabase.storage
         .from(CARD_BUCKET)
-        .remove([cardFile(userId)])
+        .remove([cardFile(userId), storeCardFile(userId)])
         .then(({ error }) => {
           if (!error) writeNote(userId, 'removed');
         });
@@ -46,18 +48,19 @@ export function useCardImage(userId: string | null | undefined, savedCard: unkno
     }
     const snapshot = readSnapshot(savedCard);
     if (!snapshot) return;
-    const version = cardVersion(savedCard);
+    const version = `${cardVersion(savedCard)}+store`;
     if (note === version) return;
     let cancelled = false;
     // after a pause, so a card that is still settling (theme preview, library loading) uploads once
     const t = window.setTimeout(async () => {
       try {
-        const blob = await drawShareImage(snapshot);
+        const [page, store] = await Promise.all([drawShareImage(snapshot), drawStoreImage(snapshot)]);
         if (cancelled) return;
-        const { error } = await supabase.storage
-          .from(CARD_BUCKET)
-          .upload(cardFile(userId), blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '300' });
-        if (!error) writeNote(userId, version);
+        const put = (file: string, blob: Blob) => supabase.storage.from(CARD_BUCKET).upload(file, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '300' });
+        const [a, b] = await Promise.all([put(cardFile(userId), page), put(storeCardFile(userId), store)]);
+        // the store picture needs the runbook's step 2 (policies that allow <id>-store.jpg); until then only
+        // the page picture lands, and the note stays short so both go up again next visit
+        if (!a.error && !b.error) writeNote(userId, version);
       } catch {
         // a canvas that couldn't be saved (photo without CORS) or no bucket yet: try again next visit
       }

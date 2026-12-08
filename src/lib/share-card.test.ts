@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SHARE_IMAGE, SITE_DESCRIPTION as APP_DESCRIPTION, SITE_TITLE as APP_TITLE, SITE_URL } from './site-meta';
-import { memberShareUrl } from './member-link';
+import { memberShareUrl, storeShareUrl } from './member-link';
 import {
   SITE,
   SITE_DESCRIPTION,
@@ -12,6 +12,7 @@ import {
   handleShareRequest,
   previewHtml,
   stableStringify,
+  storeImageUrl,
 } from './share-card';
 
 const ID = '7f3c2a10-0000-4000-8000-000000000042';
@@ -136,11 +137,27 @@ describe('handleShareRequest', () => {
     expect(res.headers.get('cache-control')).toBe('public, max-age=60');
     expect(tag(await res.text(), 'og:title')).toBe(SITE_TITLE);
   });
+  it("previews a member's store link with their name on the storefront", async () => {
+    const html = await (await get(`/u/${ID}/store`, deps({ body: [{ steam_name: 'fourzerofive', public_card: card }] }))).text();
+    expect(tag(html, 'og:title')).toBe("Walk into fourzerofive's store · Unplayed");
+    expect(tag(html, 'og:description')).toBe('93 games on the shelves. Browse them on a computer at unplayed.wtf.');
+    expect(tag(html, 'og:image')).toBe(storeImageUrl(ID, cardVersion(card)));
+    expect(tag(html, 'og:url')).toBe(`${SITE}/u/${ID}/store`);
+  });
+  it('store links: the site picture until it exists, the site card when private', async () => {
+    let html = await (await get(`/u/${ID}/store/`, deps({ body: [{ steam_name: 'newbie', public_card: null }] }, { status: 400 }))).text();
+    expect(tag(html, 'og:title')).toBe("Walk into newbie's store · Unplayed");
+    expect(tag(html, 'og:image')).toBe(SITE_SHARE_IMAGE);
+    html = await (await get(`/u/${ID}/store`, deps({ body: [] }))).text();
+    expect(tag(html, 'og:title')).toBe(SITE_TITLE);
+    expect(tag(html, 'og:url')).toBe(`${SITE}/u/${ID}/store`);
+  });
   it('sends everything else to the site', async () => {
     for (const [path, to] of [
       ['/', `${SITE}/`],
       ['/u/not-an-id', `${SITE}/u/not-an-id`],
       ['/leaderboard', `${SITE}/leaderboard`],
+      [`/u/${ID}/library`, `${SITE}/u/${ID}/library`],
     ]) {
       const d = deps({ body: [] });
       const res = await get(path, d);
@@ -155,5 +172,6 @@ describe('memberShareUrl', () => {
   it('hands out the share address only when SHARE_CARDS is on', () => {
     expect(memberShareUrl(ID, true)).toBe(`https://card.unplayed.wtf/u/${ID}`);
     expect(memberShareUrl(ID, false)).toBe(`https://unplayed.wtf/u/${ID}`);
+    expect(storeShareUrl(ID, true)).toBe(`https://card.unplayed.wtf/u/${ID}/store`);
   });
 });
