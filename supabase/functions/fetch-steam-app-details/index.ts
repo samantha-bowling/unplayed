@@ -201,10 +201,11 @@ const CAPSULE_TOP_UP = 200; // games per enrichment run (2 Steam calls)
 const STORE_DATA_MAX_AGE_DAYS = 30; // box art, tags and prices are re-checked monthly
 
 /**
- * Each enrichment run also refreshes Steam store data (box art, tags, US prices) for
- * up to CAPSULE_TOP_UP games: never checked first (newly imported games, ahead of
- * their turn in the queue; games whose enrichment failed), then any not checked in
- * the last 30 days. Best-effort; returns what it did.
+ * Each enrichment run also refreshes Steam store data (box art, tags, US prices,
+ * review summary) for up to CAPSULE_TOP_UP games: never checked first (newly imported
+ * games, ahead of their turn in the queue; games whose enrichment failed), then any
+ * not checked in the last 30 days or whose reviews were never fetched (the one-time
+ * fill after reviews were added, oldest checks first). Best-effort; returns what it did.
  */
 async function topUpLibraryCapsules(): Promise<{ checked: number } | { error: string }> {
   // Never checked first (nulls first), then the oldest checks past 30 days.
@@ -212,7 +213,7 @@ async function topUpLibraryCapsules(): Promise<{ checked: number } | { error: st
   const { data, error } = await supabase
     .from("games")
     .select("id")
-    .or(`library_capsule_checked_at.is.null,library_capsule_checked_at.lt.${staleBefore}`)
+    .or(`library_capsule_checked_at.is.null,library_capsule_checked_at.lt.${staleBefore},steam_reviews_checked_at.is.null`)
     .order("library_capsule_checked_at", { ascending: true, nullsFirst: true })
     .order("id", { ascending: true })
     .limit(CAPSULE_TOP_UP);

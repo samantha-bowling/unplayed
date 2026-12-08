@@ -331,6 +331,10 @@ export type Database = {
           price_cents: number | null
           publisher: string[] | null
           release_date: string | null
+          steam_review_count: number | null
+          steam_review_percent: number | null
+          steam_review_score: number | null
+          steam_reviews_checked_at: string | null
           tags: string[] | null
           updated_at: string
         }
@@ -353,6 +357,10 @@ export type Database = {
           price_cents?: number | null
           publisher?: string[] | null
           release_date?: string | null
+          steam_review_count?: number | null
+          steam_review_percent?: number | null
+          steam_review_score?: number | null
+          steam_reviews_checked_at?: string | null
           tags?: string[] | null
           updated_at?: string
         }
@@ -374,6 +382,10 @@ export type Database = {
           price_cents?: number | null
           publisher?: string[] | null
           release_date?: string | null
+          steam_review_count?: number | null
+          steam_review_percent?: number | null
+          steam_review_score?: number | null
+          steam_reviews_checked_at?: string | null
           tags?: string[] | null
           updated_at?: string
         }
