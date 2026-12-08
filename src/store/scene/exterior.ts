@@ -40,6 +40,8 @@ export interface ExteriorOptions {
   onPhase?: (phase: Phase, auto: boolean) => void;
   /** Fires once the walk to the door finishes. */
   onEntered?: () => void;
+  /** Someone else's store: THIS LOCATION, taped on the pillar above the hours card (it glows; click = their card). */
+  placard?: { name: string; number: string | null; since: string | null };
 }
 
 export interface ExteriorStage extends Stage {
@@ -47,7 +49,7 @@ export interface ExteriorStage extends Stage {
   setPhase(phase: Phase | 'auto'): void;
   setDustGrade(grade: DustGrade | undefined): void;
   /** Hit-test at normalized device coords. */
-  hit(ndc: THREE.Vector2): 'door' | null;
+  hit(ndc: THREE.Vector2): 'door' | 'placard' | null;
 }
 
 type PhaseLook = {
@@ -249,6 +251,35 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     ['HOURS', 'MON-SUN', 'WHENEVER', '', 'NO LATE', 'FEES*', '*LIES'].forEach((l, i) => g.fillText(l, 3, 7 + i * 5));
   });
   add(new THREE.PlaneGeometry(0.32, 0.4), new THREE.MeshBasicMaterial({ map: hrs }), 1.25, 1.3, 0.06);
+  // a visit: THIS LOCATION above the hours card, their name and store number, glowing like anything you can click
+  let placard: THREE.Mesh | null = null;
+  let placardGlow: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+  if (opts.placard) {
+    const p = opts.placard;
+    const name = p.name.toUpperCase();
+    const tex = canvasTexture(72, 56, (g, w) => {
+      px(g, '#ffd866', 0, 0, w, 56);
+      px(g, '#0b0c0b', 0, 0, w, 11);
+      g.textAlign = 'center';
+      g.fillStyle = '#ffd866';
+      g.font = 'bold 7px monospace';
+      g.fillText('THIS LOCATION', w / 2, 8);
+      g.fillStyle = '#0b0c0b';
+      // the name, as big as fits
+      let size = 13;
+      g.font = `bold ${size}px monospace`;
+      while (size > 6 && g.measureText(name).width > w - 6) g.font = `bold ${--size}px monospace`;
+      g.fillText(name, w / 2, 26);
+      g.font = '6px monospace';
+      if (p.number) g.fillText(`STORE #${p.number.replace(/\s+/g, '').slice(0, 4)}`, w / 2, 36);
+      if (p.since) g.fillText(`SINCE ${p.since}`, w / 2, 43);
+      g.font = 'bold 6px monospace';
+      g.fillText('SEE THEIR CARD ▸', w / 2, 52);
+    });
+    placardGlow = add(new THREE.PlaneGeometry(0.62, 0.5), new THREE.MeshBasicMaterial({ color: 0xa3f7bf, transparent: true, opacity: 0.35, depthWrite: false }), 1.25, 1.84, 0.058);
+    placard = add(new THREE.PlaneGeometry(0.52, 0.4), new THREE.MeshBasicMaterial({ map: tex }), 1.25, 1.84, 0.064);
+    placard.rotation.z = -0.03; // taped up by hand
+  }
   // the dust inspection grade, posted where the health department would put it (once the library's in)
   const gradeM = new THREE.MeshBasicMaterial();
   const gradeCard = add(new THREE.PlaneGeometry(0.3, 0.4), gradeM, -1.3, 1.27, 0.06);
@@ -432,6 +463,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
       const lit = letters.filter((l) => l.mesh.material.map === l.lit).length;
       signLight.intensity = (6 + lit * 0.6) * signBoost;
       openSign.material.color.setScalar(Math.sin((t - t0) * 1.3) > 0.985 ? 0.4 : 1);
+      if (placardGlow) placardGlow.material.opacity = reduce ? 0.55 : 0.35 + 0.35 * (0.5 + 0.5 * Math.sin((t - t0) * 2.6));
       const goal = entering ? 1 : 0;
       walk += (goal - walk) * Math.min(1, dt * (reduce ? 8 : 2.4));
       if (entering && !entered && walk > 0.97) {
@@ -453,6 +485,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     },
     hit(ndc) {
       raycaster.setFromCamera(ndc, camera);
+      if (placard && raycaster.intersectObject(placard, false).length) return 'placard';
       return raycaster.intersectObject(door, false).length ? 'door' : null;
     },
     dispose() {

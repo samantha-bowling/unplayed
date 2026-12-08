@@ -124,6 +124,11 @@ export interface InteriorOptions {
   onArea?: (area: 'floor' | BackArea) => void;
   /** A new member's Steam library, still on the pallet: the shipping label's name. */
   delivery?: { shipTo: string };
+  /**
+   * Someone else's store (a visit): the bargain bin is roped off, the WISHLISTS rack is on hold, and with
+   * `backlog` off the EMPLOYEES ONLY door says STAFF ONLY TODAY.
+   */
+  visitor?: { backlog: boolean };
 }
 
 export interface InteriorStage extends Stage {
@@ -1952,6 +1957,20 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // sign on a post at the back of the bin, so it doesn't hide the boxes
   box(0.05, 0.75, 0.05, lam(0x3b3848), BIN.x, 0.95, BIN.z - 0.38);
   const binSign = sign('BARGAIN BIN', 1.1, 0.22, '#ffd866', '#d7392f', BIN.x, 1.38, BIN.z - 0.34, 0, 18);
+  // a visit: two brass posts and a red rope across the front, INVENTORY DAY hanging off it
+  if (opts.visitor) {
+    const brass = lam(0xc9a24a);
+    const ropeZ = BIN.z + 0.62;
+    [-0.72, 0.72].forEach((dx) => {
+      add(new THREE.CylinderGeometry(0.025, 0.025, 0.86, 10), brass, BIN.x + dx, 0.43, ropeZ);
+      add(new THREE.CylinderGeometry(0.1, 0.12, 0.03, 14), brass, BIN.x + dx, 0.015, ropeZ);
+      add(new THREE.SphereGeometry(0.04, 10, 8), brass, BIN.x + dx, 0.88, ropeZ);
+    });
+    const rope = add(new THREE.CylinderGeometry(0.018, 0.018, 1.44, 8), lam(0xb0242a), BIN.x, 0.8, ropeZ);
+    rope.rotation.z = Math.PI / 2;
+    sign('INVENTORY DAY', 0.5, 0.14, '#f6f3ea', '#b0242a', BIN.x, 0.68, ropeZ + 0.02, 0, 12);
+    block(BIN.x, ropeZ, 1.5, 0.12);
+  }
   const binColors = [lam(0x8a8794), lam(0x9a8f7a), lam(0x7d8a8a)];
   const binRnd = seeded(inventory.owned + 5);
   const clearBin = () => {
@@ -2195,6 +2214,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       });
   };
   setWishlist(opts.wishlist ?? { out: [], soon: [], total: 0, available: false });
+  // a visit: the rack's on hold (a tag across the front shelves), and the clipboard says so too
+  if (opts.visitor) {
+    sign('HOLD FOR STAFF', 0.9, 0.2, '#ffd866', '#0b0c0b', OH.x - 0.18, 1.18, OH.z, -Math.PI / 2, 16);
+    const hold = box(0.02, 0.5, 1.16, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), OH.x - 0.16, 1.0, OH.z);
+    clickables.push({ obj: hold, hit: { kind: 'wishlist' } });
+  }
   // the returns drop by the door: Sam's box (it says RETURN on it), the code-built one stands in until it loads
   const dropParts = [
     box(0.8, 0.95, 0.45, lam(0x5a5f6b), -1.9, 0.48, -0.4),
@@ -2303,6 +2328,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   stockDoor.attach(sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.15, 0, 16));
   // Sam's door model (its own EMPLOYEES ONLY sign printed on); the code slab stays as the click target
   const ourSign = stockDoor.children[0];
+  // a visit with the Backlog switched off: taped on below, and it stays put whichever door is showing
+  if (opts.visitor && !opts.visitor.backlog) stockDoor.attach(sign('STAFF ONLY TODAY', 0.7, 0.16, '#d7392f', '#f6f3ea', 4.3, 1.32, -D + 0.165, 0, 14));
   loadProp(`${import.meta.env.BASE_URL}models/props/door-employee.glb`, { fit: { min: [0, 0, -0.045], max: [1.0, 2.1, 0.045] } }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
