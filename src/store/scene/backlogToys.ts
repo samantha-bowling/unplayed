@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loadProp } from '../engine/props';
 import { canvasTexture, px } from '../engine/textures';
 import { sfx } from '../engine/sfx';
+import { speak as speakHud } from '../engine/speech';
 import { buildMembership } from '../lib/membership';
 import { galaxy, wormSegments } from '../lib/libraryStats';
 import type { Inventory, StoreItem } from '../data/inventory';
@@ -467,37 +468,10 @@ export function addBacklogToys(o: ToyOptions) {
       else [bx, by] = [-0.42, -0.075 + (d - 0.8)];
       bulbs.push(mesh(new THREE.BoxGeometry(0.022, 0.022, 0.02), new THREE.MeshBasicMaterial({ color: bulbOff }), holder, bx, 2.1 + by, 0.2));
     }
-    // her speech: a card-stock bubble over the cabinet
-    const BW = 300;
-    const BH = 90;
-    const bubbleTex = canvasTexture(BW, BH, () => {});
-    const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, transparent: true, depthTest: false, fog: false }));
-    bubble.scale.set(1.3, 0.39, 1);
-    bubble.position.set(0, 2.45, 0.25);
-    bubble.renderOrder = 10;
-    bubble.visible = false;
-    holder.add(bubble);
+    // her speech: in the HUD's bubble, bottom left, with her portrait (like SAM), where it can't be lost behind
+    // the cabinet or the camera
     const speak = (line: string) => {
-      const g = (bubbleTex.image as HTMLCanvasElement).getContext('2d')!;
-      g.clearRect(0, 0, BW, BH);
-      px(g, '#4a111c', 0, 0, BW, BH - 8);
-      px(g, '#ffd866', 2, 2, BW - 4, BH - 12);
-      px(g, '#f2eedd', 4, 4, BW - 8, BH - 16);
-      px(g, '#4a111c', BW / 2 - 6, BH - 8, 12, 4);
-      px(g, '#4a111c', BW / 2 - 3, BH - 4, 6, 4);
-      g.fillStyle = '#4a111c';
-      g.font = 'bold 15px monospace';
-      g.textAlign = 'center';
-      const words = line.split(' ');
-      const lines: string[] = [''];
-      words.forEach((w) => {
-        const t = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${w}` : w;
-        if (g.measureText(t).width > BW - 20 && lines[lines.length - 1]) lines.push(w);
-        else lines[lines.length - 1] = t;
-      });
-      lines.slice(0, 3).forEach((l, i, all) => g.fillText(l, BW / 2, (BH - 8) / 2 + 5 + (i - (all.length - 1) / 2) * 18));
-      bubbleTex.needsUpdate = true;
-      bubble.visible = true;
+      speakHud([line], 'madame');
       sfx.whirr();
     };
     const sealed = o.inventory.counted.filter((i) => !i.played).length;
@@ -558,7 +532,6 @@ export function addBacklogToys(o: ToyOptions) {
           phase = 'idle';
           held = false;
           card.visible = false;
-          bubble.visible = false;
           glow.intensity = 0.65;
           (ball.material as THREE.MeshBasicMaterial).color.setHex(0x3a6a5a);
           sfx.rustle();
@@ -569,7 +542,6 @@ export function addBacklogToys(o: ToyOptions) {
         said = 0;
         held = true;
         card.visible = false;
-        bubble.visible = false;
         shown = dna.dimensions.map(() => 0);
         script = [
           [0.7, pickLine(['Ahh. A seeker.', 'A quarter. How generous.', 'You again. The spirits remember.'])],
@@ -581,7 +553,7 @@ export function addBacklogToys(o: ToyOptions) {
       },
       // framed from a step further back, so her words sit clear of the screen's top bar and the dials and card
       // slot clear of the bottom one, on a narrow window too
-      focus: () => (held ? { eye: holder.localToWorld(new THREE.Vector3(0, 1.55, 2.9)), look: holder.localToWorld(new THREE.Vector3(0, 1.5, 0.1)) } : null),
+      focus: () => (held ? { eye: holder.localToWorld(new THREE.Vector3(0, 1.35, 2.05)), look: holder.localToWorld(new THREE.Vector3(0, 1.2, 0.1)) } : null),
       release: () => {
         held = false;
       },

@@ -39,6 +39,7 @@ import { releaseTag, WISH_COLOR, wishAsItem, type StoreWishlist, type Wish } fro
 import type { AttractTables } from '../lib/arcade';
 import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { CRT_GLASS, loadProp } from '../engine/props';
+import type { Readable } from '../engine/readable';
 import { applyPS1Material } from '../engine/ps1Material';
 import { dressGuideRack, type GuideRack } from './guideRack';
 import { ShelfArt } from '../engine/shelfArt';
@@ -78,7 +79,7 @@ export type InteriorHit =
   // back of house (scene/hall): the door out to the sales floor, the emergency exit, and things with a line
   | { kind: 'hall-door' }
   | { kind: 'emergency-exit' }
-  | { kind: 'note'; label: string; lines: string[]; act?: () => void }
+  | { kind: 'note'; label: string; lines: string[]; act?: () => void; read?: Readable }
   // Madame Poussière: fortune teller cabinet in the Backlog
   | { kind: 'fortune'; act?: () => FortuneStep | void }
   // the Backlog's coin-op viewer: the store shows the sky (the Genre Galaxy)

@@ -9,6 +9,7 @@ import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { cleanLog, dustJars, heightMarks, pizzaSliceLines, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
+import type { Readable, ReadableDraw } from '../engine/readable';
 
 /**
  * Behind EMPLOYEES ONLY: a perfectly normal back of house. A hall, a stockroom on the left, the break
@@ -34,7 +35,7 @@ export type HallHit =
   | { kind: 'item'; item: StoreItem }
   | { kind: 'emergency-exit' }
   | { kind: 'hall-door' }
-  | { kind: 'note'; label: string; lines: string[]; act?: () => void }
+  | { kind: 'note'; label: string; lines: string[]; act?: () => void; read?: Readable }
   | { kind: 'bob' }
   /** The pizza box on the break room table: open it and look down at it as a pie chart. */
   | { kind: 'pizza' }
@@ -522,7 +523,7 @@ export function buildHall(opts: HallOptions): HallStage {
   );
   corkStand.position.set(0, 0.42, 0.02);
   const corkboard = prop('corkboard', -hw + 0.02, 1.08, -7.9, 1.2, 0.84, 0.03, Math.PI / 2, corkStand);
-  const corkTex = canvasTexture(120, 80, (g, w, h) => {
+  const drawCork: ReadableDraw = (g, w, h) => {
     g.clearRect(0, 0, w, h);
     const slip = (x: number, y: number, ww: number, hh: number, bg: string, lines: string[], size = 6) => {
       px(g, 'rgba(0,0,0,.3)', x + 1, y + 1, ww, hh);
@@ -533,14 +534,20 @@ export function buildHall(opts: HallOptions): HallStage {
       g.textAlign = 'left';
       lines.forEach((l, i) => g.fillText(l, x + 3, y + 9 + i * (size + 1)));
     };
-    slip(7, 7, 50, 28, '#f2eedd', ['LOST:', 'MOTIVATION.', 'IF FOUND,', 'KEEP IT.']);
+    slip(7, 5, 50, 33, '#f2eedd', ['LOST:', 'MOTIVATION.', 'IF FOUND,', 'KEEP IT.']);
     slip(63, 9, 50, 26, '#ffd866', ['DUST GRADE', 'THIS MONTH:', `   ${grade}`]);
     slip(10, 42, 100, 30, '#ef5dff', ['STAFF: DO NOT OPEN THE', 'EMERGENCY EXIT. -MGMT', "(it's fine -B)"]);
-  });
+  };
+  const corkTex = canvasTexture(120, 80, drawCork);
   const notes = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 0.72), lam(0xffffff, { map: corkTex, transparent: true, alphaTest: 0.3 }));
   notes.position.set(0, 0.42, 0.04);
   corkboard.add(notes);
-  click(corkboard, note('Corkboard', `(intercom) Dust grade's a ${grade} this month.`, "(intercom) Ignore Bob's note. Don't ignore mine."));
+  click(corkboard, {
+    kind: 'note',
+    label: 'Corkboard',
+    lines: [`(intercom) Dust grade's a ${grade} this month.`, "(intercom) Ignore Bob's note. Don't ignore mine."],
+    read: { title: 'Corkboard', w: 120, h: 80, draw: drawCork, backing: '#b88a5a' },
+  });
 
   // ---- the other notice board: staff notices nobody reads
   const bbStand = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.72), lam(0xb88a5a));
@@ -996,7 +1003,7 @@ export function buildHall(opts: HallOptions): HallStage {
     // the cleaning log, on its clipboard by the door: Clean Score, as the restroom checklist
     {
       const log = cleanLog(inventory, opts.stats?.clean ?? null);
-      const paper = canvasTexture(96, 128, (g, w, h) => {
+      const drawLog: ReadableDraw = (g, w, h) => {
         px(g, '#f2eedd', 0, 0, w, h);
         g.fillStyle = '#c2321e';
         g.font = 'bold 7px monospace';
@@ -1028,7 +1035,8 @@ export function buildHall(opts: HallOptions): HallStage {
         g.fillStyle = '#6a6878';
         g.font = '6px monospace';
         g.fillText(`CLEAN SCORE ${log.total}${log.real ? '' : ' (EST.)'}`, 5, 122);
-      });
+      };
+      const paper = canvasTexture(96, 128, drawLog);
       const cb = new THREE.Group();
       const cbStand = new THREE.Group();
       // built from its base up, like every prop (the prop sits 0.17 down so the board centres on the group)
@@ -1041,16 +1049,13 @@ export function buildHall(opts: HallOptions): HallStage {
       cb.rotation.y = Math.PI / 2;
       scene.add(cb);
       prop('clipboard', 0, -0.17, 0, 0.25, 0.34, 0.02, 0, cbStand, cb);
-      // click it and you lean in to read it, square on (any step backs you out)
-      cb.updateWorldMatrix(true, false);
-      const cbRead = { eye: cb.localToWorld(new THREE.Vector3(0, 0.0, 0.42)), look: cb.localToWorld(new THREE.Vector3(0, -0.015, 0)) };
+      // click it and you pick it up: the log comes up in front of you, big enough to read
+      const cbRead: Readable = { title: 'Restroom cleaning log', w: 96, h: 128, draw: drawLog };
       click(cb, {
         kind: 'note',
         label: 'Cleaning log',
         lines: [`(intercom) Lowest box: ${[...log.rows].sort((x, y) => x.score / x.max - y.score / y.max)[0].label.toLowerCase()}. Bob initialed it anyway.`],
-        act: () => {
-          stageApi.inspecting = cbRead;
-        },
+        read: cbRead,
       });
     }
 
@@ -1289,11 +1294,13 @@ export function buildHall(opts: HallOptions): HallStage {
     block(BREAK.x1 - 0.41, -2.4, 0.82, 1.46);
     click(vend, note('Vending machine', '(intercom) It only takes exact change.', '(intercom) Nobody has had exact change since 2004.'));
 
-    // the water cooler, moved back here off the sales floor: front corner by Employee of the Month, facing
-    // into the room, at its own proportions (0.372 x 0.285 per metre of height)
-    const WC = { h: 1.25, x: BREAK.x1 - 0.27, z: BREAK.z1 - 0.21 };
-    const cooler = prop('watercooler', WC.x, 0, WC.z, WC.h * 0.372, WC.h, WC.h * 0.285, Math.PI, box(0.44, WC.h, 0.34, lam(0xdcd8cc), 0, WC.h / 2, 0));
-    block(WC.x, WC.z, 0.5, 0.4);
+    // the water cooler, moved back here off the sales floor: front corner by Employee of the Month, turned to
+    // face the middle of the room (not the vending machine), at its own proportions (0.372 x 0.285 per metre of
+    // height). Stood a touch off both walls so its corners clear them at the angle.
+    const WC = { h: 1.25, x: BREAK.x1 - 0.34, z: BREAK.z1 - 0.3 };
+    const wcFace = Math.atan2((BREAK.x0 + BREAK.x1) / 2 - WC.x, (BREAK.z0 + BREAK.z1) / 2 - WC.z);
+    const cooler = prop('watercooler', WC.x, 0, WC.z, WC.h * 0.372, WC.h, WC.h * 0.285, wcFace, box(0.44, WC.h, 0.34, lam(0xdcd8cc), 0, WC.h / 2, 0));
+    block(WC.x, WC.z, 0.5, 0.5);
     click(cooler, note('Water cooler', '(intercom) It got moved back here. The gossip followed.', "(intercom) Nobody's changed the jug. Nobody admits to drinking from it."));
 
     // the table, three chairs (one left pulled out), fruit nobody eats, a mug nobody washed

@@ -28,6 +28,9 @@ import { useLibraryImport } from './data/useLibraryImport';
 import AuthModal from '@/components/AuthModal';
 import { BoxBack } from './ui/BoxBack';
 import { WishBack, WishlistPanel } from './ui/WishBack';
+import { ReadPanel } from './ui/ReadPanel';
+import { onSpeech, type Speaker } from './engine/speech';
+import type { Readable } from './engine/readable';
 import { useStoreWishlist, type GetWishlistResponse, type StoreWishlist, type Wish } from './data/useStoreWishlist';
 import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
 import { Catalog } from './ui/Catalog';
@@ -104,7 +107,7 @@ const EGG_LABELS: Record<EggId, string> = {
   bob: 'Bob',
   spinner: 'Strategy guides',
 };
-type Panel = 'none' | 'wishlist' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
+type Panel = 'none' | 'wishlist' | 'read' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -215,12 +218,14 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const [held, setHeld] = useState<Held | null>(null);
   // a wishlisted box in hand (not yours, so it has its own box back)
   const [wish, setWish] = useState<Wish | null>(null);
+  // paper picked up to read (the cleaning log, the corkboard)
+  const [reading, setReading] = useState<Readable | null>(null);
   // pick a game up and the TV puts its trailer on next
   useEffect(() => {
     if (held) api.current?.showOnTv(held.item);
   }, [held]);
   const [panel, setPanel] = useState<Panel>('none');
-  const [speech, setSpeech] = useState<{ lines: string[]; nonce: number }>({ lines: [], nonce: 0 });
+  const [speech, setSpeech] = useState<{ lines: string[]; nonce: number; who: Speaker }>({ lines: [], nonce: 0, who: 'sam' });
   const api = useRef<InteriorStage | null>(null);
   const pizzaSeen = useRef(false);
   const tvSeen = useRef(false);
@@ -232,7 +237,9 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const fortuneAct = useRef<(() => unknown) | null>(null);
   const pizzaAnchors = useCallback(() => api.current?.pizzaAnchors() ?? null, []);
 
-  const say = useCallback((lines: string[]) => setSpeech((s) => ({ lines, nonce: s.nonce + 1 })), []);
+  const say = useCallback((lines: string[], who: Speaker = 'sam') => setSpeech((s) => ({ lines, nonce: s.nonce + 1, who })), []);
+  // Bob, Madame Poussière (and SAM, when she's in the back) speak from their scenes through the same bubble
+  useEffect(() => onSpeech((lines, who) => say(lines, who)), [say]);
 
   // ---- a new member's first visit, from where their account is: no Steam yet → the application at
   // the counter; Steam but nothing imported → their delivery on a pallet inside the door, which
@@ -634,6 +641,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setPanel('galaxy');
       } else if (hit.kind === 'note') {
         hit.act?.();
+        if ('read' in hit && hit.read) {
+          setHeld(null);
+          setReading(hit.read);
+          setPanel('read');
+        }
         if (hit.lines.length) say(hit.lines);
       } else if (hit.kind === 'bargain') {
         setHeld(null);
@@ -784,7 +796,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onSay={say}
           onHit={onHit}
           apiRef={api}
-          inputBlocked={panel === 'ask' || panel === 'tv' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean' || panel === 'options' || panel === 'apply' || panel === 'delivery'}
+          inputBlocked={panel === 'ask' || panel === 'read' || panel === 'tv' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean' || panel === 'options' || panel === 'apply' || panel === 'delivery'}
           overlay={panel === 'catalog' ? 'catalog' : panel !== 'none' || held || wish ? 'panel' : 'none'}
           highScores={highScores}
           libraryStats={libraryStats}
@@ -1067,6 +1079,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             onClose={() => setPanel('none')}
           />
         )}
+        {panel === 'read' && reading && <ReadPanel read={reading} onClose={() => setPanel('none')} />}
         {panel === 'wishlist' && (
           <WishlistPanel
             out={wishlist.out}
@@ -1097,7 +1110,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
       {/* SAM */}
       <div className="pointer-events-none fixed bottom-32 left-3 sm:bottom-16 sm:left-6">
-        <SpeechBubble lines={speech.lines} nonce={speech.nonce} />
+        <SpeechBubble lines={speech.lines} nonce={speech.nonce} who={speech.who} />
       </div>
     </div>
   );

@@ -58,6 +58,8 @@ export class PixelRenderer {
   private raf = 0;
   private last = 0;
   private ro: ResizeObserver | null = null;
+  /** The canvas's shape, for whichever camera is drawing (a stage can swap cameras: sales floor, back of house). */
+  private aspect = 1;
   private rows: number;
   private onVis = () => {
     // Don't accumulate a huge dt while the tab was hidden.
@@ -108,6 +110,12 @@ export class PixelRenderer {
       this.last = now;
       this.stage.update(dt, now / 1000);
       const { scene, camera } = this.stage;
+      // a stage that swapped cameras since the last resize (walking back out of the back of house after the
+      // window changed size) would draw stretched: every camera gets the canvas's shape before it draws
+      if (camera.aspect !== this.aspect) {
+        camera.aspect = this.aspect;
+        camera.updateProjectionMatrix();
+      }
       camera.layers.set(0);
       this.renderer.setRenderTarget(this.target);
       this.renderer.render(scene, camera);
@@ -143,6 +151,7 @@ export class PixelRenderer {
     // look holds from a laptop to a 4K screen instead of always being a third of the window
     const px = Math.max(1, Math.round(buf.y / this.rows));
     this.target.setSize(Math.max(2, Math.round(buf.x / px)), Math.max(2, Math.round(buf.y / px)));
+    this.aspect = w / h;
     if (this.stage) {
       this.stage.camera.aspect = w / h;
       this.stage.camera.updateProjectionMatrix();
