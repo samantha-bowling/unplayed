@@ -229,6 +229,16 @@ function noiseLoop(opts: { gain?: number; freq?: number; q?: number; type?: Biqu
 export const sfx = {
   /** Picker card passing the needle. */
   tick: (pitch = 1) => tone(1400 * pitch, 0.03, { type: 'square', gain: 0.07 }),
+  /** A split-flap board turning over: a dense clatter of little flaps that thins out as the letters land. */
+  flaps: (dur = 1.4) => {
+    const n = Math.round(34 * dur);
+    for (let i = 0; i < n; i++) {
+      // bunched at the start, sparse at the end
+      const at = dur * Math.pow(i / n, 1.7) + Math.random() * 0.012;
+      noise(0.006 + Math.random() * 0.006, { at, gain: 0.05 + Math.random() * 0.05, freq: 2200 + Math.random() * 1800, q: 3 });
+      if (Math.random() < 0.18) noise(0.014, { at: at + 0.004, gain: 0.04, freq: 700, q: 2 });
+    }
+  },
   /** Picker lands: a little rising arpeggio. */
   land: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, { type: 'triangle', gain: 0.16, at: i * 0.07 })),
   /** The bell over the door. */
