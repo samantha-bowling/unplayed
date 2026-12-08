@@ -69,6 +69,8 @@ export function addBacklogToys(o: ToyOptions) {
   const { rooms, rnd } = o;
   const N = rooms.length;
   const toys: Toy[] = [];
+  /** The inchworm's body, for wormNear (empty until it's built). */
+  let wormParts: THREE.Object3D[] = [];
   const ticks: Array<(dt: number, t: number) => void> = [];
   let alive = true;
   const lam = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
@@ -152,6 +154,7 @@ export function addBacklogToys(o: ToyOptions) {
       const along: number[] = [0];
       for (let i = 1; i < parts.length; i++) along.push(along[i - 1] + (parts[i - 1].r + parts[i].r) * 0.75);
       const L = along[along.length - 1] || 0.01;
+      wormParts = parts.map((p) => p.m);
       // its footprint, moved with it, so you walk round it
       const foot: Rect = [0, 0, 0, 0];
       o.obstacles.push(foot);
@@ -733,6 +736,10 @@ export function addBacklogToys(o: ToyOptions) {
 
   return {
     toys,
+    /** Is any part of the inchworm within d of (x, z)? (World x, z.) */
+    wormNear(x: number, z: number, d: number) {
+      return wormParts.some((m) => Math.hypot(m.position.x - x, m.position.z - z) < d);
+    },
     /** How far past the last room's far wall the planetarium reaches. */
     extraDepth,
     /** The planetarium's EXIT, on the floor: walk into it and you're out front. */

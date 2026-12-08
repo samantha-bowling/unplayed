@@ -92,6 +92,8 @@ export function createBackroom(deps: BackroomDeps) {
   let yaw = 0;
   /** The Backlog room you were last in (-1 outside them), so crossing a side door changes the channel. */
   let lastRoom = -1;
+  /** How big you are: 1, or small at an open secret door (Sam: shrink to fit the door). */
+  let shrink = 1;
   let pitch = 0;
   const raycaster = new THREE.Raycaster();
   raycaster.far = 9;
@@ -217,6 +219,7 @@ export function createBackroom(deps: BackroomDeps) {
   let beatWait = 0;
   let beatLastRun = -1;
   let beatCheered = false;
+  const beatGreets = new Map<BobBeat, number>();
   const endBeat = () => {
     if (beat?.prop.parent) beat.prop.parent.remove(beat.prop);
     beat = null;
@@ -372,6 +375,7 @@ export function createBackroom(deps: BackroomDeps) {
   const standUp = () => {
     if (!seat) return;
     pos.set(seat.standX, EYE, seat.standZ);
+    shrink = 1;
     seat = null;
   };
   /** Your number's up: the sign says seven, he buzzes the door. */
@@ -582,7 +586,7 @@ export function createBackroom(deps: BackroomDeps) {
     if (!stage) return true;
     if (bob?.holder.parent === stage.scene && Math.hypot(x - bobAt.x, z - bobAt.y) < 0.45) return true;
     if (visit && Math.hypot(x - sam.position.x, z - sam.position.z) < 0.45) return true;
-    return stage.blocked(x, z, R);
+    return stage.blocked(x, z, R * shrink);
   };
   const hallBlocked = (x: number, z: number) => {
     if (!hall) return true;
@@ -680,6 +684,7 @@ export function createBackroom(deps: BackroomDeps) {
     greeted = false;
     resetPizza();
     pos.set(at.x, EYE, at.z);
+    shrink = 1;
     yaw = at.yaw;
     pitch = -0.03;
     hall.sense(pos.x, pos.z); // the sensor by the door catches you straight away
@@ -706,11 +711,13 @@ export function createBackroom(deps: BackroomDeps) {
         stage.setBelow(down);
         const at = stage.stairsTo(down);
         pos.set(at.x, EYE + at.floor, at.z);
+        shrink = 1;
         yaw = at.yaw;
         pitch = down ? 0.12 : -0.08;
       });
     };
     pos.set(BACKLOG_ENTRY[0], EYE, BACKLOG_ENTRY[1]);
+    shrink = 1;
     yaw = 0; // straight ahead at the Archives door (left) and Bob's reception window (right)
     pitch = -0.04;
     ensureBob();
@@ -953,7 +960,14 @@ export function createBackroom(deps: BackroomDeps) {
       // walking: same speed and keys as the sales floor
       fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
       right.set(-fwd.z, 0, fwd.x);
-      const sp = 2.4 * dt;
+      // next to an open secret door you shrink to fit it; walk away and you grow back
+      {
+        const want = stage.shrinkFor(pos.x, pos.z);
+        const ns = shrink + (want - shrink) * Math.min(1, dt * 3.5);
+        pos.y += (ns - shrink) * EYE;
+        shrink = ns;
+      }
+      const sp = 2.4 * dt * (0.45 + 0.55 * shrink);
       const move = walkStep(walk, fwd, right, sp);
       // a toy that wants your attention (Madame Poussière reading): the view eases over to it;
       // any step breaks away and gives you the view back
@@ -1012,8 +1026,15 @@ export function createBackroom(deps: BackroomDeps) {
       if (bob && bob.holder.visible && !greeted && bobRoom === youRoom && Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 2.6) {
         greeted = true;
         const last = bobRoom === stage.years.length - 1 && bobRoom > 0;
-        const ls = roomLines(stage.years[bobRoom]);
-        say('bob', last ? lastRoomLine : ls[roomLine++ % ls.length]);
+        if (beat?.greet.length) {
+          // a room with a beat: the first time, he says what the room is; then the others in turn
+          const n = beatGreets.get(beat) ?? 0;
+          beatGreets.set(beat, n + 1);
+          say('bob', beat.greet[n % beat.greet.length]);
+        } else {
+          const ls = roomLines(stage.years[bobRoom]);
+          say('bob', last ? lastRoomLine : ls[roomLine++ % ls.length]);
+        }
         bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
         bobNext = 5;
         if (beat) {
