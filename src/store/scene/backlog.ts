@@ -15,6 +15,7 @@ import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary } from './greatLibrary';
+import { envelopeBackTex, envelopeFrontTex, postmarkWallTex, sheetFor, stampSheetTex } from './mailroomArt';
 
 /**
  * The Backlog (Phase 2 Architecture):
@@ -2177,6 +2178,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       addOBB(wx, wz, hw, hd, ang + ry, bigOnly);
     };
     const L = (hex: number, extra: THREE.MeshLambertMaterialParameters = {}) => lam(fc(hex, f), extra);
+    // the mail room's walls are one giant sheet of stamps (Sam: mural B); the room's blue shows through the perforations
+    const stampSheet = def.id === 'free' ? stampSheetTex('#' + new THREE.Color(M.wall).getHexString()) : null;
+    /** The room's wall paint for a w x h patch: plain, or the stamp sheet sized to it. */
+    const wallPaint = (w: number, h: number) => (stampSheet ? L(0xffffff, { map: sheetFor(stampSheet, w, h) }) : L(M.wall));
     const glow = (hex: number) => new THREE.MeshBasicMaterial({ color: fc(hex, f * 0.5), fog: false });
     /**
      * One of Sam's models in place of a code-built stand-in: sized to w x h x d (or to height h,
@@ -2263,7 +2268,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const [wx, wz] = at((rA + rB) / 2);
         if (wainsHex === null) add(planeGeo(len, WEDGE_H), L(wallHex), wx, WEDGE_H / 2, wz, ry);
         else {
-          add(planeGeo(len, WEDGE_H - WAINSCOT), L(wallHex), wx, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, wz, ry);
+          add(planeGeo(len, WEDGE_H - WAINSCOT), wallHex === M.wall ? wallPaint(len, WEDGE_H - WAINSCOT) : L(wallHex), wx, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, wz, ry);
           add(planeGeo(len, WAINSCOT), L(wainsHex), wx, WAINSCOT / 2, wz, ry);
         }
       };
@@ -2271,7 +2276,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       seg(d1, rMid, M.wall, M.wains);
       seg(rMid, R_OUT, M.wall, M.wains);
       const [mx, mz] = at(R_RING);
-      add(planeGeo(d1 - d0, WEDGE_H - 2.15), L(M.wall), mx, 2.15 + (WEDGE_H - 2.15) / 2, mz, ry);
+      add(planeGeo(d1 - d0, WEDGE_H - 2.15), wallPaint(d1 - d0, WEDGE_H - 2.15), mx, 2.15 + (WEDGE_H - 2.15) / 2, mz, ry);
       // every side door is a TV set full of static (Sam): walk through and the channel changes.
       // The two that fold across the Rotunda say so under the name.
       const next = (ri + (sd < 0 ? 1 : N - 1)) % N;
@@ -2634,7 +2639,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const g = group(at[0], at[1], at[2], Math.PI);
       box(BW + 0.14, BW * (cv.height / cv.width) + 0.14, 0.1, L(0x1c1c22), 0, 0, -0.06, 0, g);
       add(planeGeo(BW, BW * (cv.height / cv.width)), new THREE.MeshBasicMaterial({ map: tex, fog: false }), 0, 0, 0, 0, g);
-      if (opts.hang !== false) [-1.7, 1.7].forEach((x) => box(0.03, WEDGE_H - at[1] - 0.4, 0.03, L(0x3a3a3a), x, (WEDGE_H - at[1]) / 2 + 0.2, -0.06, 0, g));
+      if (opts.hang !== false) [-BW * 0.4, BW * 0.4].forEach((x) => box(0.03, WEDGE_H - at[1] - 0.4, 0.03, L(0x3a3a3a), x, (WEDGE_H - at[1]) / 2 + 0.2, -0.06, 0, g));
       const flapTo = (next: string[]) => {
         target = next.map(pad);
         // each cell spins a while, left to right, then lands
@@ -2824,7 +2829,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
       const rail = new THREE.CatmullRomCurve3(
         [
-          V(0, 4.25, MZ + 0.35), V(0, 4.25, MZ - 0.35), V(0, 4.85, FZ - 0.4), V(-2.6, 4.5, 21.3), V(-4.2, 3.2, 20.6), V(-4.5, 2.05, 19.8), V(-4.3, 2.05, 18.9),
+          V(0, 4.25, MZ + 0.35), V(-0.5, 4.25, MZ - 0.3), V(-1.5, 4.85, MZ - 0.5), V(-2.6, 4.5, 21.3), V(-4.2, 3.2, 20.6), V(-4.5, 2.05, 19.8), V(-4.3, 2.05, 18.9),
           V(-4.0, 3.6, 18.2), V(-5.6, 4.5, 16.6), V(-4.4, 4.6, 14.7), V(4.4, 4.6, 14.7), V(5.6, 4.5, 16.6), V(4.0, 3.6, 18.2),
           V(4.3, 2.05, 18.9), V(4.5, 2.05, 19.8), V(4.2, 3.2, 20.6), V(5.6, 3.0, 22.8), V(6.2, 2.1, 24.2), V(5.4, 2.05, 25.8),
           V(3.4, 3.6, 26.4), V(3.0, 4.6, 23.0), V(2.4, 4.3, 19.4), V(-2.4, 3.9, 17.6), V(2.2, 3.9, 16.2), V(-1.0, 4.6, 15.4),
@@ -3103,23 +3108,105 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       [-1, 1].forEach((sd) => [16.8, 18.65, 20.5, 22.35, 24.2].forEach((z) => cab(sd * (z * T8 - 0.22 / Math.cos(Math.PI / 8)), z, inward(sd))));
       // a pair of drop boxes by the way in
       // the drop boxes start the machine: post a letter and the whole room runs, then a game turns up on the pedestal
-      const dropBoxes = group(-2.9, 0, SHOP_Z + 0.55, 0);
-      dress('mailbox', dropBoxes, [1.43, 1.15, 0.5], [0, 0, 0], 0, [], { uniform: true });
-      add(boxGeo(1.5, 1.25, 0.6), new THREE.MeshBasicMaterial({ visible: false }), 0, 0.62, 0, 0, dropBoxes);
-      block(-2.9, SHOP_Z + 0.55, 0.74, 0.27);
-      pedGate.on = true;
-      // THE BUTTON (Sam's): big, green, by the way in. It starts the machine too.
-      const bigButton = group(2.6, 0, 13.65, -0.35);
+      // eight drop boxes, four either side of the door, each painted its own colour (Sam). Her model (one box of
+      // her pair) has its arch on the sides (Sam's photo of a real one: the arch is the side profile), and its +x
+      // face is the front (the top of it is set back for the chute), so it's turned a quarter to face the room.
+      // Its texture is dark navy, so each one's texture is repainted in its colour, keeping the shading.
+      const dropBoxes = group(0, 0, 0, 0);
       {
-        const stand = box(1.2, 1.0, 1.1, L(0x7a7e88), 0, 0.5, 0, 0, bigButton);
-        dress('bigbutton', bigButton, [1.33, 1.0, 1.2], [0, 0, 0], 0, [stand], { uniform: true });
-        block(2.6, 13.65, 0.68, 0.62, -0.35);
+        const DZ = SHOP_Z + 0.12 + 0.31;
+        const paint = (wrap: THREE.Object3D, hex: number) =>
+          wrap.traverse((o) => {
+            const mesh = o as THREE.Mesh;
+            const src = mesh.isMesh ? (mesh.material as THREE.MeshLambertMaterial) : null;
+            const img = src?.map?.image as CanvasImageSource & { width: number; height: number } | undefined;
+            if (!src || !img) return;
+            const cv = document.createElement('canvas');
+            cv.width = img.width;
+            cv.height = img.height;
+            const g = cv.getContext('2d')!;
+            g.drawImage(img, 0, 0);
+            const d = g.getImageData(0, 0, cv.width, cv.height);
+            let mean = 0;
+            for (let i = 0; i < d.data.length; i += 4) mean += d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11;
+            mean = Math.max(1, mean / (d.data.length / 4));
+            // the swatch in sRGB, as the texture is (THREE.Color would hand back linear values)
+            const c = { r: ((hex >> 16) & 255) / 255, g: ((hex >> 8) & 255) / 255, b: (hex & 255) / 255 };
+            for (let i = 0; i < d.data.length; i += 4) {
+              const lum = (d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11) / mean;
+              const k = Math.min(1.2, Math.max(0.45, 0.95 + 0.3 * (lum - 1)));
+              d.data[i] = Math.min(255, c.r * 255 * k);
+              d.data[i + 1] = Math.min(255, c.g * 255 * k);
+              d.data[i + 2] = Math.min(255, c.b * 255 * k);
+            }
+            g.putImageData(d, 0, 0);
+            const tex = new THREE.CanvasTexture(cv);
+            tex.flipY = src.map!.flipY;
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.magFilter = src.map!.magFilter;
+            tex.minFilter = THREE.NearestFilter;
+            tex.generateMipmaps = false;
+            const m = src.clone();
+            m.map = tex;
+            mesh.material = m;
+          });
+        const colours = [0xff8ac6, 0xffd23f, 0x6fe0c4, 0xb48cff, 0xff7a5a, 0x5ab8f0, 0xa8e05a, 0xffa040];
+        [-3.9, -3.25, -2.6, -1.95, 1.95, 2.6, 3.25, 3.9].forEach((x, k) => {
+          const stand = box(0.5, 1.15, 0.58, L(colours[k]), x, 0.575, DZ, 0, dropBoxes);
+          dress('dropbox', dropBoxes, [0.58, 1.15, 0.5], [x, 0, DZ], -Math.PI / 2, [stand], { uniform: true, onModel: (w) => paint(w, colours[k]) });
+          add(boxGeo(0.56, 1.25, 0.64), new THREE.MeshBasicMaterial({ visible: false }), x, 0.62, DZ, 0, dropBoxes);
+        });
+        [-1, 1].forEach((sd) => block(sd * 2.925, DZ, 1.25, 0.3));
       }
-      // the mail worm (Sam's), by the drop boxes, keeping an eye on the door
+      pedGate.on = true;
+      // the mail worm (Sam's) has burst through the front wall over the drop boxes, and the postmark's
+      // cancellation lines sweep out of its hole right across the wall over the door (Sam: front wall mural C,
+      // the stamps stay on the sides)
       {
-        const stand = box(1.2, 1.5, 0.6, L(0xff7ac8), -4.7, 0.75, 13.75, 0.55);
-        dress('mailworm', room, [1.79, 1.6, 0.67], [-4.7, 0, 13.75], 0.55, [stand], { uniform: true });
-        block(-4.7, 13.75, 0.85, 0.4, 0.55);
+        const WX = -3.75;
+        // the worm and its hole sit 0.4 m lower than the mural's lines start (Sam), still clear of the drop boxes
+        const WY = 1.95;
+        const WZ = SHOP_Z + 0.12;
+        const ragged = (cx: number, cy: number, rx: number, ry: number, n: number, jag: number) => {
+          const sh = new THREE.Shape();
+          for (let i = 0; i <= n; i++) {
+            const a = (i / n) * Math.PI * 2;
+            const k = 1 + (i % 2 ? -jag : jag * 0.4) + (rnd() - 0.5) * jag;
+            const x = cx + Math.cos(a) * rx * k;
+            const y = cy + Math.sin(a) * ry * k;
+            if (i === 0) sh.moveTo(x, y);
+            else sh.lineTo(x, y);
+          }
+          return new THREE.ShapeGeometry(sh);
+        };
+        // broken plaster round the hole, then the dark inside
+        add(ragged(WX, WY + 0.8, 1.15, 0.95, 26, 0.14), L(0xfff0d8), 0, 0, WZ + 0.004);
+        add(ragged(WX, WY + 0.8, 1.0, 0.82, 22, 0.1), L(0x2a1e14), 0, 0, WZ + 0.008);
+        const stand = box(1.6, 1.4, 0.6, L(0xff7ac8), WX, WY + 0.7, WZ + 0.32, 0);
+        dress('mailworm', room, [1.79, 1.6, 0.67], [WX, WY, WZ + 0.34], 0, [stand], { uniform: true });
+        // the front wall's mural (Sam: C, postmark swoosh), one canvas over the whole wall with the door cut out
+        const fw = halfAt(SHOP_Z) * 2;
+        const T = 0.16;
+        const wallShape = new THREE.Shape();
+        wallShape.moveTo(-fw / 2, 0);
+        wallShape.lineTo(fw / 2, 0);
+        wallShape.lineTo(fw / 2, WEDGE_H);
+        wallShape.lineTo(-fw / 2, WEDGE_H);
+        wallShape.closePath();
+        const doorHole = new THREE.Path();
+        const dw = DOOR_SIZE.free[0] / 2 + T;
+        const dh = DOOR_SIZE.free[1] + T;
+        doorHole.moveTo(-dw, 0);
+        doorHole.lineTo(-dw, dh);
+        doorHole.lineTo(dw, dh);
+        doorHole.lineTo(dw, 0);
+        doorHole.closePath();
+        wallShape.holes.push(doorHole);
+        const mural = postmarkWallTex(fw, WEDGE_H, WX, WY + 1.2, dw, dh);
+        // ShapeGeometry's UVs are its x, y in metres: map x -fw/2..fw/2 and y 0..H onto the canvas
+        mural.repeat.set(1 / fw, 1 / WEDGE_H);
+        mural.offset.set(0.5, 0);
+        add(new THREE.ShapeGeometry(wallShape), L(0xffffff, { map: mural }), 0, 0, WZ + 0.002);
       }
       // rolling mail carts (the return cart, painted for the post), loaded
       ([
@@ -3439,7 +3526,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const z = 13.4 + rnd() * 13;
           const hw = halfAt(z) - 0.7;
           const p = new THREE.Vector3((rnd() * 2 - 1) * hw, 4.15 + rnd() * 0.55, z);
-          if (!clear(p) || planes.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.9) || (Math.abs(p.z - 21.6) < 0.9 && Math.abs(p.x) < 2.6)) continue;
+          if (!clear(p) || planes.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.9) || (Math.abs(p.z - 21.6) < 0.9 && Math.abs(p.x) < 2.0)) continue;
           planes.push({ x: p.x, y: p.y, z: p.z, yaw: rnd() * 6.28, ph: rnd() * 6.28, spin: (rnd() < 0.5 ? -1 : 1) * (2 + rnd() * 3), a: 0 });
         }
         const planeInst = new THREE.InstancedMesh(planeGeo3, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6a6a6a, side: THREE.DoubleSide }), planes.length);
@@ -3592,11 +3679,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       let pressT = 0;
       let given: StoreItem | undefined;
       const binBase = binSign.position.y;
-      let buttonT = -1;
       // the room's split-flap board (see flapBoard): FREE, NEVER OPENED / how many. It flaps to NOW SORTING
       // while a run goes, and then names what it sent you.
       const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
-      const mailBoard = flapBoard(purposeRows(), [0, 3.65, 21.6]);
+      // narrower than the others, so the belt's last bend past its end (x −2.3 here) clears it
+      const mailBoard = flapBoard(purposeRows(), [0, 3.6, 21.6], { width: 3.2 });
       let lastRunFlap = -1;
       const tickFlaps = (r: number) => {
         if (r >= 0 && lastRunFlap < 0) mailBoard.flapTo([WHY_ROOMS[ri].name, 'NOW SORTING. STAND BY', `${items.length} PIECES OF MAIL`]);
@@ -3610,14 +3697,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         sfx.whirr();
       };
       heroToys.push({ obj: dropBoxes, hit: { kind: 'note', label: 'Post a letter', lines: [] }, act: startRun });
-      heroToys.push({
-        obj: bigButton,
-        hit: { kind: 'note', label: 'The button', lines: [] },
-        act: () => {
-          buttonT = 0;
-          startRun();
-        },
-      });
       pedGate.start = startRun;
       // Bob's beat: round the front of the room with a sack of post over his shoulder
       {
@@ -3673,12 +3752,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           if (v > 0) pressT += d0 * (1 + v);
           ram.position.y = 0.45 - Math.max(0, Math.sin(pressT * 4)) * 0.3;
           tickFlaps(r);
-          if (buttonT >= 0) {
-            buttonT += d0;
-            // pressed in, and back up
-            bigButton.scale.y = 1 - Math.sin(Math.min(1, buttonT / 0.35) * Math.PI) * 0.18;
-            if (buttonT > 0.35) buttonT = -1;
-          }
           // the hopper shakes as the post lands in it; the eyes roll while the machine runs
           hopper.position.x = r >= 1.4 && r < 2.4 ? Math.sin((r - 1.4) * 40) * 0.05 * (2.4 - r) : 0;
           binSign.position.y = binBase + (r >= 8.6 && r < 9.0 ? Math.sin(((r - 8.6) / 0.4) * Math.PI) * 0.08 : 0);
@@ -3973,7 +4046,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const [OPEN_W, OPEN_H] = DOOR_SIZE[def.id];
     const sideW = wHalf - OPEN_W / 2;
     const shopHex = new THREE.Color(signStyle[0]).getHex();
-    const partFace = [L(M.wall), L(M.wall), L(M.wall), L(M.wall), L(M.wall), L(shopHex)];
+    const wallM = L(M.wall);
+    // the mail room's face is its own blue, so the letter door sits on it plain
+    const shopM = L(def.id === 'free' ? M.wall : shopHex);
+    // the front wall stays the room's plain paint (the mail room's stamps are on the side walls only, Sam)
+    const partFace = [wallM, wallM, wallM, wallM, wallM, shopM];
     [-1, 1].forEach((sd) => {
       box(sideW, WEDGE_H, 0.24, partFace, sd * (OPEN_W / 2 + sideW / 2), WEDGE_H / 2, SHOP_Z);
       block(sd * (OPEN_W / 2 + sideW / 2), SHOP_Z, sideW / 2, 0.14);
@@ -4063,33 +4140,20 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         });
       roomTicks.push({ room, tick: (_dt, t) => (inner.rotation.y = t * 0.45) });
     } else if (def.id === 'free') {
-      // Meow Wolf, mail room: the shop front is a giant brass letterbox. Its flap lifts as you come up to it
-      // and you walk in through the slot like a letter.
-      const brass = L(0xd8b050);
+      // Meow Wolf, mail room: the shop front is a giant letterbox and its flap is a letter (Sam: make the door
+      // look like a letter). Addressed and stamped on the Rotunda side, sealed on the room side; it lifts as you
+      // come up to it and you walk in through the slot like a letter. Navy jambs, nothing else round it (Sam: less busy).
+      const brass = L(0x1f3f8a);
       const T = 0.16;
       box(OPEN_W + 2 * T, T, 0.34, brass, 0, OPEN_H + T / 2, SHOP_Z);
       box(OPEN_W + 2 * T, 0.06, 0.34, brass, 0, 0.03, SHOP_Z);
       [-1, 1].forEach((sd) => box(T, OPEN_H + T, 0.34, brass, sd * (OPEN_W / 2 + T / 2), (OPEN_H + T) / 2, SHOP_Z));
-      // the big plate round it, and the word on it, on the Rotunda side
-      const brassPlate = new THREE.Shape();
-      brassPlate.moveTo(-OPEN_W / 2 - 0.7, 0);
-      brassPlate.lineTo(OPEN_W / 2 + 0.7, 0);
-      brassPlate.lineTo(OPEN_W / 2 + 0.7, OPEN_H + 1.2);
-      brassPlate.lineTo(-OPEN_W / 2 - 0.7, OPEN_H + 1.2);
-      brassPlate.closePath();
-      const slot = new THREE.Path();
-      slot.moveTo(-OPEN_W / 2, 0);
-      slot.lineTo(-OPEN_W / 2, OPEN_H);
-      slot.lineTo(OPEN_W / 2, OPEN_H);
-      slot.lineTo(OPEN_W / 2, 0);
-      slot.closePath();
-      brassPlate.holes.push(slot);
-      add(new THREE.ShapeGeometry(brassPlate), L(0xc8a040, { side: THREE.DoubleSide }), 0, 0, SHOP_Z - 0.125);
-      const letters = signTex(['LETTERS'], '#c8a040', '#5a3a10', 192, 32, 24);
-      add(planeGeo(1.8, 0.3), new THREE.MeshBasicMaterial({ map: letters, fog: false }), 0, OPEN_H + 0.55, SHOP_Z - 0.13, Math.PI);
       const flapPivot = group(0, OPEN_H, SHOP_Z + 0.16, 0);
-      box(OPEN_W - 0.04, OPEN_H - 0.04, 0.05, brass, 0, -(OPEN_H - 0.04) / 2, 0, 0, flapPivot);
-      add(planeGeo(1.2, 0.22), new THREE.MeshBasicMaterial({ map: signTex(['PUSH'], '#d8b050', '#5a3a10', 96, 18, 14), fog: false }), 0, -1.4, -0.03, Math.PI, flapPivot);
+      {
+        const paper = L(0xfbf6ea);
+        const front = envelopeFrontTex(def.name.toUpperCase(), roman(ri + 1));
+        box(OPEN_W - 0.04, OPEN_H - 0.04, 0.05, [paper, paper, paper, paper, L(0xffffff, { map: envelopeBackTex() }), L(0xffffff, { map: front })], 0, -(OPEN_H - 0.04) / 2, 0, 0, flapPivot);
+      }
       let flapT = 0;
       const ca = Math.cos(ang);
       const sa = Math.sin(ang);
@@ -4533,6 +4597,37 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         // the empty pedestal starts the machine too, so nobody is stuck wondering
         const pedToy: (typeof heroToys)[number] = { obj: standGroup, hit: { kind: 'note', label: 'Post a letter', lines: [] }, act: () => pedGate.start?.() };
         let popT = -1;
+        // Sam's big green button on a ledge at the front of the pedestal: press it and the room runs. It sits
+        // below the spinning game, so it stays put for every run after the first.
+        const pedButton = new THREE.Group();
+        pedButton.position.set(0, 0.7, 0.3);
+        standGroup.add(pedButton);
+        box(0.34, 0.05, 0.24, plinth, 0, -0.025, 0, 0, pedButton);
+        const cap = new THREE.Group();
+        pedButton.add(cap);
+        dress('bigbutton', cap, [0.27, 0.2, 0.24], [0, 0, 0], 0, [box(0.24, 0.16, 0.2, L(0x3cc46a), 0, 0.08, 0, 0, cap)], { uniform: true });
+        let pushT = -1;
+        heroToys.push({
+          obj: pedButton,
+          hit: { kind: 'note', label: 'The button', lines: [] },
+          act: () => {
+            pushT = 0;
+            sfx.blip();
+            pedGate.start?.();
+          },
+        });
+        roomTicks.push({
+          room,
+          tick: (dt) => {
+            if (pushT < 0) return;
+            pushT += Math.min(dt, 0.1);
+            cap.scale.y = 1 - Math.sin(Math.min(1, pushT / 0.35) * Math.PI) * 0.25;
+            if (pushT > 0.35) {
+              cap.scale.y = 1;
+              pushT = -1;
+            }
+          },
+        });
         pedGate.reveal = (item) => {
           if (item !== hit.item) {
             const next = gameBox(item, 0, 0, 0, 0, 1.85, standGroup);
