@@ -406,7 +406,7 @@ export function createBackroom(deps: BackroomDeps) {
             bob.holder.visible = false;
             showWhenSafe = true;
             desk = 'sitting';
-            deskT = 3;
+            deskT = 2.5; // just before the window opens (2.6), so it still slides open before the ticket
           }
           return;
         }
