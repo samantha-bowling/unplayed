@@ -823,24 +823,24 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             </button>
           )}
           {isDemo && <span className="border-2 border-black bg-unplayed-amber px-2 py-0.5 font-mono text-[10px] uppercase text-black">Demo stock</span>}
+          {canGame && !forcedMode && (
+            <div role="group" aria-label="Store mode" className="pointer-events-auto flex border-2 border-black font-vt text-lg uppercase leading-none shadow-[3px_3px_0_#000]">
+              {(['game', 'lite'] as const).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => {
+                    setMode(m);
+                    setPanel('none');
+                  }}
+                  aria-pressed={mode === m}
+                  className={`px-2 py-0.5 ${mode === m ? 'bg-unplayed-mint text-black' : 'bg-[#1b1c22] text-[#f6f3ea] hover:bg-black'}`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        {canGame && !forcedMode && (
-          <div role="group" aria-label="Store mode" className="pointer-events-auto flex border-2 border-black font-vt text-lg uppercase leading-none shadow-[3px_3px_0_#000]">
-            {(['game', 'lite'] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => {
-                  setMode(m);
-                  setPanel('none');
-                }}
-                aria-pressed={mode === m}
-                className={`px-2 py-0.5 ${mode === m ? 'bg-unplayed-mint text-black' : 'bg-[#1b1c22] text-[#f6f3ea] hover:bg-black'}`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {importer.phase === 'running' && !importer.quiet && mode === 'game' && (
@@ -1556,7 +1556,8 @@ function GameCanvas({
       )}
       {padOn && <style>{'[data-store-panels] :is(button, a, input, [tabindex]):focus { outline: 3px solid #ffd866; outline-offset: 2px; }'}</style>}
 
-      <div className="pointer-events-auto absolute right-3 top-14 flex max-w-[60vw] items-center gap-2">
+      {/* the top row's right end: lines up with ◀ Back / ◀ Leave on the left */}
+      <div className="pointer-events-auto absolute right-3 top-3 flex max-w-[60vw] items-center gap-2">
         {track && !muted && (
           <span className="hidden truncate border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-[10px] uppercase text-[#f6f3ea] sm:block" title={`${track.title} by ${track.artist}. ${track.license}.`}>
             ♪ {track.title} · {track.artist}
