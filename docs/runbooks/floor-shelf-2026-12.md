@@ -1,3 +1,5 @@
+> **Being replaced (2026-12-08):** the shelf moves to Steam ratings instead of Metacritic; see `floor-shelf-ratings-2026-12.md`.
+
 # Runbook: Tonight's Pick on the front page, from the floor's shelf (December 2026)
 
 The signed-out front page now has the real Tonight's Pick (board *FrontPicker*, option B): the same picker members get, drawing from **the floor's shelf**, the games members own most and have opened least. A signed-out visitor can't read `user_games`, so the shelf is worked out by the database and handed out as game facts and counts only, never who owns what.
