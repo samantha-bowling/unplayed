@@ -1,0 +1,1867 @@
+import * as THREE from 'three';
+import { loadProp } from '../engine/props';
+import { canvasTexture } from '../engine/textures';
+import { sfx } from '../engine/sfx';
+import { createClerk, SAM_MODEL_URL, type ClerkController } from './clerkRig';
+import type { Toy, ToyHit } from './backlogToys';
+import { loadLibrary, type LibBook, type LibraryPlan, type LibrarySource, type PickKind } from '../data/library';
+import { sectionColor, sectionShort, shelfHash, shelfMark, whereSaid, type ShelfKind, type ShelfLevel } from '../lib/greatLibrary';
+
+/**
+ * The Great Unplayed Library: past the Rotunda's north door, a short marble anteroom, then a grand old
+ * library holding every game in the catalogue (data/library.ts). SAM sits at the librarian's desk inside
+ * the arch and recommends what you don't own; genre sections run front to back in numbered bays, A–Z in
+ * each; a gallery wraps the walls and the back, up four spiral stairs, with rolling ladders. The way out
+ * is a bookcase at the back: pull the glowing spine and it sinks into the wall and slides aside.
+ *
+ * Everything here is in the library's own frame: x across, the library runs toward -z from its front
+ * wall at z ~ 0.6, the anteroom in front of it (+z) up to the Rotunda's wall. backlog.ts places the
+ * group, asks `claims` / `blocked` for collision there, and calls `focus` and `update`.
+ */
+
+// ---- the room's measurements (metres) ----
+const HW = 7; // half width
+const RH = 0.4; // wall-case shelf pitch
+const ROWS = 11;
+const LO = 0.1; // lower wall cases' base
+const HI = 4.95; // gallery wall cases' base
+const WX = 6.86; // wall cases' centre line
+const FRONT = 8.5; // the desk bays
+const PITCH = 2.3; // stack spacing
+const NST = 4; // stacks per side
+const SD = 0.7; // stack depth
+const SLEN = 4.7; // stack length
+const SX = 1.95; // stacks start this far out from the middle
+const SROWS = 10;
+const SRH = 0.42;
+const GAL = 4.8; // the gallery floor's middle
+const GTOP = 4.9; // the gallery floor you stand on
+const EYE = 1.6;
+const FRONT_Z = 0.6; // the front wall (the anteroom side is at 0.75)
+/** The anteroom, from the library's front wall to the Rotunda's wall (outer face). */
+export const LIBRARY_ANTEROOM_D = 5.4;
+const ANTE_Z1 = 0.75 + LIBRARY_ANTEROOM_D;
+const ANTE_HW = 3.5;
+const ANTE_H = 7.6;
+const ARCH_HALF = 2.6;
+/** Half the Rotunda door's opening (it's the grand doors': 1.3). */
+const DOOR_HALF = 1.3;
+/** A spine's average width plus its gap: how many books a metre holds. */
+const PER_M = 1 / 0.0615;
+
+type Run = {
+  g: THREE.Group;
+  len: number;
+  rows: number;
+  rh: number;
+  two: boolean;
+  d: number;
+  bay: number;
+  ord: number;
+  side: -1 | 0 | 1;
+  level: ShelfLevel;
+  kind: ShelfKind;
+  x: number;
+  z: number;
+  /** First and last shelf place in it (-1: none), filled as the books go on. */
+  first: number;
+  last: number;
+  /** Per face and row: the first book's place and where each book's left edge sits (run-local x). */
+  slots: Array<Array<{ first: number; xs: number[] }>>;
+};
+
+export interface LibrarySpot {
+  pos: number;
+  /** The book's middle, world space. */
+  at: THREE.Vector3;
+  section: string;
+  bay: number;
+  row: number;
+  kind: ShelfKind;
+  level: ShelfLevel;
+  side: -1 | 1;
+  /** "RPG · Bay 6 · stack, shelf 10" */
+  mark: string;
+  /** "bay 6, in the stacks" */
+  said: string;
+  /** A ladder can bring it down (gallery wall cases only). */
+  fetchable: boolean;
+}
+
+export interface LibrarySection {
+  name: string;
+  color: string;
+  first: number;
+  bays: [number, number];
+}
+
+/** What the HUD drives: SAM's prompts, the card, the directory. */
+export interface LibraryControls {
+  readonly ready: boolean;
+  readonly plan: LibraryPlan | null;
+  sections(): LibrarySection[];
+  spot(pos: number): LibrarySpot | null;
+  book(pos: number): Promise<LibBook | null>;
+  search(query: string): Promise<LibBook[]>;
+  picks(kind: PickKind, section?: string): Promise<LibBook[]>;
+  owns(id: number): boolean;
+  /** Light a spine up (null: none). */
+  glow(pos: number | null): void;
+  /** Walk you there (stairs and all), then `then`. */
+  walkTo(pos: number, then?: () => void): void;
+  /** Ride the nearest gallery ladder to it, then `then`. False if it isn't on a gallery wall. */
+  fetch(pos: number, then?: () => void): boolean;
+  /** Turn to face SAM at the desk (talking) or let the view go. */
+  talking(on: boolean): void;
+  /** Called when you walk off mid-conversation (any step breaks it). */
+  onWalkAway: (() => void) | null;
+}
+
+export interface DriveFrame {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+}
+
+export interface GreatLibrary {
+  group: THREE.Group;
+  toys: Toy[];
+  controls: LibraryControls;
+  /** Walk into this at the open bookcase and you're out front. World x, z. */
+  exitPoint: THREE.Vector2;
+  /** Is (x, z) (world) the library's to answer for (anteroom and hall)? */
+  claims(x: number, z: number): boolean;
+  blocked(x: number, z: number, r: number): boolean;
+  /** You've moved: true while you're inside (it sets the fog and the light). */
+  focus(x: number, z: number, env: { fog: THREE.Fog; background: THREE.Color; pool: THREE.PointLight }): boolean;
+  update(dt: number, t: number): void;
+  /** A scripted move in progress (walking you to a shelf, the stairs, a ladder): where you are this frame. */
+  drive(dt: number, interrupt: boolean): DriveFrame | null;
+  dispose(): void;
+}
+
+export interface GreatLibraryOptions {
+  /** Where the library's own (0, 0, 0) goes, world space. */
+  origin: THREE.Vector3;
+  /** The Rotunda door's state, 0 shut .. 1 open. */
+  doorOpen: () => number;
+  /** Your Steam app ids (SAM only recommends what you don't have). */
+  owned: (id: number) => boolean;
+  /** Skip the database (previews): the made-up catalogue. */
+  sample?: boolean;
+  reduce?: boolean;
+  /** Its clickable things arrive once the shelves are up: hand each to the stage. */
+  addToy?: (t: Toy) => void;
+}
+
+// ---- small helpers ----
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const ease = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+const smooth = (k: number) => k * k * (3 - 2 * k);
+const lam = (color: string, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
+const basic = (color: string) => new THREE.MeshBasicMaterial({ color });
+
+/** Sam's library models, shrunk (public/models/library). */
+const MODELS = {
+  desk: 'librariandesk',
+  catalog: 'librarycatalog',
+  samChair: 'samslibrarydeskchair',
+  chair: 'librarychair',
+  table: 'librarydesk',
+  square: 'librarydesksquare',
+  armchair: 'greenleatherchairarms',
+  lamp: 'vintagegreendesklab',
+  globe: 'globe',
+  stair: 'spiralstaircase',
+  ladder: 'libraryladder',
+  chandelier: 'chandelier1-lit',
+  sconce: 'wallsconce-lit',
+} as const;
+type ModelKey = keyof typeof MODELS;
+/** A model, flattened to one mesh in its own space, measured. */
+type Shape = { geo: THREE.BufferGeometry; mat: THREE.Material; box: THREE.Box3 };
+/** How to stand a model: bottom-centre at (x, y, z), sized by height, width or depth (hw: a different width). */
+type Put = { h?: number; w?: number; d?: number; hw?: number; x?: number; y?: number; z?: number; ry?: number; mx?: boolean };
+
+function loadShape(key: ModelKey, glow = 0): Promise<Shape | null> {
+  return loadProp(`${import.meta.env.BASE_URL}models/library/${MODELS[key]}.glb`, { tint: 0xeee6da, snapRes: 0 }).then((holder) => {
+    if (!holder) return null;
+    holder.updateMatrixWorld(true);
+    let mesh: THREE.Mesh | null = null;
+    holder.traverse((o) => {
+      if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh;
+    });
+    if (!mesh) return null;
+    const m = mesh as THREE.Mesh;
+    const geo = m.geometry.clone().applyMatrix4(m.matrixWorld);
+    geo.computeBoundingBox();
+    const mat = m.material as THREE.MeshLambertMaterial;
+    if (glow && mat.map) {
+      // the candles and bulbs: the model's own colours, lit from inside
+      mat.emissive = new THREE.Color(0xffd9a0);
+      mat.emissiveMap = mat.map;
+      mat.emissiveIntensity = glow;
+    }
+    return { geo, mat, box: geo.boundingBox!.clone() };
+  });
+}
+
+/** The matrix that stands a shape the way `Put` says. */
+function putMatrix(s: Shape, o: Put): THREE.Matrix4 {
+  const size = s.box.getSize(new THREE.Vector3());
+  const c = s.box.getCenter(new THREE.Vector3());
+  const sc = o.h ? o.h / size.y : o.w ? o.w / size.x : (o.d ?? 1) / size.z;
+  const sxz = o.hw ? o.hw / size.x : sc;
+  const m = new THREE.Matrix4().makeTranslation(-c.x, -s.box.min.y, -c.z);
+  m.premultiply(new THREE.Matrix4().makeScale(o.mx ? -sxz : sxz, sc, sxz));
+  m.premultiply(new THREE.Matrix4().makeRotationY(o.ry ?? 0));
+  m.premultiply(new THREE.Matrix4().makeTranslation(o.x ?? 0, o.y ?? 0, o.z ?? 0));
+  return m;
+}
+
+/** Brass plaque, engraved (bay numbers). */
+function plaqueMat(text: string, w: number, h: number) {
+  const H = 64;
+  const W = Math.round((H * w) / h);
+  const tex = canvasTexture(W, H, (g) => {
+    g.fillStyle = '#b8913e';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#d9b45f';
+    g.fillRect(2, 2, W - 4, 3);
+    g.strokeStyle = '#4a3410';
+    g.lineWidth = 3;
+    g.strokeRect(2, 2, W - 4, H - 4);
+    g.fillStyle = '#2a1a08';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `bold ${H * 0.55}px Georgia, serif`;
+    g.fillText(text, W / 2, H / 2 + 3, W - 12);
+  });
+  return lam('#ffffff', { map: tex, emissive: new THREE.Color('#2a1e08') });
+}
+
+export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
+  const group = new THREE.Group();
+  group.position.copy(o.origin);
+  group.name = 'great-library';
+  const toys: Toy[] = [];
+  const addToy = (t: Toy) => {
+    toys.push(t);
+    o.addToy?.(t);
+  };
+  const exitPoint = new THREE.Vector2(0, 1e6);
+  const disposables: Array<{ dispose(): void }> = [];
+  let alive = true;
+  let ready = false;
+  let plan: LibraryPlan | null = null;
+  let source: LibrarySource | null = null;
+
+  // the room's materials
+  const woodM = lam('#5a3820');
+  const darkM = lam('#3b2416');
+  const wallM = lam('#2c1d13');
+  const shelfM = lam('#4e2f1a');
+  const plinthM = lam('#2b2622');
+  const gold = lam('#c9a24a', { emissive: new THREE.Color('#2a1e08') });
+  const marble = lam('#ece7dc', { emissive: new THREE.Color('#1d1a16') });
+  const marbleWall = lam('#e8e2d6');
+  disposables.push(woodM, darkM, wallM, shelfM, plinthM, gold, marble, marbleWall);
+  const box = (p: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
+    const b = new THREE.Mesh(BOX, m);
+    b.scale.set(w, h, d);
+    b.position.set(x, y, z);
+    p.add(b);
+    return b;
+  };
+  const tex = (w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, rep?: [number, number]) => {
+    const t = canvasTexture(w, h, draw);
+    if (rep) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(rep[0], rep[1]);
+    }
+    disposables.push(t);
+    return t;
+  };
+
+  // ---- the models, loaded once each ----
+  const shapes = new Map<ModelKey, Promise<Shape | null>>();
+  const shape = (k: ModelKey) => {
+    if (!shapes.has(k)) shapes.set(k, loadShape(k, k === 'chandelier' ? 0.55 : k === 'sconce' ? 0.6 : 0));
+    return shapes.get(k)!;
+  };
+  /** One model, placed; `standIn` hides when it lands. Returns the holder (empty until then). */
+  const put = (parent: THREE.Object3D, k: ModelKey, p: Put, standIn?: THREE.Object3D) => {
+    const holder = new THREE.Group();
+    parent.add(holder);
+    void shape(k).then((s) => {
+      if (!s || !alive) return;
+      const m = new THREE.Mesh(s.geo, s.mat);
+      m.matrixAutoUpdate = false;
+      m.matrix.copy(putMatrix(s, p));
+      holder.add(m);
+      if (standIn) standIn.visible = false;
+    });
+    return holder;
+  };
+  /** Many of one model: one draw. */
+  const putMany = (parent: THREE.Object3D, k: ModelKey, ps: Put[]) => {
+    if (!ps.length) return;
+    void shape(k).then((s) => {
+      if (!s || !alive) return;
+      const im = new THREE.InstancedMesh(s.geo, s.mat, ps.length);
+      ps.forEach((p, i) => im.setMatrixAt(i, putMatrix(s, p)));
+      im.computeBoundingSphere();
+      parent.add(im);
+    });
+  };
+
+  // ---- the anteroom: marble, the library's name over its arch, the directory board ----
+  const PARQ = tex(64, 64, (g) => {
+    for (let i = 0; i < 8; i++)
+      for (let j = 0; j < 4; j++) {
+        g.fillStyle = ['#4a2e1a', '#553420', '#43291a'][(i + j * 3) % 3];
+        g.fillRect(i * 8, j * 16, 8, 16);
+        g.fillStyle = '#2e1c10';
+        g.fillRect(i * 8, j * 16, 1, 16);
+        g.fillRect(i * 8, j * 16, 8, 1);
+      }
+  });
+  const CHECK = tex(32, 32, (g) => {
+    g.fillStyle = '#e6dfd0';
+    g.fillRect(0, 0, 32, 32);
+    g.fillStyle = '#2b2622';
+    g.fillRect(0, 0, 16, 16);
+    g.fillRect(16, 16, 16, 16);
+  });
+  {
+    const ante = new THREE.Group();
+    group.add(ante);
+    const zc = (0.75 + ANTE_Z1) / 2;
+    const floorM = lam('#ffffff', { map: CHECK.clone() });
+    floorM.map!.wrapS = floorM.map!.wrapT = THREE.RepeatWrapping;
+    floorM.map!.repeat.set(ANTE_HW, LIBRARY_ANTEROOM_D / 2);
+    floorM.map!.needsUpdate = true;
+    disposables.push(floorM, floorM.map!);
+    box(ante, ANTE_HW * 2, 0.2, LIBRARY_ANTEROOM_D, floorM, 0, -0.1, zc);
+    [-1, 1].forEach((s) => {
+      box(ante, 0.3, ANTE_H, LIBRARY_ANTEROOM_D, marbleWall, s * (ANTE_HW + 0.15), ANTE_H / 2, zc);
+      // pilasters, a dado and a cornice
+      box(ante, 0.12, 0.1, LIBRARY_ANTEROOM_D, gold, s * (ANTE_HW - 0.04), 1.2, zc);
+      box(ante, 0.2, 0.3, LIBRARY_ANTEROOM_D, gold, s * (ANTE_HW - 0.08), ANTE_H - 0.2, zc);
+      [1.6, LIBRARY_ANTEROOM_D - 1.6].forEach((dz) => box(ante, 0.24, ANTE_H, 0.5, marble, s * (ANTE_HW - 0.1), ANTE_H / 2, 0.75 + dz));
+    });
+    // a coffered ceiling
+    box(ante, ANTE_HW * 2 + 0.6, 0.3, LIBRARY_ANTEROOM_D, darkM, 0, ANTE_H + 0.15, zc);
+    for (let k = 1; k < 4; k++) box(ante, ANTE_HW * 2, 0.18, 0.14, gold, 0, ANTE_H - 0.05, 0.75 + (k * LIBRARY_ANTEROOM_D) / 4);
+    box(ante, 0.14, 0.18, LIBRARY_ANTEROOM_D, gold, 0, ANTE_H - 0.05, zc);
+    // the Rotunda side: the wall around its door is the Rotunda's own; this side gets a plain marble face
+    [-1, 1].forEach((s) => box(ante, ANTE_HW - DOOR_HALF - 0.05, ANTE_H, 0.12, marbleWall, s * (DOOR_HALF + 0.05 + (ANTE_HW - DOOR_HALF - 0.05) / 2), ANTE_H / 2, ANTE_Z1 - 0.06));
+    box(ante, DOOR_HALF * 2 + 0.1, ANTE_H - 4.9, 0.12, marbleWall, 0, 4.9 + (ANTE_H - 4.9) / 2, ANTE_Z1 - 0.06);
+    // the name over the arch, in gilt on a dark band
+    const nameTex = tex(1024, 96, (g, w, h) => {
+      g.fillStyle = '#26150a';
+      g.fillRect(0, 0, w, h);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `bold ${h * 0.5}px Georgia, serif`;
+      const text = 'THE GREAT UNPLAYED LIBRARY'.split('').join(String.fromCharCode(8202));
+      g.fillStyle = '#2a1608';
+      g.fillText(text, w / 2 + 3, h / 2 + 4, w - 30);
+      const gr = g.createLinearGradient(0, 10, 0, h - 10);
+      gr.addColorStop(0, '#fff8d8');
+      gr.addColorStop(0.5, '#f4cc66');
+      gr.addColorStop(1, '#c4902c');
+      g.fillStyle = gr;
+      g.fillText(text, w / 2, h / 2 + 1, w - 30);
+      g.strokeStyle = '#c9a24a';
+      g.lineWidth = 4;
+      g.strokeRect(4, 4, w - 8, h - 8);
+    });
+    nameTex.magFilter = THREE.LinearFilter;
+    nameTex.minFilter = THREE.LinearFilter;
+    const name = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 0.62), new THREE.MeshBasicMaterial({ map: nameTex }));
+    name.position.set(0, 7.15, 0.78);
+    ante.add(name);
+    disposables.push(name.geometry, name.material as THREE.Material);
+    // two marble benches
+    [-1, 1].forEach((s) => {
+      box(ante, 0.5, 0.42, 1.6, marble, s * (ANTE_HW - 0.45), 0.21, zc);
+      box(ante, 0.56, 0.06, 1.7, gold, s * (ANTE_HW - 0.45), 0.45, zc);
+    });
+  }
+
+  // ---- the front wall and its arch (always there, so the anteroom never looks into nothing) ----
+  [-1, 1].forEach((s) => box(group, HW - ARCH_HALF, 10, 0.3, wallM, s * (ARCH_HALF + (HW - ARCH_HALF) / 2), 5, FRONT_Z));
+  box(group, ARCH_HALF * 2, 3, 0.3, wallM, 0, 8.5, FRONT_Z);
+  box(group, ARCH_HALF * 2 + 0.4, 0.3, 0.5, gold, 0, 7, FRONT_Z - 0.1);
+  [-1, 1].forEach((s) => box(group, 0.45, 7, 0.5, woodM, s * ARCH_HALF, 3.5, FRONT_Z - 0.1));
+  // until the shelves are laid out: a dark curtain in the arch
+  const curtain = box(group, ARCH_HALF * 2, 7, 0.05, lam('#3a0f14'), 0, 3.5, FRONT_Z - 0.2);
+
+  // ---- the hall, once the shelf plan is in ----
+  let books: THREE.InstancedMesh | null = null;
+  const runs: Run[] = [];
+  const bays: Array<{ z0: number; z1: number; first: number; last: number }> = [];
+  let END = -28;
+  let ZF = -0.5;
+  let ZS = -9;
+  let ZB = -18.2;
+  let DZ = -5.1;
+  let STAIRS: Array<{ s: -1 | 1; x: number; z: number }> = [];
+  const ladders: THREE.Group[] = [];
+  const colliders: Array<[number, number, number, number]> = []; // floor rects [x0, x1, z0, z1]
+  const posts: Array<[number, number, number]> = []; // floor circles [x, z, r]
+  let glowBox: THREE.Mesh | null = null;
+  let samClerk: ClerkController | null = null;
+  const fires: THREE.Mesh[] = [];
+  let doorT = 0;
+  let doorTarget = 0;
+  let pocket: THREE.Group | null = null;
+  let spine: THREE.Mesh | null = null;
+  const bookTitle = new Map<number, string>();
+
+  const assemble = (p: LibraryPlan) => {
+    plan = p;
+    const total = p.total;
+    // how long the hall has to be: the back bays grow 3.2 m at a time until everything fits
+    // (each section starts a fresh shelf, so allow a shelf each)
+    const fb = 3;
+    const need = total * 1.05 + 11 * 30;
+    const capFor = (LB: number) => {
+      const bb = Math.max(2, Math.round(LB / 3.2));
+      const bl2 = LB / bb;
+      return (
+        -2 * 2 * ROWS * (PITCH - 0.2) * PER_M - // window bays (every other stack bay's gallery)
+        2 * 2 * ROWS * (bl2 - 0.2) * PER_M - // fireplace/painting + back window
+        0 +
+        2 * 2 * ROWS * (FRONT - fb * 0.2) * PER_M +
+        2 * ROWS * NST * (PITCH - 0.2) * PER_M +
+        2 * ROWS * NST * (PITCH - SD - 0.14) * PER_M +
+        2 * NST * 2 * SROWS * (SLEN - 0.12) * PER_M +
+        2 * 2 * ROWS * (LB - bb * 0.2) * PER_M +
+        2 * 2 * ROWS * 10 * PER_M
+      );
+    };
+    // at least three back bays: the reading tables, the armchairs, the globe and the back stairs need them
+    let LB = 9.6;
+    while (capFor(LB) < need && LB < 80) LB += 3.2;
+    const bb = Math.max(2, Math.round(LB / 3.2));
+    const bl2 = LB / bb;
+    ZF = -0.5;
+    ZS = ZF - FRONT;
+    ZB = ZS - NST * PITCH;
+    END = ZB - LB;
+    const L = -END;
+    DZ = ZF - 4.6;
+    const BACKBAY = fb + NST + bb + 1;
+    const bl = FRONT / fb;
+    bays.length = 0;
+    bays.push({ z0: 0, z1: 0, first: -1, last: -1 });
+    for (let k = 0; k < fb; k++) bays.push({ z0: ZF - k * bl, z1: ZF - (k + 1) * bl, first: -1, last: -1 });
+    for (let k = 0; k < NST; k++) bays.push({ z0: ZS - k * PITCH, z1: ZS - (k + 1) * PITCH, first: -1, last: -1 });
+    for (let k = 0; k < bb; k++) bays.push({ z0: ZB - k * bl2, z1: ZB - (k + 1) * bl2, first: -1, last: -1 });
+    bays.push({ z0: END + 1.6, z1: END, first: -1, last: -1 });
+
+    const hall = new THREE.Group();
+    group.add(hall);
+    curtain.visible = false;
+
+    // shell: floor, walls, vault, ribs, frescoes, rose window
+    const floorM = lam('#ffffff', { map: PARQ.clone() });
+    floorM.map!.wrapS = floorM.map!.wrapT = THREE.RepeatWrapping;
+    floorM.map!.repeat.set(14, Math.round(L + 2));
+    floorM.map!.needsUpdate = true;
+    disposables.push(floorM, floorM.map!);
+    box(hall, HW * 2, 0.2, L + 2, floorM, 0, -0.1, -L / 2 + 0.5);
+    const runner = lam('#7c1f24');
+    disposables.push(runner);
+    box(hall, 1.8, 0.02, 3.2, runner, 0, 0.01, -0.6);
+    box(hall, 1.8, 0.02, ZS - ZB, runner, 0, 0.01, (ZS + ZB) / 2);
+    [-1, 1].forEach((s) => box(hall, 0.3, 10, L + 2, wallM, s * (HW + 0.15), 5, -L / 2 + 0.5));
+    box(hall, HW * 2, 10, 0.3, wallM, 0, 5, END - 0.6);
+    const vaultM = lam('#3a2315', { side: THREE.BackSide });
+    disposables.push(vaultM);
+    const vaultGeo = new THREE.CylinderGeometry(HW + 0.1, HW + 0.1, L + 2, 32, 1, true, Math.PI / 2, Math.PI);
+    disposables.push(vaultGeo);
+    const vault = new THREE.Mesh(vaultGeo, vaultM);
+    vault.rotation.x = Math.PI / 2;
+    vault.position.set(0, 10, -L / 2 + 0.5);
+    hall.add(vault);
+    const capGeo = new THREE.CircleGeometry(HW + 0.1, 28, 0, Math.PI);
+    disposables.push(capGeo);
+    [END - 0.6, 0.7].forEach((zz) => {
+      const e = new THREE.Mesh(capGeo, wallM);
+      e.position.set(0, 10, zz);
+      e.rotation.y = zz > 0 ? Math.PI : 0;
+      hall.add(e);
+    });
+    [-1, 1].forEach((s) => {
+      box(hall, 0.5, 0.35, L, woodM, s * 6.75, 9.75, -L / 2);
+      box(hall, 0.55, 0.08, L, gold, s * 6.72, 9.95, -L / 2);
+    });
+    const ribGeo = new THREE.TorusGeometry(HW, 0.12, 4, 28, Math.PI);
+    disposables.push(ribGeo);
+    for (let z = ZF; z > END; z -= 3.2) {
+      const rb = new THREE.Mesh(ribGeo, gold);
+      rb.position.set(0, 10, z);
+      hall.add(rb);
+    }
+    // three ceiling panels: a sky with figures in it (generic, painted here)
+    [0, 1, 2].forEach((k) => {
+      const r = rngOf(11 + k * 9);
+      const fresco = tex(128, 256, (g, W, H) => {
+        const gr = g.createLinearGradient(0, 0, 0, H);
+        gr.addColorStop(0, '#fff1c8');
+        gr.addColorStop(0.4, '#9cc0e6');
+        gr.addColorStop(1, '#5d7fb6');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+        for (let i = 0; i < 40; i++) {
+          g.fillStyle = `rgba(255,248,236,${0.25 + r() * 0.4})`;
+          g.beginPath();
+          g.arc(r() * W, r() * H, 4 + r() * 15, 0, 7);
+          g.fill();
+        }
+        for (let i = 0; i < 7; i++) {
+          const cx = r() * W;
+          const cy = r() * H;
+          g.fillStyle = ['#c96f5a', '#3d5a9c', '#d9b45f', '#7a3d6b'][i % 4];
+          g.beginPath();
+          g.ellipse(cx, cy, 3, 8, r() * 3, 0, 7);
+          g.fill();
+          g.fillStyle = '#f0d2b4';
+          g.beginPath();
+          g.arc(cx, cy - 8, 2, 0, 7);
+          g.fill();
+        }
+        g.strokeStyle = '#c9a24a';
+        g.lineWidth = 6;
+        g.strokeRect(0, 0, W, H);
+      });
+      const fm = lam('#ffffff', { map: fresco, side: THREE.BackSide, emissive: new THREE.Color('#3a3020') });
+      const fg = new THREE.CylinderGeometry(HW - 0.05, HW - 0.05, L / 4.2, 16, 1, true, Math.PI - 0.5, 1.0);
+      disposables.push(fm, fg);
+      const f = new THREE.Mesh(fg, fm);
+      f.rotation.x = Math.PI / 2;
+      f.position.set(0, 10, (-L * (k + 0.5)) / 3);
+      hall.add(f);
+    });
+    {
+      // the rose window over the back wall, in stained glass: a petal for every genre section in its
+      // spines' colour, round an open book (ours, not anyone's logo)
+      const names = [...new Set(p.runs.map((r) => r.section))];
+      const glass = tex(256, 256, (g, w) => {
+        const c = w / 2;
+        const lead = '#1a1008';
+        const lit = (hex: string, k: number) => {
+          const col = new THREE.Color(hex);
+          col.offsetHSL(0, 0.15, 0.18 + k * 0.08);
+          return `#${col.getHexString()}`;
+        };
+        g.fillStyle = lead;
+        g.fillRect(0, 0, w, w);
+        const n = Math.max(8, names.length);
+        // outer ring of small roundels, petals, an inner ring, the centre
+        for (let i = 0; i < n; i++) {
+          const a0 = (i / n) * Math.PI * 2 - Math.PI / 2;
+          const a1 = ((i + 1) / n) * Math.PI * 2 - Math.PI / 2;
+          const am = (a0 + a1) / 2;
+          const hex = sectionColor(names[i % names.length]);
+          // the petal: a pointed arch from the inner ring out to the rim
+          g.beginPath();
+          g.moveTo(c + Math.cos(a0) * 44, c + Math.sin(a0) * 44);
+          g.quadraticCurveTo(c + Math.cos(a0) * 96, c + Math.sin(a0) * 96, c + Math.cos(am) * 112, c + Math.sin(am) * 112);
+          g.quadraticCurveTo(c + Math.cos(a1) * 96, c + Math.sin(a1) * 96, c + Math.cos(a1) * 44, c + Math.sin(a1) * 44);
+          g.closePath();
+          g.fillStyle = lit(hex, 0);
+          g.fill();
+          g.lineWidth = 4;
+          g.strokeStyle = lead;
+          g.stroke();
+          // a lighter pane inside each petal, leaded across
+          g.beginPath();
+          g.arc(c + Math.cos(am) * 80, c + Math.sin(am) * 80, 9, 0, 7);
+          g.fillStyle = lit(hex, 1.6);
+          g.fill();
+          g.stroke();
+          g.beginPath();
+          g.moveTo(c + Math.cos(am) * 50, c + Math.sin(am) * 50);
+          g.lineTo(c + Math.cos(am) * 71, c + Math.sin(am) * 71);
+          g.lineWidth = 2;
+          g.stroke();
+          // the roundel between petals at the rim
+          g.beginPath();
+          g.arc(c + Math.cos(a1) * 114, c + Math.sin(a1) * 114, 9, 0, 7);
+          g.fillStyle = i % 2 ? '#e8c35a' : '#8fb6d8';
+          g.fill();
+          g.lineWidth = 3;
+          g.stroke();
+        }
+        // the inner ring and the centre: an open book in gilt on deep blue
+        g.beginPath();
+        g.arc(c, c, 44, 0, 7);
+        g.fillStyle = '#e8c35a';
+        g.fill();
+        g.lineWidth = 4;
+        g.strokeStyle = lead;
+        g.stroke();
+        g.beginPath();
+        g.arc(c, c, 34, 0, 7);
+        g.fillStyle = '#23407a';
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#fff1c0';
+        g.beginPath();
+        g.moveTo(c, c - 6);
+        g.quadraticCurveTo(c - 10, c - 13, c - 22, c - 9);
+        g.lineTo(c - 22, c + 11);
+        g.quadraticCurveTo(c - 10, c + 7, c, c + 14);
+        g.quadraticCurveTo(c + 10, c + 7, c + 22, c + 11);
+        g.lineTo(c + 22, c - 9);
+        g.quadraticCurveTo(c + 10, c - 13, c, c - 6);
+        g.fill();
+        g.lineWidth = 2;
+        g.stroke();
+        g.beginPath();
+        g.moveTo(c, c - 6);
+        g.lineTo(c, c + 14);
+        g.stroke();
+        // cut the square away outside the rim
+        g.globalCompositeOperation = 'destination-in';
+        g.beginPath();
+        g.arc(c, c, w / 2 - 1, 0, 7);
+        g.fill();
+        g.globalCompositeOperation = 'source-over';
+      });
+      glass.magFilter = THREE.LinearFilter;
+      glass.minFilter = THREE.LinearFilter;
+      const roseM = new THREE.MeshBasicMaterial({ map: glass, transparent: true, alphaTest: 0.5 });
+      const roseGeo = new THREE.CircleGeometry(2.3, 32);
+      const roseRing = new THREE.TorusGeometry(2.35, 0.14, 4, 24);
+      disposables.push(roseM, roseGeo, roseRing);
+      const rw = new THREE.Mesh(roseGeo, roseM);
+      rw.position.set(0, 13, END - 0.44);
+      hall.add(rw);
+      const rt = new THREE.Mesh(roseRing, gold);
+      rt.position.set(0, 13, END - 0.42);
+      hall.add(rt);
+    }
+
+    // the gallery: a U along both walls and across the back, with gaps where the four stairs land
+    STAIRS = ([-1, 1] as const).flatMap((s) => [
+      { s, x: s * 4.6, z: ZF - 2.2 },
+      { s, x: s * 4.6, z: END + 3.6 },
+    ]);
+    const gaps = STAIRS.filter((st) => st.s > 0).map((st) => [st.z - 1.3, st.z + 0.3] as [number, number]);
+    [-1, 1].forEach((s) => {
+      box(hall, 1.6, 0.2, L - 0.4, darkM, s * 6.0, GAL, (0.3 + END + 0.3) / 2);
+      box(hall, 0.14, 0.3, L - 1.6, woodM, s * 5.22, GAL - 0.05, (0.3 + END + 1.6) / 2);
+      let z0 = 0.3;
+      for (const [a, b] of gaps.concat([[END + 1.6 - 9, END + 1.6]]).sort((p2, q) => q[1] - p2[1])) {
+        if (z0 > b) box(hall, 0.1, 0.1, z0 - b, gold, s * 5.22, GAL + 1.05, (z0 + b) / 2);
+        z0 = a;
+      }
+      for (let z = -0.3; z > END + 1.7; z -= 0.42) if (!gaps.some(([a, b]) => z > a && z < b)) box(hall, 0.06, 0.9, 0.06, woodM, s * 5.22, GAL + 0.55, z);
+      for (const [a, b2] of [
+        [ZF - 4.3, ZS],
+        [ZB, END + 2],
+      ])
+        for (let z = a; z > b2 - 0.1; z -= 3.2) {
+          const c = new THREE.Mesh(colGeo, woodM);
+          c.position.set(s * 5.3, (GAL - 0.1) / 2, z);
+          hall.add(c);
+          box(hall, 0.5, 0.16, 0.5, gold, s * 5.3, GAL - 0.18, z);
+          posts.push([s * 5.3, z, 0.24]);
+        }
+    });
+    box(hall, 13.2, 0.2, 1.3, darkM, 0, GAL, END + 0.95);
+    box(hall, 10.6, 0.3, 0.14, woodM, 0, GAL - 0.05, END + 1.6);
+    box(hall, 10.6, 0.1, 0.1, gold, 0, GAL + 1.05, END + 1.6);
+    for (let x = -5.0; x < 5.1; x += 0.42) box(hall, 0.06, 0.9, 0.06, woodM, x, GAL + 0.55, END + 1.6);
+    [-5.3, 5.3].forEach((x) => {
+      const c = new THREE.Mesh(colGeo, woodM);
+      c.position.set(x, (GAL - 0.1) / 2, END + 1.6);
+      hall.add(c);
+      posts.push([x, END + 1.6, 0.24]);
+    });
+    STAIRS.forEach((st) => {
+      // a stand-in spiral until Sam's stair lands
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, GTOP, 6), woodM);
+      stand.position.set(st.x, GTOP / 2, st.z);
+      hall.add(stand);
+      const h = put(hall, 'stair', { h: GTOP / 0.737, hw: 2.6, x: st.x, z: st.z, mx: st.s < 0 }, stand);
+      posts.push([st.x, st.z, 1.35]);
+      addToy({
+        obj: h,
+        hit: { kind: 'note', label: 'Spiral stairs', lines: [] },
+        act: () => climb(st),
+        active: () => ready,
+      });
+    });
+
+    // the librarian's desk on a dais inside the arch, SAM seated behind it, the card catalogue at her back
+    const daisGeo = new THREE.CylinderGeometry(3.2, 3.3, 0.24, 28);
+    const daisM = lam('#6a5a4a');
+    disposables.push(daisGeo, daisM);
+    const dais = new THREE.Mesh(daisGeo, daisM);
+    dais.position.set(0, 0.12, DZ);
+    hall.add(dais);
+    const deskStand = box(hall, 4.2, 1.0, 1.0, woodM, 0, 0.74, DZ + 0.25);
+    const deskH = put(hall, 'desk', { w: 4.4, y: 0.24, z: DZ + 0.25, ry: Math.PI }, deskStand);
+    const DTOP = 0.24 + 0.99;
+    [-1.25, 1.25].forEach((sx) => put(hall, 'lamp', { h: 0.5, x: sx, y: DTOP, z: DZ + 1.05, ry: Math.PI }));
+    box(hall, 1.8, 0.2, 1.5, darkM, 0, 0.34, DZ - 0.55);
+    put(hall, 'samChair', { h: 1.1, y: 0.44, z: DZ - 0.72 });
+    put(hall, 'catalog', { w: 4.0, y: 0.24, z: DZ - 1.95 });
+    {
+      const clockFace = canvasTexture(64, 64, (g, w, h) => {
+        g.fillStyle = '#f4ecd8';
+        g.beginPath();
+        g.arc(w / 2, h / 2, w / 2 - 1, 0, 7);
+        g.fill();
+        g.strokeStyle = '#2a1a08';
+        g.lineWidth = 2;
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          g.beginPath();
+          g.moveTo(w / 2 + Math.sin(a) * 26, h / 2 - Math.cos(a) * 26);
+          g.lineTo(w / 2 + Math.sin(a) * 30, h / 2 - Math.cos(a) * 30);
+          g.stroke();
+        }
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(w / 2, h / 2);
+        g.lineTo(w / 2 + 10, h / 2 - 12); // ten to two: always
+        g.moveTo(w / 2, h / 2);
+        g.lineTo(w / 2 - 17, h / 2 - 9);
+        g.stroke();
+      });
+      disposables.push(clockFace);
+      const clk = new THREE.Mesh(new THREE.CircleGeometry(0.4, 16), lam('#ffffff', { map: clockFace }));
+      clk.position.set(0, 3.0, DZ - 2.1);
+      hall.add(clk);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 4, 16), gold);
+      ring.position.copy(clk.position);
+      hall.add(ring);
+    }
+    colliders.push([-2.2, 2.2, DZ - 2.6, DZ + 2.15]);
+    samClerk = createClerk(undefined, { url: SAM_MODEL_URL, standIn: false });
+    samClerk.holder.position.set(0, 0.44, DZ - 0.66);
+    samClerk.setMode('seated');
+    hall.add(samClerk.holder);
+    addToy({
+      obj: samClerk.holder,
+      hit: { kind: 'lib-sam' },
+      active: () => ready,
+      focus: () => (talkingNow ? samView() : null),
+      release: () => {
+        controls.talking(false);
+        controls.onWalkAway?.();
+      },
+    });
+    addToy({ obj: deskH, hit: { kind: 'lib-sam' }, active: () => ready });
+
+    // the back: two long tables, a square table with two armchairs each side, the globe
+    {
+      const tz = ZB - 2.1;
+      [-1, 1].forEach((sx) => {
+        put(hall, 'table', { h: 0.78, x: sx * 0.53, z: tz, ry: Math.PI / 2 });
+        [-0.6, 0.6].forEach((z2) => {
+          put(hall, 'lamp', { h: 0.42, x: sx * 0.53, y: 0.78, z: tz + z2, ry: (sx * Math.PI) / 2 });
+          put(hall, 'chair', { h: 1.0, x: sx * 1.5, z: tz + z2, ry: (-sx * Math.PI) / 2 });
+        });
+      });
+      colliders.push([-1.9, 1.9, tz - 1.25, tz + 1.25]);
+      const zq = ZB - bl2 / 2;
+      [-1, 1].forEach((s) => {
+        put(hall, 'square', { h: 0.78, x: s * 4.3, z: zq });
+        put(hall, 'lamp', { h: 0.4, x: s * 4.3, y: 0.78, z: zq, ry: (-s * Math.PI) / 2 });
+        [-1, 1].forEach((sz) => put(hall, 'armchair', { h: 1.05, x: s * 4.3, z: zq + sz * 0.85, ry: sz > 0 ? Math.PI : 0 }));
+        colliders.push(s < 0 ? [-5.1, -3.5, zq - 1.4, zq + 1.4] : [3.5, 5.1, zq - 1.4, zq + 1.4]);
+      });
+      put(hall, 'globe', { h: 1.3, x: -2.2, z: END + 3.0, ry: 0.5 });
+      posts.push([-2.2, END + 3.0, 0.55]);
+    }
+
+    // ---- shelving: carcasses first, books once every run is known ----
+    const makeCase = (c: { x: number; y: number; z: number; ry?: number; len: number; h: number; rows: number; two?: boolean; crown?: boolean; bay: number; side: -1 | 0 | 1; kind: ShelfKind; ord: number }) => {
+      const g = new THREE.Group();
+      g.position.set(c.x, c.y, c.z);
+      g.rotation.y = c.ry ?? 0;
+      hall.add(g);
+      const d = c.two ? 0.7 : 0.42;
+      const rh = c.h / c.rows;
+      box(g, c.len, c.h, c.two ? 0.06 : 0.05, darkM, 0, c.h / 2, c.two ? 0 : -d / 2 + 0.03);
+      box(g, 0.1, c.h, d + 0.04, woodM, -c.len / 2, c.h / 2, 0);
+      box(g, 0.1, c.h, d + 0.04, woodM, c.len / 2, c.h / 2, 0);
+      for (let r = 0; r <= c.rows; r++) box(g, c.len, 0.035, d, r === 0 || r === c.rows ? woodM : shelfM, 0, r * rh, 0);
+      if (c.crown) {
+        box(g, c.len + 0.2, 0.22, d + 0.16, woodM, 0, c.h + 0.11, 0);
+        box(g, c.len + 0.22, 0.05, d + 0.18, gold, 0, c.h + 0.24, 0);
+      }
+      runs.push({ g, len: c.len, rows: c.rows, rh, two: !!c.two, d, bay: c.bay, ord: c.ord, side: c.side, level: c.y > 2 ? 'gallery' : 'floor', kind: c.kind, x: c.x, z: c.z, first: -1, last: -1, slots: [] });
+    };
+    const wallRun = (s: -1 | 1, z: number, len: number, base: number, bay: number) =>
+      makeCase({ x: s * WX, y: base, z, ry: (-s * Math.PI) / 2, len, h: ROWS * RH, rows: ROWS, bay, side: s, kind: 'wall', ord: (s < 0 ? 0 : 3) + (base > 1 ? 2 : 0) });
+    const sconces: Put[] = [];
+    const pilaster = (s: -1 | 1, z: number) => {
+      box(hall, 0.34, 9.5, 0.3, woodM, s * 6.68, 4.75, z);
+      box(hall, 0.4, 0.14, 0.36, gold, s * 6.68, 9.45, z);
+      box(hall, 0.4, 0.1, 0.36, gold, s * 6.68, 4.55, z);
+      [2.7, GAL + 2.5].forEach((y) => sconces.push({ h: 0.5, x: s * 6.42, y, z, ry: (-s * Math.PI) / 2 }));
+    };
+    const glassM = basic('#cfe0f0');
+    disposables.push(glassM);
+    const windowBay = (s: -1 | 1, z: number, len: number) => {
+      const g = new THREE.Group();
+      g.position.set(s * 6.9, HI, z);
+      g.rotation.y = (-s * Math.PI) / 2;
+      hall.add(g);
+      const H = ROWS * RH;
+      const w = len - 0.5;
+      const r = w / 2;
+      const rect = H - 0.45 - r;
+      box(g, len, H, 0.06, woodM, 0, H / 2, -0.12);
+      box(g, w, rect, 0.02, glassM, 0, 0.2 + rect / 2, -0.08);
+      const a = new THREE.Mesh(new THREE.CircleGeometry(r, 16, 0, Math.PI), glassM);
+      a.position.set(0, 0.2 + rect, -0.08);
+      g.add(a);
+      [-1, 1].forEach((sx) => box(g, 0.16, H - 0.1, 0.22, woodM, sx * (w / 2 + 0.08), (H - 0.1) / 2, 0));
+      box(g, w + 0.3, 0.14, 0.32, woodM, 0, 0.14, 0.04);
+      box(g, 0.05, rect + r - 0.1, 0.04, gold, 0, 0.2 + (rect + r) / 2, -0.06);
+      [0.33, 0.66].forEach((f) => box(g, w, 0.04, 0.04, gold, 0, 0.2 + rect * f, -0.06));
+    };
+    const LAND = tex(96, 72, (g, W, H) => {
+      const gr = g.createLinearGradient(0, 0, 0, H);
+      gr.addColorStop(0, '#e9d7a8');
+      gr.addColorStop(0.6, '#9fb3b0');
+      gr.addColorStop(1, '#4a5a3a');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, W, H);
+      g.fillStyle = '#3d4a2c';
+      g.beginPath();
+      g.moveTo(0, H * 0.7);
+      g.quadraticCurveTo(W * 0.3, H * 0.45, W * 0.6, H * 0.68);
+      g.quadraticCurveTo(W * 0.8, H * 0.5, W, H * 0.62);
+      g.lineTo(W, H);
+      g.lineTo(0, H);
+      g.fill();
+    });
+    const landM = lam('#ffffff', { map: LAND, emissive: new THREE.Color('#1a1408') });
+    disposables.push(landM);
+    const framed = (g: THREE.Object3D, w: number, h: number, y: number, z: number) => {
+      box(g, w + 0.2, h + 0.2, 0.08, gold, 0, y, z);
+      box(g, w, h, 0.02, landM, 0, y, z + 0.05);
+    };
+    const panel = (g: THREE.Object3D, len: number) => box(g, len, ROWS * RH, 0.06, woodM, 0, (ROWS * RH) / 2 + LO, -0.18);
+    const fireM = basic('#ff8a2a');
+    const emberM = basic('#ffd060');
+    const sootM = basic('#120804');
+    disposables.push(fireM, emberM, sootM);
+    const fireplace = (s: -1 | 1, z: number, len: number) => {
+      const g = new THREE.Group();
+      g.position.set(s * 6.9, 0, z);
+      g.rotation.y = (-s * Math.PI) / 2;
+      hall.add(g);
+      panel(g, len);
+      box(g, 2.6, 1.6, 0.5, marble, 0, 0.8, 0.1);
+      box(g, 1.3, 1.0, 0.52, sootM, 0, 0.5, 0.11);
+      fires.push(box(g, 0.9, 0.3, 0.2, fireM, 0, 0.25, 0.2), box(g, 0.7, 0.18, 0.18, emberM, 0, 0.3, 0.24));
+      box(g, 2.9, 0.12, 0.65, marble, 0, 1.66, 0.15);
+      framed(g, 1.6, 1.25, 2.95, -0.12);
+      colliders.push(s < 0 ? [-6.9, -6.25, z - 1.5, z + 1.5] : [6.25, 6.9, z - 1.5, z + 1.5]);
+    };
+    const painting = (s: -1 | 1, z: number, len: number) => {
+      const g = new THREE.Group();
+      g.position.set(s * 6.9, 0, z);
+      g.rotation.y = (-s * Math.PI) / 2;
+      hall.add(g);
+      panel(g, len);
+      framed(g, 2.1, 2.7, 2.6, -0.12);
+    };
+    const bustSpots: Put[] = [];
+    let bayN = 0;
+    const stackZ: number[] = [];
+    ([-1, 1] as const).forEach((s) => {
+      bayN = 0;
+      for (let k = 0; k < fb; k++) {
+        const z = ZF - (k + 0.5) * bl;
+        bayN++;
+        wallRun(s, z, bl - 0.2, LO, bayN);
+        wallRun(s, z, bl - 0.2, HI, bayN);
+        pilaster(s, ZF - k * bl);
+      }
+      for (let k = 0; k < NST; k++) {
+        bayN++;
+        const zs = ZS - 0.45 - k * PITCH;
+        if (s < 0) stackZ.push(zs);
+        makeCase({ x: s * (SX + SLEN / 2), y: 0, z: zs, len: SLEN, h: SROWS * SRH, rows: SROWS, two: true, crown: true, bay: bayN, side: s, kind: 'stack', ord: s < 0 ? 1 : 4 });
+        colliders.push(s < 0 ? [-(SX + SLEN + 0.1), -1.15, zs - 0.37, zs + 0.37] : [1.15, SX + SLEN + 0.1, zs - 0.37, zs + 0.37]);
+        wallRun(s, zs - SD / 2 - (PITCH - SD) / 2, PITCH - SD - 0.14, LO, bayN);
+        if (k % 2) windowBay(s, ZS - (k + 0.5) * PITCH, PITCH - 0.2);
+        else wallRun(s, ZS - (k + 0.5) * PITCH, PITCH - 0.2, HI, bayN);
+        pilaster(s, ZS - k * PITCH);
+        bustSpots.push({ x: s * (SX - 0.42), z: zs, ry: (-s * Math.PI) / 2 });
+        sconces.push({ h: 0.5, x: s * 1.88, y: 2.85, z: zs, ry: (-s * Math.PI) / 2 });
+      }
+      for (let k = 0; k < bb; k++) {
+        const z = ZB - (k + 0.5) * bl2;
+        bayN++;
+        if (k === 0) (s < 0 ? fireplace : painting)(s, z, bl2 - 0.2);
+        else wallRun(s, z, bl2 - 0.2, LO, bayN);
+        if (k === 1) windowBay(s, z, bl2 - 0.2);
+        else wallRun(s, z, bl2 - 0.2, HI, bayN);
+        pilaster(s, ZB - k * bl2);
+      }
+      pilaster(s, END + 0.1);
+    });
+    putMany(hall, 'sconce', sconces);
+    // the back wall is shelving too, both levels, around the secret door
+    ([-1, 1] as const).forEach((s) =>
+      [LO, HI].forEach((base) => makeCase({ x: s * 3.86, y: base, z: END + 0.21, len: 5.48, h: ROWS * RH, rows: ROWS, bay: BACKBAY, side: s, kind: 'back', ord: (s < 0 ? 0 : 3) + (base > 1 ? 1 : 0) })),
+    );
+    makeCase({ x: 0, y: HI, z: END + 0.21, len: 2.2, h: ROWS * RH, rows: ROWS, bay: BACKBAY, side: 0, kind: 'back', ord: 2 });
+    box(hall, 2.2, 0.75, 0.06, woodM, 0, 4.57, END + 0.1);
+
+    // busts at every aisle end (marble stand-ins until Sam's busts arrive: archetypes, no one real)
+    bustSpots.forEach((b) => {
+      const g = new THREE.Group();
+      g.position.set(b.x!, 0, b.z!);
+      g.rotation.y = b.ry!;
+      hall.add(g);
+      box(g, 0.6, 1.3, 0.6, plinthM, 0, 0.65, 0);
+      box(g, 0.74, 0.08, 0.74, plinthM, 0, 1.34, 0);
+      box(g, 0.7, 0.08, 0.7, gold, 0, 0.04, 0);
+      const torso = new THREE.Mesh(torsoGeo, marble);
+      torso.scale.set(1, 0.75, 0.6);
+      torso.position.y = 1.38;
+      g.add(torso);
+      const neck = new THREE.Mesh(neckGeo, marble);
+      neck.position.y = 1.66;
+      g.add(neck);
+      const head = new THREE.Mesh(headGeo, marble);
+      head.scale.set(0.9, 1.15, 1);
+      head.position.y = 1.86;
+      g.add(head);
+    });
+
+    // ---- the books: shelf places in order, bay by bay, a new shelf for each new section ----
+    runs.sort((a, b) => a.bay - b.bay || a.ord - b.ord || a.x - b.x);
+    const sectionStarts = new Set(p.runs.filter((r, i) => i === 0 || p.runs[i - 1].section !== r.section).map((r) => r.first));
+    const sectionOf = (pos: number) => {
+      let lo = 0;
+      let hi = p.runs.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (p.runs[mid].first <= pos) lo = mid;
+        else hi = mid - 1;
+      }
+      return p.runs[lo];
+    };
+    const mats: THREE.Matrix4[] = [];
+    const cols: THREE.Color[] = [];
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const filler = new THREE.Color('#4a4238');
+    const bookends: THREE.Matrix4[] = [];
+    let i = 0;
+    runs.forEach((run) => {
+      run.g.updateMatrix(); // book matrices are in the library's frame (hall sits at its origin)
+      const bay = bays[run.bay];
+      run.first = i < total ? i : -1;
+      if (bay.first < 0 && i < total) bay.first = i;
+      for (const f of run.two ? [1, -1] : [1]) {
+        const faceSlots: Array<{ first: number; xs: number[] }> = [];
+        for (let r = 0; r < run.rows; r++) {
+          const row = { first: i, xs: [] as number[] };
+          let s = -run.len / 2 + 0.07;
+          while (s < run.len / 2 - 0.12) {
+            // a new section starts on a fresh shelf, after a bookend
+            if (i < total && sectionStarts.has(i) && row.xs.length && i > 0) {
+              m4.compose(V(s + 0.04, r * run.rh + 0.03 + 0.14, run.two ? f * 0.17 : -run.d / 2 + 0.18), q, V(0.02, 0.28, 0.2)).premultiply(run.g.matrix);
+              bookends.push(m4.clone());
+              break;
+            }
+            const real = i < total;
+            const hsh = shelfHash(i + (real ? 0 : 7919), 1);
+            const w = 0.035 + hsh * 0.045;
+            const h = run.rh * (0.6 + shelfHash(i, 2) * 0.3);
+            const zz = run.two ? f * 0.17 : -run.d / 2 + 0.18;
+            m4.compose(V(s + w / 2, r * run.rh + 0.03 + h / 2, zz), q, V(w, h, 0.22)).premultiply(run.g.matrix);
+            mats.push(m4.clone());
+            if (real) {
+              const c = new THREE.Color(sectionColor(sectionOf(i).section));
+              c.offsetHSL(0, -0.18, -0.08 + (shelfHash(i, 3) - 0.5) * 0.08);
+              cols.push(c);
+            } else cols.push(filler.clone().offsetHSL(0, 0, (shelfHash(mats.length, 4) - 0.5) * 0.05));
+            row.xs.push(s);
+            if (real) i++;
+            s += w + 0.004;
+          }
+          faceSlots.push(row);
+        }
+        run.slots.push(faceSlots);
+      }
+      run.last = Math.min(i, total) - 1;
+      if (run.first < 0 || run.last < run.first) run.first = run.last = -1;
+      else bay.last = run.last;
+    });
+    if (i < total) console.warn(`great library: ${total - i} books didn't fit`);
+    const bookM = lam('#ffffff');
+    disposables.push(bookM);
+    books = new THREE.InstancedMesh(BOX, bookM, mats.length);
+    mats.forEach((m, k) => {
+      books!.setMatrixAt(k, m);
+      books!.setColorAt(k, cols[k]);
+    });
+    books.computeBoundingSphere();
+    books.raycast = () => {}; // clicks go to the runs' faces (bookAt), not 24k boxes
+    hall.add(books);
+    if (bookends.length) {
+      const be = new THREE.InstancedMesh(BOX, gold, bookends.length);
+      bookends.forEach((m, k) => be.setMatrixAt(k, m));
+      be.computeBoundingSphere();
+      hall.add(be);
+    }
+
+    // where a click lands: each run's face, invisible, asked for the book under the point
+    const faces = new THREE.Group();
+    hall.add(faces);
+    group.updateMatrixWorld(true);
+    const faceM = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
+    disposables.push(faceM);
+    runs.forEach((run, ri) => {
+      if (run.first < 0) return;
+      (run.two ? [1, -1] : [1]).forEach((f, fi) => {
+        const pl = new THREE.Mesh(new THREE.PlaneGeometry(run.len, run.rows * run.rh), faceM);
+        disposables.push(pl.geometry);
+        pl.position.set(0, (run.rows * run.rh) / 2, run.two ? f * 0.3 : run.d / 2 - 0.02);
+        pl.userData = { ri, fi };
+        run.g.add(pl);
+        faces.attach(pl);
+      });
+    });
+    addToy({
+      obj: faces,
+      hit: { kind: 'lib-book', pos: -1, label: '' },
+      hitAt: (h) => {
+        const ud = h.object.userData as { ri?: number; fi?: number };
+        if (ud.ri == null) return null;
+        const pos = bookAt(runs[ud.ri], ud.fi ?? 0, h.point);
+        if (pos < 0) return null;
+        return { kind: 'lib-book', pos, label: bookTitle.get(pos) ?? spotOf(pos)?.mark ?? 'A book' };
+      },
+      reach: 11,
+      active: () => ready,
+    });
+
+    // ---- labels, the way old libraries do it: section names in gilt on the frieze, a press mark
+    // (bay number) on every bay and stack, a typed range card in a brass holder on every case ----
+    const runLabel = (run: Run) => {
+      const a = sectionOf(run.first);
+      const b = sectionOf(run.last);
+      const la = a.letter;
+      const lz = b.letter;
+      return { a: a.section, b: b.section, la, lz };
+    };
+    const cardMat = (run: Run) => {
+      const { a, b, la, lz } = runLabel(run);
+      const t = canvasTexture(80, 56, (g) => {
+        g.fillStyle = '#b8913e';
+        g.fillRect(0, 0, 80, 56);
+        g.fillStyle = '#7a5a1e';
+        g.fillRect(3, 3, 74, 50);
+        g.fillStyle = '#f1e6c8';
+        g.fillRect(6, 6, 68, 44);
+        g.fillStyle = '#d06a5a';
+        g.fillRect(6, 17, 68, 1);
+        g.fillStyle = '#1b1c22';
+        g.textAlign = 'center';
+        g.font = 'bold 9px monospace';
+        g.fillText(a === b ? sectionShort(a).toUpperCase() : `${sectionShort(a).slice(0, 4).toUpperCase()}/${sectionShort(b).slice(0, 4).toUpperCase()}`, 40, 14, 64);
+        g.font = 'bold 17px monospace';
+        g.fillText(`${la}–${lz}`, 40, 37);
+        g.font = '7px monospace';
+        g.fillText(`BAY ${run.bay}`, 40, 47);
+      });
+      disposables.push(t);
+      const m = lam('#ffffff', { map: t, emissive: new THREE.Color('#3a3020') });
+      disposables.push(m);
+      return m;
+    };
+    const cardGeo = new THREE.PlaneGeometry(0.3, 0.21);
+    disposables.push(cardGeo);
+    const card = (run: Run, x: number, y: number, z: number, ry: number) => {
+      if (run.first < 0) return;
+      const m = new THREE.Mesh(cardGeo, cardMat(run));
+      m.position.set(x, y, z);
+      m.rotation.y = ry;
+      hall.add(m);
+    };
+    const pressMats = new Map<number, THREE.Material>();
+    const press = (n: number, x: number, y: number, z: number, ry: number, w = 0.34, h = 0.22) => {
+      if (!pressMats.has(n)) {
+        const pm = plaqueMat(String(n), w, h);
+        pressMats.set(n, pm);
+        disposables.push(pm, pm.map!);
+      }
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), pressMats.get(n)!);
+      disposables.push(m.geometry);
+      m.position.set(x, y, z);
+      m.rotation.y = ry;
+      hall.add(m);
+    };
+    for (const run of runs) {
+      if (run.kind === 'wall') card(run, run.side * 6.6, run.level === 'gallery' ? HI + 1.45 : 1.55, run.z, (-run.side * Math.PI) / 2);
+      else if (run.kind === 'stack') {
+        card(run, run.side * 1.86, 2.4, run.z, (-run.side * Math.PI) / 2);
+        press(run.bay, run.side * 1.835, SROWS * SRH + 0.11, run.z, (-run.side * Math.PI) / 2, 0.3, 0.18);
+      } else card(run, run.x, run.level === 'gallery' ? HI + 1.45 : 1.55, END + 0.33, 0);
+    }
+    for (let n = 1; n < bays.length - 1; n++) {
+      const b = bays[n];
+      const zc = (b.z0 + b.z1) / 2;
+      ([-1, 1] as const).forEach((s) => press(n, s * 5.13, GAL - 0.04, zc, (-s * Math.PI) / 2));
+    }
+    press(BACKBAY, 0, GAL - 0.04, END + 1.68, 0);
+    // each section's name across the frieze, over the stretch of wall it fills on that side
+    {
+      const span = new Map<string, { name: string; s: number; a: number; b: number }>();
+      const e = new THREE.Vector3();
+      runs.forEach((run) => {
+        if (run.kind === 'back' || run.first < 0) return;
+        for (const pos of [run.first, run.last]) {
+          const key = `${sectionOf(pos).section}:${run.side}`;
+          books!.getMatrixAt(pos, m4);
+          e.setFromMatrixPosition(m4);
+          const z = e.z;
+          const cur = span.get(key) ?? { name: sectionOf(pos).section, s: run.side, a: z, b: z };
+          cur.a = Math.max(cur.a, z);
+          cur.b = Math.min(cur.b, z);
+          span.set(key, cur);
+        }
+      });
+      [-1, 1].forEach((side) => {
+        let last = Infinity;
+        [...span.values()]
+          .filter((sp) => sp.s === side)
+          .sort((x, y) => y.a - x.a)
+          .forEach((sp) => {
+            const name = sp.name.toUpperCase();
+            const w = Math.min(Math.max(1.6, sp.a - sp.b), name.length * 0.5 + 0.8);
+            const zc = Math.min((sp.a + sp.b) / 2, last - w / 2 - 0.3);
+            if (zc - w / 2 < sp.b - 1.5) return;
+            gilt(hall, name, w, 0.62, side * 6.43, 9.68, zc, (-side * Math.PI) / 2);
+            last = zc - w / 2;
+          });
+      });
+      [-1, 1].forEach((s) => box(hall, 0.12, 0.8, L - 0.4, lam('#26150a'), s * 6.56, 9.68, -L / 2));
+    }
+
+    // ---- ladders on the gallery, two a side ----
+    const ladder = (s: -1 | 1, z: number) => {
+      const g = new THREE.Group();
+      const bx = 5.75;
+      const h = 4.25;
+      g.position.set(s * bx, GAL + 0.1, z);
+      const dx = 6.62 - bx;
+      g.rotation.z = -s * Math.atan(dx / h);
+      hall.add(g);
+      const len = Math.hypot(h, dx);
+      const rails = new THREE.Group();
+      g.add(rails);
+      [-0.25, 0.25].forEach((d2) => box(rails, 0.06, len, 0.06, woodM, 0, len / 2, d2));
+      put(g, 'ladder', { h: len, ry: Math.PI / 2 }, rails);
+      g.userData.s = s;
+      ladders.push(g);
+    };
+    ([-1, 1] as const).forEach((s) => {
+      ladder(s, ZF - 5.5);
+      ladder(s, ZB - 3);
+    });
+
+    // ---- chandeliers: three down the middle; the Backlog's pool light follows you in, the two here stay put ----
+    [DZ + 0.5, (ZS + ZB) / 2, (ZB + END) / 2 + 1].forEach((z) => {
+      const g = new THREE.Group();
+      g.position.set(0, 7.3, z);
+      hall.add(g);
+      box(g, 0.05, 9.6, 0.05, gold, 0, 4.8, 0);
+      put(g, 'chandelier', { w: 2.1, y: -1.1 });
+    });
+    hallLights[0].position.set(0, 6.6, DZ + 0.5);
+    hallLights[1].position.set(0, 6.6, (ZB + END) / 2 + 1);
+
+    // ---- the secret door: one narrow bookcase in the back wall's lower shelves, a pocket door ----
+    {
+      const glowM = basic('#fff6dc');
+      const exitM = basic('#46ff8a');
+      disposables.push(glowM, exitM);
+      box(hall, 1.0, 2.35, 0.02, glowM, 0, 1.27, END - 0.44);
+      const sign = canvasTexture(64, 22, (g, w, h) => {
+        g.fillStyle = '#0b1b0e';
+        g.fillRect(0, 0, w, h);
+        g.fillStyle = '#46ff8a';
+        g.font = 'bold 14px monospace';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('EXIT', w / 2, h / 2 + 1);
+      });
+      disposables.push(sign);
+      const signM = new THREE.MeshBasicMaterial({ map: sign });
+      disposables.push(signM);
+      const sg = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.16), signM);
+      sg.position.set(0, 2.22, END - 0.41);
+      hall.add(sg);
+      const fx = new THREE.Group();
+      fx.position.set(0, 0, END + 0.1);
+      hall.add(fx);
+      const door = new THREE.Group();
+      door.position.set(0, 0, END + 0.1);
+      hall.add(door);
+      pocket = door;
+      const DR = 6;
+      const fixed: THREE.Matrix4[] = [];
+      const moving: THREE.Matrix4[] = [];
+      const fixedC: THREE.Color[] = [];
+      const movingC: THREE.Color[] = [];
+      let seed = 1;
+      const shelfRow = (arr: THREE.Matrix4[], cs: THREE.Color[], x0: number, x1: number, r: number) => {
+        let x = x0 + 0.03;
+        while (x < x1 - 0.07) {
+          const w = 0.035 + shelfHash(seed, 8) * 0.045;
+          const h = RH * (0.6 + shelfHash(seed, 9) * 0.3);
+          arr.push(new THREE.Matrix4().compose(V(x + w / 2, LO + r * RH + 0.03 + h / 2, 0.1), q, V(w, h, 0.22)));
+          cs.push(new THREE.Color(sectionColor(p.runs[Math.floor(shelfHash(seed++, 10) * p.runs.length)]?.section ?? 'Miscellany')).offsetHSL(0, -0.18, -0.08));
+          x += w + 0.004;
+        }
+      };
+      for (let r = 0; r < 11; r++) {
+        if (r < DR) {
+          shelfRow(fixed, fixedC, -1.1, -0.58, r);
+          shelfRow(fixed, fixedC, 0.58, 1.1, r);
+          shelfRow(moving, movingC, -0.52, 0.52, r);
+          [-1, 1].forEach((sx) => box(fx, 0.52, 0.035, 0.42, shelfM, sx * 0.84, LO + r * RH, 0.02));
+          box(door, 1.08, 0.035, 0.3, shelfM, 0, LO + r * RH, 0.08);
+        } else {
+          shelfRow(fixed, fixedC, -1.1, 1.1, r);
+          box(fx, 2.2, 0.035, 0.42, shelfM, 0, LO + r * RH, 0.02);
+        }
+      }
+      const top = LO + DR * RH;
+      [-1, 1].forEach((sx) => {
+        box(fx, 0.52, 4.4, 0.06, darkM, sx * 0.84, 2.3, -0.18);
+        box(fx, 0.06, 4.4, 0.42, woodM, sx * 1.07, 2.3, 0.02);
+        box(fx, 0.04, top, 0.42, woodM, sx * 0.565, top / 2, 0.02);
+        box(door, 0.03, top - 0.02, 0.3, woodM, sx * 0.535, top / 2, 0.08);
+      });
+      box(fx, 1.1, 4.5 - top, 0.06, darkM, 0, (4.5 + top) / 2, -0.18);
+      box(door, 1.08, top - 0.02, 0.04, darkM, 0, top / 2, -0.05);
+      (
+        [
+          [fx, fixed, fixedC],
+          [door, moving, movingC],
+        ] as Array<[THREE.Group, THREE.Matrix4[], THREE.Color[]]>
+      ).forEach(([g, ms, cs]) => {
+        const im = new THREE.InstancedMesh(BOX, bookM, ms.length);
+        ms.forEach((m, k) => {
+          im.setMatrixAt(k, m);
+          im.setColorAt(k, cs[k]);
+        });
+        im.computeBoundingSphere();
+        g.add(im);
+      });
+      const spineM = new THREE.MeshBasicMaterial({ color: 0xffd36a });
+      disposables.push(spineM);
+      spine = box(door, 0.07, 0.34, 0.24, spineM, 0.3, LO + 4 * RH + 0.2, 0.2);
+      addToy({
+        obj: spine,
+        hit: { kind: 'note', label: 'The oldest one', lines: [] },
+        act: () => {
+          if (doorTarget) return;
+          doorTarget = 1;
+          sfx.drawer();
+          window.setTimeout(() => sfx.knock(), 900);
+        },
+        active: () => ready,
+      });
+    }
+
+    // the glow on whichever spine you're after
+    const glowM = new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.85 });
+    disposables.push(glowM);
+    glowBox = new THREE.Mesh(BOX, glowM);
+    glowBox.matrixAutoUpdate = false;
+    glowBox.visible = false;
+    hall.add(glowBox);
+
+    // the directory board, in the anteroom
+    {
+      const sections = controls.sections();
+      const t = canvasTexture(128, 180, (g) => {
+        g.fillStyle = '#2a1a0e';
+        g.fillRect(0, 0, 128, 180);
+        g.strokeStyle = '#c9a24a';
+        g.lineWidth = 3;
+        g.strokeRect(3, 3, 122, 174);
+        g.fillStyle = '#e8c87a';
+        g.textAlign = 'center';
+        g.font = 'bold 14px Georgia, serif';
+        g.fillText('DIRECTORY', 64, 22);
+        g.font = '9px Georgia, serif';
+        sections.forEach((sc, k) => {
+          g.textAlign = 'left';
+          g.fillText(sectionShort(sc.name), 10, 40 + k * 12.5, 70);
+          g.textAlign = 'right';
+          g.fillText(sc.bays[0] === sc.bays[1] ? `Bay ${sc.bays[0]}` : `Bays ${sc.bays[0]}–${sc.bays[1]}`, 118, 40 + k * 12.5);
+        });
+      });
+      disposables.push(t);
+      const dm = lam('#ffffff', { map: t, emissive: new THREE.Color('#3a2a10') });
+      disposables.push(dm);
+      const board = new THREE.Group();
+      board.position.set(-ANTE_HW + 0.08, 0, (0.75 + ANTE_Z1) / 2);
+      board.rotation.y = Math.PI / 2;
+      group.add(board);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.7), dm);
+      face.position.set(0, 1.7, 0.06);
+      board.add(face);
+      box(board, 1.34, 1.84, 0.08, woodM, 0, 1.7, 0);
+      addToy({ obj: board, hit: { kind: 'lib-directory' }, active: () => ready });
+    }
+
+    ready = true;
+  };
+
+  // geometry shared by every copy
+  const colGeo = new THREE.CylinderGeometry(0.16, 0.2, GAL - 0.1, 10);
+  const torsoGeo = new THREE.SphereGeometry(0.34, 12, 6, 0, 6.29, 0, 1.6);
+  const neckGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.16, 8);
+  const headGeo = new THREE.SphereGeometry(0.16, 12, 8);
+  disposables.push(colGeo, torsoGeo, neckGeo, headGeo);
+  // two warm lights under the chandeliers: in the scene from the start (adding lights later recompiles every material)
+  const hallLights = [0, 1].map(() => {
+    const l = new THREE.PointLight(0xffcf8a, 0, 22, 1);
+    l.position.set(0, 6.6, -6 - 14 * 0);
+    group.add(l);
+    return l;
+  });
+
+  /** Gilt letters on the dark frieze band (an opaque canvas: cut-out letters vanish at this resolution). */
+  function gilt(parent: THREE.Object3D, text: string, len: number, h: number, x: number, y: number, z: number, ry: number) {
+    const H = 48;
+    const W = Math.min(1024, Math.round((H * len) / h));
+    const t = canvasTexture(W, H, (g) => {
+      g.fillStyle = '#26150a';
+      g.fillRect(0, 0, W, H);
+      g.font = `bold ${H * 0.62}px Georgia, serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const spaced = text.split('').join(String.fromCharCode(8202));
+      g.fillStyle = '#2a1608';
+      g.fillText(spaced, W / 2 + 2, H / 2 + 3, W - 10);
+      const gr = g.createLinearGradient(0, 5, 0, H - 5);
+      gr.addColorStop(0, '#fff8d8');
+      gr.addColorStop(0.5, '#f4cc66');
+      gr.addColorStop(1, '#c4902c');
+      g.fillStyle = gr;
+      g.fillText(spaced, W / 2, H / 2 + 1, W - 10);
+    });
+    t.magFilter = THREE.LinearFilter;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, h), new THREE.MeshBasicMaterial({ map: t }));
+    disposables.push(t, m.geometry, m.material as THREE.Material);
+    m.position.set(x, y, z);
+    m.rotation.y = ry;
+    parent.add(m);
+  }
+
+  /** The book a click on run face `fi` at world point `p` lands on (-1: none). */
+  function bookAt(run: Run, fi: number, p: THREE.Vector3): number {
+    const lp = run.g.worldToLocal(p.clone());
+    const row = Math.floor((lp.y - 0.03) / run.rh);
+    const face = run.slots[fi];
+    if (!face || row < 0 || row >= face.length) return -1;
+    const { first, xs } = face[row];
+    // two-sided stacks: the far face's x runs the other way round in world, but slots are run-local
+    let k = -1;
+    for (let j = 0; j < xs.length; j++) if (xs[j] <= lp.x) k = j;
+    if (k < 0) return -1;
+    const pos = first + k;
+    return plan && pos < plan.total ? pos : -1;
+  }
+
+  /** Which run, face and row a shelf place is in. */
+  function slotOf(pos: number): { run: Run; fi: number; row: number; k: number } | null {
+    for (const run of runs) {
+      if (run.first < 0 || pos < run.first || pos > run.last) continue;
+      for (let fi = 0; fi < run.slots.length; fi++)
+        for (let row = 0; row < run.slots[fi].length; row++) {
+          const sl = run.slots[fi][row];
+          if (pos >= sl.first && pos < sl.first + sl.xs.length) return { run, fi, row, k: pos - sl.first };
+        }
+    }
+    return null;
+  }
+
+  function spotOf(pos: number): LibrarySpot | null {
+    if (!books || !plan || pos < 0 || pos >= plan.total) return null;
+    const sl = slotOf(pos);
+    if (!sl) return null;
+    const m = new THREE.Matrix4();
+    books.getMatrixAt(pos, m);
+    const local = new THREE.Vector3().setFromMatrixPosition(m);
+    const at = local.clone().add(o.origin);
+    const section = sectionFor(pos);
+    const side: -1 | 1 = sl.run.side === 0 ? (local.x < 0 ? -1 : 1) : (sl.run.side as -1 | 1);
+    const info = { section, bay: sl.run.bay, kind: sl.run.kind, level: sl.run.level, row: sl.row };
+    return {
+      pos,
+      at,
+      section,
+      bay: sl.run.bay,
+      row: sl.row,
+      kind: sl.run.kind,
+      level: sl.run.level,
+      side,
+      mark: shelfMark(info),
+      said: whereSaid(info),
+      // the ladders are for the high shelves on the gallery walls; the low ones you can reach
+      fetchable: sl.run.level === 'gallery' && sl.run.kind === 'wall' && sl.row >= 4,
+    };
+  }
+  function sectionFor(pos: number): string {
+    if (!plan) return 'Miscellany';
+    let best = plan.runs[0];
+    for (const r of plan.runs) if (r.first <= pos) best = r;
+    return best?.section ?? 'Miscellany';
+  }
+
+  // ---- getting you about: a scripted move (walk, stairs, ladder) that has the controls until it ends ----
+  type Drive = { curve: THREE.Curve<THREE.Vector3>; k: number; dur: number; look: THREE.Vector3; then?: () => void; ride?: { lad: THREE.Group; z0: number; z1: number; s: -1 | 1; y: number; book: THREE.Vector3 } };
+  let drive: Drive | null = null;
+  /** 0 on the floor, 1 on the gallery. */
+  let level = 0;
+  let talkingNow = false;
+  const here = new THREE.Vector3(); // where you are, library frame (eye height)
+  const W2L = (w: THREE.Vector3) => w.clone().sub(o.origin);
+  const L2W = (l: THREE.Vector3) => l.clone().add(o.origin);
+  const hubs = (s: number): Array<[number, number]> => [
+    [0, 2],
+    [s * 2.4, -1.0],
+    [s * 3.8, DZ],
+    [s * 1.0, DZ - 3.7],
+    [0, ZS - 0.2],
+    [0, ZB + 0.6],
+    [s * 2.9, ZB - 0.8],
+    [s * 2.9, END + 5.4],
+  ];
+  const floorRoute = (from: THREE.Vector3, to: THREE.Vector3, s: number) => {
+    const out: THREE.Vector3[] = [];
+    const hs = hubs(s);
+    if (from.z > to.z) {
+      for (const [x, z] of hs) if (z < from.z - 0.4 && z > to.z + 0.4) out.push(V(x, EYE, z));
+    } else for (const [x, z] of hs.slice().reverse()) if (z > from.z + 0.4 && z < to.z - 0.4) out.push(V(x, EYE, z));
+    return out;
+  };
+  const helix = (st: { s: number; x: number; z: number }, up: boolean) => {
+    const pts: THREE.Vector3[] = [];
+    for (let k = 0; k <= 14; k++) {
+      const u = k / 14;
+      const th = (-u * 383 * Math.PI) / 180;
+      pts.push(V(st.x + st.s * 0.77 * Math.cos(th), GTOP * u + EYE, st.z + 0.77 * Math.sin(th)));
+    }
+    return up ? pts : pts.reverse();
+  };
+  const stairFor = (s: number, z: number) => {
+    const two = STAIRS.filter((st) => st.s === s);
+    return Math.abs(two[0].z - z) < Math.abs(two[1].z - z) ? two[0] : two[1];
+  };
+  const bottomIn = (st: { s: number; x: number; z: number }) => [V(st.x - st.s * 1.6, EYE, st.z + 1.4), V(st.x + st.s * 0.77, EYE, st.z + 0.25)];
+  const topOut = (st: { s: number; x: number; z: number }) => [V(st.x + st.s * 1.3, GTOP + EYE, st.z - 0.3)];
+  const start = (pts: THREE.Vector3[], look: THREE.Vector3, then?: () => void) => {
+    const clean = [pts[0]];
+    for (const pt of pts.slice(1)) if (pt.distanceTo(clean[clean.length - 1]) > 0.3) clean.push(pt);
+    if (clean.length < 2) clean.push(clean[0].clone().add(V(0, 0, -0.01)));
+    const curve = new THREE.CatmullRomCurve3(clean, false, 'centripetal');
+    drive = { curve, k: 0, dur: Math.max(1.6, curve.getLength() / 2.6), look, then };
+    talkingNow = false;
+  };
+  function routeTo(sp: LibrarySpot) {
+    const from = here.clone();
+    const pts = [from];
+    const onGal = level === 1;
+    const s = sp.side;
+    const gy = GTOP + EYE;
+    const p = W2L(sp.at);
+    let stand: THREE.Vector3;
+    if (sp.level === 'gallery') {
+      const gz = sp.kind === 'back' ? END + 1.0 : p.z;
+      stand = sp.kind === 'back' ? V(p.x, gy, END + 1.05) : V(s * 5.75, gy, p.z);
+      if (!onGal) {
+        const st = stairFor(s, p.z);
+        pts.push(...floorRoute(from, bottomIn(st)[0], s), ...bottomIn(st), ...helix(st, true), ...topOut(st));
+      } else {
+        const cs = from.x < 0 ? -1 : 1;
+        if (cs !== s) pts.push(V(cs * 5.9, gy, END + 1.0), V(s * 5.9, gy, END + 1.0));
+      }
+      if (sp.kind === 'back') pts.push(V(s * 5.9, gy, END + 1.0));
+      else if (Math.abs(pts[pts.length - 1].z - gz) > 0.5) pts.push(V(s * 5.9, gy, (pts[pts.length - 1].z + gz) / 2));
+    } else {
+      if (onGal) {
+        const cs = from.x < 0 ? -1 : 1;
+        const st = stairFor(cs, from.z);
+        pts.push(...topOut(st).reverse(), ...helix(st, false), ...bottomIn(st).reverse());
+      }
+      const fz = pts[pts.length - 1];
+      if (sp.kind === 'stack') {
+        const face = slotOf(sp.pos)?.fi === 1 ? -1 : 1;
+        const run = slotOf(sp.pos)!.run;
+        const az = run.z + face * 1.15;
+        const ax = s * Math.min(6.0, Math.max(2.4, Math.abs(p.x)));
+        pts.push(...floorRoute(fz, V(0, EYE, az), s), V(0, EYE, az));
+        stand = V(ax, EYE, az);
+      } else if (sp.kind === 'back') {
+        pts.push(...floorRoute(fz, V(0, EYE, END + 2.2), s), V(s * 2.9, EYE, END + 4.6));
+        stand = V(p.x, EYE, END + 1.9);
+      } else {
+        const inStacks = p.z < ZS && p.z > ZB;
+        const lane = inStacks ? 0 : p.z > ZS ? s * 2.4 : s * 2.9;
+        pts.push(...floorRoute(fz, V(lane, EYE, p.z), s), V(lane, EYE, p.z));
+        const st = STAIRS.find((q2) => q2.s === s && Math.abs(q2.z - p.z) < 1.7);
+        stand = st ? V(s * 4.9, EYE, st.z + (p.z > st.z ? 1.75 : -1.75)) : V(s * 5.3, EYE, p.z);
+      }
+    }
+    pts.push(stand);
+    const look = p.clone();
+    look.y = p.y * 0.55 + stand.y * 0.45;
+    return { pts, look };
+  }
+  function climb(st: { s: -1 | 1; x: number; z: number }) {
+    if (drive) return;
+    const up = level === 0;
+    const pts = up ? [here.clone(), ...bottomIn(st), ...helix(st, true), ...topOut(st)] : [here.clone(), ...topOut(st).reverse(), ...helix(st, false), ...bottomIn(st).reverse()];
+    const end = pts[pts.length - 1];
+    start(pts, V(end.x + (up ? st.s * 2 : -st.s * 2), end.y - 0.3, end.z - 2));
+  }
+  function samView() {
+    return { eye: L2W(V(0.9, 1.75, DZ + 3.0)), look: L2W(V(0, 1.25, DZ - 0.6)) };
+  }
+
+  const controls: LibraryControls = {
+    get ready() {
+      return ready;
+    },
+    get plan() {
+      return plan;
+    },
+    sections() {
+      if (!plan) return [];
+      const names = [...new Set(plan.runs.map((r) => r.section))];
+      return names.map((name) => {
+        const first = plan!.runs.find((r) => r.section === name)!.first;
+        const last = [...plan!.runs].reverse().find((r) => r.section === name)!;
+        const lastPos = last.first + last.books - 1;
+        const a = bays.findIndex((b, n) => n > 0 && b.first >= 0 && b.first <= first && b.last >= first);
+        const z = bays.findIndex((b, n) => n > 0 && b.first >= 0 && b.first <= lastPos && b.last >= lastPos);
+        return { name, color: sectionColor(name), first, bays: [Math.max(1, a), Math.max(1, z, a)] as [number, number] };
+      });
+    },
+    spot: spotOf,
+    async book(pos) {
+      if (!source) return null;
+      const [b] = await source.books(pos, 1);
+      if (b) bookTitle.set(pos, b.name);
+      return b ?? null;
+    },
+    search: (q) => source?.search(q) ?? Promise.resolve([]),
+    picks: (kind, section) => source?.picks(kind, section) ?? Promise.resolve([]),
+    owns: o.owned,
+    glow(pos) {
+      if (!glowBox || !books) return;
+      if (pos == null || pos < 0) {
+        glowBox.visible = false;
+        return;
+      }
+      const m = new THREE.Matrix4();
+      books.getMatrixAt(pos, m);
+      const p = new THREE.Vector3();
+      const qq = new THREE.Quaternion();
+      const sc = new THREE.Vector3();
+      m.decompose(p, qq, sc);
+      glowBox.matrix.compose(p, qq, sc.multiply(V(1.25, 1.06, 1.08)));
+      glowBox.visible = true;
+    },
+    walkTo(pos, then) {
+      const sp = spotOf(pos);
+      if (!sp) return;
+      controls.glow(pos);
+      const r = routeTo(sp);
+      start(r.pts, r.look, then);
+    },
+    fetch(pos, then) {
+      const sp = spotOf(pos);
+      if (!sp || !sp.fetchable) return false;
+      controls.glow(pos);
+      const p = W2L(sp.at);
+      const s = sp.side;
+      const lad = ladders.filter((g) => g.userData.s === s).sort((a, b) => Math.abs(a.position.z - p.z) - Math.abs(b.position.z - p.z))[0];
+      if (!lad) return false;
+      // you're taken up to the gallery first (if you aren't on it), then the ladder rolls you along
+      const up = routeTo({ ...sp, kind: 'wall' });
+      const foot = V(s * 5.75, GTOP + EYE, lad.position.z + 0.6);
+      const pts = level === 1 ? [here.clone(), foot] : [...up.pts.slice(0, -1), foot];
+      start(pts, V(s * 6.6, GTOP + 2.2, lad.position.z), () => {
+        drive = {
+          curve: new THREE.LineCurve3(foot, foot.clone()),
+          k: 0,
+          dur: 5,
+          look: p.clone(),
+          then,
+          ride: { lad, z0: lad.position.z, z1: p.z + 1.6, s, y: Math.max(GTOP + 1.4, p.y + 0.2), book: p.clone() },
+        };
+        sfx.whirr();
+      });
+      return true;
+    },
+    talking(on) {
+      talkingNow = on;
+      samClerk?.setMode(on ? 'talk' : 'seated');
+    },
+    onWalkAway: null,
+  };
+
+  // the database (or the sample) first; the hall goes up when the plan's in
+  const ownedProbe = o.owned;
+  void loadLibrary(o.sample ? 'sample' : undefined).then(({ source: src, plan: pl }) => {
+    if (!alive) return;
+    source = src;
+    assemble(pl);
+    void ownedProbe;
+  });
+
+  // ---- collision, library frame ----
+  const claimsLocal = (x: number, z: number) => (z > 0.75 ? z < ANTE_Z1 - 0.15 && Math.abs(x) < ANTE_HW + 0.3 : Math.abs(x) < HW + 0.3 && z > END - 1.2);
+  const blockedLocal = (x: number, z: number, r: number) => {
+    if (level === 1) {
+      // the gallery: along both walls and across the back, behind the balustrade
+      const ax = Math.abs(x);
+      if (z < END + 0.45 + r || z > 0.3 - r || ax > 6.42 - r) return true;
+      return !(ax > 5.36 + r || z < END + 1.55 - r);
+    }
+    // the anteroom, and the Rotunda wall's thickness at its door
+    if (z > 0.75 + r) {
+      if (Math.abs(x) > ANTE_HW - r) return true;
+      if (z > ANTE_Z1 - 0.15 - r && Math.abs(x) > DOOR_HALF - 0.12 - r) return true;
+      return false;
+    }
+    // the front wall: through the arch only (and not before the shelves are up)
+    if (z > FRONT_Z - 0.15 - r) return !ready || Math.abs(x) > ARCH_HALF - 0.23 - r;
+    if (!ready) return true;
+    if (Math.abs(x) > 6.3 - r) return true;
+    // the back wall, or through the bookcase once it's open
+    if (z < END + 0.42 + r) return !(doorT > 0.95 && Math.abs(x) < 0.45 - r * 0.5 && z > END - 0.6);
+    for (const [x0, x1, z0, z1] of colliders) if (x + r > x0 && x - r < x1 && z + r > z0 && z - r < z1) return true;
+    for (const [px, pz, pr] of posts) if (Math.hypot(x - px, z - pz) < pr + r) return true;
+    return false;
+  };
+
+  let inside = false;
+  let prefetchT = 0;
+  let fogKept: { near: number; far: number; color: number } | null = null;
+  const lib: GreatLibrary = {
+    group,
+    toys,
+    controls,
+    exitPoint,
+    claims: (x, z) => claimsLocal(x - o.origin.x, z - o.origin.z),
+    blocked: (x, z, r) => blockedLocal(x - o.origin.x, z - o.origin.z, r),
+    focus(x, z, env) {
+      const lx = x - o.origin.x;
+      const lz = z - o.origin.z;
+      here.set(lx, level ? GTOP + EYE : EYE, lz);
+      const isIn = claimsLocal(lx, lz) || (lz < ANTE_Z1 + 0.5 && Math.abs(lx) < DOOR_HALF + 0.5 && lz > 0.75);
+      // you can see in from the Rotunda while its door is open
+      group.visible = isIn || o.doorOpen() > 0.02;
+      if (!isIn) {
+        level = 0;
+        hallLights.forEach((l) => (l.intensity = 0));
+        if (inside && fogKept) {
+          env.fog.near = fogKept.near;
+          env.fog.far = fogKept.far;
+          env.fog.color.setHex(fogKept.color);
+          env.background.setHex(fogKept.color);
+        }
+        inside = false;
+        return false;
+      }
+      if (!inside) fogKept = { near: env.fog.near, far: env.fog.far, color: env.fog.color.getHex() };
+      inside = true;
+      // warm and close in here; the pool light follows you down the hall
+      env.fog.color.setHex(0x1a110b);
+      env.background.setHex(0x1a110b);
+      env.fog.near = 22;
+      env.fog.far = 60;
+      env.pool.intensity = 10;
+      env.pool.color.setHex(0xffd6a0);
+      env.pool.position.set(x, 7, Math.max(z - 4, o.origin.z + END + 3));
+      hallLights.forEach((l) => (l.intensity = 9));
+      return true;
+    },
+    update(dt, t) {
+      samClerk?.update(dt, t);
+      // titles for the shelves around you, so pointing at a spine can name it (one call per 250 books, kept)
+      prefetchT -= dt;
+      if (ready && inside && source && prefetchT <= 0) {
+        prefetchT = 1.5;
+        const src = source;
+        runs
+          .filter((r) => r.first >= 0 && Math.hypot(r.g.position.x - here.x, r.g.position.z - here.z) < 5)
+          .slice(0, 4)
+          .forEach((r) =>
+            src
+              .books(r.first, r.last - r.first + 1)
+              .then((bs) => bs.forEach((b) => bookTitle.set(b.pos, b.name)))
+              .catch(() => {}),
+          );
+      }
+      if (fires.length) fires.forEach((f, k) => (f.scale.y = (k ? 0.18 : 0.3) * (0.85 + Math.sin(t * 9 + k * 2) * 0.12 + Math.sin(t * 23) * 0.05)));
+      if (glowBox?.visible) (glowBox.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(t * 5) * 0.3;
+      if (spine) (spine.material as THREE.MeshBasicMaterial).color.setHex(Math.sin(t * 4) > 0 ? 0xffd36a : 0xffe7a0);
+      if (pocket && doorT !== doorTarget) {
+        doorT = Math.min(1, doorT + dt / (o.reduce ? 0.6 : 1.6));
+        // it sinks back into the wall, then slides away to the left
+        pocket.position.z = END + 0.1 - smooth(ease(doorT, 0, 0.35)) * 0.4;
+        pocket.position.x = -smooth(ease(doorT, 0.4, 1)) * 1.12;
+        if (spine) spine.position.z = 0.2 + ease(doorT, 0, 0.1) * 0.15;
+        if (doorT >= 1) exitPoint.set(o.origin.x, o.origin.z + END - 0.3);
+      }
+    },
+    drive(dt, interrupt) {
+      if (!drive) return null;
+      const d = drive;
+      // a walk can be broken off; stairs and ladders finish what they started
+      if (interrupt && !d.ride && level === (here.y > 3 ? 1 : 0) && d.k > 0.05 && !onStairs(d)) {
+        drive = null;
+        return null;
+      }
+      if (d.ride) {
+        const r = d.ride;
+        d.k = Math.min(1, d.k + dt / (o.reduce ? 1.5 : d.dur));
+        const e = 1 - Math.pow(1 - d.k, 3);
+        const z = r.z0 + (r.z1 - r.z0) * e;
+        ladders.forEach((g) => (g.visible = g === r.lad));
+        r.lad.position.z = z;
+        const climbY = GTOP + EYE + (r.y - GTOP - EYE + 0.3) * smooth(ease(d.k, 0.25, 0.9));
+        const eye = V(r.s * 5.9, climbY, z - 0.4);
+        here.copy(eye);
+        const f = frameOf(eye, r.book);
+        if (d.k >= 1) {
+          // the ride's over: you're back down on the gallery at the ladder's foot
+          drive = null;
+          level = 1;
+          here.set(r.s * 5.9, GTOP + EYE, z - 0.4);
+          ladders.forEach((g) => (g.visible = true));
+          const fin = frameOf(here, r.book);
+          d.then?.();
+          return fin;
+        }
+        return f;
+      }
+      d.k = Math.min(1, d.k + dt / (o.reduce ? Math.min(d.dur, 1.2) : d.dur));
+      const e = d.k < 0.5 ? 2 * d.k * d.k : 1 - Math.pow(-2 * d.k + 2, 2) / 2;
+      const p = d.curve.getPointAt(e);
+      const ahead = d.curve.getPointAt(Math.min(1, e + 0.04));
+      here.copy(p);
+      const lookAhead = V(ahead.x + (ahead.x - p.x) * 4, p.y - 0.1, ahead.z + (ahead.z - p.z) * 4);
+      const look = d.k >= 1 ? d.look : lookAhead.lerp(d.look, ease(e, 0.72, 1));
+      const f = frameOf(p, look);
+      if (d.k >= 1) {
+        drive = null;
+        level = p.y > 3 ? 1 : 0;
+        d.then?.();
+      }
+      return f;
+    },
+    dispose() {
+      alive = false;
+      samClerk?.dispose();
+      disposables.forEach((x) => x.dispose());
+    },
+  };
+  function onStairs(d: Drive) {
+    const p = d.curve.getPointAt(Math.min(1, d.k));
+    return p.y > EYE + 0.2 && p.y < GTOP + EYE - 0.2;
+  }
+  function frameOf(eyeLocal: THREE.Vector3, lookLocal: THREE.Vector3): DriveFrame {
+    const dx = lookLocal.x - eyeLocal.x;
+    const dy = lookLocal.y - eyeLocal.y;
+    const dz = lookLocal.z - eyeLocal.z;
+    const w = L2W(eyeLocal);
+    return { x: w.x, y: w.y, z: w.z, yaw: Math.atan2(dx, -dz), pitch: Math.max(-0.7, Math.min(0.6, Math.atan2(dy, Math.hypot(dx, dz)))) };
+  }
+  return lib;
+}
+
+const rngOf = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+/** Banners either side of the Rotunda's library door: oxblood velvet, the library's name, how many books. */
+export function libraryBanners(total: () => number): THREE.CanvasTexture {
+  return canvasTexture(120, 320, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const vel = g.createLinearGradient(0, 0, w, 0);
+    vel.addColorStop(0, '#2a0c10');
+    vel.addColorStop(0.45, '#5a1820');
+    vel.addColorStop(1, '#2a0c10');
+    const tip = h - 34;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(w, 0);
+    g.lineTo(w, tip);
+    g.lineTo(w / 2, h);
+    g.lineTo(0, tip);
+    g.closePath();
+    g.fillStyle = vel;
+    g.fill();
+    g.strokeStyle = '#d9a73e';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(8, 6);
+    g.lineTo(w - 8, 6);
+    g.lineTo(w - 8, tip - 3);
+    g.lineTo(w / 2, h - 12);
+    g.lineTo(8, tip - 3);
+    g.closePath();
+    g.stroke();
+    // an open book, in gilt
+    g.fillStyle = '#f3cf72';
+    g.beginPath();
+    g.moveTo(w / 2, 62);
+    g.quadraticCurveTo(w / 2 - 18, 50, w / 2 - 34, 56);
+    g.lineTo(w / 2 - 34, 84);
+    g.quadraticCurveTo(w / 2 - 18, 78, w / 2, 90);
+    g.quadraticCurveTo(w / 2 + 18, 78, w / 2 + 34, 84);
+    g.lineTo(w / 2 + 34, 56);
+    g.quadraticCurveTo(w / 2 + 18, 50, w / 2, 62);
+    g.fill();
+    g.fillStyle = '#5a1820';
+    g.fillRect(w / 2 - 1, 62, 2, 28);
+    g.textAlign = 'center';
+    const gold = (t: string, font: string, y: number) => {
+      g.font = font;
+      g.fillStyle = '#4a2c0c';
+      g.fillText(t, w / 2 + 1, y + 2);
+      g.fillStyle = '#f3cf72';
+      g.fillText(t, w / 2, y);
+    };
+    ['THE', 'GREAT', 'UNPLAYED', 'LIBRARY'].forEach((l, i) => gold(l, `bold ${l.length > 6 ? 16 : 19}px serif`, 128 + i * 24));
+    const n = total();
+    g.font = 'bold 11px monospace';
+    g.fillStyle = '#f3cf72';
+    g.fillText(n ? `${n.toLocaleString('en-US')} VOLUMES` : 'EVERY GAME', w / 2, tip - 22);
+  });
+}
+
+/** Hover text for the library's hits. */
+export type LibraryHit = Extract<ToyHit, { kind: 'lib-book' | 'lib-sam' | 'lib-directory' }>;

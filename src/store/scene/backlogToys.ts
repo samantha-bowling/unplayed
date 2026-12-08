@@ -17,7 +17,16 @@ import type { Inventory, StoreItem } from '../data/inventory';
 
 /** What a click on Madame Poussière did: a quarter went in, the printed card was pulled, or she's mid-reading. */
 export type FortuneStep = 'coin' | 'pull' | 'busy';
-export type ToyHit = { kind: 'note'; label: string; lines: string[]; read?: Readable } | { kind: 'fortune'; act?: () => FortuneStep | void } | { kind: 'item'; item: StoreItem } | { kind: 'telescope' } | { kind: 'front-exit' };
+export type ToyHit =
+  | { kind: 'note'; label: string; lines: string[]; read?: Readable }
+  | { kind: 'fortune'; act?: () => FortuneStep | void }
+  | { kind: 'item'; item: StoreItem }
+  | { kind: 'telescope' }
+  | { kind: 'front-exit' }
+  // the Great Unplayed Library (greatLibrary.ts): a spine (its shelf place), SAM at the desk, the directory
+  | { kind: 'lib-book'; pos: number; label: string }
+  | { kind: 'lib-sam' }
+  | { kind: 'lib-directory' };
 export interface Toy {
   obj: THREE.Object3D;
   hit: ToyHit;
@@ -31,6 +40,8 @@ export interface Toy {
   focus?: () => { eye: THREE.Vector3; look: THREE.Vector3 } | null;
   /** You walked off: stop holding the view (what it was doing carries on). */
   release?: () => void;
+  /** What exactly was hit, from the intersection (a book on a shelf): null if nothing there. */
+  hitAt?: (h: THREE.Intersection) => ToyHit | null;
 }
 
 /** [x0, x1, z0, z1] on the floor, room 0 coordinates. */

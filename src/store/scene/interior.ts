@@ -30,6 +30,7 @@ import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
 import { createTrailerPlayer, trailerCount, trailersFor } from '../engine/trailers';
 import { createBackroom, type BackArea } from './backroom';
+import type { LibraryControls } from './greatLibrary';
 import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
 import { gradeCardTexture } from '../engine/gradeCard';
 import { sfx } from '../engine/sfx';
@@ -86,6 +87,10 @@ export type InteriorHit =
   | { kind: 'telescope' }
   // ...and its planetarium's EXIT, which lets you out at the front of the store
   | { kind: 'front-exit' }
+  // the Great Unplayed Library: a spine (its shelf place), SAM at the desk, the directory board
+  | { kind: 'lib-book'; pos: number; label: string }
+  | { kind: 'lib-sam' }
+  | { kind: 'lib-directory' }
   // the break room's pizza box: open it and lean over it (the store shows the pie chart)
   | { kind: 'pizza' }
   /** A new member's first delivery: their Steam library on a pallet inside the door. */
@@ -149,6 +154,8 @@ export interface InteriorStage extends Stage {
   setCarrying(on: boolean): void;
   /** Play an easter egg's in-world bit (a flicker, a sway, a channel change). */
   poke(egg: EggId): PokeResult;
+  /** The Great Unplayed Library's controls while you're in the Backlog (null elsewhere). */
+  library(): LibraryControls | null;
   /** Back of house: blink to one of the area's stops (BACK_STOPS). */
   jumpBack(stop: string): void;
   /** The high score tables the two cabinets show between plays (DUST DYNASTY's, and CLEAN SWEEP's when there is one). */
@@ -2930,6 +2937,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     jumpBack(stop: string) {
       backroom.jump(stop);
     },
+    library: () => backroom.library(),
     poke(id: EggId): PokeResult {
       if (id === 'bob') return backroom.pokeBob();
       const obj = eggs.get(id);
