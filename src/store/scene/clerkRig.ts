@@ -3,13 +3,11 @@ import { assetUrl } from '../engine/assets';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { applyPS1Material } from '../engine/ps1Material';
 import { setHiResLayer } from '../engine/pixelRenderer';
-import { prefersReducedMotion } from '../engine/timeOfDay';
-import { buildClerk } from './clerk';
 
 /**
- * SAM behind the counter. Shows the primitive stand-in at once, then swaps in Sam's rigged model
- * (public/models/sam-clerk.glb, from SamClerk_Ready) when it loads. Either way the store talks to
- * the same small interface: react with a clip, point at something, update.
+ * SAM behind the counter: Sam's rigged model (public/models/sam-clerk.glb, from SamClerk_Ready), there
+ * from the moment it loads (no stand-in before it: Sam asked for the old blocky one to go). The store
+ * talks to the same small interface either way: react with a clip, point at something, update.
  *
  * Mostly she stays behind the counter. Now and then the store walks her somewhere (the handoff's
  * neutral-idle and dwarf-walk clips): the walk is made in-place here, and the store moves the holder.
@@ -63,42 +61,6 @@ interface Rig {
   dispose(): void;
 }
 
-/** The primitive stand-in from clerk.ts: no clips, just poses. */
-function standInRig(): Rig {
-  const root = buildClerk({ gum: true });
-  root.scale.setScalar(1.18);
-  const { arms, head, device } = root.userData;
-  const gum = head.getObjectByName('gum');
-  const reduce = prefersReducedMotion();
-  let nod = 0;
-  return {
-    root,
-    walkSpeed: 1.1,
-    setMode() {},
-    react() {
-      nod = 0.6;
-    },
-    update(dt, t, point, w) {
-      const pointing = point && w > 0.5;
-      ([-1, 1] as const).forEach((s) => {
-        arms[s].sh.rotation.copy(arms[s].sh0);
-        arms[s].el.rotation.copy(arms[s].el0);
-      });
-      if (pointing) {
-        arms[1].sh.rotation.set(-1.45, 0, 0.15);
-        arms[1].el.rotation.set(-0.1, 0, 0);
-        arms[-1].sh.rotation.set(0.05, 0, -0.05);
-        arms[-1].el.rotation.set(-0.2, 0, 0);
-      }
-      device.visible = !pointing;
-      nod = Math.max(0, nod - dt);
-      head.rotation.set(pointing ? 0 : 0.12 + (reduce ? 0 : Math.sin(t * 0.7) * 0.04) + Math.sin(nod * 12) * nod * 0.3, 0, pointing ? 0.05 : 0.13);
-      if (gum && !reduce) gum.scale.setScalar(1 + Math.max(0, Math.sin(t * 0.5)) * 0.8);
-    },
-    dispose() {},
-  };
-}
-
 const tmpV = new THREE.Vector3();
 const tmpQ = new THREE.Quaternion();
 const tmpQ2 = new THREE.Quaternion();
@@ -131,8 +93,6 @@ export interface ClerkOptions {
   height?: number;
   /** The loop for 'counter' mode: SAM leans her weight about; Bob just stands. */
   idle?: string;
-  /** Show the primitive stand-in until the model loads (SAM only; Bob just isn't there yet). */
-  standIn?: boolean;
 }
 
 async function modelRig(url: string, idle: string): Promise<Rig> {
@@ -240,12 +200,13 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
 const emptyRig = (): Rig => ({ root: new THREE.Group(), walkSpeed: 1.1, setMode() {}, react() {}, update() {}, dispose() {} });
 
 export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): ClerkController {
-  const { url = SAM_MODEL_URL, idle = IDLE, standIn = true } = opts;
+  const { url = SAM_MODEL_URL, idle = IDLE } = opts;
   const height = opts.height ?? (url === BOB_MODEL_URL ? CLERK_HEIGHT.bob : CLERK_HEIGHT.sam);
   const scale = height / (MODEL_HEIGHT[url] ?? height);
   const holder = new THREE.Group();
   holder.scale.setScalar(scale);
-  let rig = standIn ? standInRig() : emptyRig();
+  // nothing to see until the model's in
+  let rig = emptyRig();
   holder.add(rig.root);
   let loaded = false;
   let disposed = false;
@@ -256,17 +217,20 @@ export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): Cle
   let lastPoint: THREE.Vector3 | null = null; // keeps aiming while the arm lowers
   let w = 0;
 
+  // with no stand-in, a failed download would leave the counter empty: try once more after a moment
+  const land = (m: Rig) => {
+    if (disposed) return m.dispose();
+    holder.remove(rig.root);
+    rig.dispose();
+    rig = m;
+    holder.add(m.root);
+    if (mode) m.setMode(mode, true);
+    loaded = true;
+    onLoaded?.();
+  };
   modelRig(url, idle)
-    .then((m) => {
-      if (disposed) return m.dispose();
-      holder.remove(rig.root);
-      rig.dispose();
-      rig = m;
-      holder.add(m.root);
-      if (mode) m.setMode(mode, true);
-      loaded = true;
-      onLoaded?.();
-    })
+    .catch(() => new Promise<Rig>((resolve, reject) => window.setTimeout(() => (disposed ? reject(new Error('gone')) : modelRig(url, idle).then(resolve, reject)), 2500)))
+    .then(land)
     .catch((err) => console.warn(`clerk model ${url} failed to load`, err));
 
   return {

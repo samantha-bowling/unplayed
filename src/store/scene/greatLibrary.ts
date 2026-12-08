@@ -755,7 +755,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       hall.add(ring);
     }
     colliders.push([-2.2, 2.2, DZ - 2.6, DZ + 2.15]);
-    samClerk = createClerk(undefined, { url: SAM_MODEL_URL, standIn: false });
+    samClerk = createClerk(undefined, { url: SAM_MODEL_URL });
     samClerk.holder.position.set(0, 0.44, DZ - 0.66);
     samClerk.setMode('seated');
     hall.add(samClerk.holder);

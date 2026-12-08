@@ -35,7 +35,7 @@ async function main() {
   });
 
   // Spawn Bob behind the reception window so you can check in with him directly in preview
-  const bob = createClerk(undefined, { url: BOB_MODEL_URL, idle: 'neutral-idle', standIn: false });
+  const bob = createClerk(undefined, { url: BOB_MODEL_URL, idle: 'neutral-idle' });
   bob.holder.position.set(BACKLOG_BOB[0], 0, BACKLOG_BOB[1]);
   bob.holder.rotation.y = 0;
   stage.scene.add(bob.holder);
