@@ -2593,16 +2593,19 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     /** What this room is, for its split-flap board: name, the rule in a line, how many. */
     const purposeRows = (): string[] => {
       const n = items.length;
+      // the rule in plain words (Sam: the names alone are ambiguous). Same rules as backlogRooms / moods:
+      // friends = co-op/multiplayer/party/PvP in its top Steam tags; big = RPG/open world/grand strategy/4X in
+      // its top 5; under $10 = today's list price; the right mood = every other paid game never launched
       const rule: Record<WhyRoomId, string> = {
         tried: 'PLAYED UNDER 30 MINUTES',
         free: 'FREE, NEVER OPENED',
-        friends: 'UNLAUNCHED. BRING FRIENDS',
-        big: 'UNLAUNCHED. A BIG ONE',
-        bin: 'UNLAUNCHED. UNDER TEN BUCKS',
-        mood: 'UNLAUNCHED. SOMEDAY',
+        friends: 'MULTIPLAYER, NEVER LAUNCHED',
+        big: 'RPGS, OPEN WORLDS, STRATEGY',
+        bin: "CHEAP AT TODAY'S PRICES",
+        mood: 'EVERYTHING ELSE UNLAUNCHED',
       };
       const count: Partial<Record<WhyRoomId, string>> = { tried: `${n} ${n === 1 ? 'LOAD' : 'LOADS'} IN THE WASH`, free: `${n} PIECES OF MAIL` };
-      return [def.name, rule[def.id], count[def.id] ?? `${n} ${n === 1 ? 'GAME' : 'GAMES'} WAITING`];
+      return [def.name, rule[def.id], count[def.id] ?? `${n} NEVER LAUNCHED`];
     };
     /**
      * A split-flap board hung over the way in, saying what the room is (Sam loved the mail room's, wanted one in
