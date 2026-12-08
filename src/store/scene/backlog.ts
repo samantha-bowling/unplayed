@@ -2311,6 +2311,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const every = onRail ? hooks / onRail : Infinity;
       const hangerM = L(0x333333);
       const tagM = L(0xfff3c4);
+      const fillerM = new THREE.MeshLambertMaterial({ color: fc(0xe8eef0, f), transparent: true, opacity: 0.55 });
       type Hanger = { g: THREE.Group; s: number };
       const hangers: Hanger[] = [];
       let gi = 0;
@@ -2328,6 +2329,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           if (placed++ % realEvery === 0) [-1, 1].forEach((sd) => add(planeGeo(0.24, 0.34), getCoverMat(item, f, coverTint), 0, -0.6, sd * 0.065, sd > 0 ? 0 : Math.PI, g));
           box(0.14, 0.1, 0.13, tagM, 0.12, -0.3, 0, 0, g);
           heroToys.push({ obj: bag, hit: { kind: 'item', item } });
+        } else if (k % 3 !== 2) {
+          // everyone else's dry cleaning in plain plastic (not games: no colour, no cover), so the rail is always busy
+          box(0.42, 0.8, 0.1, fillerM, 0, -0.58, 0, 0, g);
         }
         hangers.push({ g, s: (k / hooks) * railLen });
       }
