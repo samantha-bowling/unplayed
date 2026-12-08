@@ -28,7 +28,7 @@ import { loadCover } from '../engine/shelfArt';
 import { phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
-import { createTrailerPlayer, trailersFor } from '../engine/trailers';
+import { createTrailerPlayer, trailerCount, trailersFor } from '../engine/trailers';
 import { createBackroom } from './backroom';
 import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
 import { gradeCardTexture } from '../engine/gradeCard';
@@ -68,6 +68,8 @@ export type InteriorHit =
   | { kind: 'lights' }
   | { kind: 'card' }
   | { kind: 'photo' }
+  /** The TV cart: lean in and flip through trailers. */
+  | { kind: 'tv' }
   | { kind: 'egg'; egg: EggId }
   | { kind: 'backlog-exit' }
   // back of house (scene/hall): the door out to the sales floor, the emergency exit, and things with a line
@@ -141,10 +143,16 @@ export interface InteriorStage extends Stage {
   setStats(stats: LibraryStats): void;
   /** Put this game on the TV (its trailer, next). */
   showOnTv(item: StoreItem | null): void;
+  /** Watching the TV cart (leaned in): trailers run their full length and you flip between them. */
+  watchTv(on: boolean): void;
+  /** Flip the TV to the next (1) or previous (-1) game with a trailer. */
+  flipTv(dir: 1 | -1): void;
+  /** What the TV cart has on now. */
+  tvNow(): StoreItem | null;
   /** Closing time: lights out, SAM's gone home, and the unplayed titles drift through the dark aisles. */
   setClosed(closed: boolean): void;
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
-  lean(target: 'kiosk' | 'photo' | 'arcade-dust' | 'arcade-clean' | null): void;
+  lean(target: 'kiosk' | 'photo' | 'tv' | 'arcade-dust' | 'arcade-clean' | null): void;
   /** In the break room: open the pizza box and lean over it, or stand back up. */
   pizza(open: boolean): void;
   /** Zip the counter's dot-matrix printer head and advance its green-bar paper. */
@@ -1109,8 +1117,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // A burst of static, the game's title card, then its Steam trailer, muted, drawn onto the screen a
   // frame at a time (so it gets the CRT's pixels); no trailer, or no way to reach one, and the card
   // just holds a little longer. Pick a game up and the TV puts that one on.
+  // The loop favours your unopened games that have a trailer, oldest first: it looks a few games ahead and
+  // skips the ones Steam has no trailer for. Click the cart to lean in and flip through them yourself.
   const TV = { x: -0.2, z: -D + 0.55 };
   block(TV.x, TV.z, 1.1, 0.8);
+  /** Where you lean in to watch: the middle of the tube and the way it faces. */
+  const tvView = { at: new THREE.Vector3(TV.x, 1.27, TV.z + 0.27), normal: new THREE.Vector3(0, 0, 1) };
   const TVW = 128;
   const TVH = 96;
   const tvScreen = canvasTexture(TVW, TVH, () => {});
@@ -1119,7 +1131,36 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     .filter((i) => !i.extra && !i.played)
     .sort((a, b) => (a.releaseDate ?? '9999').localeCompare(b.releaseDate ?? '9999'));
   const tvQueue = sealedOldest.length ? sealedOldest : opts.posters;
-  const tvHit: { kind: 'item'; item: StoreItem } | null = tvQueue.length ? { kind: 'item', item: tvQueue[0] } : null;
+  // what we know about each game's trailers: true (has one), false (none); unknown until looked up
+  const tvHas = new Map<number, boolean>();
+  let tvReached = false; // has a lookup ever come back (offline, or in a sandboxed preview, it never does)
+  let tvSkip = true; // games without a trailer flash by; off once trailers turn out not to play here
+  let tvNone = 0; // how many are known to have none: once it's all of them, the cards just take their time
+  const knowTv = (appId: number, has: boolean) => {
+    if (!has && tvHas.get(appId) !== false) tvNone++;
+    tvHas.set(appId, has);
+  };
+  const lookAhead = (from: number, n = 8) => {
+    for (let k = 0; k < Math.min(n, tvQueue.length); k++) {
+      const it = tvQueue[(from + k) % tvQueue.length];
+      if (tvHas.has(it.appId)) continue;
+      void trailerCount(it.appId).then((n) => {
+        if (n === null) return;
+        tvReached = true;
+        knowTv(it.appId, n > 0);
+      });
+    }
+  };
+  /** The next index in dir that isn't known to have no trailer (or just the next, if none are known to). */
+  const stepTv = (from: number, dir: 1 | -1) => {
+    const n = Math.max(1, tvQueue.length);
+    for (let k = 1; k <= n; k++) {
+      const i = (((from + dir * k) % n) + n) % n;
+      if (tvHas.get(tvQueue[i]?.appId) !== false) return i;
+    }
+    return (((from + dir) % n) + n) % n;
+  };
+  let tvWatching = false;
   const tvArt = new Map<number, CanvasImageSource>();
   const artFor = (item: StoreItem) => {
     if (!tvArt.has(item.appId)) {
@@ -1181,7 +1222,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   let tvRequested: StoreItem | null = null; // picked up: play this next
   let tvRequestedNow = false;
   let tvFailed = false;
-  const nextTv = () => {
+  const nextTv = (dir: 1 | -1 = 1) => {
     trailer.stop();
     if (tvRequested) {
       tvItem = tvRequested;
@@ -1189,14 +1230,15 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       tvRequested = null;
     } else {
       tvRequestedNow = false;
-      tvIndex = (tvIndex + 1) % Math.max(1, tvQueue.length);
+      tvIndex = stepTv(tvIndex, dir);
       tvItem = tvQueue[tvIndex] ?? null;
+      lookAhead(tvIndex);
     }
-    if (tvHit && tvItem) tvHit.item = tvItem;
     tvPhase = 'static';
     tvSince = tvClock;
     tvFailed = false;
   };
+  lookAhead(0, 12);
   const showOnTv = (item: StoreItem | null) => {
     if (!item || item.appId === tvItem?.appId) return;
     tvRequested = item;
@@ -1210,7 +1252,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     if (!model) return;
     if (!alive) return disposeScene(model);
     scene.add(model);
-    if (tvHit) clickables.push({ obj: model, hit: tvHit });
+    if (tvQueue.length) clickables.push({ obj: model, hit: { kind: 'tv' } });
     screenTicks.push((t) => {
       tvClock = t;
       if (!tvItem) return;
@@ -1236,9 +1278,15 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         if (!reduce && !tvFailed && age > 2.2) {
           tvPhase = 'starting';
           tvSince = t;
-          void trailersFor(item.appId).then(async (list) => {
+          void trailerCount(item.appId).then(async (n) => {
+            if (n !== null) {
+              tvReached = true;
+              knowTv(item.appId, n > 0);
+            }
+            const list = n ? await trailersFor(item.appId) : [];
             if (tvItem !== item || tvPhase !== 'starting') return;
             const ok = list.length > 0 && (await trailer.play(list[0].hls));
+            if (list.length && !ok) tvSkip = false; // it has one but it won't play here: let the card sit
             if (tvItem !== item || tvPhase !== 'starting') return trailer.stop();
             if (ok) {
               tvPhase = 'video';
@@ -1248,7 +1296,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
               tvPhase = 'card';
             }
           });
-        } else if (age > (tvFailed ? 4 : 6)) nextTv();
+        } else if (age > (tvFailed ? (tvSkip && tvReached && tvNone < tvQueue.length ? 0.6 : 4) : 6)) nextTv();
         return;
       }
       if (tvPhase === 'starting') {
@@ -1261,7 +1309,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       }
       // video
       const v = trailer.video;
-      if (!v || v.ended || age > (tvRequestedNow ? 90 : 40)) return nextTv();
+      if (!v || v.ended || age > (tvRequestedNow || tvWatching ? 90 : 40)) return nextTv();
       if (v.readyState >= 2) drawFrame(v, item);
     });
   });
@@ -2588,6 +2636,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     },
     setClosed,
     showOnTv,
+    watchTv(on: boolean) {
+      tvWatching = on;
+    },
+    flipTv(dir: 1 | -1) {
+      tvRequested = null;
+      nextTv(dir);
+    },
+    tvNow: () => tvItem,
     setStats(next) {
       Object.assign(stats, next);
     },
@@ -2606,11 +2662,11 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       zoomT = 1;
       if (target) {
         // up close to the kiosk glass, the framed photo behind the counter, or a cabinet's screen
-        const v = target === 'kiosk' ? kioskGlass : target === 'photo' ? photoView : arcadeView[target === 'arcade-dust' ? 'dust' : 'clean'];
+        const v = target === 'kiosk' ? kioskGlass : target === 'photo' ? photoView : target === 'tv' ? tvView : arcadeView[target === 'arcade-dust' ? 'dust' : 'clean'];
         if (!leanFrom) leanFrom = { p: tPos.clone(), t: tLook.clone() };
         ask = null;
         settleLook();
-        tPos.copy(v.at).addScaledVector(v.normal, target === 'kiosk' ? 0.42 : target === 'photo' ? 0.72 : 0.62).setY(v.at.y + 0.04);
+        tPos.copy(v.at).addScaledVector(v.normal, target === 'kiosk' ? 0.42 : target === 'photo' ? 0.72 : target === 'tv' ? 0.85 : 0.62).setY(v.at.y + 0.04);
         tLook.copy(v.at);
       } else if (leanFrom) {
         tPos.copy(leanFrom.p);
