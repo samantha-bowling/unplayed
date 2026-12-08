@@ -17,9 +17,7 @@ export const useMetricsRefresh = () => {
 
   const refreshUserMetrics = async () => {
     if (!user || isDemo) {
-      toast.error("Cannot refresh metrics", {
-        description: isDemo ? "Metrics refresh is not available in demo mode." : "User not authenticated.",
-      });
+      toast.error(isDemo ? "The sample shelf can't be recounted" : "Sign in to recount your dust");
       return;
     }
 
@@ -54,16 +52,16 @@ export const useMetricsRefresh = () => {
       // fallback passes its payload through as snake_case (total_games).
       const refreshedMetrics = result.metrics as { totalGames?: number; total_games?: number } | undefined;
       const refreshedGameCount = refreshedMetrics?.totalGames ?? refreshedMetrics?.total_games ?? 0;
-      toast("Metrics refreshed successfully", {
-        description: `Updated metrics for ${refreshedGameCount} games.`
+      toast("Dust recounted", {
+        description: `${refreshedGameCount.toLocaleString()} ${refreshedGameCount === 1 ? 'game' : 'games'} rechecked.`
       });
       
       devLog('User metrics refresh completed:', result);
       return result;
     } catch (error) {
       console.error('Error refreshing user metrics:', error);
-      toast.error("Failed to refresh metrics", {
-        description: "There was a problem updating your metrics. Please try again later.",
+      toast.error("Couldn't recount the dust", {
+        description: "Nothing changed. Try again in a minute.",
       });
       throw error;
     } finally {

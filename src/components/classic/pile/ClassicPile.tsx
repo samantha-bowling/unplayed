@@ -102,7 +102,7 @@ export default function ClassicPile() {
   if (isLoading) {
     return (
       <div className="classic-page flex-grow py-24">
-        <SteamLoader message="Stacking the pile..." />
+        <SteamLoader message="Stacking the pile…" />
       </div>
     );
   }
@@ -228,7 +228,7 @@ export default function ClassicPile() {
           <div className="flex h-[clamp(360px,calc(100dvh-330px),500px)] md:h-[clamp(360px,calc(100dvh-440px),500px)] flex-col items-center justify-center gap-3.5 border-[3px] border-dashed border-[#2E352F] px-6 text-center">
             <span className="font-pixel text-xs text-unplayed-amber">{total ? 'PILE SORTED' : 'NOTHING IN THE WRAP'}</span>
             <span className="font-vt text-[40px] leading-none">
-              {total ? `${tonight.length} for tonight, ${pile.later.length} for later` : 'You played everything. Respect.'}
+              {total ? `${tonight.length} for tonight, ${pile.later.length} for later` : 'You played everything. We\'re framing this.'}
             </span>
             {pile.later.length > 0 && (
               <button onClick={restart} className="min-h-[48px] border-[3px] border-[#2E352F] px-4 font-bold text-unplayed-mint">

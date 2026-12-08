@@ -50,7 +50,7 @@ const App = () => {
   if (status === AuthStatus.LOADING) {
     return (
       <div className="flex items-center justify-center h-screen">
-        <SteamLoader message="Loading application..." size="md" variant="secondary" />
+        <SteamLoader message="Opening up…" size="md" variant="secondary" />
       </div>
     );
   }
@@ -60,7 +60,7 @@ const App = () => {
       <LibraryAutoImport />
       <Suspense fallback={
         <div className="flex items-center justify-center h-screen">
-          <SteamLoader message="Loading content..." size="md" variant="secondary" />
+          <SteamLoader message="Opening up…" size="md" variant="secondary" />
         </div>
       }>
         <Routes>

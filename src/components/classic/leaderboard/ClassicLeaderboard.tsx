@@ -137,10 +137,10 @@ function BoardBody({ board }: { board: Board }) {
       </div>
       {isLoading ? (
         <div className="py-10">
-          <SteamLoader message="Counting the dust..." />
+          <SteamLoader message="Counting the dust…" />
         </div>
       ) : rows.length === 0 ? (
-        <p className="m-0 py-8 text-center font-bold text-unplayed-amber">No one on this board yet. Be the first: pick PUBLIC or ANON.</p>
+        <p className="m-0 py-8 text-center font-bold text-unplayed-amber">No one on this board yet. Be the first: pick ON THE BOARD or ANONYMOUS.</p>
       ) : (
         <table className="w-full table-fixed border-collapse text-sm md:text-base">
           <thead>
@@ -258,7 +258,7 @@ function BoardBody({ board }: { board: Board }) {
             </p>
           ) : (
             <p className="m-0">
-              <b>Clean Score:</b> 0 to 100 from opening sealed games, playing recently, session depth and genre variety; the Dust Report breaks yours down.{' '}
+              <b>Clean Score:</b> 0 to 100 from four parts: OPENED (sealed games you've since played), RECENT PLAY, PROPER SESSIONS (an hour or more) and VARIETY. The Dust Report breaks yours down.{' '}
               <Link to="/dust#clean" className="font-bold text-unplayed-mint hover:text-unplayed-amber">
                 SEE YOURS ▸
               </Link>
@@ -343,7 +343,7 @@ function WelcomeStrip() {
   const join = async (v: Visibility) => {
     try {
       await updateProfileAsync({ leaderboard_visibility: v, leaderboard_prompt_shown: true, ...(v === 'off' ? { leaderboard_opted_out_explicitly: true } : {}) });
-      toast(v === 'off' ? 'Just watching. Change it any time.' : 'Welcome to the Dust Dynasty', { description: v === 'off' ? undefined : 'You show up from the next daily snapshot.' });
+      toast(v === 'off' ? 'Off the board. Change it any time.' : 'Welcome to the Dust Dynasty', { description: v === 'off' ? undefined : 'You show up from the next daily snapshot.' });
     } catch {
       toast.error("Couldn't save that", { description: 'Try again in a moment.' });
     }
@@ -366,13 +366,13 @@ function WelcomeStrip() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button disabled={isUpdating} onClick={() => join('public')} className="classic-btn min-h-[44px] bg-unplayed-mint px-4 text-sm">
-            PUBLIC CHAMPION
+            ON THE BOARD
           </button>
           <button disabled={isUpdating} onClick={() => join('anonymous')} className="classic-btn min-h-[44px] bg-unplayed-amber px-4 text-sm">
             ANONYMOUS
           </button>
           <button disabled={isUpdating} onClick={() => join('off')} className="classic-btn min-h-[44px] bg-[#2E352F] px-4 text-sm !text-[#E8EDE8]">
-            JUST WATCHING
+            OFF THE BOARD
           </button>
           <button onClick={skip} className="text-[13px] font-bold text-unplayed-mint hover:text-unplayed-amber">
             MAYBE LATER

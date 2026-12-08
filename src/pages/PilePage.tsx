@@ -7,7 +7,7 @@ const PilePage = () => {
   return (
     <div className="min-h-screen flex flex-col">
       <Helmet>
-        <title>The Pile – unplayed</title>
+        <title>The Pile · Unplayed</title>
         <meta name="robots" content="noindex" />
       </Helmet>
       <Header phoneBare />

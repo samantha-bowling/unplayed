@@ -281,7 +281,7 @@ function FrontPick() {
         return [ownersLine(byId.get(i.appId)), y ? `Out since ${y}.` : null].filter(Boolean).join(' ');
       },
       pulled: (n, inMood) =>
-        `Pulled from the floor's shelf: ${n.toLocaleString()} ${n === 1 ? 'game' : 'games'}${inMood ? ' in the mood' : ''} members own and haven't opened. The covers stay sealed until one lands.`,
+        `Pulled from the floor's shelf: ${n.toLocaleString()} ${n === 1 ? 'game' : 'games'}${inMood ? ' in the mood' : ''} members own and haven't played. The covers stay sealed until one lands.`,
       join: '/auth',
     }),
     [byId],

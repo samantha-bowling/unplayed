@@ -23,7 +23,7 @@ export default function ProfilePage() {
     return (
       <div className="min-h-screen flex flex-col">
         <Helmet>
-          <title>Your member file – unplayed</title>
+          <title>Member file · Unplayed</title>
         </Helmet>
         <Header />
         <ClassicMember />
@@ -52,7 +52,7 @@ function PublicProfile({ userId }: { userId: string | undefined }) {
       <Header />
       {isLoading ? (
         <div className="classic-page flex-grow py-24">
-          <SteamLoader message="Pulling the file..." />
+          <SteamLoader message="Pulling the file…" />
         </div>
       ) : !profile || profile.profile_visibility === 'private' || !userId ? (
         <FaceDown />

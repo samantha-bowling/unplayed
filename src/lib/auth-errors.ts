@@ -5,22 +5,22 @@
  * domain. Unknown or malformed codes get the generic message.
  */
 export const AUTH_ERROR_MESSAGES: Record<string, string> = {
-  unknown_error: 'Something went wrong while signing you in. Please try again.',
-  access_denied: 'Sign-in was cancelled or not allowed. Please try again.',
-  server_error: 'The sign-in service had a problem. Please try again in a few minutes.',
-  temporarily_unavailable: 'Sign-in is temporarily unavailable. Please try again in a few minutes.',
-  bad_oauth_state: 'The sign-in took too long or was opened from an old page. Please try again.',
-  bad_oauth_callback: 'The sign-in reply was incomplete. Please try again.',
-  bad_code_verifier: 'The sign-in was finished in a different browser or tab than it started. Please try again here.',
-  flow_state_expired: 'The sign-in took too long. Please try again.',
-  flow_state_not_found: 'The sign-in was opened from an old page. Please try again.',
-  session_expired: 'Your session expired. Please sign in again.',
-  token_generation_error: 'We could not create your session. Please try again.',
+  unknown_error: 'Something went wrong while signing you in. Try again.',
+  access_denied: 'Sign-in was cancelled or not allowed. Try again.',
+  server_error: 'The sign-in service had a problem. Try again in a few minutes.',
+  temporarily_unavailable: 'Sign-in is temporarily unavailable. Try again in a few minutes.',
+  bad_oauth_state: 'The sign-in took too long or was opened from an old page. Try again.',
+  bad_oauth_callback: 'The sign-in reply was incomplete. Try again.',
+  bad_code_verifier: 'The sign-in was finished in a different browser or tab than it started. Try again here.',
+  flow_state_expired: 'The sign-in took too long. Try again.',
+  flow_state_not_found: 'The sign-in was opened from an old page. Try again.',
+  session_expired: 'Your session expired. Sign in again.',
+  token_generation_error: 'We couldn’t create your session. Try again.',
   provider_email_needs_verification: 'Your Discord or Twitch email address needs to be verified first. Verify it there, then try again.',
   email_address_not_authorized: 'That account can’t be used to sign in here.',
   signup_disabled: 'New sign-ups are turned off right now.',
   user_banned: 'This account can’t sign in.',
-  auth_callback_timeout: 'Signing in took too long. Please try again.',
+  auth_callback_timeout: 'Signing in took too long. Try again.',
 };
 
 /** A safe code (letters, digits, underscores) or 'unknown_error'. */

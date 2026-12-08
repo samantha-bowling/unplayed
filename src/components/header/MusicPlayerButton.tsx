@@ -13,8 +13,8 @@ const MusicPlayerButton = () => {
   
   const isPlaying = status === 'playing';
   const tooltipText = isPlaying 
-    ? (isOpen ? 'Hide Player' : `${currentTrack.title} - ${currentTrack.artist}`)
-    : 'Play Music';
+    ? (isOpen ? 'Hide the player' : `${currentTrack.title} · ${currentTrack.artist}`)
+    : 'Play music';
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -67,23 +67,23 @@ const MusicPlayerButton = () => {
         >
           <div className="border-b border-unplayed-mint/20 bg-black/50 p-3 overflow-hidden relative">
             <div className="flex animate-marquee-slow">
-              <h3 className="text-unplayed-mint font-space text-sm flex items-center gap-2 whitespace-nowrap pr-8">
-                🎵 Now Playing
+              <h3 className="text-unplayed-mint font-mono text-sm flex items-center gap-2 whitespace-nowrap pr-8">
+                ♪ NOW PLAYING
               </h3>
-              <h3 className="text-unplayed-mint font-space text-sm flex items-center gap-2 whitespace-nowrap pr-8" aria-hidden="true">
-                🎵 Now Playing
+              <h3 className="text-unplayed-mint font-mono text-sm flex items-center gap-2 whitespace-nowrap pr-8" aria-hidden="true">
+                ♪ NOW PLAYING
               </h3>
-              <h3 className="text-unplayed-mint font-space text-sm flex items-center gap-2 whitespace-nowrap pr-8" aria-hidden="true">
-                🎵 Now Playing
+              <h3 className="text-unplayed-mint font-mono text-sm flex items-center gap-2 whitespace-nowrap pr-8" aria-hidden="true">
+                ♪ NOW PLAYING
               </h3>
-              <h3 className="text-unplayed-mint font-space text-sm flex items-center gap-2 whitespace-nowrap pr-8" aria-hidden="true">
-                🎵 Now Playing
+              <h3 className="text-unplayed-mint font-mono text-sm flex items-center gap-2 whitespace-nowrap pr-8" aria-hidden="true">
+                ♪ NOW PLAYING
               </h3>
-              <h3 className="text-unplayed-mint font-space text-sm flex items-center gap-2 whitespace-nowrap pr-8" aria-hidden="true">
-                🎵 Now Playing
+              <h3 className="text-unplayed-mint font-mono text-sm flex items-center gap-2 whitespace-nowrap pr-8" aria-hidden="true">
+                ♪ NOW PLAYING
               </h3>
-              <h3 className="text-unplayed-mint font-space text-sm flex items-center gap-2 whitespace-nowrap pr-8" aria-hidden="true">
-                🎵 Now Playing
+              <h3 className="text-unplayed-mint font-mono text-sm flex items-center gap-2 whitespace-nowrap pr-8" aria-hidden="true">
+                ♪ NOW PLAYING
               </h3>
             </div>
           </div>

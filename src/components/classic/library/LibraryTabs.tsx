@@ -298,7 +298,7 @@ export function DnaTab() {
   if (a || b || c) {
     return (
       <div className="flex justify-center py-16">
-        <SteamLoader message="Reading your library's DNA..." size="md" variant="secondary" />
+        <SteamLoader message="Reading your library's DNA…" size="md" variant="secondary" />
       </div>
     );
   }

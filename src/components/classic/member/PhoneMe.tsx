@@ -17,6 +17,7 @@ import { gamesToNextGrade } from '@/lib/today-picker';
 import { receipt, usd } from '@/lib/damage';
 import { shelfHours, shelfItems } from '@/lib/library-shelf';
 import { listenRate, pickLines, PICK_GRACE_DAYS, type PickVerdict } from '@/lib/pick-history';
+import { snapshotTime } from '@/lib/leaderboard-view';
 import { dustGrade } from '@/store/lib/dustGrade';
 import { cleanTier } from '@/store/lib/arcade';
 import { useStoreSales } from '@/store/data/useStoreSales';
@@ -35,7 +36,7 @@ import { useStoreVisit } from '@/hooks/use-store-visit';
  * card and the public page stays on the Member file (/u/<id>).
  */
 
-const LB_LABEL: Record<string, string> = { public: 'PUBLIC', anonymous: 'ANON', off: 'PRIVATE' };
+const LB_LABEL: Record<string, string> = { public: 'ON THE BOARD', anonymous: 'ANONYMOUS', off: 'OFF THE BOARD' };
 const shortDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).toUpperCase() : 'NEVER');
 
 function Verdict({ v }: { v: PickVerdict }) {
@@ -88,7 +89,7 @@ export default function PhoneMe() {
   if (isLoading || !profile) {
     return (
       <div className="classic-page flex-grow py-24">
-        <SteamLoader message="Pulling your file..." />
+        <SteamLoader message="Pulling your file…" />
       </div>
     );
   }
@@ -146,14 +147,14 @@ export default function PhoneMe() {
           <div className="flex items-baseline gap-3">
             <span className="font-vt text-[52px] leading-[0.85] text-white [text-shadow:3px_3px_0_#000]">{clean?.cleanStreakDays ?? 0}</span>
             <span className="text-[13px] text-[#C9D1C9]">
-              {(clean?.cleanStreakDays ?? 0) === 1 ? 'day' : 'days'} in a row you've played something, going by each game's last-played date. Clean score <b className="text-unplayed-mint">{cleanScore}</b> ({cleanTier(cleanScore).toUpperCase()}).
+              {(clean?.cleanStreakDays ?? 0) === 1 ? 'day' : 'days'} in a row you've played something, going by each game's last-played date. Clean Score <b className="text-unplayed-mint">{cleanScore}</b> ({cleanTier(cleanScore).toUpperCase()}).
             </span>
           </div>
           {clean && (
             <div className="grid grid-cols-4 gap-1.5">
               {CLEAN_FACTORS.map(([key, label, max]) => (
                 <div key={key} className="border-2 border-[#2E352F] bg-[#0B0C0B] px-1.5 py-1.5">
-                  <Label>{label === 'SESSION DEPTH' ? 'DEPTH' : label === 'CONVERSION' ? 'OPENED' : label}</Label>
+                  <Label>{label === 'PROPER SESSIONS' ? 'SESSIONS' : label === 'RECENT PLAY' ? 'RECENT' : label}</Label>
                   <div className="text-sm font-bold text-unplayed-mint">
                     {Math.round(clean[key] ?? 0)}
                     <span className="text-[10px] text-[#7A837A]">/{max}</span>
@@ -178,7 +179,7 @@ export default function PhoneMe() {
               <dt className="text-[#A8B2A8]">UNDER 30 MIN</dt>
               <dd className="m-0 text-right font-bold">{under30.toLocaleString()}</dd>
               <dt className="text-[#A8B2A8]">NEXT GRADE</dt>
-              <dd className="m-0 text-right font-bold text-unplayed-mint">{next ? `${next.grade}: OPEN ${next.n}` : grade.grade === 'A' ? 'TOP' : '—'}</dd>
+              <dd className="m-0 text-right font-bold text-unplayed-mint">{next ? `${next.grade}: PLAY ${next.n}` : grade.grade === 'A' ? 'TOP' : '—'}</dd>
             </dl>
           </div>
           <Link to="/dust" className={link}>
@@ -267,7 +268,7 @@ export default function PhoneMe() {
               </span>
             </div>
           ) : (
-            <p className="m-0 text-[13px] text-[#A8B2A8]">You're not on the board{profile.leaderboard_visibility === 'off' || !profile.leaderboard_visibility ? ' (it’s set to private)' : ' yet: it updates daily at 4 PM Pacific'}.</p>
+            <p className="m-0 text-[13px] text-[#A8B2A8]">You're not on the board{profile.leaderboard_visibility === 'off' || !profile.leaderboard_visibility ? ' (yours is set to OFF THE BOARD)' : ` yet: it updates daily at ${snapshotTime()}`}.</p>
           )}
           <Link to="/leaderboard" className={link}>
             FULL LEADERBOARD ▸
@@ -283,7 +284,7 @@ export default function PhoneMe() {
             className="flex min-h-[60px] w-full items-center justify-between gap-3 border-b-2 border-dotted border-[#2E352F] bg-transparent px-1 text-left"
           >
             <span className="flex flex-col">
-              <span className="text-sm font-bold text-[#E8EDE8]">Public profile</span>
+              <span className="text-sm font-bold text-[#E8EDE8]">Public page</span>
               <span className="text-xs text-[#A8B2A8]">Puts your link on the back of the card</span>
             </span>
             <span aria-hidden="true" className={`relative h-7 w-12 flex-none border-2 border-black ${isPublic ? 'bg-unplayed-mint' : 'bg-[#2E352F]'}`}>
@@ -298,7 +299,7 @@ export default function PhoneMe() {
             <SettingRow to={`/u/${user.id}`} label="Link Steam" />
           )}
           <SettingRow onClick={() => !isRefreshing && void recalc()} label="Recalculate dust" value={isRefreshing ? 'WORKING…' : `${shortDate(metrics?.lastCalculated)} ↻`} />
-          <SettingRow to="/leaderboard#visibility" label="Leaderboard name" value={`${LB_LABEL[profile.leaderboard_visibility ?? 'off'] ?? 'PRIVATE'} ▸`} />
+          <SettingRow to="/leaderboard#visibility" label="Leaderboard name" value={`${LB_LABEL[profile.leaderboard_visibility ?? 'off'] ?? 'OFF THE BOARD'} ▸`} />
           <SettingRow onClick={() => setHomeHelp((h) => !h)} label="Add to home screen" value={homeHelp ? '▴' : '▸'} />
           {homeHelp && (
             <p className="m-0 border-b-2 border-dotted border-[#2E352F] px-1 py-2.5 text-xs text-[#C9D1C9]">

@@ -56,11 +56,11 @@ const AuthPage = () => {
   return (
     <div className="flex flex-col items-center justify-center min-h-screen px-4 text-center">
       <Helmet>
-        <title>Sign in to unplayed — Connect Steam & Track Your Backlog</title>
-        <meta name="description" content="Sign in to unplayed with Discord or Twitch, link your Steam account, and start analyzing your unplayed games, Dust Score, and gaming backlog." />
+        <title>Join Unplayed · your Steam backlog, counted</title>
+        <meta name="description" content="Join with Discord or Twitch, link Steam, and see what's still sealed in your library." />
         <link rel="canonical" href="https://unplayed.wtf/auth" />
-        <meta property="og:title" content="Sign in to unplayed" />
-        <meta property="og:description" content="Connect your account to start managing your Steam backlog with unplayed." />
+        <meta property="og:title" content="Join Unplayed" />
+        <meta property="og:description" content="Join with Discord or Twitch, link Steam, and see what's still sealed in your library." />
         <meta property="og:url" content="https://unplayed.wtf/auth" />
       </Helmet>
       <AnimatePresence>
@@ -73,7 +73,7 @@ const AuthPage = () => {
         {error && !isLoading && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mb-6 max-w-md">
             <div className="bg-red-900/30 border border-red-500 rounded-lg p-4">
-              <h3 className="text-red-400 font-bold">Authentication Error</h3>
+              <h3 className="text-red-400 font-bold">Sign-in didn't go through</h3>
               <p className="text-white/90">{error.message}</p>
               <button 
                 onClick={clearError}
@@ -88,32 +88,32 @@ const AuthPage = () => {
 
       {!isLoading && !error && (
         <div className="space-y-6 w-full max-w-sm">
-          <h1 className="text-3xl font-bold">Sign in to unplayed</h1>
+          <h1 className="text-3xl font-bold">Get a membership card</h1>
           <p className="text-muted-foreground text-sm">
-            Connect your account to start managing your backlog.
+            Pick Discord or Twitch for your account. Linking Steam comes next; that's what fills your shelves.
           </p>
           
           <div className="flex flex-col gap-4">
             <Button onClick={() => handleProviderSignIn('discord')}>
-              Sign in with Discord
+              Continue with Discord
             </Button>
             <Button onClick={() => handleProviderSignIn('twitch')}>
-              Sign in with Twitch
+              Continue with Twitch
             </Button>
             
             <div className="mt-8 text-xs text-gray-500 space-y-1">
               <p>
-                After signing in, you'll be able to link your Steam account.
+                Already a member? Same buttons.
               </p>
               <p>
-                By signing in you agree to our{" "}
+                By continuing you agree to the{" "}
                 <button 
                   className="text-unplayed-mint hover:underline" 
                   onClick={() => setTermsOfServiceOpen(true)}
                 >
-                  Terms of Service
+                  Terms
                 </button>{" "}
-                and{" "}
+                and the{" "}
                 <button 
                   className="text-unplayed-mint hover:underline"
                   onClick={() => setPrivacyPolicyOpen(true)}

@@ -124,7 +124,7 @@ function GameDrawer({ item, row }: { item: StoreItem; row: UserGame | undefined 
         </button>
       )}
       <button onClick={() => setNoteOpen((o) => !o)} aria-expanded={noteOpen} className={btn}>
-        {row?.notes ? 'NOTE ✎' : 'NOTE'}
+        {row?.notes ? '✎ NOTE' : 'NOTE'}
       </button>
       <button
         disabled={busy}
@@ -145,7 +145,7 @@ function GameDrawer({ item, row }: { item: StoreItem; row: UserGame | undefined 
             value={note}
             maxLength={NOTE_MAX_LENGTH}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Add your thoughts about this game..."
+            placeholder="A note to yourself. Only you see it."
             aria-label={`Note for ${item.title}`}
             rows={3}
             className="w-full resize-y border-[3px] border-dashed border-[#2E352F] bg-[#0B0C0B] px-3 py-2 text-sm text-[#E8EDE8] placeholder:text-[#7A837A] focus:border-unplayed-mint focus:outline-none"
@@ -209,7 +209,7 @@ export default function PhoneLibrary({ initialSearch = '' }: { initialSearch?: s
   if (isLoading && !rows) {
     return (
       <div className="flex flex-grow justify-center py-20">
-        <SteamLoader message="Stocking the shelves..." size="md" variant="secondary" />
+        <SteamLoader message="Stocking the shelves…" size="md" variant="secondary" />
       </div>
     );
   }
@@ -318,7 +318,7 @@ export default function PhoneLibrary({ initialSearch = '' }: { initialSearch?: s
                   </Row>
                   {filterCount > 0 && (
                     <button onClick={() => set({ moods: [], filters: {}, also: [] })} className="self-start bg-transparent text-[13px] font-bold text-unplayed-mint">
-                      CLEAR FILTERS
+                      CLEAR
                     </button>
                   )}
                 </>
@@ -344,7 +344,7 @@ export default function PhoneLibrary({ initialSearch = '' }: { initialSearch?: s
             </Link>
           </p>
         ) : !shown.length ? (
-          <p className="m-0 py-10 text-center text-[#A8B2A8]">Nothing on the shelf matches that. Try FILTER · CLEAR, or SHOW · ALL.</p>
+          <p className="m-0 py-10 text-center text-[#A8B2A8]">Nothing on the shelf matches that. Try FILTER · CLEAR, or SHOW · EVERYTHING.</p>
         ) : (
           <ul className="m-0 flex list-none flex-col p-0">
             {shown.map((i) => {

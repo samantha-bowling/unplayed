@@ -23,7 +23,7 @@ export default function ClassicToday({ userId }: { userId: string }) {
   if ((isLoading && !rows) || (profileLoading && !profile)) {
     body = (
       <div className="flex justify-center py-24">
-        <SteamLoader message="Unlocking the shop..." size="md" variant="secondary" />
+        <SteamLoader message="Opening up…" size="md" variant="secondary" />
       </div>
     );
   } else if (!profile?.steam_id || inv.owned === 0) {

@@ -13,7 +13,7 @@ const FAQ: Array<[id: string, q: string, a: React.ReactNode]> = [
   [
     "accuracy",
     "How accurate is this?",
-    "We use Steam's public Web APIs to give you a bird's-eye view of your library. It's not 100% precise, but it's a fun way to look at your data. ¯\\_(ツ)_/¯ Did somebody say unplayed Pizza?",
+    "We use Steam's public Web APIs to give you a bird's-eye view of your library. It's not 100% precise, but it's a fun way to look at your data. ¯\\_(ツ)_/¯ Did somebody say Unplayed Pizza?",
   ],
   ["affiliation", "Is this affiliated with Valve/Steam?", "Nope. We just love Steam (and its APIs). All trademarks are owned by their respective hoarders—I mean holders."],
   [
@@ -23,12 +23,12 @@ const FAQ: Array<[id: string, q: string, a: React.ReactNode]> = [
   ],
   [
     "dust-score",
-    "What's the Dust Score™?",
+    "What's the Dust Score?",
     "Every unplayed game gathers dust: more if it's old, well reviewed, pricey or from a genre that gathers it fast (strategy, RPG, sim), and much less once you've played it. Your Dust Score is the total. The Dust Report shows exactly where yours comes from, and your grade (A to F) is the average per game, so a big library isn't marked down just for being big.",
   ],
   [
     "clean-score",
-    "What's the Clean Score™?",
+    "What's the Clean Score?",
     "How well you actually play what you own, out of 100: opening sealed games (35), playing anything recently (30), proper sessions of an hour or more (20), and variety (15). It has its own leaderboard, Clean Sweep. If it's high, we salute you. If it's low… you probably have 12 copies of Half-Life and no idea why.",
   ],
   [
@@ -67,7 +67,7 @@ const FAQ: Array<[id: string, q: string, a: React.ReactNode]> = [
     "Can I look around first?",
     "Yes. The front page has a sample shelf of made-up games, and on a computer you can walk into the store with sample stock before joining.",
   ],
-  ["supabase", "What's up with that supabase.unplayed.wtf URL when I log in?", "We use Supabase for our database and sign-in. It's where your account lives."],
+  ["supabase", "What's up with that supabase.unplayed.wtf URL when I sign in?", "We use Supabase for our database and sign-in. It's where your account lives."],
 ];
 
 const AboutDialog = ({ open, onOpenChange }: AboutDialogProps) => (
@@ -83,7 +83,7 @@ const AboutDialog = ({ open, onOpenChange }: AboutDialogProps) => (
       <div className="mt-4 space-y-4 text-sm text-gray-300">
         <p className="text-lg">Got 400 games in your Steam library and no idea what to play? (Yeah, same.)</p>
         <p>
-          unplayed is your backlog's worst nightmare and your decision fatigue's best friend. It helps you figure out what to play next from your Steam library
+          Unplayed is your backlog's worst nightmare and your decision fatigue's best friend. It helps you figure out what to play next from your Steam library
           using actual data—like how long games have been out, genre hoarding tendencies, and what your sealed games are worth at today's Steam prices.
         </p>
         <p>

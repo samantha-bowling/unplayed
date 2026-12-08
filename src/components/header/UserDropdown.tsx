@@ -103,7 +103,7 @@ const UserDropdown = () => {
           onClick={signOut}
         >
           <LogIn className="mr-2 h-4 w-4 rotate-180" />
-          <span>Log out</span>
+          <span>Sign out</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

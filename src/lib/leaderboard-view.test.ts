@@ -31,8 +31,8 @@ describe('leaderboard view', () => {
   });
 
   it('anonymous players stay anonymous', () => {
-    expect(playerName({ username: 'sam_v', is_anonymous: true })).toBe('ANONYMOUS PLAYER');
+    expect(playerName({ username: 'sam_v', is_anonymous: true })).toBe('ANONYMOUS');
     expect(playerName({ username: 'sam_v', is_anonymous: false })).toBe('SAM_V');
-    expect(playerName({ username: null, is_anonymous: false })).toBe('UNKNOWN PLAYER');
+    expect(playerName({ username: null, is_anonymous: false })).toBe('ANONYMOUS');
   });
 });

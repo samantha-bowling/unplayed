@@ -24,7 +24,7 @@ const Index = () => {
   if (profileLoading && user) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <SteamLoader message="Loading your profile..." size="md" variant="secondary" />
+        <SteamLoader message="Pulling your file…" size="md" variant="secondary" />
       </div>
     );
   }
@@ -44,7 +44,7 @@ const Index = () => {
     return (
       <FullScreenModeWrapper>
         <Helmet>
-          <title>Today · unplayed</title>
+          <title>Today · Unplayed</title>
         </Helmet>
         <div className="flex min-h-screen flex-col">
           <Header />
@@ -58,35 +58,30 @@ const Index = () => {
   return (
     <FullScreenModeWrapper>
       <Helmet>
-        <title>unplayed – Conquer Your Steam Backlog</title>
-        <meta name="description" content="Discover how many Steam games you've never played. Track your backlog, dust scores, and what it's all worth at today's prices." />
+        <title>Unplayed · your Steam backlog, counted</title>
+        <meta name="description" content="We count the Steam games you own and haven't played, how old they are, and what they're worth at today's prices. Then we pick one for tonight." />
         <link rel="canonical" href="https://unplayed.wtf/" />
         <meta property="og:url" content="https://unplayed.wtf/" />
-        <meta property="og:title" content="unplayed – Conquer Your Steam Backlog" />
-        <meta property="og:description" content="Discover how many Steam games you've never played. Track your backlog, dust scores, and what it's all worth at today's prices." />
+        <meta property="og:title" content="Unplayed · your Steam backlog, counted" />
+        <meta property="og:description" content="We count the Steam games you own and haven't played, how old they are, and what they're worth at today's prices. Then we pick one for tonight." />
         <meta property="og:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/gKolm4BO26SZgtzHFVTH9PMyhqV2/social-images/social-1759980433279-Screenshot 2025-10-04 082507.png" />
-        <meta name="twitter:title" content="unplayed – Conquer Your Steam Backlog" />
-        <meta name="twitter:description" content="Discover how many Steam games you've never played. Track your backlog, dust scores, and what it's all worth at today's prices." />
+        <meta name="twitter:title" content="Unplayed · your Steam backlog, counted" />
+        <meta name="twitter:description" content="We count the Steam games you own and haven't played, how old they are, and what they're worth at today's prices. Then we pick one for tonight." />
         <script type="application/ld+json">{JSON.stringify({
           "@context": "https://schema.org",
           "@type": "WebSite",
-          "name": "unplayed",
-          "url": "https://unplayed.lovable.app",
-          "description": "Steam backlog tracker and gaming library analytics tool. Discover your unplayed games, dust scores, and what they're worth at today's prices.",
-          "potentialAction": {
-            "@type": "SearchAction",
-            "target": "https://unplayed.lovable.app/leaderboard",
-            "query-input": "required"
-          }
+          "name": "Unplayed",
+          "url": "https://unplayed.wtf",
+          "description": "We count the Steam games you own and haven't played, how old they are, and what they're worth at today's prices. Then we pick one for tonight."
         })}</script>
         <script type="application/ld+json">{JSON.stringify({
           "@context": "https://schema.org",
           "@type": "SoftwareApplication",
-          "name": "unplayed",
+          "name": "Unplayed",
           "applicationCategory": "GameApplication",
           "operatingSystem": "Web",
-          "url": "https://unplayed.lovable.app",
-          "description": "Track your Steam backlog, analyze dust scores, and discover unplayed games in your library.",
+          "url": "https://unplayed.wtf",
+          "description": "We count the Steam games you own and haven't played, how old they are, and what they're worth at today's prices. Then we pick one for tonight.",
           "offers": {
             "@type": "Offer",
             "price": "0",

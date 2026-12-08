@@ -19,24 +19,24 @@ import { getHomeView, isDesktop, isStoreEnabled } from '@/store';
  */
 const STEAM_LINK_ERRORS: Record<string, string> = {
   cancelled: 'Steam sign-in was cancelled. Your account was not changed.',
-  expired: 'The Steam link took too long or was opened from an old page. Please try again.',
+  expired: 'The Steam link took too long or was opened from an old page. Try again.',
   session_mismatch:
     'This Steam link was started from a different Unplayed account. Sign in with that account, or start the link again from this one.',
   signed_out: 'You need to be signed in to Unplayed to link Steam. Sign in, then try again.',
-  not_verified: "Steam couldn't confirm the sign-in. Please try again.",
+  not_verified: "Steam couldn't confirm the sign-in. Try again.",
   profile_private:
     'Your Steam profile and game details need to be public so Unplayed can read your library. Change this in Steam (Profile > Edit Profile > Privacy Settings), then try again.',
-  profile_not_found: "We couldn't find that Steam profile. Please try again.",
+  profile_not_found: "We couldn't find that Steam profile. Try again.",
   already_linked:
     'That Steam account is already linked to a different Unplayed account. Sign in with that account instead, or unlink it there first.',
-  refresh: 'This page was out of date. Please refresh and link your Steam account again.',
-  server_error: 'Something went wrong on our side while linking Steam. Please try again in a few minutes.',
+  refresh: 'This page was out of date. Refresh and link your Steam account again.',
+  server_error: 'Something went wrong on our side while linking Steam. Try again in a few minutes.',
 };
 
 const errorFor = (reason: string) => ({
   code: `steam_${reason}`,
   reason,
-  message: STEAM_LINK_ERRORS[reason] ?? 'Linking your Steam account failed. Please try again.',
+  message: STEAM_LINK_ERRORS[reason] ?? 'Linking your Steam account failed. Try again.',
 });
 
 const SteamAuthHandler = () => {
@@ -54,7 +54,7 @@ const SteamAuthHandler = () => {
       queryClient.invalidateQueries({ queryKey: ['profile'] });
       // where the store is home, the import is a delivery waiting inside the door
       const storeHome = isStoreEnabled() && isDesktop() && getHomeView() === 'store';
-      toast.success('Steam account linked successfully!', {
+      toast.success('Steam linked.', {
         // the import starts on its own now (LibraryAutoImport)
         description: storeHome ? "Your delivery's on its way. Head inside." : 'Importing your library now. Your numbers fill in as it lands.',
       });
@@ -129,7 +129,7 @@ const SteamAuthHandler = () => {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen p-4">
-      <SteamLoader message="Linking your Steam account..." size="md" variant="secondary" />
+      <SteamLoader message="Linking your Steam account…" size="md" variant="secondary" />
     </div>
   );
 };

@@ -17,14 +17,14 @@ const PrivacyPolicyDialog = ({ open, onOpenChange }: PrivacyPolicyDialogProps) =
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2 text-2xl font-bold">
           <span className="text-unplayed-mint">Privacy Policy</span>
-          <span className="text-unplayed-pink">– unplayed</span>
+          <span className="text-unplayed-pink">– Unplayed</span>
         </DialogTitle>
         <DialogDescription className="text-sm text-gray-400">Effective {PRIVACY_EFFECTIVE}. Replaces the version of May 28, 2025.</DialogDescription>
       </DialogHeader>
 
       <div className="mt-4 space-y-4 text-sm text-gray-300">
         <p>
-          unplayed ("we") helps you see the Steam games you own and haven't played. This policy explains what we collect, why, who else is involved, and what
+          Unplayed ("we") helps you see the Steam games you own and haven't played. This policy explains what we collect, why, who else is involved, and what
           you can do about it. Questions: <a className="text-unplayed-mint hover:underline" href="mailto:unplayed.wtf@gmail.com">unplayed.wtf@gmail.com</a>.
         </p>
 
@@ -100,7 +100,7 @@ const PrivacyPolicyDialog = ({ open, onOpenChange }: PrivacyPolicyDialogProps) =
 
         <div>
           <H>6. Children</H>
-          <p>unplayed isn't for anyone under 13. If we learn we hold data from a child under 13, we delete it.</p>
+          <p>Unplayed isn't for anyone under 13. If we learn we hold data from a child under 13, we delete it.</p>
         </div>
 
         <div>
@@ -108,7 +108,7 @@ const PrivacyPolicyDialog = ({ open, onOpenChange }: PrivacyPolicyDialogProps) =
           <p>We'll post changes here and update the date above. If a change affects what's public or what we share, we'll say so on the site first.</p>
         </div>
 
-        <p className="text-xs text-gray-400">unplayed isn't affiliated with or endorsed by Valve. Steam and the Steam logo are trademarks of Valve Corporation.</p>
+        <p className="text-xs text-gray-400">Unplayed isn't affiliated with or endorsed by Valve. Steam and the Steam logo are trademarks of Valve Corporation.</p>
       </div>
     </DialogContent>
   </Dialog>

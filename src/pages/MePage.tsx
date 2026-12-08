@@ -14,7 +14,7 @@ const MePage = () => {
   return (
     <div className="min-h-screen flex flex-col">
       <Helmet>
-        <title>Me – unplayed</title>
+        <title>Me · Unplayed</title>
         <meta name="robots" content="noindex" />
       </Helmet>
       <Header phoneBare />

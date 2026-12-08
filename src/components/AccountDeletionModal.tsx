@@ -53,7 +53,7 @@ export function AccountDeletionModal({ open, onOpenChange }: AccountDeletionModa
       
       // Show success message
       toast("Account deleted", {
-        description: "Your account has been successfully deleted.",
+        description: "Thanks for stopping by.",
       });
       
       // Sign out the user after successful deletion
@@ -64,8 +64,8 @@ export function AccountDeletionModal({ open, onOpenChange }: AccountDeletionModa
       
     } catch (error) {
       console.error("Error deleting account:", error);
-      toast.error("Error", {
-        description: "Failed to delete your account. Please try again later.",
+      toast.error("Couldn't delete your account", {
+        description: "Nothing was removed. Try again, or email unplayed.wtf@gmail.com.",
       });
       setIsDeleting(false);
     }
@@ -90,16 +90,16 @@ export function AccountDeletionModal({ open, onOpenChange }: AccountDeletionModa
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2 text-unplayed-red">
             <AlertTriangle className="h-5 w-5" />
-            Delete Your Account
+            DELETE YOUR ACCOUNT
           </AlertDialogTitle>
           <AlertDialogDescription className="text-gray-300">
-            This action will permanently delete your account and all associated data. This action cannot be undone.
+            This deletes your account, your Steam data, scores, picks and notes. It can't be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         
         <div className="space-y-4 py-3">
           <div className="space-y-2">
-            <Label htmlFor="reason">Why are you leaving? (Optional)</Label>
+            <Label htmlFor="reason">Why are you leaving? (optional)</Label>
             <Select value={reason} onValueChange={setReason}>
               <SelectTrigger>
                 <SelectValue placeholder="Select a reason" />
@@ -115,10 +115,10 @@ export function AccountDeletionModal({ open, onOpenChange }: AccountDeletionModa
           </div>
           
           <div className="space-y-2">
-            <Label htmlFor="feedback">Feedback (Optional)</Label>
+            <Label htmlFor="feedback">Anything we should fix? (optional)</Label>
             <Textarea 
               id="feedback"
-              placeholder="Please let us know how we could improve"
+              placeholder="Bugs, missing features, anything."
               value={feedback}
               onChange={(e) => setFeedback(e.target.value)}
               className="h-24"
@@ -136,13 +136,13 @@ export function AccountDeletionModal({ open, onOpenChange }: AccountDeletionModa
               htmlFor="confirm"
               className="text-sm font-medium leading-none text-gray-300"
             >
-              I understand that deleting my account will permanently remove all my data and this action cannot be undone.
+              I understand this deletes everything and can't be undone.
             </label>
           </div>
         </div>
 
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={isDeleting}>KEEP MY ACCOUNT</AlertDialogCancel>
           <AlertDialogAction
             onClick={handleDelete}
             disabled={!isConfirmed || isDeleting}
@@ -151,10 +151,10 @@ export function AccountDeletionModal({ open, onOpenChange }: AccountDeletionModa
             {isDeleting ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Deleting...
+                Deleting…
               </>
             ) : (
-              'Delete Account'
+              'DELETE IT'
             )}
           </AlertDialogAction>
         </AlertDialogFooter>

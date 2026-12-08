@@ -40,8 +40,8 @@ const NotFound = () => {
       }
       
       // Show toast for auth-related errors
-      toast.error("Authentication Error", {
-        description: "There was a problem with the authentication process. Please try again.",
+      toast.error("Sign-in didn't work", {
+        description: "Try signing in again from the front page.",
       });
     }
   }, [location.pathname, location.search, navigate]);
@@ -49,8 +49,8 @@ const NotFound = () => {
   return (
     <FullScreenLayout>
       <Helmet>
-        <title>Page Not Found — unplayed</title>
-        <meta name="description" content="The page you're looking for doesn't exist on unplayed. Head back home to keep exploring your Steam backlog." />
+        <title>Aisle not found · Unplayed</title>
+        <meta name="description" content="We don't stock that page." />
         <meta name="robots" content="noindex" />
       </Helmet>
       <div className="flex-grow flex items-center justify-center p-4">
@@ -61,43 +61,39 @@ const NotFound = () => {
             </div>
           </div>
           
-          <h1 className="text-4xl font-bold mb-4">Page Not Found</h1>
+          <h1 className="text-4xl font-bold mb-4">{isAuthRelated ? "Sign-in didn't work" : 'Aisle not found'}</h1>
           
           {isAuthRelated ? (
             <>
               <p className="text-xl text-gray-300 mb-6">
-                We encountered an issue during the authentication process.
+                Something went wrong between the sign-in page and here. Nothing on your account changed.
               </p>
-              <div className="mb-8 p-4 bg-gray-800/50 rounded-md border border-gray-700 text-left text-sm">
-                <p className="font-mono text-gray-300 mb-2">Debugging information:</p>
-                <p className="font-mono text-gray-400">Path: {location.pathname}</p>
-              </div>
               <div className="space-y-4">
                 <Button 
                   onClick={() => navigate('/auth')}
                   className="w-full bg-unplayed-mint text-black hover:bg-unplayed-mint/80"
                 >
-                  <RefreshCw className="mr-2 h-4 w-4" /> Try Authentication Again
+                  <RefreshCw className="mr-2 h-4 w-4" /> TRY SIGNING IN AGAIN
                 </Button>
                 <Button 
                   onClick={() => navigate('/')}
                   variant="outline"
                   className="w-full border-gray-600"
                 >
-                  <Home className="mr-2 h-4 w-4" /> Return to Home Page
+                  <Home className="mr-2 h-4 w-4" /> BACK TO THE FRONT
                 </Button>
               </div>
             </>
           ) : (
             <>
               <p className="text-xl text-gray-300 mb-6">
-                Sorry, the page you're looking for doesn't exist.
+                We don't stock that page. It may never have come out.
               </p>
               <Button 
                 onClick={() => navigate('/')}
                 className="bg-unplayed-mint text-black hover:bg-unplayed-mint/80"
               >
-                <Home className="mr-2 h-4 w-4" /> Return to Home
+                <Home className="mr-2 h-4 w-4" /> BACK TO THE FRONT ▸
               </Button>
             </>
           )}

@@ -7,15 +7,15 @@ const DustPage = () => {
   return (
     <div className="min-h-screen flex flex-col">
       <Helmet>
-        <title>Your Dust Report – unplayed</title>
-        <meta name="description" content="A detailed breakdown of your Steam library neglect. See dust scores, clean scores, and top dust contributors." />
-        <link rel="canonical" href="https://unplayed.lovable.app/dust" />
-        <meta property="og:url" content="https://unplayed.lovable.app/dust" />
-        <meta property="og:title" content="Your Dust Report – unplayed" />
-        <meta property="og:description" content="A detailed breakdown of your Steam library neglect. See dust scores, clean scores, and top dust contributors." />
+        <title>Dust Report · Unplayed</title>
+        <meta name="description" content="Your Steam library's dust, graded A to F: where it comes from, your Clean Score, and the dustiest games." />
+        <link rel="canonical" href="https://unplayed.wtf/dust" />
+        <meta property="og:url" content="https://unplayed.wtf/dust" />
+        <meta property="og:title" content="Dust Report · Unplayed" />
+        <meta property="og:description" content="Your Steam library's dust, graded A to F: where it comes from, your Clean Score, and the dustiest games." />
         <meta property="og:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/gKolm4BO26SZgtzHFVTH9PMyhqV2/social-images/social-1759980433279-Screenshot 2025-10-04 082507.png" />
-        <meta name="twitter:title" content="Your Dust Report – unplayed" />
-        <meta name="twitter:description" content="A detailed breakdown of your Steam library neglect. See dust scores, clean scores, and top dust contributors." />
+        <meta name="twitter:title" content="Dust Report · Unplayed" />
+        <meta name="twitter:description" content="Your Steam library's dust, graded A to F: where it comes from, your Clean Score, and the dustiest games." />
       </Helmet>
       <Header />
       <ClassicDust />

@@ -63,7 +63,7 @@ describe('card snapshot', () => {
 
   it('keeps money off the visitor copy', () => {
     const m = membership();
-    const paid = toSnapshot({ ...m, dna: { ...m.dna, surprisingStat: 'Your collection is worth over $1800 at regular prices' } }, 'dust_tier');
+    const paid = toSnapshot({ ...m, dna: { ...m.dna, surprisingStat: "Your library comes to $1800 at today's prices" } }, 'dust_tier');
     expect(paid.surprisingStat).toBe('');
     expect(readSnapshot({ v: 1, name: 'a', surprisingStat: 'Worth $ 99 to someone' })!.surprisingStat).toBe('');
     const fine = toSnapshot({ ...m, dna: { ...m.dna, surprisingStat: 'You own 12 games from before 2005' } }, 'dust_tier');

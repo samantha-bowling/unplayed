@@ -69,16 +69,16 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
     <div className="classic-page relative flex-grow">
       <ProfileBackgroundAnimations packId={(profile.background_animation_pack || 'gaming') as AnimationPackId} enabled={!!profile.background_animation_pack && profile.background_animation_pack !== 'none'} />
       <Helmet>
-        <title>{`${profile.steam_name || profile.profile_username} on Unplayed`}</title>
+        <title>{`${profile.steam_name || profile.profile_username}'s member file · Unplayed`}</title>
         <meta name="description" content={`${profile.profile_tagline || `${profile.steam_name}'s member file on Unplayed`} — ${dust.toLocaleString()} dust.`} />
-        <meta property="og:title" content={`${profile.steam_name} - ${profile.profile_tagline || 'Unplayed member file'}`} />
+        <meta property="og:title" content={`${profile.steam_name} · ${profile.profile_tagline || 'Unplayed member file'}`} />
         <meta property="og:description" content={`${featuredData.label}: ${featuredData.value} | ${dust.toLocaleString()} total dust`} />
         <meta property="og:image" content={profile.steam_avatar || '/placeholder.svg'} />
         <meta property="og:url" content={url} />
         <meta property="og:type" content="profile" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={`${profile.steam_name} on Unplayed`} />
-        <meta name="twitter:description" content={`${dust.toLocaleString()} dust - ${profile.profile_tagline || 'Unplayed member file'}`} />
+        <meta name="twitter:description" content={`${dust.toLocaleString()} dust · ${profile.profile_tagline || 'Unplayed member file'}`} />
         <meta name="twitter:image" content={profile.steam_avatar || '/placeholder.svg'} />
         <link rel="canonical" href={url} />
         <script type="application/ld+json">
@@ -105,7 +105,7 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
 
         {isLoading ? (
           <div className="py-10">
-            <SteamLoader message="Pulling the file..." />
+            <SteamLoader message="Pulling the file…" />
           </div>
         ) : (
           <>

@@ -36,8 +36,8 @@ const LoginErrorPage = () => {
 
   const navigateToHome = () => {
     navigate('/', { replace: true });
-    toast("Redirected to home", {
-      description: 'You can try logging in again from the home page.',
+    toast("Back at the front", {
+      description: 'You can sign in again from here.',
     });
   };
   
@@ -59,7 +59,7 @@ const LoginErrorPage = () => {
         className="w-full"
       >
         <div className="terminal-container mb-8">
-          <h1 className="terminal-header text-2xl mb-6 text-gray-300">Login Error</h1>
+          <h1 className="terminal-header text-2xl mb-6 text-gray-300">Sign-in didn't work</h1>
           
           <div className="space-y-6">
             <AuthErrorHandler 
@@ -80,15 +80,15 @@ const LoginErrorPage = () => {
                 <div className="flex items-start space-x-3">
                   <AlertCircle className="h-5 w-5 text-unplayed-amber mt-0.5" />
                   <div>
-                    <h3 className="text-sm font-medium text-unplayed-amber mb-1">JWT Token Error</h3>
+                    <h3 className="text-sm font-medium text-unplayed-amber mb-1">Your session couldn't be created</h3>
                     <p className="text-xs text-gray-400 mb-3">
-                      This appears to be an issue with authentication token generation. 
-                      Please try the following:
+                      Your sign-in went through, but we couldn't start your session. 
+                      A few things that usually fix it:
                     </p>
                     <ul className="text-xs text-gray-400 list-disc pl-5 space-y-1">
-                      <li>Clear your browser cache and cookies</li>
+                      <li>Clear this site's data in your browser</li>
                       <li>Try using a different browser</li>
-                      <li>If the issue persists, please contact support with error ID: {errorId || 'N/A'}</li>
+                      <li>If the issue persists, email unplayed.wtf@gmail.com with this ID: {errorId || 'N/A'}</li>
                     </ul>
                   </div>
                 </div>
@@ -98,9 +98,9 @@ const LoginErrorPage = () => {
             <div className="terminal-box p-4 bg-gray-900/50 rounded-md mt-6">
               <div className="flex items-center justify-between">
                 <div className="text-sm text-gray-400">
-                  <span>Redirecting to home in </span> 
+                  <span>Back to the front in </span> 
                   <span className="text-unplayed-mint font-mono">{countdown}</span>
-                  <span> seconds...</span>
+                  <span> seconds…</span>
                 </div>
                 
                 <Button 

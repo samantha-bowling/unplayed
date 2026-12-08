@@ -30,7 +30,7 @@ import TempCard from './TempCard';
 
 const shortDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).toUpperCase() : 'NEVER');
 const BADGE_IDS = Object.keys(PROFILE_BADGES) as ProfileBadgeType[];
-const LB_LABEL: Record<string, string> = { public: 'PUBLIC', anonymous: 'ANON', off: 'PRIVATE' };
+const LB_LABEL: Record<string, string> = { public: 'ON THE BOARD', anonymous: 'ANONYMOUS', off: 'OFF THE BOARD' };
 
 export default function ClassicMember() {
   const { user } = useAuth();
@@ -50,7 +50,7 @@ export default function ClassicMember() {
   if (isLoading || !profile) {
     return (
       <div className="classic-page flex-grow py-24">
-        <SteamLoader message="Pulling your file..." />
+        <SteamLoader message="Pulling your file…" />
       </div>
     );
   }
@@ -106,7 +106,7 @@ export default function ClassicMember() {
               label="LEADERBOARD"
               value={
                 <Link to="/leaderboard#visibility" className="text-unplayed-mint hover:text-unplayed-amber">
-                  {LB_LABEL[profile.leaderboard_visibility ?? 'off'] ?? 'PRIVATE'} ▸
+                  {LB_LABEL[profile.leaderboard_visibility ?? 'off'] ?? 'OFF THE BOARD'} ▸
                 </Link>
               }
             />

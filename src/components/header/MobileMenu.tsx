@@ -70,13 +70,13 @@ const MobileMenu = ({ isOpen, onToggle }: MobileMenuProps) => {
                     onClick={signOut}
                     className="min-h-[44px] border-[3px] border-black bg-[#1C211D] px-3 text-xs font-bold tracking-wide text-[#9AA59C] shadow-[3px_3px_0_#000]"
                   >
-                    LOG OUT
+                    SIGN OUT
                   </button>
                 </div>
               ) : (
                 <Button onClick={() => navigate('/auth')} className="w-full rounded-none">
                   <LogIn size={16} className="mr-2" />
-                  Sign In
+                  JOIN
                 </Button>
               )}
             </div>

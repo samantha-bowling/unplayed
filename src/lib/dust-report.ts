@@ -11,7 +11,7 @@ const TIER_LINES: Record<string, string> = {
   'Freshly Polished': 'Barely a speck of dust on the pile.',
   'Light Dusting': "A few games gathering dust, nothing a quick session can't fix.",
   'Dust Bunnies': 'Starting to accumulate dust. Time to dust off a few classics.',
-  'Duststorm Warning': 'Your backlog is becoming concerning. Make a plan.',
+  'Duststorm Warning': 'The dust has its own forecast now.',
   'Stockroom Overflow': 'Serious collector territory. Your backlog has its own ecosystem.',
   'Back-Room Empire': 'A gaming empire. Your sealed games could stock a small store.',
   'Museum Wing': "Museum-grade. You're preserving gaming history.",
@@ -83,19 +83,19 @@ export interface CleanParts {
 
 /** The Clean Score's four factors, in the CLEAN SWEEP cabinet's order, with their maximums. */
 export const CLEAN_FACTORS = [
-  ['backlogConversionScore', 'CONVERSION', 35, 'open one sealed game this week'],
-  ['recencyScore', 'RECENCY', 30, 'play anything at all in the next 30 days'],
-  ['sessionDepthScore', 'SESSION DEPTH', 20, 'give one game a proper session (an hour or more)'],
-  ['diversityScore', 'DIVERSITY', 15, "try a genre you haven't played lately"],
+  ['backlogConversionScore', 'OPENED', 35, 'give one sealed game 30 minutes this week'],
+  ['recencyScore', 'RECENT PLAY', 30, 'play anything at all in the next 30 days'],
+  ['sessionDepthScore', 'PROPER SESSIONS', 20, 'give one game a proper session (an hour or more)'],
+  ['diversityScore', 'VARIETY', 15, "try a genre you haven't played lately"],
 ] as const;
 
-/** The two factors with the most room left, as advice: "open one sealed game this week (conversion), and ...". */
+/** The two factors with the most room left, as advice: "give one sealed game 30 minutes this week (opened), and ...". */
 export function howToImprove(parts: CleanParts): string {
   const gaps = CLEAN_FACTORS.map(([key, label, max, tip]) => ({ label, tip, room: (max - (parts[key] ?? 0)) / max }))
     .filter((g) => g.room > 0.05)
     .sort((a, b) => b.room - a.room)
     .slice(0, 2);
-  if (!gaps.length) return 'Keep doing whatever you are doing.';
+  if (!gaps.length) return 'Nothing to fix. Carry on.';
   return gaps.map((g) => `${g.tip} (${g.label.toLowerCase()})`).join(', and ') + '.';
 }
 

@@ -1,9 +1,16 @@
-# unplayed
+# Unplayed
 
-> unplayed helps PC gamers discover games in their Steam library they've never played, surface forgotten gems, and conquer their backlog with stats like Dust Score, shelf life, and spending insights.
+> Unplayed counts the Steam games you own and haven't played (under 30 minutes), how old they are, and what they're worth at today's Steam prices, then picks one for tonight. On a computer, your library is stocked into a walk-around 90s rental store.
 
 ## Pages
 
-- [Home](/): Overview of unplayed and how it helps you conquer your Steam backlog.
-- [Leaderboard](/leaderboard): Global rankings of gamers by Dust Score and backlog stats.
-- [Sign in](/auth): Sign in with Steam to import your library and analyze your backlog.
+- [Home](/): what Unplayed is, a sample pick, and live totals from every member's shelf.
+- [Leaderboard](/leaderboard): Dust Dynasty (dustiest libraries) and Clean Sweep (who plays what they own), from a daily snapshot.
+- [Join](/auth): sign in with Discord or Twitch, then link Steam to import your library.
+
+## Terms
+
+- Unplayed / sealed: owned, under 30 minutes played.
+- Dust: how much an unplayed game gathers (age, critic score, price, genre); playing it drains it.
+- Clean Score: 0-100 for actually playing what you own.
+- Prices: Steam's current list price in USD, not what anyone paid.
