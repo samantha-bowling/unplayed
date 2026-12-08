@@ -330,10 +330,15 @@ export function envelopeFrontTex(name: string, numeral: string): THREE.CanvasTex
     g.fillStyle = INK;
     g.textAlign = 'left';
     g.textBaseline = 'alphabetic';
-    g.font = 'bold 11px monospace';
-    g.fillText(name, 16, h * 0.56);
-    g.font = 'bold 8px monospace';
-    g.fillText(`ROOM ${numeral}, THE BACKLOG`, 16, h * 0.56 + 13);
+    // shrink each line until it fits inside the airmail border
+    const fit = (text: string, size: number, y: number) => {
+      let sz = size;
+      g.font = `bold ${sz}px monospace`;
+      while (g.measureText(text).width > w - 34 && sz > 6) g.font = `bold ${(sz -= 1)}px monospace`;
+      g.fillText(text, 16, y);
+    };
+    fit(name, 11, h * 0.56);
+    fit(`ROOM ${numeral}, THE BACKLOG`, 8, h * 0.56 + 13);
     px(g, INK, 16, h * 0.56 + 20, 60, 1);
   });
 }
