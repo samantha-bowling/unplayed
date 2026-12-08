@@ -36,7 +36,10 @@ Everything else is unchanged (owned by 5+ members, not a game / unreleased out, 
    32, GTA: San Andreas 198). HL2: Deathmatch and Serious Sam Fusion (beta) came in at
    the top, hence the two named ids.
 
-## 4. Switch the rule and refill
+## 4. Switch the rule and refill — ran 2026-12-08
+
+Ran with the check inside the same select as the refresh, which read the old shelf (`no_metacritic` 0). Checked through `get_floor_shelf()` afterwards: 300 games, 68 without Metacritic (70 in preview 3 minus the two named ids), no freebies; top: Half-Life 2, Half-Life, GTA V Enhanced, Blue Shift, Fallout, Metro 2033, Borderlands GOTY Enhanced, BioShock 2 Remastered, Opposing Force. The block below has the check split out.
+
 
 ```sql
 create or replace function public.refresh_floor_shelf()
@@ -85,15 +88,19 @@ $$;
 
 revoke all on function public.refresh_floor_shelf() from public, anon, authenticated;
 
+select public.refresh_floor_shelf();
+
+-- Its own statement, so it reads the refilled shelf (a check in the same select as the
+-- refresh sees the shelf from before it ran).
 select
-  public.refresh_floor_shelf() as games_on_shelf,
+  (select count(*) from public.floor_shelf) as games_on_shelf,
   (select count(*) from public.floor_shelf where metacritic_score is null) as no_metacritic,
   (select count(*) from public.floor_shelf where id in (320, 564310, 360, 20, 40, 60)) as freebies_left,
   has_function_privilege('anon', 'public.refresh_floor_shelf()', 'execute') as anon_can_refresh,
   has_function_privilege('anon', 'public.get_floor_shelf()', 'execute') as anon_can_read;
 ```
 
-Expected: `games_on_shelf` 300, `no_metacritic` about 70, `freebies_left` 0,
+Expected: `games_on_shelf` 300, `no_metacritic` about 68, `freebies_left` 0,
 `anon_can_refresh` false, `anon_can_read` true. The front page shows the new shelf
 within the hour (its cache is 1 h); the hourly cron keeps rebuilding with the new rule.
 

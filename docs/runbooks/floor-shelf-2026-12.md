@@ -1,4 +1,4 @@
-> **Being replaced (2026-12-08):** the shelf moves to Steam ratings instead of Metacritic; see `floor-shelf-ratings-2026-12.md`.
+> **Superseded 2026-12-08:** the shelf now uses Steam ratings instead of Metacritic; see `floor-shelf-ratings-2026-12.md`. The function block below is the undo.
 
 # Runbook: Tonight's Pick on the front page, from the floor's shelf (December 2026)
 
