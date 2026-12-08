@@ -2715,52 +2715,103 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         tmpO.updateMatrix();
         filed.push(new THREE.Matrix4().copy(binSign.matrix).multiply(tmpO.matrix));
       }
-      // ---- the back wall: floor to ceiling post-office boxes, brass doors, a few hanging open with post in
-      // them, either side of the chute and the bin
+      // ---- the back wall: floor to ceiling post-office boxes, every door shut until you post a letter. Then
+      // they burst open in a wave from the chute outwards, flap while the machine runs, and fling their post
+      // across the room into the hopper and the bin; they slam shut in a wave as it winds down.
+      /** Called from the machine's tick with the run's clock (`r` < 0 between runs). */
+      let poTick: (r: number, t: number) => void = () => {};
       {
-        const doors: THREE.Matrix4[] = [];
-        const opened: THREE.Matrix4[] = [];
         const BWZ = APOTHEM_OUT - 0.06;
         const half = halfAt(APOTHEM_OUT) - 0.5;
         const DW = 0.3;
         const DH = 0.22;
+        const boxes: Array<{ x: number; y: number; open: number; shut: number; wide: number; phase: number; rate: number }> = [];
         for (let x = -half; x <= half; x += DW + 0.04)
           for (let y = 0.35; y <= WEDGE_H - 0.5; y += DH + 0.04) {
             if (Math.abs(x - CX) < 1.6 && y < 3.0) continue; // the chute and the bin
             if (x > 2.2 && x < 4.2 && y < 2.15) continue; // the parcel lockers
             if (Math.abs(x) < 1.85 && y > 2.95 && y < 3.65) continue; // RETURN TO SENDER
-            if (rnd() < 0.12) {
-              // hanging open on its hinge, an envelope inside
-              tmpO.position.set(x - DW / 2, y, BWZ - 0.02);
-              tmpO.rotation.set(0, Math.PI - 1.1, 0);
-              tmpO.scale.set(DW, DH, 0.015);
-              tmpO.position.x += Math.cos(1.1) * DW * 0.5;
-              tmpO.position.z -= Math.sin(1.1) * DW * 0.5;
-              tmpO.updateMatrix();
-              opened.push(tmpO.matrix.clone());
-              tmpO.scale.set(1, 1, 1);
-              tmpO.position.set(x, y, BWZ - 0.01);
+            const d = Math.hypot(x - CX, (y - 2.2) * 1.4);
+            boxes.push({ x, y, open: 1.5 + d * 0.11 + rnd() * 0.35, shut: 8.35 + (10 - Math.min(10, d)) * 0.03 + rnd() * 0.12, wide: 1.0 + rnd() * 0.9, phase: rnd() * 6.28, rate: 6 + rnd() * 6 });
+            // post waiting behind about a third of the doors
+            if (rnd() < 0.33) {
+              tmpO.position.set(x, y, BWZ + 0.015);
               tmpO.rotation.set(0, 0, (rnd() - 0.5) * 0.4);
               tmpO.updateMatrix();
               filed.push(tmpO.matrix.clone());
-            } else {
-              tmpO.position.set(x, y, BWZ);
-              tmpO.rotation.set(0, 0, 0);
-              tmpO.scale.set(DW, DH, 0.015);
-              tmpO.updateMatrix();
-              doors.push(tmpO.matrix.clone());
             }
-            tmpO.scale.set(1, 1, 1);
           }
-        const doorM = L(0xd8b050);
-        [...[[doors, doorM]], ...[[opened, doorM]]].forEach(([ms, mat]) => {
-          const list = ms as THREE.Matrix4[];
-          const inst = new THREE.InstancedMesh(boxGeo(1, 1, 1), mat as THREE.Material, list.length);
-          list.forEach((m, i) => inst.setMatrixAt(i, m));
-          room.add(inst);
-        });
+        const doorInst = new THREE.InstancedMesh(boxGeo(1, 1, 1), L(0xd8b050), boxes.length);
+        doorInst.frustumCulled = false;
+        room.add(doorInst);
+        const setDoor = (i: number, ang: number) => {
+          const b = boxes[i];
+          // hinged on the left edge; positive angles swing it out into the room
+          tmpO.position.set(b.x - DW / 2 + (Math.cos(ang) * DW) / 2, b.y, BWZ - (Math.sin(ang) * DW) / 2);
+          tmpO.rotation.set(0, ang, 0);
+          tmpO.scale.set(DW, DH, 0.015);
+          tmpO.updateMatrix();
+          doorInst.setMatrixAt(i, tmpO.matrix);
+        };
+        boxes.forEach((_, i) => setDoor(i, 0));
+        tmpO.scale.set(1, 1, 1);
         // the dark wall behind them shows in the gaps, like the boxes' insides
         add(planeGeo(half * 2 + 0.4, WEDGE_H - 0.5), L(0x2a1e14), 0, (WEDGE_H - 0.5) / 2 + 0.2, BWZ + 0.03, Math.PI);
+
+        // the post that flies: pastel envelopes thrown out of open boxes on looping arcs into the hopper or the bin
+        const FLY = 200;
+        const flyInst = new THREE.InstancedMesh(envGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), FLY);
+        const pastel = [0xf3ead2, 0xffc0dc, 0xb8f5e6, 0xfff09a, 0xd8c8ff].map((c) => new THREE.Color(fc(c, f)));
+        const hopperMouth = new THREE.Vector3(HX, 1.85, HZ);
+        const flights = Array.from({ length: FLY }, (_, k) => {
+          const from = boxes[Math.floor(rnd() * boxes.length)];
+          const toBin = rnd() < 0.35;
+          const loop = new THREE.Vector3((rnd() - 0.5) * 11, 2.0 + rnd() * 2.6, 13.5 + rnd() * 7);
+          const p0 = new THREE.Vector3(from.x, from.y, BWZ - 0.2);
+          const p1 = new THREE.Vector3(from.x + (rnd() - 0.5) * 3, from.y + 0.8 + rnd() * 1.6, BWZ - 2.5 - rnd() * 3);
+          const p3 = toBin ? new THREE.Vector3(BX + (rnd() - 0.5) * 1.0, 0.9, BZ + (rnd() - 0.5) * 0.6) : hopperMouth.clone();
+          flyInst.setColorAt(k, pastel[k % pastel.length]);
+          return {
+            curve: new THREE.CubicBezierCurve3(p0, p1, loop, p3),
+            toBin,
+            at: Math.max(from.open + 0.15, 1.9 + rnd() * 4.6),
+            dur: 1.5 + rnd() * 1.3,
+            spin: new THREE.Vector3((rnd() - 0.5) * 14, (rnd() - 0.5) * 10, (rnd() - 0.5) * 14),
+          };
+        });
+        const hide = new THREE.Matrix4().makeScale(0, 0, 0);
+        for (let k = 0; k < FLY; k++) flyInst.setMatrixAt(k, hide);
+        // it starts with every piece hidden, so its bounds would be empty: never cull it
+        flyInst.frustumCulled = false;
+        room.add(flyInst);
+        const fp = new THREE.Vector3();
+        let wasRunning = false;
+        poTick = (r, t) => {
+          if (r < 0 && !wasRunning) return;
+          wasRunning = r >= 0;
+          for (let i = 0; i < boxes.length; i++) {
+            const b = boxes[i];
+            const k = r < 0 ? 0 : Math.min(1, Math.max(0, (r - b.open) / 0.18)) * (1 - Math.min(1, Math.max(0, (r - b.shut) / 0.1)));
+            setDoor(i, k > 0 ? k * (b.wide + Math.sin(t * b.rate + b.phase) * 0.3) : 0);
+          }
+          doorInst.instanceMatrix.needsUpdate = true;
+          for (let k = 0; k < FLY; k++) {
+            const fl = flights[k];
+            const u = r < 0 ? -1 : (r - fl.at) / fl.dur;
+            if (u < 0 || u > 1) {
+              flyInst.setMatrixAt(k, hide);
+              continue;
+            }
+            fl.curve.getPoint(u, fp);
+            tmpO.position.copy(fp);
+            tmpO.rotation.set(fl.spin.x * u, fl.spin.y * u, fl.spin.z * u);
+            tmpO.scale.setScalar(2.4);
+            tmpO.updateMatrix();
+            flyInst.setMatrixAt(k, tmpO.matrix);
+          }
+          tmpO.scale.set(1, 1, 1);
+          flyInst.instanceMatrix.needsUpdate = true;
+        };
       }
       const envInst = new THREE.InstancedMesh(envGeo, envM, filed.length);
       filed.forEach((m, i) => envInst.setMatrixAt(i, m));
@@ -2885,6 +2936,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           // the hopper shakes as the post lands in it; the eyes roll while the machine runs
           hopper.position.x = r >= 1.4 && r < 2.4 ? Math.sin((r - 1.4) * 40) * 0.05 * (2.4 - r) : 0;
           binSign.position.y = binBase + (r >= 8.6 && r < 9.0 ? Math.sin(((r - 8.6) / 0.4) * Math.PI) * 0.08 : 0);
+          poTick(r, t);
           pupils.forEach((pp, i) => {
             if (r >= 1.4 && r < 8.6) {
               const a = t * (9 + i * 2);
