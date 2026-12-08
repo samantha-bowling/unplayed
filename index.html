@@ -3,19 +3,35 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Unplayed · your Steam backlog, counted</title>
-    <meta name="description" content="We count the Steam games you own and haven't played, how old they are, and what they're worth at today's prices. Then we pick one for tonight.">
-    <meta name="author" content="Unplayed.wtf" />
+    <title>Unplayed · Your PC games are gathering dust</title>
+    <meta name="description" content="See the Steam games you own and haven't played: how many, how old, and what they're worth at today's prices. Then get one picked for tonight. Free." />
+    <meta name="author" content="Unplayed" />
+    <meta name="theme-color" content="#0B0C0B" />
 
+    <!-- Icons: the neon U off the storefront sign (drawn by scripts/brand/icons.py) -->
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Link previews. Chat apps and most social sites read only this file, so it's the card for every
+         page. Keep in step with src/lib/site-meta.ts (site-meta.test.ts checks). -->
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/gKolm4BO26SZgtzHFVTH9PMyhqV2/social-images/social-1759980433279-Screenshot 2025-10-04 082507.png">
-
+    <meta property="og:site_name" content="Unplayed" />
+    <meta property="og:url" content="https://unplayed.wtf/" />
+    <meta property="og:title" content="Unplayed · Your PC games are gathering dust" />
+    <meta property="og:description" content="See the Steam games you own and haven't played: how many, how old, and what they're worth at today's prices. Then get one picked for tonight. Free." />
+    <meta property="og:image" content="https://unplayed.wtf/share/unplayed-share.jpg?v=2026-12" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Unplayed storefront at night under a neon UNPLAYED sign, with the words: Your PC games are gathering dust." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@unplayed_wtf" />
-    <meta name="twitter:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/gKolm4BO26SZgtzHFVTH9PMyhqV2/social-images/social-1759980433279-Screenshot 2025-10-04 082507.png">
-
-    <!-- Favicon -->
-    <link rel="icon" href="/lovable-uploads/01342561-4c5d-48be-901e-621e1af0583d.png" type="image/png">
+    <meta name="twitter:title" content="Unplayed · Your PC games are gathering dust" />
+    <meta name="twitter:description" content="See the Steam games you own and haven't played: how many, how old, and what they're worth at today's prices. Then get one picked for tonight. Free." />
+    <meta name="twitter:image" content="https://unplayed.wtf/share/unplayed-share.jpg?v=2026-12" />
+    <meta name="twitter:image:alt" content="The Unplayed storefront at night under a neon UNPLAYED sign, with the words: Your PC games are gathering dust." />
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">

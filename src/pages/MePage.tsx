@@ -1,4 +1,4 @@
-import { Helmet } from "react-helmet-async";
+import PageMeta from '@/components/PageMeta';
 import { Navigate } from "react-router-dom";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -13,10 +13,7 @@ const MePage = () => {
   if (user && !phone) return <Navigate to={`/u/${user.id}`} replace />;
   return (
     <div className="min-h-screen flex flex-col">
-      <Helmet>
-        <title>Me · Unplayed</title>
-        <meta name="robots" content="noindex" />
-      </Helmet>
+      <PageMeta title="Me" noindex />
       <Header phoneBare />
       <PhoneMe />
       <Footer />

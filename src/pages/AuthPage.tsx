@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Helmet } from 'react-helmet-async';
+import PageMeta from '@/components/PageMeta';
 import PrivacyPolicyDialog from '@/components/PrivacyPolicyDialog';
 import TermsOfServiceDialog from '@/components/TermsOfServiceDialog';
 import DemoModeFallback from '@/components/DemoModeFallback';
@@ -55,14 +55,7 @@ const AuthPage = () => {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen px-4 text-center">
-      <Helmet>
-        <title>Join Unplayed · your Steam backlog, counted</title>
-        <meta name="description" content="Join with Discord or Twitch, link Steam, and see what's still sealed in your library." />
-        <link rel="canonical" href="https://unplayed.wtf/auth" />
-        <meta property="og:title" content="Join Unplayed" />
-        <meta property="og:description" content="Join with Discord or Twitch, link Steam, and see what's still sealed in your library." />
-        <meta property="og:url" content="https://unplayed.wtf/auth" />
-      </Helmet>
+      <PageMeta title="Join" path="/auth" />
       <AnimatePresence>
         {isLoading && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mb-6">

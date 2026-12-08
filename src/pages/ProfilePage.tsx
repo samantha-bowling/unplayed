@@ -1,5 +1,5 @@
 import { useParams, useSearchParams } from 'react-router-dom';
-import { Helmet } from 'react-helmet-async';
+import PageMeta from '@/components/PageMeta';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/context/AuthContext';
@@ -22,9 +22,7 @@ export default function ProfilePage() {
   if (currentUser && currentUser.id === userId && params.get('as') !== 'visitor') {
     return (
       <div className="min-h-screen flex flex-col">
-        <Helmet>
-          <title>Member file · Unplayed</title>
-        </Helmet>
+        <PageMeta title="Your member file" noindex />
         <Header />
         <ClassicMember />
         <Footer />
@@ -55,7 +53,10 @@ function PublicProfile({ userId }: { userId: string | undefined }) {
           <SteamLoader message="Pulling the file…" />
         </div>
       ) : !profile || profile.profile_visibility === 'private' || !userId ? (
-        <FaceDown />
+        <>
+          <PageMeta title="Member file" noindex />
+          <FaceDown />
+        </>
       ) : (
         <ClassicVisitor userId={userId} profile={profile} />
       )}

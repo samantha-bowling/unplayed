@@ -1,4 +1,4 @@
-import { Helmet } from "react-helmet-async";
+import PageMeta from '@/components/PageMeta';
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import ClassicPile from "@/components/classic/pile/ClassicPile";
@@ -6,10 +6,7 @@ import ClassicPile from "@/components/classic/pile/ClassicPile";
 const PilePage = () => {
   return (
     <div className="min-h-screen flex flex-col">
-      <Helmet>
-        <title>The Pile · Unplayed</title>
-        <meta name="robots" content="noindex" />
-      </Helmet>
+      <PageMeta title="The Pile" noindex />
       <Header phoneBare />
       <ClassicPile />
       <Footer />

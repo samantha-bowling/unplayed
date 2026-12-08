@@ -1,4 +1,5 @@
-import { Helmet } from "react-helmet-async";
+import PageMeta from '@/components/PageMeta';
+import { SHARE_IMAGE, SITE_DESCRIPTION, SITE_NAME, siteUrl } from '@/lib/site-meta';
 import { useAuth } from "@/context/AuthContext";
 import { useProfile } from "@/hooks/use-profile";
 import { useFullScreenMode } from "@/context/FullScreenModeContext";
@@ -43,9 +44,7 @@ const Index = () => {
   if (user) {
     return (
       <FullScreenModeWrapper>
-        <Helmet>
-          <title>Today · Unplayed</title>
-        </Helmet>
+        <PageMeta title="Today" />
         <div className="flex min-h-screen flex-col">
           <Header />
           <ClassicToday userId={user.id} />
@@ -57,38 +56,26 @@ const Index = () => {
 
   return (
     <FullScreenModeWrapper>
-      <Helmet>
-        <title>Unplayed · your Steam backlog, counted</title>
-        <meta name="description" content="We count the Steam games you own and haven't played, how old they are, and what they're worth at today's prices. Then we pick one for tonight." />
-        <link rel="canonical" href="https://unplayed.wtf/" />
-        <meta property="og:url" content="https://unplayed.wtf/" />
-        <meta property="og:title" content="Unplayed · your Steam backlog, counted" />
-        <meta property="og:description" content="We count the Steam games you own and haven't played, how old they are, and what they're worth at today's prices. Then we pick one for tonight." />
-        <meta property="og:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/gKolm4BO26SZgtzHFVTH9PMyhqV2/social-images/social-1759980433279-Screenshot 2025-10-04 082507.png" />
-        <meta name="twitter:title" content="Unplayed · your Steam backlog, counted" />
-        <meta name="twitter:description" content="We count the Steam games you own and haven't played, how old they are, and what they're worth at today's prices. Then we pick one for tonight." />
+      <PageMeta path="/">
         <script type="application/ld+json">{JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "WebSite",
-          "name": "Unplayed",
-          "url": "https://unplayed.wtf",
-          "description": "We count the Steam games you own and haven't played, how old they are, and what they're worth at today's prices. Then we pick one for tonight."
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name: SITE_NAME,
+          url: siteUrl('/'),
+          description: SITE_DESCRIPTION,
         })}</script>
         <script type="application/ld+json">{JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "SoftwareApplication",
-          "name": "Unplayed",
-          "applicationCategory": "GameApplication",
-          "operatingSystem": "Web",
-          "url": "https://unplayed.wtf",
-          "description": "We count the Steam games you own and haven't played, how old they are, and what they're worth at today's prices. Then we pick one for tonight.",
-          "offers": {
-            "@type": "Offer",
-            "price": "0",
-            "priceCurrency": "USD"
-          }
+          '@context': 'https://schema.org',
+          '@type': 'WebApplication',
+          name: SITE_NAME,
+          applicationCategory: 'GameApplication',
+          operatingSystem: 'Web',
+          url: siteUrl('/'),
+          image: SHARE_IMAGE,
+          description: SITE_DESCRIPTION,
+          offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
         })}</script>
-      </Helmet>
+      </PageMeta>
       <div className="relative flex min-h-screen flex-col">
         <Header overlay />
         <SignedOutFront />

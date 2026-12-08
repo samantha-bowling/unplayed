@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { RefreshCw, Home, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import AuthErrorHandler from "@/components/AuthErrorHandler";
-import { Helmet } from "react-helmet-async";
+import PageMeta from '@/components/PageMeta';
 
 const NotFound = () => {
   const location = useLocation();
@@ -48,11 +48,7 @@ const NotFound = () => {
 
   return (
     <FullScreenLayout>
-      <Helmet>
-        <title>Aisle not found · Unplayed</title>
-        <meta name="description" content="We don't stock that page." />
-        <meta name="robots" content="noindex" />
-      </Helmet>
+      <PageMeta title="Aisle not found" noindex />
       <div className="flex-grow flex items-center justify-center p-4">
         <div className="text-center max-w-md">
           <div className="mb-6 flex justify-center">
