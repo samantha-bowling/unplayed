@@ -82,6 +82,8 @@ const CZ = -BACKLOG_LOBBY_D - VESTIBULE_D - APOTHEM_OUT; // -35.4m (South Entry 
 
 /** Where you enter the Backlog: inside the Liminal Lobby, centered on the emergency exit door. */
 export const BACKLOG_ENTRY: [number, number] = [0, -0.95];
+/** The jump bar's Rotunda stop: just inside its south wall (where the hallway from the Lobby comes in), facing across the pit. */
+export const BACKLOG_ROTUNDA: [number, number] = [0, CZ + APOTHEM_IN - 1.2];
 /** Bob's place in the Lobby: in the office chair behind the reception desk, facing the window. */
 export const BACKLOG_BOB: [number, number] = [2.45, -BACKLOG_LOBBY_D - 1.23];
 

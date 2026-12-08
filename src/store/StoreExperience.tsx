@@ -9,6 +9,7 @@ import { PixelRenderer, webglAvailable } from './engine/pixelRenderer';
 import type { Phase } from './engine/timeOfDay';
 import { buildExterior, type ExteriorStage } from './scene/exterior';
 import { buildInterior, type EggId, type InteriorHit, type InteriorStage, type ViewName } from './scene/interior';
+import { BACK_STOPS, type BackArea } from './scene/backroom';
 import { checkout } from './lib/checkout';
 import { hiddenGems } from './lib/picker';
 import { useLeaderboardData } from '@/hooks/use-leaderboard-data';
@@ -1169,6 +1170,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 const hitLabel = (h: InteriorHit): string | null =>
   h?.kind === 'item' ? h.item.title : h?.kind === 'wish' ? h.wish.title : h?.kind === 'wishlist' ? 'The list' : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'tv' ? 'Watch trailers' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
 
+/** The middle of the screen (the reticle), in the pointer's -1..1 coordinates. */
+const CENTRE = new THREE.Vector2(0, 0);
+/** How far round the pointer a click looks for something small, and at how many points. */
+const NEAR_PX = 14;
+const NEAR_RING = 8;
+
 const VIEWS: Array<[ViewName, string]> = [
   ['entrance', 'Entrance'],
   ['counter', 'Counter'],
@@ -1254,6 +1261,11 @@ function GameCanvas({
     return () => window.clearTimeout(id);
   }, [place]);
   const [view, setView] = useState<string>('entrance');
+  // where you are (the sales floor, the back hall, the Backlog): the jump bar shows that area's stops
+  const [area, setArea] = useState<'floor' | BackArea>('floor');
+  // keyboard aim: walking with the keys (or pressing E) shows the reticle and labels what's in the middle of the
+  // screen, so E can use it; moving the mouse goes back to pointing with the cursor
+  const [keyAim, setKeyAim] = useState(false);
   // the store PA: CC0 muzak through a ceiling-speaker filter (engine/storeRadio)
   const radioRef = useRef<StoreRadio | null>(null);
   const [track, setTrack] = useState<RadioTrack | null>(null);
@@ -1350,6 +1362,7 @@ function GameCanvas({
       delivery: delivery ? { shipTo: delivery } : undefined,
       onSay: (l) => latest.current.onSay(l),
       onView: (v) => setView(v),
+      onArea: (a) => setArea(a),
       onBlink: () => {
         setBlink(true);
         window.setTimeout(() => setBlink(false), 260);
@@ -1357,6 +1370,7 @@ function GameCanvas({
     });
     exteriorRef.current = null;
     apiRef.current = interior;
+    setArea('floor'); // a rebuilt store starts you on the sales floor
     interior.setHighScores(latest.current.highScores);
     r.setStage(interior);
     if (firstTime) {
@@ -1396,13 +1410,26 @@ function GameCanvas({
       return latest.current.inputBlocked || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
     };
     const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    const JOG = ['ShiftLeft', 'ShiftRight'];
     const down = (e: KeyboardEvent) => {
-      if (typing(e) || !MOVE.includes(e.code)) return;
+      if (typing(e)) return;
+      // E uses whatever's in the middle of the screen (the reticle), like the controller's A
+      if (e.code === 'KeyE') {
+        e.preventDefault();
+        if (e.repeat) return;
+        setKeyAim(true);
+        const api = apiRef.current;
+        if (api) latest.current.onHit(hitNear(api, CENTRE));
+        return;
+      }
+      if (JOG.includes(e.code)) return apiRef.current?.key(e.code, true);
+      if (!MOVE.includes(e.code)) return;
       e.preventDefault();
+      setKeyAim(true);
       apiRef.current?.key(e.code, true);
     };
     const up = (e: KeyboardEvent) => apiRef.current?.key(e.code, false);
-    const blur = () => MOVE.forEach((k) => apiRef.current?.key(k, false));
+    const blur = () => [...MOVE, ...JOG].forEach((k) => apiRef.current?.key(k, false));
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', blur);
@@ -1444,6 +1471,31 @@ function GameCanvas({
     return new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
   };
   const hoverTick = useRef(0);
+  // a little forgiveness for small things (the shop bell, the box cutter, a snack in a tray): when there's
+  // nothing right under the pointer, try a ring of points round it and take the first thing there
+  const hitNear = (api: InteriorStage, at: THREE.Vector2): InteriorHit => {
+    const h = api.hit(at);
+    const c = canvasRef.current;
+    if (h || !c) return h;
+    const r = c.getBoundingClientRect();
+    if (!r.width || !r.height) return h;
+    for (let i = 0; i < NEAR_RING; i++) {
+      const a = (i / NEAR_RING) * Math.PI * 2;
+      const hit = api.hit(new THREE.Vector2(at.x + (Math.cos(a) * NEAR_PX * 2) / r.width, at.y + (Math.sin(a) * NEAR_PX * 2) / r.height));
+      if (hit) return hit;
+    }
+    return null;
+  };
+  // keyboard aim: the label follows whatever the reticle is on
+  useEffect(() => {
+    if (!keyAim || place !== 'inside') return;
+    const id = window.setInterval(() => {
+      const api = apiRef.current;
+      if (api) setHover(hitLabel(hitNear(api, CENTRE)));
+    }, 120);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyAim, place]);
   const onPointerMove = (e: React.PointerEvent) => {
     const d = drag.current;
     if (d) {
@@ -1455,12 +1507,13 @@ function GameCanvas({
       if (place === 'inside') apiRef.current?.look(dx, dy);
       return;
     }
+    if (keyAim) setKeyAim(false); // the mouse is pointing again
     const now = performance.now();
     if (now - hoverTick.current < 60) return;
     hoverTick.current = now;
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
-      const h = apiRef.current.hit(ndc(e));
+      const h = hitNear(apiRef.current, ndc(e));
       label = hitLabel(h);
     } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
     setHover(label);
@@ -1477,7 +1530,7 @@ function GameCanvas({
     if (place === 'outside') {
       if (exteriorRef.current?.hit(ndc(e))) enter();
     } else if (place === 'inside' && apiRef.current) {
-      latest.current.onHit(apiRef.current.hit(ndc(e)));
+      latest.current.onHit(hitNear(apiRef.current, ndc(e)));
     }
   };
 
@@ -1492,8 +1545,10 @@ function GameCanvas({
   // panel open, the d-pad moves between its buttons and A presses one (the kiosk gets arrow keys).
   // On the storefront A goes in and Y signs up. The loop only runs while a pad is plugged in.
   const [padOn, setPadOn] = useState(false);
-  const padCtx = useRef({ place, overlay, closed, view, padOn, signedIn, signInOpen, enter: () => {}, signIn: () => {}, closeSignIn: () => {} });
-  padCtx.current = { place, overlay, closed, view, padOn, signedIn, signInOpen, enter: () => enter(), signIn: onSignIn, closeSignIn: onSignInClose };
+  const padCtx = useRef({ place, overlay, closed, view, area, padOn, signedIn, signInOpen, enter: () => {}, signIn: () => {}, closeSignIn: () => {} });
+  padCtx.current = { place, overlay, closed, view, area, padOn, signedIn, signInOpen, enter: () => enter(), signIn: onSignIn, closeSignIn: onSignInClose };
+  // LB / RB through the back-of-house stops (not the doors out: a shoulder button shouldn't take you to another area)
+  const backStop = useRef(0);
   useEffect(() => {
     const reader = createPadReader();
     const centre = new THREE.Vector2(0, 0);
@@ -1562,21 +1617,27 @@ function GameCanvas({
       api.stick(f.move.x, f.move.y);
       if (f.look.x || f.look.y) api.look(curve(f.look.x) * 600 * dt, curve(f.look.y) * 480 * dt);
       if (f.rt || f.lt) api.zoom((f.rt - f.lt) * 1.6 * dt);
-      if (f.pressed(PAD.A)) latest.current.onHit(api.hit(centre));
+      if (f.pressed(PAD.A)) latest.current.onHit(hitNear(api, centre));
       if (f.pressed(PAD.B)) key('Escape');
       if (!c.closed) {
         if (f.pressed(PAD.X)) onPanel('ask');
         if (f.pressed(PAD.Y)) onPanel('terminal');
       }
       if (f.pressed(PAD.LB) || f.pressed(PAD.RB)) {
-        const at = VIEWS.findIndex(([k]) => k === c.view);
-        const next = VIEWS[(at + (f.pressed(PAD.RB) ? 1 : VIEWS.length - 1)) % VIEWS.length][0];
-        api.setView(next);
+        if (c.area === 'floor') {
+          const at = VIEWS.findIndex(([k]) => k === c.view);
+          const next = VIEWS[(at + (f.pressed(PAD.RB) ? 1 : VIEWS.length - 1)) % VIEWS.length][0];
+          api.setView(next);
+        } else {
+          const stops = BACK_STOPS[c.area].filter(([k]) => k !== 'floor' && !(c.area === 'backlog' && k === 'hall'));
+          backStop.current = (backStop.current + (f.pressed(PAD.RB) ? 1 : stops.length - 1)) % stops.length;
+          api.jumpBack(stops[backStop.current][0]);
+        }
       }
       // the label for whatever the reticle is on
       if (c.padOn && now - hoverAt > 100) {
         hoverAt = now;
-        setHover(hitLabel(api.hit(centre)));
+        setHover(hitLabel(hitNear(api, centre)));
       }
     };
     const wake = () => {
@@ -1630,7 +1691,7 @@ function GameCanvas({
         onPointerLeave={() => setHover(null)}
       />
       <div className={`pointer-events-none absolute inset-0 bg-black transition-opacity duration-200 ${fade || blink ? 'opacity-100' : 'opacity-0'}`} />
-      {padOn && place === 'inside' && overlay === 'none' && (
+      {(padOn || keyAim) && place === 'inside' && overlay === 'none' && (
         <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 border-2 border-black bg-unplayed-mint shadow-[2px_2px_0_#000]" />
       )}
       {padOn && <style>{'[data-store-panels] :is(button, a, input, [tabindex]):focus { outline: 3px solid #ffd866; outline-offset: 2px; }'}</style>}
@@ -1726,23 +1787,30 @@ function GameCanvas({
       {place === 'inside' && (
         <div data-hud className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
           <div role="group" aria-label="Jump to" className="pointer-events-auto flex border-2 border-black font-vt text-lg uppercase leading-none shadow-[3px_3px_0_#000]">
-            {VIEWS.map(([k, label]) => (
-              <button
-                key={k}
-                onClick={() => apiRef.current?.setView(k)}
-                aria-pressed={view === k}
-                className={`px-2 py-0.5 ${view === k ? 'bg-unplayed-amber text-black' : 'bg-[#1b1c22] text-[#f6f3ea] hover:bg-black'}`}
-              >
-                {label}
-              </button>
-            ))}
+            {area === 'floor'
+              ? VIEWS.map(([k, label]) => (
+                  <button
+                    key={k}
+                    onClick={() => apiRef.current?.setView(k)}
+                    aria-pressed={view === k}
+                    className={`px-2 py-0.5 ${view === k ? 'bg-unplayed-amber text-black' : 'bg-[#1b1c22] text-[#f6f3ea] hover:bg-black'}`}
+                  >
+                    {label}
+                  </button>
+                ))
+              : // back of house: that area's stops (a blink), and the way back out
+                BACK_STOPS[area].map(([k, label]) => (
+                  <button key={k} onClick={() => apiRef.current?.jumpBack(k)} className="bg-[#1b1c22] px-2 py-0.5 text-[#f6f3ea] hover:bg-black">
+                    {label}
+                  </button>
+                ))}
           </div>
           <p className="hidden border border-black/60 bg-[#1b1c22]/80 px-2 py-0.5 font-mono text-[11px] uppercase text-[#f6f3ea] md:block">
             {closed
               ? `Closed · walk around · flip the switch by the door or press ${padOn ? 'B' : 'Esc'} to reopen`
               : padOn
                 ? 'L stick walk · R stick look · A use · B back · triggers zoom · LB / RB jump'
-                : 'Drag to look · W A S D to walk · scroll to zoom · click a box'}
+                : 'Drag to look · W A S D to walk · Shift to jog · E or click to use · scroll to zoom'}
           </p>
           <div className={`pointer-events-auto flex gap-2 ${closed ? 'invisible' : ''}`}>
             <button onClick={() => onPanel('ask')} className="border-2 border-black bg-unplayed-pink px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
