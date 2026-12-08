@@ -7,7 +7,7 @@ import { ceilingTexture, repeatOf, trofferTexture } from '../engine/surfaces';
 import { sfx } from '../engine/sfx';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
-import { openBox, type Inventory, type StoreItem } from '../data/inventory';
+import type { Inventory, StoreItem } from '../data/inventory';
 import { cleanLog, dustJars, heightMarks, pizzaSliceLines, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
 
 /**
@@ -17,7 +17,7 @@ import { cleanLog, dustJars, heightMarks, pizzaSliceLines, pizzaSlices, type Lib
  *
  * Nothing's lit when you come in. Motion-sensor lights flicker on, one stretch at a time, as you walk.
  * Every prop that can carry the player's library does: one sealed carton per ten unopened games, the
- * games you hid behind the cage, the open-box returns in the bin, your time card punched on the days
+ * games you hid behind the cage, your time card punched on the days
  * you actually played.
  *
  * Coordinates: the door from the sales floor is at z = 0, the hall runs down -z, the stockroom is off
@@ -753,7 +753,7 @@ export function buildHall(opts: HallOptions): HallStage {
     );
   }
   // the rest: store junk, about half full
-  const junk = [['MISC', 'CABLES?'], ['POS PAPER'], ['HOLIDAY', 'DECOR'], ['DO NOT OPEN', '-BOB'], ['RETURNS', '(OLD)'], ['SHRINK', 'WRAP'], ['LOST +', 'FOUND']];
+  const junk = [['MISC', 'CABLES?'], ['POS PAPER'], ['HOLIDAY', 'DECOR'], ['DO NOT OPEN', '-BOB'], ['CASE', 'SHELLS'], ['SHRINK', 'WRAP'], ['LOST +', 'FOUND']];
   let j = 0;
   slots.slice(shown).forEach((s) => {
     if (rnd() < 0.5) carton(s, junk[j++ % junk.length], true, '#3a2a1a');
@@ -848,44 +848,8 @@ export function buildHall(opts: HallOptions): HallStage {
     ),
   );
 
-  // ---- returns bin: the open-box games, played under an hour and brought back
-  const ret = openBox(inventory);
-  const bin = new THREE.Group();
-  bin.position.set(-1.75, 0, STOCK.z1 - 0.42);
-  scene.add(bin);
-  const binM = lam(0x2b3e7a);
-  box(1.0, 0.62, 0.04, binM, 0, 0.31, 0.3, 0, bin);
-  box(1.0, 0.62, 0.04, binM, 0, 0.31, -0.3, 0, bin);
-  box(0.04, 0.62, 0.6, binM, -0.48, 0.31, 0, 0, bin);
-  box(0.04, 0.62, 0.6, binM, 0.48, 0.31, 0, 0, bin);
-  box(1.0, 0.04, 0.6, binM, 0, 0.05, 0, 0, bin);
-  const binLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.14), new THREE.MeshLambertMaterial({ map: fittedLabelTexture(`RETURNS · ${ret.length}`, 124, 28, '#ffd866', '#0b0c0b', 16) }));
-  binLabel.position.set(0, 0.5, -0.323);
-  binLabel.rotation.y = Math.PI;
-  bin.add(binLabel);
-  // cases standing in the bin, covers toward the room, the minutes on a sticker
-  ret.slice(0, 9).forEach((item, i) => {
-    const m = add(
-      caseGeo,
-      [lam(0x1b1c22), lam(0x1b1c22), lam(0x1b1c22), lam(0x1b1c22), lam(0x1b1c22), lam(0xffffff, { map: coverTexture(item, colorFor(item.genre), 40, 60) })],
-      -0.4 + i * 0.1,
-      0.5 + rnd() * 0.04,
-      -0.05 + (i % 2) * 0.1,
-      0,
-      bin,
-    );
-    m.rotation.x = 0.2 + (rnd() - 0.5) * 0.2;
-    m.rotation.z = (rnd() - 0.5) * 0.25;
-    const sticker = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.04), new THREE.MeshBasicMaterial({ map: fittedLabelTexture(`${item.playtimeMinutes}M`, 36, 16, '#ff3c38', '#f2eedd', 11) }));
-    sticker.position.set(0.03, -0.08, -0.021);
-    sticker.rotation.y = Math.PI;
-    m.add(sticker);
-    click(m, { kind: 'item', item });
-  });
-  block(-1.75, STOCK.z1 - 0.42, 1.04, 0.64);
-  click(bin, note('Returns', `(intercom) ${ret.length} returns. Played under an hour, then back in the bin.`, "(intercom) Same ones as the Open Box shelf. I'm efficient."));
-  // the box cutter on the rim that nobody owns
-  const cutter = box(0.15, 0.03, 0.04, lam(0xe8c440), -1.33, 0.64, STOCK.z1 - 0.15, 0.3);
+  // the box cutter on the floor by the pallet that nobody owns
+  const cutter = box(0.15, 0.03, 0.04, lam(0xe8c440), -3.0, 0.015, -2.35, 0.7);
   click(cutter, note('Box cutter', "(intercom) That's not my box cutter.", "(intercom) It's nobody's. It's been there since the grand opening."));
 
   // ---- Sam's mop and bucket, parked against the wall between the doorway and the cage
