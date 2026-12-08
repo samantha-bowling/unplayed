@@ -2481,11 +2481,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // swoop over the middle into the top of the chute
       const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
       const serp = (sd: number, rev: boolean) => {
-        // four runs between |x| 2.3 and 5.3, joined by half-round turns
+        // four runs between |x| 2.8 and 5.3, joined by half-round turns (2.8 leaves a way past the chute)
         const pts: THREE.Vector3[] = [];
         const zs = [20.75, 21.6, 22.45, 23.3];
         zs.forEach((z, k) => {
-          const inner = 2.3;
+          const inner = 2.8;
           const outer = k === 0 ? 3.8 : 5.3;
           const out = k % 2 === 0;
           const [a, b] = out ? [outer, inner] : [inner, outer];
@@ -2509,7 +2509,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       ];
       const beltPts = route;
       // the chute: a helix three storeys tall, back of the room
-      const CX = 0.4;
+      const CX = 0.7;
       const CZ0 = 23.8;
       const CR = 1.3;
       const TURNS = 3.2;
@@ -2585,7 +2585,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const helix = new THREE.CatmullRomCurve3(helixPts);
       add(new THREE.TubeGeometry(helix, 320, 0.32, 10, false), new THREE.MeshLambertMaterial({ color: 0xff9ad0, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0);
       box(0.14, WEDGE_H, 0.14, steel, CX, WEDGE_H / 2, CZ0);
-      block(CX, CZ0, CR + 0.4, CR + 0.4);
+      // round, near enough: four crossed bars, so there's a way past it on the left
+      [0, 1, 2, 3].forEach((k) => block(CX, CZ0, CR + 0.32, 0.67, (k * Math.PI) / 4));
       // RETURN TO SENDER, where the chute lets out
       const end = helixPts[helixPts.length - 1];
       const out = new THREE.Vector3(end.x - CX, 0, end.z - CZ0).normalize();
