@@ -99,14 +99,14 @@ export function MembershipCard({ membership, onClose }: { membership: Membership
         </button>
         {membership.profileUrl && (
           <button onClick={copyLink} className={btn}>
-            {copied ? 'Copied' : 'Copy profile link'}
+            {copied ? 'Copied' : 'Copy page link'}
           </button>
         )}
         <button onClick={onClose} className={btn} aria-label="Put the card away">
           ✕
         </button>
       </div>
-      {!membership.profileUrl && <p className="mt-2 text-right font-mono text-[10px] text-white/70">Make your profile public to put a link on the back.</p>}
+      {!membership.profileUrl && <p className="mt-2 text-right font-mono text-[10px] text-white/70">Turn your public page on to put its link on the back.</p>}
     </div>
   );
 }

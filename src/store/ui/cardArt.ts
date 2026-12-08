@@ -237,7 +237,7 @@ export function drawCard(g: CanvasRenderingContext2D, m: Membership, side: 'fron
     lines.slice(0, 4).forEach((l, i) => g.fillText(l.length > 64 ? l.slice(0, 63) + '…' : l, 30, 198 + i * 22));
     g.fillStyle = '#9a93ad';
     g.font = '10px "IBM Plex Mono", monospace';
-    g.fillText('This card is the property of Unplayed Video.', 30, H - 92);
+    g.fillText('This card is the property of Unplayed Video & Games.', 30, H - 92);
     g.fillText('If found, please play something.', 30, H - 78);
     if (m.profileUrl) {
       g.fillStyle = t.title;

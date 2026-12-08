@@ -365,7 +365,7 @@ export function Receipt({ inventory, onClose }: { inventory: Inventory; onClose:
         ✕
       </button>
       <div className="text-center">
-        <div className="font-vt text-2xl leading-none">UNPLAYED VIDEO</div>
+        <div className="font-vt text-2xl leading-none">UNPLAYED VIDEO &amp; GAMES</div>
         <div className="opacity-70">STORE #{String(inventory.owned).padStart(4, '0')} · LIFETIME RECEIPT</div>
         <div className="opacity-70">{stamp}</div>
       </div>

@@ -55,7 +55,7 @@ export interface StoreExperienceProps {
   phase?: Phase | 'auto';
   /** Renders a "leave" button when provided. */
   onExit?: () => void;
-  /** As the app's home: a "Classic view" button on the storefront and top bar, back to the old site. */
+  /** As the app's home: a "Classic site" button on the storefront and top bar, back to the old site. */
   onClassic?: () => void;
   /**
    * Dev preview only: exported library rows and a saved get-sales response, instead of the live ones;
@@ -646,14 +646,14 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           const top = sales.items[0];
           say([
             `${n} game${n === 1 ? '' : 's'} you own ${n === 1 ? 'is' : 'are'} on sale right now.`,
-            `${top.item.title} is ${top.sale.discountPercent}% off. You paid full price. Probably.`,
+            `${top.item.title} is ${top.sale.discountPercent}% off today. Don't look it up.`,
           ]);
         }
       } else if (hit.kind === 'overdue') {
         setHeld(null);
         const late = overdue(inventory);
         api.current?.react('shake-annoyed');
-        if (!late.length) say(['No late fees. Suspicious.']);
+        if (!late.length) say(['No late fees. Don\'t ask how we stay open.']);
         else {
           setPanel('overdue');
           const first = late[0];
@@ -671,7 +671,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setHeld(null);
         setPanel('card');
         api.current?.react('acknowledge');
-        say([pick(["Here. Your card. Don't lose it.", "Laminated it myself. Don't ask.", 'Your card. It says a lot about you. Mostly bad.'])]);
+        say([pick(["Here. Your card. Don't lose it.", 'Same card. Still warm.', 'Your card. It says a lot about you. Mostly bad.'])]);
       } else if (hit.kind === 'lights') {
         sfx.knock();
         setClosedUp((c) => {
@@ -814,7 +814,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         <div className="pointer-events-auto flex items-center gap-2">
           {onClassic && (
             <button onClick={onClassic} className="border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
-              {user ? '◀ Classic view' : '◀ Back'}
+              {user ? '◀ Classic site' : '◀ Back'}
             </button>
           )}
           {onExit && !onClassic && (
@@ -1655,7 +1655,7 @@ function GameCanvas({
           )}
           {onClassic && signedIn && (
             <button onClick={onClassic} className="pointer-events-auto font-mono text-xs uppercase text-white/80 underline decoration-dotted underline-offset-4 hover:text-unplayed-mint">
-              or use the classic view
+              or use the classic site
             </button>
           )}
         </div>
@@ -1680,7 +1680,7 @@ function GameCanvas({
               ? `Closed · walk around · flip the switch by the door or press ${padOn ? 'B' : 'Esc'} to reopen`
               : padOn
                 ? 'L stick walk · R stick look · A use · B back · triggers zoom · LB / RB jump'
-                : 'Drag to look · WASD to walk · scroll to zoom · click a box'}
+                : 'Drag to look · W A S D to walk · scroll to zoom · click a box'}
           </p>
           <div className={`pointer-events-auto flex gap-2 ${closed ? 'invisible' : ''}`}>
             <button onClick={() => onPanel('ask')} className="border-2 border-black bg-unplayed-pink px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">

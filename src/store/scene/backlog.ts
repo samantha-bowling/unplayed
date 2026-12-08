@@ -924,7 +924,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       g.font = 'bold 9px monospace';
       const rows: Array<[string, string]> = [
         ['RECEPTION (BOB)', 'DESK'],
-        ['MADAME POUSSIERE', 'LOBBY'],
+        ['MADAME POUSSIÈRE', 'LOBBY'],
         ['LIBRARY ROTUNDA', 'CENTER'],
         ...WHY_ROOMS.map((r, idx) => [r.name.toUpperCase().slice(0, 18), `${whyItems[idx].length}`] as [string, string]),
         ['PLANETARIUM', 'BELOW'],
@@ -2377,7 +2377,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     else if (slots.length) fillSlots(slots, labelFn, overflow);
     void signStyle;
     if (!items.length) {
-      const pt = signTex(['NOTHING WAITING HERE.', 'SUSPICIOUS.'], '#16171f', '#ffd866', 192, 40, 13);
+      const pt = signTex(['NOTHING WAITING HERE.', 'NICE.'], '#16171f', '#ffd866', 192, 40, 13);
       add(planeGeo(1.9, 0.4), new THREE.MeshBasicMaterial({ map: pt, fog: false }), 0, 2.2, 15.2, Math.PI);
     }
 

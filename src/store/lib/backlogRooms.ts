@@ -6,11 +6,11 @@
  *   2. The freebie            never launched, free (list price 0, or no price and tagged Free to Play)
  *   3. Waiting for friends    never launched, fits the With friends mood
  *   4. Saving it for a big weekend   never launched, fits The big one mood
- *   5. The bargain bin        never launched, list price under $10
+ *   5. Under $10              never launched, list price under $10
  *   6. Waiting for the right mood    everything else
  *
  * This reads the counting rule (unplayed) and the mood rules as they are and changes neither. Price is
- * Steam's current list price, not what the player paid, so the cheap room is "the bargain bin", not
+ * Steam's current list price, not what the player paid, so the cheap room is "Under $10" (the sales floor's bargain bin is games on sale today), not
  * "impulse buys". Checked on two libraries (66 and 1,538 unplayed): every room 3-31% of the backlog.
  */
 import { moodsOf, MOODS, type MoodId } from '@/lib/moods';
@@ -22,7 +22,7 @@ export interface WhyRoom {
   id: WhyRoomId;
   /** As it reads on banners and signs. */
   name: string;
-  /** Lower-case, for lines like "This is the bargain bin." */
+  /** Lower-case, for lines like "This is the under-$10 room." */
   phrase: string;
 }
 
@@ -36,7 +36,7 @@ export const WHY_ROOMS: WhyRoom[] = [
   { id: 'mood', name: 'Waiting for the right mood', phrase: 'the right-mood room' },
   { id: 'big', name: 'Saving it for a big weekend', phrase: 'the big weekend' },
   { id: 'friends', name: 'Waiting for friends', phrase: 'waiting for friends' },
-  { id: 'bin', name: 'The bargain bin', phrase: 'the bargain bin' },
+  { id: 'bin', name: 'Under $10', phrase: 'the under-$10 room' },
 ];
 
 /** How long each room's games have tended to wait: 0 by the Lobby, 1 by the exit. Drives fade and dust. */

@@ -106,13 +106,13 @@ export function ArcadeCabinet({ which, data, onClose }: Props) {
         </p>
         <div className="flex flex-col gap-[1.5vmin]">
           <button className={btn} style={{ borderColor: '#ffd866', color: '#ffd866' }} onClick={() => choose('public')}>
-            ▶ Public&nbsp;&nbsp;{data.name}
+            ▶ On the board&nbsp;&nbsp;{data.name}
           </button>
           <button className={btn} style={{ borderColor: theme.color }} onClick={() => choose('anonymous')}>
-            Anon&nbsp;&nbsp;???
+            Anonymous&nbsp;&nbsp;???
           </button>
           <button className={btn} style={{ borderColor: '#8e88a8', color: '#c9c4dc' }} onClick={() => choose('off')}>
-            Watch only
+            Off the board
           </button>
         </div>
         <p className="max-w-md text-[clamp(11px,1.6vmin,15px)] text-[#8e88a8]">
@@ -187,7 +187,7 @@ export function ArcadeCabinet({ which, data, onClose }: Props) {
           {lv.next ? `${lv.next.toGo.toLocaleString('en-US')} to level ${lv.next.level}: ${lv.next.name}` : 'Top level. Nowhere left to put them.'}
         </p>
         <p className="mt-[2vmin] font-vt text-[clamp(18px,3vmin,32px)] text-unplayed-mint">
-          {you ? `RANK ${you.rank}${move(you.move)} SINCE LAST NIGHT` : rankNote(data.join)}
+          {you ? `RANK ${you.rank}${move(you.move)} SINCE YESTERDAY` : rankNote(data.join)}
         </p>
         <button className={`${btn} mt-[3vmin]`} style={{ borderColor: theme.color }} onClick={() => setPhase('board')}>
           {theme.board} ▶
@@ -254,10 +254,10 @@ export function ArcadeCabinet({ which, data, onClose }: Props) {
         )}
         {!canPlay && (
           <p className="mt-[2vmin] text-center text-[clamp(12px,1.8vmin,17px)] text-[#8e88a8]">
-            {data.join === 'none' ? 'SIGN IN WITH YOUR LIBRARY TO PLAY.' : which === 'clean' ? "NO CLEAN SCORE YET: IT'S WORKED OUT OVERNIGHT." : 'NO GAMES TO SCORE YET.'}
+            {data.join === 'none' ? 'MEMBERS ONLY. JOIN TO PLAY.' : which === 'clean' ? "NO CLEAN SCORE YET. IT'S WORKED OUT ONCE A DAY." : 'NO GAMES TO SCORE YET.'}
           </p>
         )}
-        <p className="mt-auto text-center text-[clamp(11px,1.6vmin,15px)] text-[#8e88a8]">{which === 'clean' ? 'OUT OF 100 · ' : ''}AS OF LAST NIGHT</p>
+        <p className="mt-auto text-center text-[clamp(11px,1.6vmin,15px)] text-[#8e88a8]">{which === 'clean' ? 'OUT OF 100 · ' : ''}AS OF TODAY'S SNAPSHOT</p>
         <div className="mt-[1.5vmin] flex flex-wrap justify-center gap-[1.5vmin]">
           {canPlay && (
             <button className={btn} style={{ borderColor: theme.color }} onClick={() => setPhase('play')}>
@@ -300,7 +300,7 @@ function CleanStages({ parts, shown, color, btn, onSkip }: { parts: CleanParts; 
   const stages: Array<[string, string, number, number]> = [
     ['CONVERSIONS', 'games you owned, now played', parts.conversion, 35],
     ['RECENT RUNS', 'play in the last 30 days', parts.recency, 30],
-    ['DEEP DIVES', 'long sessions', parts.depth, 20],
+    ['LONG SESSIONS', 'an hour or more', parts.depth, 20],
     ['GENRE COMBO', 'variety', parts.diversity, 15],
   ];
   const sum = stages.reduce((t, [, , v], i) => t + Math.round(v * Math.max(0, Math.min(1, shown - i))), 0);
@@ -343,4 +343,4 @@ const ordinal = (n: number) => {
 };
 
 const rankNote = (join: ArcadeData['join']) =>
-  join === 'joined' ? "YOU'RE ON THE BOARD FROM TONIGHT'S SNAPSHOT" : join === 'none' ? 'PRACTICE ROUND · NOT RANKED' : 'NOT ON THE BOARD · FREE PLAY';
+  join === 'joined' ? "YOU'RE ON THE BOARD FROM THE NEXT SNAPSHOT" : join === 'none' ? 'PRACTICE ROUND · NOT RANKED' : 'NOT ON THE BOARD · FREE PLAY';
