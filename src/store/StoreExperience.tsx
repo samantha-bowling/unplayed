@@ -22,6 +22,7 @@ import { connectedPads, createPadReader, PAD } from './engine/gamepad';
 import { arcadeName, dustTally, toBoard, type AttractTables, type Board, type BoardRow, type CleanParts } from './lib/arcade';
 import { ArcadeCabinet, type ArcadeData } from './ui/ArcadeCabinet';
 import { OptionsMenu } from './ui/OptionsMenu';
+import { TvRemote } from './ui/TvRemote';
 import { DeliveryProblem, MembershipApplication, UnpackingHud } from './ui/NewMember';
 import { useLibraryImport } from './data/useLibraryImport';
 import AuthModal from '@/components/AuthModal';
@@ -100,7 +101,7 @@ const EGG_LABELS: Record<EggId, string> = {
   bob: 'Bob',
   spinner: 'Strategy guides',
 };
-type Panel = 'none' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
+type Panel = 'none' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -216,6 +217,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const [speech, setSpeech] = useState<{ lines: string[]; nonce: number }>({ lines: [], nonce: 0 });
   const api = useRef<InteriorStage | null>(null);
   const pizzaSeen = useRef(false);
+  const tvSeen = useRef(false);
+  const tvNow = useCallback(() => api.current?.tvNow() ?? null, []);
   // Madame Poussière: SAM only chimes in on the first reading (and the first pick); the cards go in order
   const fortuneSeen = useRef(false);
   const fortunePicked = useRef(false);
@@ -537,6 +540,16 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             say([`That's the stockroom. ${n} game${n === 1 ? '' : 's'} you hid.`, "Employees only. Here's the list."]);
           } else say(['Stockroom. Employees only.', 'Nothing back there but my lunch. And Bob.']);
         }
+      } else if (hit.kind === 'tv') {
+        // lean in at the TV cart and flip through the trailers
+        setHeld(null);
+        setPanel('tv');
+        api.current?.lean('tv');
+        api.current?.watchTv(true);
+        if (!tvSeen.current) {
+          tvSeen.current = true;
+          say(['Trailers for the ones you never opened. Oldest first.', "See one you like, I'll show you where it lives."]);
+        }
       } else if (hit.kind === 'photo') {
         // lean in to look at the old store; going there is the player's call
         setHeld(null);
@@ -580,9 +593,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           setHeld(null);
           fortuneDraws.current += 1;
           setPanel('fortune');
-        } else if (step === 'coin' && !fortuneSeen.current) {
-          fortuneSeen.current = true;
-          say(['(intercom, faintly) Oh no. Not Madame Poussière.', '(intercom, faintly) She charged Bob fifty cents once.']);
+          // SAM's aside waits until the reading's over, so it doesn't talk over Madame Poussière
+          if (!fortuneSeen.current) {
+            fortuneSeen.current = true;
+            say(['(intercom, faintly) Oh no. Not Madame Poussière.', '(intercom, faintly) She charged Bob fifty cents once.']);
+          }
         }
       } else if (hit.kind === 'telescope') {
         setHeld(null);
@@ -700,6 +715,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       // the kiosk catalog uses Escape to go back a screen, and logs itself off
       setPanel((p) => {
         if (p === 'photo') api.current?.lean(null);
+        if (p === 'tv') {
+          api.current?.lean(null);
+          api.current?.watchTv(false);
+        }
         if (p === 'pizza') api.current?.pizza(false);
         if (p === 'arcade-dust' || p === 'arcade-clean') api.current?.lean(null);
         return p === 'catalog' ? p : 'none';
@@ -734,7 +753,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onSay={say}
           onHit={onHit}
           apiRef={api}
-          inputBlocked={panel === 'ask' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean' || panel === 'options' || panel === 'apply' || panel === 'delivery'}
+          inputBlocked={panel === 'ask' || panel === 'tv' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean' || panel === 'options' || panel === 'apply' || panel === 'delivery'}
           overlay={panel === 'catalog' ? 'catalog' : panel !== 'none' || held ? 'panel' : 'none'}
           highScores={highScores}
           libraryStats={libraryStats}
@@ -763,7 +782,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         <div className="pointer-events-auto flex items-center gap-2">
           {onClassic && (
             <button onClick={onClassic} className="border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
-              {user ? '◀ Classic view' : 'What is this? Classic site ▸'}
+              {user ? '◀ Classic view' : '◀ Back'}
             </button>
           )}
           {onExit && !onClassic && (
@@ -912,6 +931,22 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             }}
           />
         )}
+        {panel === 'tv' && (
+          <TvRemote
+            now={tvNow}
+            onFlip={(dir) => api.current?.flipTv(dir)}
+            onFind={(item) => {
+              api.current?.lean(null);
+              api.current?.watchTv(false);
+              showMe(item);
+            }}
+            onClose={() => {
+              api.current?.lean(null);
+              api.current?.watchTv(false);
+              setPanel('none');
+            }}
+          />
+        )}
         {panel === 'photo' && (
           <div className="pointer-events-auto w-full max-w-sm border-[3px] border-black bg-[#f2eedd] p-4 font-mono text-[#1b1c22] shadow-[6px_6px_0_#000]">
             <p className="text-[10px] font-bold tracking-widest text-[#8a6a1c]">OUR FIRST LOCATION</p>
@@ -1024,7 +1059,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
 /** What the cursor (or the controller's reticle) is over, for the label at the top of the screen. */
 const hitLabel = (h: InteriorHit): string | null =>
-  h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+  h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'tv' ? 'Watch trailers' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
 
 const VIEWS: Array<[ViewName, string]> = [
   ['entrance', 'Entrance'],

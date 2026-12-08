@@ -28,7 +28,7 @@ import { loadCover } from '../engine/shelfArt';
 import { phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
-import { createTrailerPlayer, trailersFor } from '../engine/trailers';
+import { createTrailerPlayer, trailerCount, trailersFor } from '../engine/trailers';
 import { createBackroom } from './backroom';
 import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
 import { gradeCardTexture } from '../engine/gradeCard';
@@ -68,6 +68,8 @@ export type InteriorHit =
   | { kind: 'lights' }
   | { kind: 'card' }
   | { kind: 'photo' }
+  /** The TV cart: lean in and flip through trailers. */
+  | { kind: 'tv' }
   | { kind: 'egg'; egg: EggId }
   | { kind: 'backlog-exit' }
   // back of house (scene/hall): the door out to the sales floor, the emergency exit, and things with a line
@@ -141,10 +143,16 @@ export interface InteriorStage extends Stage {
   setStats(stats: LibraryStats): void;
   /** Put this game on the TV (its trailer, next). */
   showOnTv(item: StoreItem | null): void;
+  /** Watching the TV cart (leaned in): trailers run their full length and you flip between them. */
+  watchTv(on: boolean): void;
+  /** Flip the TV to the next (1) or previous (-1) game with a trailer. */
+  flipTv(dir: 1 | -1): void;
+  /** What the TV cart has on now. */
+  tvNow(): StoreItem | null;
   /** Closing time: lights out, SAM's gone home, and the unplayed titles drift through the dark aisles. */
   setClosed(closed: boolean): void;
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
-  lean(target: 'kiosk' | 'photo' | 'arcade-dust' | 'arcade-clean' | null): void;
+  lean(target: 'kiosk' | 'photo' | 'tv' | 'arcade-dust' | 'arcade-clean' | null): void;
   /** In the break room: open the pizza box and lean over it, or stand back up. */
   pizza(open: boolean): void;
   /** Zip the counter's dot-matrix printer head and advance its green-bar paper. */
@@ -265,7 +273,14 @@ const viewsFor = (D: number): Record<ViewName, { p: [number, number, number]; t:
 /** Behind the last shelf: room for the back-wall cluster (TV, bin, arcade) plus a walkway. */
 const BACK_ZONE = 3.0;
 const MIN_DEPTH = 10;
-const MAX_DEPTH = 16; // a 3,000-game library still keeps its full back zone
+const MAX_DEPTH = 17; // a 3,000-game library still keeps its full back zone (and its cross aisle)
+/**
+ * Cross aisle: once the longest gondola run passes SPLIT_OVER, every run that reaches past the store's
+ * break point (half the longest run) splits there, with CROSS metres between the two halves (about 1.1 m of
+ * clear walkway between the end caps), lined up across the store like a real cross aisle.
+ */
+const SPLIT_OVER = 4.4;
+const CROSS = 1.4;
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 
@@ -311,11 +326,26 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const step = Math.max(SPINE_STEP, (MAX_LEN - 0.1) / cols);
     return { faceOut: false, step, len: MAX_LEN, cap: SHELVES * Math.floor((MAX_LEN - 0.1) / step) };
   };
-  const longest = Math.max(0, ...pairs.flatMap(([a, b]) => [a, b].filter((x): x is Aisle => !!x).map((x) => sideLayout(x.items.length).len)));
+  const longestShelf = Math.max(0, ...pairs.flatMap(([a, b]) => [a, b].filter((x): x is Aisle => !!x).map((x) => sideLayout(x.items.length).len)));
+  // the cross aisle's near edge, in metres of shelf from the front (Z0); Infinity = no cross aisle
+  const SPLIT_U = longestShelf > SPLIT_OVER ? Math.round(longestShelf) / 2 : Infinity;
+  /** A gondola run, cut by the cross aisle when it reaches past it. u = metres of shelf from the front end. */
+  const runOf = (L: number) => {
+    const split = L > SPLIT_U + 0.25;
+    const zAt = (u: number) => Z0 - u - (split && u > SPLIT_U ? CROSS : 0);
+    const len = L + (split ? CROSS : 0); // front end cap to back end cap
+    // shelf segments as [near, far] distances from Z0; a box centred within 0.1 of the cut stays on its side
+    const segs: Array<[number, number]> = split ? [[0, SPLIT_U + 0.1], [SPLIT_U + CROSS - 0.1, len]] : [[0, L]];
+    return { split, zAt, len, segs };
+  };
+  const longest = runOf(longestShelf).len;
   // A small library gets a small store: the back wall sits BACK_ZONE behind the last shelf.
   const D = Math.min(MAX_DEPTH, Math.max(MIN_DEPTH, -Z0 + longest + 0.1 + BACK_ZONE));
   const VIEWS = viewsFor(D);
-  const CART = { z: -D + 1.45 }; // the reshelf cart, back by the ficus
+  // the reshelf cart, on the right wall just past the counter (where it always stood). The back-right spot by
+  // the ficus (z ≈ −D + 1.5, 1.3 m of wall) is kept clear for the WISHLISTS rack: it's the one place on that
+  // wall you can see from the back aisle without the gondolas in the way.
+  const CART = { z: -6.0 };
 
   const scene = new THREE.Scene();
   const BG = 0x1a1626;
@@ -360,7 +390,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const aislePlaytime = pairs.flatMap(([a, b], k) => {
     const x = GONDOLA_X[k];
     const sides: Array<[Aisle, 1 | -1]> = b ? [[a, 1], [b, -1]] : [[a, -1]];
-    const L = Math.max(...sides.map(([aisle]) => sideLayout(aisle.items.length).len));
+    const L = runOf(Math.max(...sides.map(([aisle]) => sideLayout(aisle.items.length).len))).len;
     return sides.map(([aisle, s]) => ({
       aisle,
       x: x + s * 0.88,
@@ -554,7 +584,6 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // ---- posters, by wall: the New Arrivals wall (left) gets your newest releases, the back wall your
   // oldest, and SAM's wall (right, behind the counter) your most-played. Each gets a little plate:
   // the year, how long it's been, or the hours. Invented posters fill any gaps.
-  const sideZ = (f: number) => -6.2 + f * (-(D - 1.5) + 6.2); // 0 = by the shelves, 1 = near the back wall
   const dated = inventory.shelved.filter((i) => !i.extra && i.releaseDate && (i.capsuleUrl || i.coverUrl));
   const byDate = [...dated].sort((a, b) => (a.releaseDate! < b.releaseDate! ? -1 : 1));
   const taken = new Set<number>();
@@ -568,8 +597,20 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     }
     return out;
   };
-  const mostPlayed = take(opts.posters.filter((i) => i.playtimeMinutes > 0), 2);
-  const newest = take([...byDate].reverse(), 2);
+  // Side walls fill up as the store gets deeper: posters spaced evenly along a stretch of wall, one per
+  // ~1.45 m, two at least, six at most. Left: past New Arrivals + COMING SOON to the arcade corner. Right:
+  // from the first-location photo (z −4.3) to the WISHLISTS rack (centre −D + 1.5, 1.26 long).
+  const spread = (a: number, b: number, w: number, n: number) => {
+    const gap = (Math.abs(b - a) - n * w) / (n + 1);
+    return Array.from({ length: n }, (_, i) => a + Math.sign(b - a) * (gap * (i + 1) + w * (i + 0.5)));
+  };
+  const wallCount = (a: number, b: number) => Math.min(6, Math.max(2, Math.floor(Math.abs(b - a) / 1.45)));
+  const LEFT_RUN: [number, number] = [-5.85, -D + 1.1];
+  const RIGHT_RUN: [number, number] = [-4.73, -D + 2.18];
+  const LEFT_POSTERS = spread(...LEFT_RUN, 0.8, wallCount(...LEFT_RUN));
+  const RIGHT_POSTERS = spread(...RIGHT_RUN, 0.8, wallCount(...RIGHT_RUN));
+  const mostPlayed = take(opts.posters.filter((i) => i.playtimeMinutes > 0), RIGHT_POSTERS.length);
+  const newest = take([...byDate].reverse(), LEFT_POSTERS.length);
   const oldest = take(byDate, 3);
   const yearOf = (i: StoreItem) => i.releaseDate!.slice(0, 4);
   // back wall: three CLASSIC posters spaced evenly between the arcade cabinets (right edge −3.78) and the
@@ -580,9 +621,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   })(-3.78, 0.7, 0.8);
   type PosterSpot = { at: [number, number, number, number]; item?: StoreItem; plate: (i: StoreItem) => string; tint: string };
   const POSTER_SPOTS: PosterSpot[] = [
-    ...[sideZ(0.15), sideZ(0.85)].map((z, i) => ({ at: [-W / 2 + 0.12, 1.95, z, Math.PI / 2] as [number, number, number, number], item: newest[i], plate: (it: StoreItem) => `NEW · ${yearOf(it)}`, tint: '#a3f7bf' })),
+    ...LEFT_POSTERS.map((z, i) => ({ at: [-W / 2 + 0.12, 1.95, z, Math.PI / 2] as [number, number, number, number], item: newest[i], plate: (it: StoreItem) => `NEW · ${yearOf(it)}`, tint: '#a3f7bf' })),
     ...BACK_POSTERS.map((x, i) => ({ at: [x, 2.3, -D + 0.12, 0] as [number, number, number, number], item: oldest[i], plate: (it: StoreItem) => `CLASSIC · ${yearOf(it)}`, tint: '#ffd866' })),
-    ...[sideZ(0.5), sideZ(0.95)].map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
+    ...RIGHT_POSTERS.map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
   ];
   const fallbackPosters = inventedPosters();
   POSTER_SPOTS.forEach(({ at: [x, y, z, ry], item, plate, tint }, i) => {
@@ -632,30 +673,35 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const x = GONDOLA_X[k];
     const sides: Array<[Aisle, 1 | -1]> = b ? [[a, 1], [b, -1]] : [[a, -1]];
     const layouts = sides.map(([aisle]) => sideLayout(aisle.items.length));
-    const L = Math.max(...layouts.map((l) => l.len));
-    const zc = Z0 - L / 2;
-    box(0.5, 2.1, L, lam(0xffffff, { map: repeatOf(peg, L / 0.5, 2.1 / 0.5) }), x, 1.05, zc);
-    const shelfM = lam(0xffffff, { map: repeatOf(shelfLam, 1, L / 0.6) });
-    const railM = lam(0xffffff, { map: repeatOf(rail, L / 0.4, 1) });
-    for (let s = 0; s < SHELVES; s++) {
-      const y = 0.2 + s * 0.33;
-      box(0.9, 0.03, L, shelfM, x, y, zc);
-      box(0.006, 0.045, L, railM, x + 0.452, y - 0.005, zc);
-      box(0.006, 0.045, L, railM, x - 0.452, y - 0.005, zc);
-    }
-    box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 + 0.03);
-    box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - L - 0.03);
-    // aisle colour on both end caps: a kick band and a top band per side, so each gondola says what it holds
-    sides.forEach(([aisle, s]) => {
-      const cm = lam(aisle.color);
-      const half = b ? 0.45 : 0.9;
-      const cx = b ? x + s * 0.23 : x;
-      [Z0 + 0.065, Z0 - L - 0.065].forEach((z) => {
-        box(half, 0.14, 0.012, cm, cx, 0.09, z);
-        box(half, 0.06, 0.012, cm, cx, 2.1, z);
+    const run = runOf(Math.max(...layouts.map((l) => l.len)));
+    const L = run.len;
+    // each segment of the run (two when the cross aisle cuts it): pegboard, shelves, price rails, end caps
+    run.segs.forEach(([u0, u1]) => {
+      const sl = u1 - u0;
+      const zc = Z0 - (u0 + u1) / 2;
+      box(0.5, 2.1, sl, lam(0xffffff, { map: repeatOf(peg, sl / 0.5, 2.1 / 0.5) }), x, 1.05, zc);
+      const shelfM = lam(0xffffff, { map: repeatOf(shelfLam, 1, sl / 0.6) });
+      const railM = lam(0xffffff, { map: repeatOf(rail, sl / 0.4, 1) });
+      for (let s = 0; s < SHELVES; s++) {
+        const y = 0.2 + s * 0.33;
+        box(0.9, 0.03, sl, shelfM, x, y, zc);
+        box(0.006, 0.045, sl, railM, x + 0.452, y - 0.005, zc);
+        box(0.006, 0.045, sl, railM, x - 0.452, y - 0.005, zc);
+      }
+      box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - u0 + 0.03);
+      box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - u1 - 0.03);
+      // aisle colour on every end cap: a kick band and a top band per side, so each gondola says what it holds
+      sides.forEach(([aisle, s]) => {
+        const cm = lam(aisle.color);
+        const half = b ? 0.45 : 0.9;
+        const cx = b ? x + s * 0.23 : x;
+        [Z0 - u0 + 0.065, Z0 - u1 - 0.065].forEach((z) => {
+          box(half, 0.14, 0.012, cm, cx, 0.09, z);
+          box(half, 0.06, 0.012, cm, cx, 2.1, z);
+        });
       });
+      block(x, zc, 0.95, sl + 0.1);
     });
-    block(x, zc, 0.95, L + 0.1);
     // end-cap display facing the door: each aisle's three most-played games, face out
     const ledgeM = lam(0xffffff, { map: shelfLam });
     [0.5, 1.0, 1.5].forEach((y) => box(0.88, 0.025, 0.16, ledgeM, x, y, Z0 + 0.14));
@@ -698,34 +744,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       const cx = b ? x + s * 0.22 : x;
       add(new THREE.PlaneGeometry(0.36, 0.48), lam(0xffffff, { map: tex }), cx, 1.35, Z0 - L - 0.064, Math.PI);
     });
-    // overstock on top: a couple of taped cartons per gondola, the aisle's name scrawled on the side
-    const cartonM = lam(0xb08d5e);
-    const tapeM = lam(0xd8c9a0);
-    [0.25 + rnd() * 0.2, 0.6 + rnd() * 0.25].forEach((f, n) => {
-      const cz = Z0 - L * f;
-      const w = 0.5 + rnd() * 0.25;
-      const h = 0.22 + rnd() * 0.12;
-      const d = 0.34 + rnd() * 0.1;
-      const carton = box(w, h, d, cartonM, x + (rnd() - 0.5) * 0.12, 2.1 + h / 2, cz);
-      carton.rotation.y = Math.PI / 2 + (rnd() - 0.5) * 0.25;
-      const tape = box(w + 0.004, 0.012, 0.06, tapeM, 0, h / 2 + 0.002, 0);
-      tape.removeFromParent();
-      carton.add(tape);
-      const label = (sides[n % sides.length] ?? sides[0])[0].genre.toUpperCase();
-      const lt = canvasTexture(64, 16, (g, lw, lh) => {
-        g.clearRect(0, 0, lw, lh);
-        g.fillStyle = '#2a2a2a';
-        g.font = 'bold 10px monospace';
-        g.textAlign = 'center';
-        g.fillText(label.slice(0, 9), lw / 2, 12);
-      });
-      [1, -1].forEach((side) => {
-        const tag = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(0.4, w * 0.8), 0.1), new THREE.MeshLambertMaterial({ map: lt, transparent: true, alphaTest: 0.4 }));
-        tag.position.set(0, 0, side * (d / 2 + 0.002));
-        tag.rotation.y = side > 0 ? 0 : Math.PI;
-        carton.add(tag);
-      });
-    });
+    // nothing on top of the gondolas: overstock lives in the stockroom (Sam)
 
     sides.forEach(([aisle, s], j) => {
       const lay = layouts[j];
@@ -739,7 +758,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         const by = 0.2 + shelf * 0.33 + 0.135;
         if (!cell) {
           // blank stock: a few plain spines, or now and then a bare gap
-          const cz = Z0 - 0.1 - colIdx * lay.step;
+          const cz = run.zAt(0.1 + colIdx * lay.step);
           const k = lay.faceOut ? (rnd() < 0.2 ? 0 : 2 + Math.floor(rnd() * 3)) : rnd() < 0.25 ? 0 : 1;
           for (let q = 0; q < k; q++) {
             const m = spineRot.clone().multiply(tmp.makeRotationZ((rnd() - 0.5) * 0.03));
@@ -751,7 +770,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
           return;
         }
         const { item, primary } = cell;
-        const bz = Z0 - 0.1 - colIdx * lay.step - (lay.faceOut ? 0 : 0.02);
+        const bz = run.zAt(0.1 + colIdx * lay.step) - (lay.faceOut ? 0 : 0.02);
         const bx = x + s * (lay.faceOut ? 0.4 : 0.36);
         const jitter = (rnd() - 0.5) * (lay.faceOut ? 0.06 : 0.02);
         if (lay.faceOut) mtx.makeRotationY(s > 0 ? Math.PI / 2 : -Math.PI / 2);
@@ -1098,8 +1117,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // A burst of static, the game's title card, then its Steam trailer, muted, drawn onto the screen a
   // frame at a time (so it gets the CRT's pixels); no trailer, or no way to reach one, and the card
   // just holds a little longer. Pick a game up and the TV puts that one on.
+  // The loop favours your unopened games that have a trailer, oldest first: it looks a few games ahead and
+  // skips the ones Steam has no trailer for. Click the cart to lean in and flip through them yourself.
   const TV = { x: -0.2, z: -D + 0.55 };
   block(TV.x, TV.z, 1.1, 0.8);
+  /** Where you lean in to watch: the middle of the tube and the way it faces. */
+  const tvView = { at: new THREE.Vector3(TV.x, 1.27, TV.z + 0.27), normal: new THREE.Vector3(0, 0, 1) };
   const TVW = 128;
   const TVH = 96;
   const tvScreen = canvasTexture(TVW, TVH, () => {});
@@ -1108,7 +1131,36 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     .filter((i) => !i.extra && !i.played)
     .sort((a, b) => (a.releaseDate ?? '9999').localeCompare(b.releaseDate ?? '9999'));
   const tvQueue = sealedOldest.length ? sealedOldest : opts.posters;
-  const tvHit: { kind: 'item'; item: StoreItem } | null = tvQueue.length ? { kind: 'item', item: tvQueue[0] } : null;
+  // what we know about each game's trailers: true (has one), false (none); unknown until looked up
+  const tvHas = new Map<number, boolean>();
+  let tvReached = false; // has a lookup ever come back (offline, or in a sandboxed preview, it never does)
+  let tvSkip = true; // games without a trailer flash by; off once trailers turn out not to play here
+  let tvNone = 0; // how many are known to have none: once it's all of them, the cards just take their time
+  const knowTv = (appId: number, has: boolean) => {
+    if (!has && tvHas.get(appId) !== false) tvNone++;
+    tvHas.set(appId, has);
+  };
+  const lookAhead = (from: number, n = 8) => {
+    for (let k = 0; k < Math.min(n, tvQueue.length); k++) {
+      const it = tvQueue[(from + k) % tvQueue.length];
+      if (tvHas.has(it.appId)) continue;
+      void trailerCount(it.appId).then((n) => {
+        if (n === null) return;
+        tvReached = true;
+        knowTv(it.appId, n > 0);
+      });
+    }
+  };
+  /** The next index in dir that isn't known to have no trailer (or just the next, if none are known to). */
+  const stepTv = (from: number, dir: 1 | -1) => {
+    const n = Math.max(1, tvQueue.length);
+    for (let k = 1; k <= n; k++) {
+      const i = (((from + dir * k) % n) + n) % n;
+      if (tvHas.get(tvQueue[i]?.appId) !== false) return i;
+    }
+    return (((from + dir) % n) + n) % n;
+  };
+  let tvWatching = false;
   const tvArt = new Map<number, CanvasImageSource>();
   const artFor = (item: StoreItem) => {
     if (!tvArt.has(item.appId)) {
@@ -1170,7 +1222,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   let tvRequested: StoreItem | null = null; // picked up: play this next
   let tvRequestedNow = false;
   let tvFailed = false;
-  const nextTv = () => {
+  const nextTv = (dir: 1 | -1 = 1) => {
     trailer.stop();
     if (tvRequested) {
       tvItem = tvRequested;
@@ -1178,14 +1230,15 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       tvRequested = null;
     } else {
       tvRequestedNow = false;
-      tvIndex = (tvIndex + 1) % Math.max(1, tvQueue.length);
+      tvIndex = stepTv(tvIndex, dir);
       tvItem = tvQueue[tvIndex] ?? null;
+      lookAhead(tvIndex);
     }
-    if (tvHit && tvItem) tvHit.item = tvItem;
     tvPhase = 'static';
     tvSince = tvClock;
     tvFailed = false;
   };
+  lookAhead(0, 12);
   const showOnTv = (item: StoreItem | null) => {
     if (!item || item.appId === tvItem?.appId) return;
     tvRequested = item;
@@ -1199,7 +1252,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     if (!model) return;
     if (!alive) return disposeScene(model);
     scene.add(model);
-    if (tvHit) clickables.push({ obj: model, hit: tvHit });
+    if (tvQueue.length) clickables.push({ obj: model, hit: { kind: 'tv' } });
     screenTicks.push((t) => {
       tvClock = t;
       if (!tvItem) return;
@@ -1225,9 +1278,15 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         if (!reduce && !tvFailed && age > 2.2) {
           tvPhase = 'starting';
           tvSince = t;
-          void trailersFor(item.appId).then(async (list) => {
+          void trailerCount(item.appId).then(async (n) => {
+            if (n !== null) {
+              tvReached = true;
+              knowTv(item.appId, n > 0);
+            }
+            const list = n ? await trailersFor(item.appId) : [];
             if (tvItem !== item || tvPhase !== 'starting') return;
             const ok = list.length > 0 && (await trailer.play(list[0].hls));
+            if (list.length && !ok) tvSkip = false; // it has one but it won't play here: let the card sit
             if (tvItem !== item || tvPhase !== 'starting') return trailer.stop();
             if (ok) {
               tvPhase = 'video';
@@ -1237,7 +1296,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
               tvPhase = 'card';
             }
           });
-        } else if (age > (tvFailed ? 4 : 6)) nextTv();
+        } else if (age > (tvFailed ? (tvSkip && tvReached && tvNone < tvQueue.length ? 0.6 : 4) : 6)) nextTv();
         return;
       }
       if (tvPhase === 'starting') {
@@ -1250,7 +1309,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       }
       // video
       const v = trailer.video;
-      if (!v || v.ended || age > (tvRequestedNow ? 90 : 40)) return nextTv();
+      if (!v || v.ended || age > (tvRequestedNow || tvWatching ? 90 : 40)) return nextTv();
       if (v.readyState >= 2) drawFrame(v, item);
     });
   });
@@ -1282,7 +1341,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // (full brightness, no dither: dark leaves in a dim corner otherwise read as one green smudge)
   dress(PROP_URL.monstera, -4.6, -1.2, 1.1, 0.12, [1.4, 0.8], (m) => egg(m, 'ficus'), { tint: 0xffffff, dither: false });
   dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
-  // flush to the wall at the back, by the ficus, under the far most-played poster; its RETURNS sign is on
+  // flush to the right wall just past the counter, under the near most-played poster; its RETURNS sign is on
   // the end facing the counter, so leave a gap to read it
   dress(PROP_URL.returncart, W / 2 - 0.35, CART.z, 1.05, -Math.PI / 2, [0.5, 0.9]);
   dress(PROP_URL.baskets, 1.55, -0.38, 0.45, Math.PI / 2 + 0.15, [0.4, 0.5], (m) => egg(m, 'baskets')); // by the door, turned sideways between the tower and Staff Picks
@@ -1339,8 +1398,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   };
   dress(PROP_URL.hightop, -3.1, -D + 0.55, 1.05, 0, [0.8, 0.8]); // beside the arcade cabinets
   dress(PROP_URL.gumball, -2.4, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // right beside the high-top
-  // a TV hung from the ceiling in the front-left corner, over the ficus, angled
-  // into the store: same loop as the cart
+  // a TV hung from the ceiling on the left wall, just past the stowed security gate (it used to hang in the
+  // corner, through the gate's top) and over the monstera, angled into the store: same loop as the cart
   // Click it to change the channel: 3 mirrors the attract loop, the rest are about your library.
   const cornerTv = canvasTexture(128, 96, () => {});
   const shelvedGames = opts.inventory.shelved.filter((i) => !i.extra);
@@ -1407,7 +1466,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   };
   screenTicks.push(() => drawCorner());
   loadProp(PROP_URL.crt, {
-    place: { at: [-5.45, -0.6], height: 1.0, y: H - 1.0, rotateY: 2.1 },
+    place: { at: [-5.45, -1.35], height: 1.0, y: H - 1.0, rotateY: 2.1 },
     screens: [{ center: [0.035, 0.595, 0.495], size: [0.75, 0.58], texture: cornerTv, decal: 0.14 }], // fills the glass
   }).then((model) => {
     if (!model) return;
@@ -1769,7 +1828,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // security camera on the header above the front windows, in the right-hand corner, watching the POS.
   // Sam's model: lens toward -x, wall plate facing +x (the cable hangs off the back). The plate goes flat-ish
   // on the header (inner face z = 0, above the glass at WIN.y1); the body is swung ~20deg toward the register.
-  const CAM = { x: 5.62, y: WIN.y1 + 0.05, h: 0.27, plate: 0.17 * (0.27 / 0.36) }; // tucked into the corner; plate: origin-to-plate distance at this scale
+  const CAM = { x: 4.25, y: WIN.y1 + 0.05, h: 0.27, plate: 0.17 * (0.27 / 0.36) }; // on the header just inside the right gate (x 4.52..5.88), not perched on it; plate: origin-to-plate distance at this scale
   const POS_AT = { x: 3.95, z: -3.95 };
   const camYaw = Math.atan2(POS_AT.z - -0.2, CAM.x - POS_AT.x); // model +x (plate) -> (cos, -sin), lens -> (-cos, sin)
   const plateN = { x: Math.cos(camYaw), z: -Math.sin(camYaw) };
@@ -1996,7 +2055,6 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   clickables.push({ obj: stockDoor, hit: { kind: 'stockroom' } });
   stockDoor.updateWorldMatrix(true, false);
   stockDoor.attach(sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.15, 0, 16));
-  if (inventory.stockroom.length) stockDoor.attach(sign(`STOCKROOM: ${inventory.stockroom.length}`, 0.7, 0.14, '#ffd866', '#0b0c0b', 4.3, 1.42, -D + 0.15, 0, 14));
   // Sam's door model (its own EMPLOYEES ONLY sign printed on); the code slab stays as the click target
   const ourSign = stockDoor.children[0];
   loadProp(`${import.meta.env.BASE_URL}models/props/door-employee.glb`, { fit: { min: [0, 0, -0.045], max: [1.0, 2.1, 0.045] } }).then((model) => {
@@ -2578,6 +2636,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     },
     setClosed,
     showOnTv,
+    watchTv(on: boolean) {
+      tvWatching = on;
+    },
+    flipTv(dir: 1 | -1) {
+      tvRequested = null;
+      nextTv(dir);
+    },
+    tvNow: () => tvItem,
     setStats(next) {
       Object.assign(stats, next);
     },
@@ -2596,11 +2662,11 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       zoomT = 1;
       if (target) {
         // up close to the kiosk glass, the framed photo behind the counter, or a cabinet's screen
-        const v = target === 'kiosk' ? kioskGlass : target === 'photo' ? photoView : arcadeView[target === 'arcade-dust' ? 'dust' : 'clean'];
+        const v = target === 'kiosk' ? kioskGlass : target === 'photo' ? photoView : target === 'tv' ? tvView : arcadeView[target === 'arcade-dust' ? 'dust' : 'clean'];
         if (!leanFrom) leanFrom = { p: tPos.clone(), t: tLook.clone() };
         ask = null;
         settleLook();
-        tPos.copy(v.at).addScaledVector(v.normal, target === 'kiosk' ? 0.42 : target === 'photo' ? 0.72 : 0.62).setY(v.at.y + 0.04);
+        tPos.copy(v.at).addScaledVector(v.normal, target === 'kiosk' ? 0.42 : target === 'photo' ? 0.72 : target === 'tv' ? 0.85 : 0.62).setY(v.at.y + 0.04);
         tLook.copy(v.at);
       } else if (leanFrom) {
         tPos.copy(leanFrom.p);

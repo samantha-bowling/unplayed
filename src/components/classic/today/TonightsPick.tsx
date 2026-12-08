@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { OTHER_AISLE, type Inventory, type StoreItem } from '@/store/data/inventory';
 import { bcp47, canTranslate, fetchReasons, languageName, steamLanguage, translateText, type Reason } from '@/lib/steam-reasons';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { safeStorage } from '@/lib/safe-storage';
 import { readPile, shortlist } from '@/lib/pile';
@@ -66,19 +66,36 @@ function pickLine(i: StoreItem): string {
 }
 
 /**
+ * A visitor's picker (the signed-out front page, on the floor's shelf): nothing is saved, no Pile, no
+ * house rules, no keyboard shortcuts (the page scrolls with SPACE), no LAST PICK; USE MY SHELF where PLAY is.
+ */
+export interface PickVisitor {
+  /** the panel's tab */
+  tab: string;
+  /** what shelf this is, shown where the house rules go */
+  shelf: string;
+  /** a true line about the pick, under its title */
+  line: (i: StoreItem) => string;
+  /** the line before a shuffle (desktop) */
+  pulled: (games: number, inMood: boolean) => string;
+  /** where USE MY SHELF goes */
+  join: string;
+}
+
+/**
  * Tonight's pick: three sealed cases, one opens. Desktop sets the roll on one line across the top (MOOD
  * menu, pick any; HOUSE RULES; how many fit); phones get the filter grid. HOUSE RULES (whole library, no
  * repeats) are remembered in this browser. Three rerolls, and the LAST PICK strip with a line from a Steam review.
  */
-export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: string }) {
+export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory; userId?: string; visitor?: PickVisitor }) {
   const queryClient = useQueryClient();
   const [phase, setPhase] = useState<Phase>('sealed');
   const [pick, setPick] = useState<StoreItem | null>(null);
   const [moods, setMoods] = useState<string[]>([]);
   const [filters, setFilters] = useState<FilterSel>({});
-  const [rules, setRules] = useState(readRules);
+  const [rules, setRules] = useState(() => (visitor ? { whole: false, noRepeats: true } : readRules()));
   const [rerolls, setRerolls] = useState(REROLLS);
-  const [history, setHistory] = useState<PickRecord[]>(() => readPicks(userId));
+  const [history, setHistory] = useState<PickRecord[]>(() => (visitor || !userId ? [] : readPicks(userId)));
   const [menu, setMenu] = useState<FilterGroupId | 'mood' | 'rules' | null>(null);
   const [lastOpen, setLastOpen] = useState(false);
   const [quip, setQuip] = useState<string>(SHUFFLE_QUIPS[0]);
@@ -88,7 +105,9 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
   const timer = useRef<number>();
   const playRef = useRef<HTMLAnchorElement>(null);
 
-  useEffect(() => setHistory(readPicks(userId)), [userId]);
+  useEffect(() => {
+    if (!visitor && userId) setHistory(readPicks(userId));
+  }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
   // a menu closes on Escape or a click outside it
   useEffect(() => {
     if (!menu) return;
@@ -103,17 +122,18 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
   }, [menu]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => {
+    if (visitor) return;
     try {
       safeStorage.set(RULES_KEY, JSON.stringify(rules));
     } catch {
       /* this page only */
     }
-  }, [rules]);
+  }, [rules]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // PICK FROM THESE on the Pile: draw only from tonight's shortlist (?from=pile)
   const [params, setParams] = useSearchParams();
-  const fromPile = params.get('from') === 'pile';
-  const pileList = useMemo(() => (fromPile ? shortlist(inv, readPile(userId)) : []), [fromPile, inv, userId]);
+  const fromPile = !visitor && !!userId && params.get('from') === 'pile';
+  const pileList = useMemo(() => (fromPile && userId ? shortlist(inv, readPile(userId)) : []), [fromPile, inv, userId]);
   const only = useMemo(() => (pileList.length ? new Set(pileList.map((i) => i.appId)) : null), [pileList]);
   const leavePile = () => {
     const next = new URLSearchParams(params);
@@ -144,13 +164,17 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
         () => {
           setPick(next);
           setPhase('open');
-          setHistory(recordPick(userId, next.appId, new Date(), next.playtimeMinutes));
-          void savePick(next.appId, queryClient, userId);
+          if (visitor || !userId) {
+            setHistory((h) => [{ appId: next.appId, at: new Date().toISOString() }, ...h].slice(0, 20));
+          } else {
+            setHistory(recordPick(userId, next.appId, new Date(), next.playtimeMinutes));
+            void savePick(next.appId, queryClient, userId);
+          }
         },
         reducedMotion() ? 0 : SHUFFLE_MS,
       );
     },
-    [pool, rules.noRepeats, history, userId, queryClient],
+    [pool, rules.noRepeats, history, userId, queryClient, visitor],
   );
 
   const again = useCallback(() => {
@@ -161,6 +185,7 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
 
   // SPACE shuffles, ENTER plays, R rerolls (not while typing or on a focused control)
   useEffect(() => {
+    if (visitor) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (e.metaKey || e.ctrlKey || e.altKey || (t && t.closest('input, textarea, select, button, a, [contenteditable="true"]'))) return;
@@ -175,13 +200,13 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, pool.length, shuffle, again]);
+  }, [phase, pool.length, shuffle, again, visitor]);
 
   // the last pick that isn't the one on the table, and its review line (fetched once, then remembered)
-  const last = history.find((h) => h.appId !== pick?.appId) ?? null;
+  const last = visitor ? null : (history.find((h) => h.appId !== pick?.appId) ?? null);
   const lastItem = last ? inv.shelved.find((i) => i.appId === last.appId) ?? null : null;
   useEffect(() => {
-    if (!last || last.review !== undefined) return;
+    if (!last || last.review !== undefined || !userId) return;
     let gone = false;
     fetchReasons(last.appId)
       .then(({ reasons, scoreDesc }) => {
@@ -237,13 +262,14 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
               <div className="classic-case-face overflow-hidden [transform:rotateY(180deg)]" style={{ background: rarity?.color ?? '#A3F7BF' }}>
                 {winner && (
                   <>
-                    <Art key={pick!.appId} item={pick!} className="absolute inset-0 h-full w-full object-cover" />
+                    {/* the title sits under the cover: it only shows if the art doesn't load (the name is right beside it) */}
                     <span
-                      className={`absolute inset-x-0 bottom-0 px-1.5 py-1 text-center font-vt leading-none text-[#0B0C0B] ${size === 'lg' ? 'text-xl xl:text-2xl' : 'text-sm'}`}
-                      style={{ background: rarity!.color }}
+                      aria-hidden="true"
+                      className={`absolute inset-0 flex items-center justify-center p-2 text-center font-vt leading-none text-[#0B0C0B] ${size === 'lg' ? 'text-2xl xl:text-3xl' : 'text-base'}`}
                     >
                       {pick!.title.toUpperCase()}
                     </span>
+                    <Art key={pick!.appId} item={pick!} className="absolute inset-0 h-full w-full object-cover" />
                   </>
                 )}
               </div>
@@ -371,13 +397,13 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
 
   const revealed = open && (
     <div className="flex flex-col gap-2.5 md:gap-3.5">
-      <span className="self-start px-2.5 py-2 font-pixel text-[9px] leading-none text-[#0B0C0B] shadow-[3px_3px_0_#000] md:text-[11px]" style={{ background: rarity.color }}>
+      <span className="self-start px-2.5 py-2 font-pixel text-[9px] leading-[1.5] text-[#0B0C0B] shadow-[3px_3px_0_#000] md:text-[11px] md:leading-none" style={{ background: rarity.color }}>
         {rarity.label}
         {pick.genre !== OTHER_AISLE ? ` · ${pick.genre.toUpperCase()}` : ''}
         {year(pick.releaseDate) ? ` · ${year(pick.releaseDate)}` : ''}
       </span>
       <h2 className="m-0 font-vt text-[42px] font-normal leading-[0.9] text-white [text-shadow:4px_4px_0_#000] md:text-[64px]">{pick.title}</h2>
-      <p className="m-0 max-w-[46ch] text-[#E8EDE8]">{pickLine(pick)}</p>
+      <p className="m-0 max-w-[46ch] text-[#E8EDE8]">{visitor ? visitor.line(pick) : pickLine(pick)}</p>
       {pick.tags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {pick.tags.slice(0, 5).map((t) => (
@@ -396,16 +422,23 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
         {pick.metacritic ? <span className="text-unplayed-mint">METACRITIC {pick.metacritic}</span> : null}
       </div>
       <div className="grid grid-cols-[2fr_1fr_1fr] gap-2 pt-1.5 md:flex md:flex-wrap md:gap-3.5">
-        <PlayOrTonight
-          item={pick}
-          playRef={playRef}
-          play="classic-btn bg-unplayed-mint px-2 text-sm md:px-5 md:text-[17px]"
-          tonight="classic-btn bg-unplayed-mint px-2 text-sm aria-pressed:!bg-unplayed-amber"
-        >
-          ▶ PLAY <span className="classic-key hidden md:inline-block">ENTER</span>
-        </PlayOrTonight>
+        {visitor ? (
+          <Link to={visitor.join} className="classic-btn justify-center bg-unplayed-mint px-2 text-sm md:px-5 md:text-[17px]">
+            USE MY SHELF ▸
+          </Link>
+        ) : (
+          <PlayOrTonight
+            item={pick}
+            playRef={playRef}
+            play="classic-btn bg-unplayed-mint px-2 text-sm md:px-5 md:text-[17px]"
+            tonight="classic-btn bg-unplayed-mint px-2 text-sm aria-pressed:!bg-unplayed-amber"
+          >
+            ▶ PLAY <span className="classic-key hidden md:inline-block">ENTER</span>
+          </PlayOrTonight>
+        )}
         <button onClick={again} disabled={rerolls <= 0} aria-label={`Again, ${rerolls} left`} className="classic-btn bg-[#2E352F] px-0 text-sm !text-[#E8EDE8] md:px-5 md:text-[17px]">
-          ↻ <span className="hidden md:inline">AGAIN</span> <span className="text-unplayed-amber">×{rerolls}</span> <span className="classic-key hidden md:inline-block">R</span>
+          ↻ <span className="hidden md:inline">AGAIN</span> <span className="text-unplayed-amber">×{rerolls}</span>
+          {!visitor && <span className="classic-key hidden md:inline-block">R</span>}
         </button>
         <button onClick={unsettle} className="min-h-[52px] border-[3px] border-[#2E352F] bg-transparent px-2.5 text-xs font-bold text-[#A8B2A8] md:border-0 md:text-[15px]">
           <span className="md:hidden">NOPE</span>
@@ -547,9 +580,18 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
       aria-labelledby="pick-h"
       className="classic-panel flex min-w-0 flex-col gap-3 px-3 pb-4 pt-[26px] md:grid md:grid-cols-[440px_minmax(0,1fr)] md:items-start xl:grid-cols-[524px_minmax(0,1fr)] md:gap-x-10 md:gap-y-6 md:px-8 md:pb-7 md:pt-10"
     >
-      <h1 id="pick-h" className="classic-tab bg-unplayed-mint text-[10px] md:text-xs">
-        TONIGHT'S PICK
-      </h1>
+      {visitor ? (
+        <h2 id="pick-h" className="classic-tab bg-unplayed-mint text-[10px] md:text-xs">
+          {visitor.tab}
+        </h2>
+      ) : (
+        <h1 id="pick-h" className="classic-tab bg-unplayed-mint text-[10px] md:text-xs">
+          TONIGHT'S PICK
+        </h1>
+      )}
+      {visitor && (
+        <span className="self-start bg-[#2E352F] px-2 py-1.5 font-pixel text-[8px] leading-none text-[#C9D1C9] md:hidden">{visitor.shelf}</span>
+      )}
       {only && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-2 border-dashed border-unplayed-mint px-3 py-2 text-xs font-bold md:col-span-2">
           <span className="text-unplayed-mint">
@@ -566,7 +608,7 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
         <div role="group" aria-label="Filters" className="grid grid-cols-3 gap-1.5">
           {gridButton('mood', 'MOOD', moodValue, moods.length > 0)}
           {FILTER_GROUPS.map((g) => gridButton(g.id, g.cap, groupValue(g.id), (filters[g.id] ?? []).length > 0))}
-          {gridButton('rules', 'RULES', `${rules.whole ? 'WHOLE LIBRARY' : 'SEALED ONLY'} · ${rules.noRepeats ? 'NO REPEATS' : 'REPEATS OK'}`, rules.whole || !rules.noRepeats, true)}
+          {!visitor && gridButton('rules', 'RULES', `${rules.whole ? 'WHOLE LIBRARY' : 'SEALED ONLY'} · ${rules.noRepeats ? 'NO REPEATS' : 'REPEATS OK'}`, rules.whole || !rules.noRepeats, true)}
         </div>
         {menuBody && (
           <div role="dialog" aria-label={menuBody.title} className="absolute -left-1 -right-1 top-[calc(100%+6px)] z-10 flex flex-col gap-2.5 border-[3px] border-unplayed-mint bg-[#0B0C0B] p-3 shadow-[6px_6px_0_#000]">
@@ -647,9 +689,15 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
           )}
         </div>
         <span aria-hidden="true" className="h-7 w-0.5 bg-[#2E352F]" />
-        <span className="font-pixel text-[8px] font-normal text-[#A8B2A8]">HOUSE RULES</span>
-        {ruleButton('WHOLE LIBRARY', rules.whole, toggleWhole)}
-        {ruleButton('NO REPEATS', rules.noRepeats, toggleRepeats)}
+        {visitor ? (
+          <span className="bg-[#2E352F] px-2 py-1.5 font-pixel text-[8px] font-normal leading-none text-[#C9D1C9]">{visitor.shelf}</span>
+        ) : (
+          <>
+            <span className="font-pixel text-[8px] font-normal text-[#A8B2A8]">HOUSE RULES</span>
+            {ruleButton('WHOLE LIBRARY', rules.whole, toggleWhole)}
+            {ruleButton('NO REPEATS', rules.noRepeats, toggleRepeats)}
+          </>
+        )}
         <span aria-live="polite" className={`ml-auto text-[13px] ${none ? 'text-[#FF3C38]' : 'text-unplayed-amber'}`}>
           {fitText}
         </span>
@@ -719,13 +767,15 @@ export default function TonightsPick({ inv, userId }: { inv: Inventory; userId: 
             <h2 className="m-0 font-vt text-[56px] font-normal leading-[0.9] text-white [text-shadow:4px_4px_0_#000]">Three cases. One tonight.</h2>
             <p className="m-0 text-[#C9D1C9]">
               {none
-                ? rules.whole || moods.length
+                ? rules.whole || moods.length || visitor
                   ? 'Nothing fits that mood. Try another, or ANY MOOD.'
                   : 'Nothing sealed on your shelves. Turn on WHOLE LIBRARY for a rematch.'
-                : `Pulled from your ${rules.whole ? 'whole library' : 'unplayed shelf'}: ${pool.length.toLocaleString()} ${pool.length === 1 ? 'game' : 'games'}${moods.length ? ' in the mood' : ''}. The covers stay sealed until one lands.`}
+                : visitor
+                  ? visitor.pulled(pool.length, moods.length > 0)
+                  : `Pulled from your ${rules.whole ? 'whole library' : 'unplayed shelf'}: ${pool.length.toLocaleString()} ${pool.length === 1 ? 'game' : 'games'}${moods.length ? ' in the mood' : ''}. The covers stay sealed until one lands.`}
             </p>
             <button onClick={() => shuffle()} disabled={none || phase === 'shuffling'} className="classic-btn self-start bg-unplayed-pink">
-              SHUFFLE &amp; OPEN <span className="classic-key">SPACE</span>
+              SHUFFLE &amp; OPEN {!visitor && <span className="classic-key">SPACE</span>}
             </button>
           </>
         ) : (

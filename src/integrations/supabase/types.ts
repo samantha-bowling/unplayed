@@ -1231,6 +1231,21 @@ export type Database = {
         }[]
       }
       save_pick: { Args: { p_game_id: number }; Returns: boolean }
+      get_floor_shelf: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          genres: string[] | null
+          header_image: string | null
+          id: number
+          library_capsule: string | null
+          metacritic_score: number | null
+          name: string
+          owners: number
+          release_date: string | null
+          sealed: number
+          tags: string[] | null
+        }[]
+      }
       get_floor_totals: {
         Args: Record<PropertyKey, never>
         Returns: {

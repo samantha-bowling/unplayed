@@ -314,15 +314,15 @@ export function createBackroom(deps: BackroomDeps) {
     bobNext = 3;
   };
 
-  // ---- Bob's reception in the Lobby: ring the bell, he comes in through the back and sits down, slides the
-  // window open, you take a number, sit, and wait for NOW SERVING to get to yours (it skips you once).
-  // Then back to the window and he buzzes the Archives door. Once a session; after that he waves you through.
-  type Desk = 'away' | 'arriving' | 'sitting' | 'open' | 'ticket' | 'waiting' | 'called' | 'done' | 'regular';
-  let desk: Desk = 'away';
-  let deskT = 0;
+  // ---- Bob's reception in the Lobby, kept short: he's at his desk behind the closed window. Take a number
+  // and he slides it open, the NOW SERVING sign over the window ticks up to yours (a beat a number) and he
+  // buzzes the Archives door. The bell just opens the window. The seats are just seats. Once a session; after
+  // that he waves you through.
+  type Desk = 'closed' | 'open' | 'serving' | 'done' | 'regular';
+  let desk: Desk = 'closed';
   let queue = 4;
   let queueT = 0;
-  let nagged = false;
+  let hasTicket = false;
   let talkFor = 0; // seconds of talking-from-the-chair left
   let seat: LobbySeat | null = null;
   const bobSays = (text: string) => {
@@ -355,8 +355,7 @@ export function createBackroom(deps: BackroomDeps) {
     seat = null;
     queue = 4;
     queueT = 0;
-    nagged = false;
-    deskT = 0;
+    hasTicket = false;
     rec.setServing(4);
     if (receptionDone) {
       // he's already in the chair with the window open
@@ -366,13 +365,13 @@ export function createBackroom(deps: BackroomDeps) {
       sitBobDown(true);
       rec.setWindow(true);
     } else {
-      // nobody's at the desk yet: ring for him
-      desk = 'away';
-      bob.holder.visible = false;
-      showWhenSafe = false;
-      bobSeated = false;
-      bob.setMode('counter');
-      rec.setTicket(false);
+      // he's in the chair, window shut, a ticket out of the dispenser
+      desk = 'closed';
+      bob.holder.visible = bob.loaded;
+      showWhenSafe = !bob.loaded;
+      sitBobDown(true);
+      rec.setWindow(false);
+      rec.setTicket(true);
     }
   };
   const sitDown = (i: number) => {
@@ -385,35 +384,33 @@ export function createBackroom(deps: BackroomDeps) {
     yaw = Math.atan2(sx - st.x, -(sz - st.z));
     pitch = Math.atan2(sy - SEAT_EYE, Math.hypot(sx - st.x, sz - st.z)) * 0.7;
     sfx.rustle();
-    if (desk === 'ticket') desk = 'waiting';
   };
   const standUp = () => {
     if (!seat) return;
     pos.set(seat.standX, EYE, seat.standZ);
     seat = null;
-    if (desk === 'waiting' && !nagged) {
-      nagged = true;
-      bobSays("You have to sit for the line to move. I don't make the rules.");
-    }
+  };
+  /** Your number's up: the sign says seven, he buzzes the door. */
+  const callYou = () => {
+    if (!stage) return;
+    serve(YOUR_NUMBER);
+    desk = 'done';
+    receptionDone = true;
+    stage.checkIn();
+    bobSays(pick(["Seven. Door's buzzed. Don't feed the inchworm.", "That's you. Archives door's open. Mind the loop.", "Number seven. Clipped. Door on the left."]));
   };
   /** The bell (or a word with Bob through the glass). */
   const deskBell = () => {
     if (!stage || !bob) return;
     switch (desk) {
-      case 'away':
-        desk = 'arriving';
-        deskT = 0;
-        return;
+      case 'closed':
+        desk = 'open';
+        stage.reception.setWindow(true);
+        return bobSays('Take a number. The red thing.');
       case 'open':
         return bobSays('Take a number first. The red thing.');
-      case 'ticket':
-      case 'waiting':
-        return bobSays(pick(["Sit down. We'll call you.", "You're number seven. It's not seven yet.", 'There is a process.']));
-      case 'called':
-        desk = 'done';
-        receptionDone = true;
-        stage.checkIn();
-        return bobSays(pick(["Seven. Great. Door's buzzed. Don't feed the inchworm.", "That's you. Archives door's open. Mind the loop.", "Number seven. Clipped. Door on the left."]));
+      case 'serving':
+        return bobSays(pick(["You're seven. Almost.", 'There is a process. It is nearly over.']));
       case 'regular':
         desk = 'done';
         stage.checkIn();
@@ -428,73 +425,26 @@ export function createBackroom(deps: BackroomDeps) {
     if (e.type === 'bell') deskBell();
     else if (e.type === 'seat') sitDown(e.seat);
     else if (e.type === 'ticket') {
-      if (desk !== 'open') return;
+      if (desk === 'regular') return deskBell(); // no ticket for regulars: he just buzzes you through
+      if (hasTicket || desk === 'done') return;
+      hasTicket = true;
       stage?.reception.setTicket(false);
       sfx.rustle();
-      desk = 'ticket';
-      bobSays("Seven. Have a seat. We'll call you.");
+      if (desk === 'closed') stage?.reception.setWindow(true);
+      desk = 'serving';
+      queueT = -0.5; // a beat for the window to slide open
+      bobSays('Seven. Hang on.');
     }
   }
   /** The reception routine, a step at a time. */
   const tickDesk = (dt: number) => {
     if (!stage || !bob) return;
-    const rec = stage.reception;
-    deskT += dt;
-    if (desk === 'arriving') {
-      // the door opens, he walks in to stand in front of the chair, then sits back into it
-      if (deskT > 0.3 && !bob.holder.visible) {
-        rec.setDoor(true);
-        bob.setMode('walk');
-        bob.holder.position.set(rec.door[0], 0, rec.door[1]);
-        bob.holder.visible = bob.loaded;
-        bobAt.set(rec.door[0], rec.door[1]);
-      }
-      if (!bob.holder.visible) {
-        if (deskT > 3 && !bob.loaded) {
-          // his model isn't in yet: skip straight to him sitting there
-          sitBobDown(true);
-          desk = 'sitting';
-          deskT = 3;
-        }
-        return;
-      }
-      const [tx, tz] = rec.standAt;
-      const dx = tx - bob.holder.position.x;
-      const dz = tz - bob.holder.position.z;
-      const d = Math.hypot(dx, dz);
-      const step = Math.max(0.6, bob.walkSpeed) * dt;
-      if (d > step) {
-        bob.holder.position.x += (dx / d) * step;
-        bob.holder.position.z += (dz / d) * step;
-        bobYaw = bobTurn = Math.atan2(dx, dz);
-        bob.holder.rotation.y = bobYaw;
-        bobAt.set(bob.holder.position.x, bob.holder.position.z);
-      } else {
-        rec.setDoor(false);
-        sitBobDown(false);
-        desk = 'sitting';
-        deskT = 0;
-      }
-    } else if (desk === 'sitting') {
-      if (deskT > 3.6 && deskT - dt <= 3.6) rec.setWindow(true);
-      if (deskT > 4.4) {
-        desk = 'open';
-        rec.setTicket(true);
-        bobSays('Take a number. Have a seat.');
-      }
-    } else if (desk === 'waiting' && seat) {
-      // the line only moves while you're sitting
+    if (desk === 'serving') {
+      // the sign ticks up to you, a beat per number
       queueT += dt;
-      if (queue === 4 && queueT > 3) serve(5);
-      else if (queue === 5 && queueT > 6) serve(6);
-      else if (queue === 6 && queueT > 8.5) {
-        serve(8);
-        bobSays('Eight.');
-      } else if (queue === 8 && queueT > 11.5) {
-        serve(YOUR_NUMBER);
-        desk = 'called';
-        bobSays('...Seven. Sorry. Seven.');
-      }
+      if (queue === 4 && queueT > 0.9) serve(5);
+      else if (queue === 5 && queueT > 1.8) serve(6);
+      else if (queue === 6 && queueT > 2.7) callYou();
     }
   };
 
@@ -700,10 +650,10 @@ export function createBackroom(deps: BackroomDeps) {
     window.setTimeout(
       () =>
         stage &&
-        desk === 'regular' &&
+        (desk === 'regular' || desk === 'closed') &&
         say(
           'bob',
-          pick(['Back again? Ring the bell.', 'You know the drill. Ring the bell or talk to me.', 'Reception is open. Unfortunately.']),
+          desk === 'closed' ? 'Take a number.' : pick(['Back again? Ring the bell.', 'You know the drill. Ring the bell or talk to me.', 'Reception is open. Unfortunately.']),
         ),
       1800,
     );
@@ -747,9 +697,15 @@ export function createBackroom(deps: BackroomDeps) {
   let focusK = 0;
   const focusEye = new THREE.Vector3();
   const focusLook = new THREE.Vector3();
+  // leaning in to read something in the hall (the cleaning log): 0 your own view .. 1 square on to it
+  let inspectK = 0;
+  const inspectEye = new THREE.Vector3();
+  const inspectLook = new THREE.Vector3();
   const resetPizza = () => {
     pizzaT = pizzaTarget = 0;
     pizzaPts = null;
+    inspectK = 0;
+    if (hall) hall.inspecting = null;
     camera.up.set(0, 1, 0);
   };
 
@@ -854,7 +810,7 @@ export function createBackroom(deps: BackroomDeps) {
       };
     },
     look(dx: number, dy: number) {
-      if (pizzaTarget === 1) return; // leaning over the box: the view's fixed
+      if (pizzaTarget === 1 || hall?.inspecting) return; // leaning over the box or reading up close: the view's fixed
       yaw += dx * 0.004; // drag right, look right
       pitch = Math.max(-0.7, Math.min(0.6, pitch - dy * 0.003));
     },
@@ -863,11 +819,19 @@ export function createBackroom(deps: BackroomDeps) {
         hall.update(dt, t);
         // the lid takes about half a second; you lean over as it finishes
         if (pizzaT !== pizzaTarget) pizzaT = pizzaTarget > pizzaT ? Math.min(1, pizzaT + dt * (deps.reduce ? 10 : 1.25)) : Math.max(0, pizzaT - dt * (deps.reduce ? 10 : 2.2));
-        const leaning = pizzaTarget === 1 || pizzaT > 0;
         fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
         right.set(-fwd.z, 0, fwd.x);
         const sp = 2.4 * dt;
         const move = walkStep(walk, fwd, right, sp);
+        // reading up close: any step, once you're in, backs you out
+        const reading = hall.inspecting;
+        if (reading && move.lengthSq() && inspectK > 0.5) hall.inspecting = null;
+        if (hall.inspecting) {
+          inspectEye.copy(hall.inspecting.eye);
+          inspectLook.copy(hall.inspecting.look);
+        }
+        inspectK = deps.reduce ? (hall.inspecting ? 1 : 0) : Math.max(0, Math.min(1, inspectK + (hall.inspecting ? 2.0 : -3.0) * dt));
+        const leaning = pizzaTarget === 1 || pizzaT > 0 || inspectK > 0;
         if (move.lengthSq() && !swapping && !leaning) {
           const nx = pos.x + move.x;
           const nz = pos.z + move.z;
@@ -892,6 +856,11 @@ export function createBackroom(deps: BackroomDeps) {
           camera.position.lerp(pizzaPts.eye, e);
           standLook.lerp(pizzaPts.centre, e);
           camera.up.lerp(pizzaPts.up, e).normalize();
+        }
+        if (inspectK > 0) {
+          const ei = inspectK * inspectK * (3 - 2 * inspectK);
+          camera.position.lerp(inspectEye, ei);
+          standLook.lerp(inspectLook, ei);
         }
         camera.lookAt(standLook);
         if (bob && !greeted && Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 2.6) {
