@@ -265,7 +265,14 @@ const viewsFor = (D: number): Record<ViewName, { p: [number, number, number]; t:
 /** Behind the last shelf: room for the back-wall cluster (TV, bin, arcade) plus a walkway. */
 const BACK_ZONE = 3.0;
 const MIN_DEPTH = 10;
-const MAX_DEPTH = 16; // a 3,000-game library still keeps its full back zone
+const MAX_DEPTH = 17; // a 3,000-game library still keeps its full back zone (and its cross aisle)
+/**
+ * Cross aisle: once the longest gondola run passes SPLIT_OVER, every run that reaches past the store's
+ * break point (half the longest run) splits there, with CROSS metres between the two halves (about 1.1 m of
+ * clear walkway between the end caps), lined up across the store like a real cross aisle.
+ */
+const SPLIT_OVER = 4.4;
+const CROSS = 1.4;
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 
@@ -311,7 +318,19 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const step = Math.max(SPINE_STEP, (MAX_LEN - 0.1) / cols);
     return { faceOut: false, step, len: MAX_LEN, cap: SHELVES * Math.floor((MAX_LEN - 0.1) / step) };
   };
-  const longest = Math.max(0, ...pairs.flatMap(([a, b]) => [a, b].filter((x): x is Aisle => !!x).map((x) => sideLayout(x.items.length).len)));
+  const longestShelf = Math.max(0, ...pairs.flatMap(([a, b]) => [a, b].filter((x): x is Aisle => !!x).map((x) => sideLayout(x.items.length).len)));
+  // the cross aisle's near edge, in metres of shelf from the front (Z0); Infinity = no cross aisle
+  const SPLIT_U = longestShelf > SPLIT_OVER ? Math.round(longestShelf) / 2 : Infinity;
+  /** A gondola run, cut by the cross aisle when it reaches past it. u = metres of shelf from the front end. */
+  const runOf = (L: number) => {
+    const split = L > SPLIT_U + 0.25;
+    const zAt = (u: number) => Z0 - u - (split && u > SPLIT_U ? CROSS : 0);
+    const len = L + (split ? CROSS : 0); // front end cap to back end cap
+    // shelf segments as [near, far] distances from Z0; a box centred within 0.1 of the cut stays on its side
+    const segs: Array<[number, number]> = split ? [[0, SPLIT_U + 0.1], [SPLIT_U + CROSS - 0.1, len]] : [[0, L]];
+    return { split, zAt, len, segs };
+  };
+  const longest = runOf(longestShelf).len;
   // A small library gets a small store: the back wall sits BACK_ZONE behind the last shelf.
   const D = Math.min(MAX_DEPTH, Math.max(MIN_DEPTH, -Z0 + longest + 0.1 + BACK_ZONE));
   const VIEWS = viewsFor(D);
@@ -363,7 +382,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const aislePlaytime = pairs.flatMap(([a, b], k) => {
     const x = GONDOLA_X[k];
     const sides: Array<[Aisle, 1 | -1]> = b ? [[a, 1], [b, -1]] : [[a, -1]];
-    const L = Math.max(...sides.map(([aisle]) => sideLayout(aisle.items.length).len));
+    const L = runOf(Math.max(...sides.map(([aisle]) => sideLayout(aisle.items.length).len))).len;
     return sides.map(([aisle, s]) => ({
       aisle,
       x: x + s * 0.88,
@@ -557,7 +576,6 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // ---- posters, by wall: the New Arrivals wall (left) gets your newest releases, the back wall your
   // oldest, and SAM's wall (right, behind the counter) your most-played. Each gets a little plate:
   // the year, how long it's been, or the hours. Invented posters fill any gaps.
-  const sideZ = (f: number) => -6.2 + f * (-(D - 1.5) + 6.2); // 0 = by the shelves, 1 = near the back wall
   const dated = inventory.shelved.filter((i) => !i.extra && i.releaseDate && (i.capsuleUrl || i.coverUrl));
   const byDate = [...dated].sort((a, b) => (a.releaseDate! < b.releaseDate! ? -1 : 1));
   const taken = new Set<number>();
@@ -571,8 +589,20 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     }
     return out;
   };
-  const mostPlayed = take(opts.posters.filter((i) => i.playtimeMinutes > 0), 2);
-  const newest = take([...byDate].reverse(), 2);
+  // Side walls fill up as the store gets deeper: posters spaced evenly along a stretch of wall, one per
+  // ~1.45 m, two at least, six at most. Left: past New Arrivals + COMING SOON to the arcade corner. Right:
+  // from the first-location photo (z −4.3) to the WISHLISTS rack (centre −D + 1.5, 1.26 long).
+  const spread = (a: number, b: number, w: number, n: number) => {
+    const gap = (Math.abs(b - a) - n * w) / (n + 1);
+    return Array.from({ length: n }, (_, i) => a + Math.sign(b - a) * (gap * (i + 1) + w * (i + 0.5)));
+  };
+  const wallCount = (a: number, b: number) => Math.min(6, Math.max(2, Math.floor(Math.abs(b - a) / 1.45)));
+  const LEFT_RUN: [number, number] = [-5.85, -D + 1.1];
+  const RIGHT_RUN: [number, number] = [-4.73, -D + 2.18];
+  const LEFT_POSTERS = spread(...LEFT_RUN, 0.8, wallCount(...LEFT_RUN));
+  const RIGHT_POSTERS = spread(...RIGHT_RUN, 0.8, wallCount(...RIGHT_RUN));
+  const mostPlayed = take(opts.posters.filter((i) => i.playtimeMinutes > 0), RIGHT_POSTERS.length);
+  const newest = take([...byDate].reverse(), LEFT_POSTERS.length);
   const oldest = take(byDate, 3);
   const yearOf = (i: StoreItem) => i.releaseDate!.slice(0, 4);
   // back wall: three CLASSIC posters spaced evenly between the arcade cabinets (right edge −3.78) and the
@@ -583,11 +613,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   })(-3.78, 0.7, 0.8);
   type PosterSpot = { at: [number, number, number, number]; item?: StoreItem; plate: (i: StoreItem) => string; tint: string };
   const POSTER_SPOTS: PosterSpot[] = [
-    ...[sideZ(0.15), sideZ(0.85)].map((z, i) => ({ at: [-W / 2 + 0.12, 1.95, z, Math.PI / 2] as [number, number, number, number], item: newest[i], plate: (it: StoreItem) => `NEW · ${yearOf(it)}`, tint: '#a3f7bf' })),
+    ...LEFT_POSTERS.map((z, i) => ({ at: [-W / 2 + 0.12, 1.95, z, Math.PI / 2] as [number, number, number, number], item: newest[i], plate: (it: StoreItem) => `NEW · ${yearOf(it)}`, tint: '#a3f7bf' })),
     ...BACK_POSTERS.map((x, i) => ({ at: [x, 2.3, -D + 0.12, 0] as [number, number, number, number], item: oldest[i], plate: (it: StoreItem) => `CLASSIC · ${yearOf(it)}`, tint: '#ffd866' })),
-    // right wall: the most-played pair hangs toward the first-location photo (z −4.3), spaced evenly between
-    // it and the WISHLISTS rack in the smallest store, and stays put as the store grows
-    ...[-5.6, -6.95].map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
+    ...RIGHT_POSTERS.map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
   ];
   const fallbackPosters = inventedPosters();
   POSTER_SPOTS.forEach(({ at: [x, y, z, ry], item, plate, tint }, i) => {
@@ -637,30 +665,35 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const x = GONDOLA_X[k];
     const sides: Array<[Aisle, 1 | -1]> = b ? [[a, 1], [b, -1]] : [[a, -1]];
     const layouts = sides.map(([aisle]) => sideLayout(aisle.items.length));
-    const L = Math.max(...layouts.map((l) => l.len));
-    const zc = Z0 - L / 2;
-    box(0.5, 2.1, L, lam(0xffffff, { map: repeatOf(peg, L / 0.5, 2.1 / 0.5) }), x, 1.05, zc);
-    const shelfM = lam(0xffffff, { map: repeatOf(shelfLam, 1, L / 0.6) });
-    const railM = lam(0xffffff, { map: repeatOf(rail, L / 0.4, 1) });
-    for (let s = 0; s < SHELVES; s++) {
-      const y = 0.2 + s * 0.33;
-      box(0.9, 0.03, L, shelfM, x, y, zc);
-      box(0.006, 0.045, L, railM, x + 0.452, y - 0.005, zc);
-      box(0.006, 0.045, L, railM, x - 0.452, y - 0.005, zc);
-    }
-    box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 + 0.03);
-    box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - L - 0.03);
-    // aisle colour on both end caps: a kick band and a top band per side, so each gondola says what it holds
-    sides.forEach(([aisle, s]) => {
-      const cm = lam(aisle.color);
-      const half = b ? 0.45 : 0.9;
-      const cx = b ? x + s * 0.23 : x;
-      [Z0 + 0.065, Z0 - L - 0.065].forEach((z) => {
-        box(half, 0.14, 0.012, cm, cx, 0.09, z);
-        box(half, 0.06, 0.012, cm, cx, 2.1, z);
+    const run = runOf(Math.max(...layouts.map((l) => l.len)));
+    const L = run.len;
+    // each segment of the run (two when the cross aisle cuts it): pegboard, shelves, price rails, end caps
+    run.segs.forEach(([u0, u1]) => {
+      const sl = u1 - u0;
+      const zc = Z0 - (u0 + u1) / 2;
+      box(0.5, 2.1, sl, lam(0xffffff, { map: repeatOf(peg, sl / 0.5, 2.1 / 0.5) }), x, 1.05, zc);
+      const shelfM = lam(0xffffff, { map: repeatOf(shelfLam, 1, sl / 0.6) });
+      const railM = lam(0xffffff, { map: repeatOf(rail, sl / 0.4, 1) });
+      for (let s = 0; s < SHELVES; s++) {
+        const y = 0.2 + s * 0.33;
+        box(0.9, 0.03, sl, shelfM, x, y, zc);
+        box(0.006, 0.045, sl, railM, x + 0.452, y - 0.005, zc);
+        box(0.006, 0.045, sl, railM, x - 0.452, y - 0.005, zc);
+      }
+      box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - u0 + 0.03);
+      box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - u1 - 0.03);
+      // aisle colour on every end cap: a kick band and a top band per side, so each gondola says what it holds
+      sides.forEach(([aisle, s]) => {
+        const cm = lam(aisle.color);
+        const half = b ? 0.45 : 0.9;
+        const cx = b ? x + s * 0.23 : x;
+        [Z0 - u0 + 0.065, Z0 - u1 - 0.065].forEach((z) => {
+          box(half, 0.14, 0.012, cm, cx, 0.09, z);
+          box(half, 0.06, 0.012, cm, cx, 2.1, z);
+        });
       });
+      block(x, zc, 0.95, sl + 0.1);
     });
-    block(x, zc, 0.95, L + 0.1);
     // end-cap display facing the door: each aisle's three most-played games, face out
     const ledgeM = lam(0xffffff, { map: shelfLam });
     [0.5, 1.0, 1.5].forEach((y) => box(0.88, 0.025, 0.16, ledgeM, x, y, Z0 + 0.14));
@@ -717,7 +750,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         const by = 0.2 + shelf * 0.33 + 0.135;
         if (!cell) {
           // blank stock: a few plain spines, or now and then a bare gap
-          const cz = Z0 - 0.1 - colIdx * lay.step;
+          const cz = run.zAt(0.1 + colIdx * lay.step);
           const k = lay.faceOut ? (rnd() < 0.2 ? 0 : 2 + Math.floor(rnd() * 3)) : rnd() < 0.25 ? 0 : 1;
           for (let q = 0; q < k; q++) {
             const m = spineRot.clone().multiply(tmp.makeRotationZ((rnd() - 0.5) * 0.03));
@@ -729,7 +762,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
           return;
         }
         const { item, primary } = cell;
-        const bz = Z0 - 0.1 - colIdx * lay.step - (lay.faceOut ? 0 : 0.02);
+        const bz = run.zAt(0.1 + colIdx * lay.step) - (lay.faceOut ? 0 : 0.02);
         const bx = x + s * (lay.faceOut ? 0.4 : 0.36);
         const jitter = (rnd() - 0.5) * (lay.faceOut ? 0.06 : 0.02);
         if (lay.faceOut) mtx.makeRotationY(s > 0 ? Math.PI / 2 : -Math.PI / 2);
