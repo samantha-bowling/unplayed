@@ -7,7 +7,7 @@ import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
 import type { FortuneStep } from './backlogToys';
 import { sfx } from '../engine/sfx';
-import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_PALLET, buildBacklog, type BacklogStage, type LobbySeat, type ReceptionEvent } from './backlog';
+import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_PALLET, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
 import type { LibraryStats } from '../lib/libraryStats';
 import { speak } from '../engine/speech';
 import { handOver } from '../engine/readable';
@@ -207,8 +207,23 @@ export function createBackroom(deps: BackroomDeps) {
   // Bob only ever appears where you aren't looking: a newly placed Bob stays hidden until his model
   // has loaded and his spot is out of view (or, when you walk in on him, he's shown at once if ready)
   let showWhenSafe = false;
+  /**
+   * Bob's beat in rooms with a machine (Sam: "he always beats you there"): he walks the room's loop with its
+   * prop (a sack of post, a basket on his head), stops at each corner for a look round, and when you start the
+   * machine he stops to glare at it, then reacts to what comes out.
+   */
+  let beat: BobBeat | null = null;
+  let beatI = 0;
+  let beatWait = 0;
+  let beatLastRun = -1;
+  let beatCheered = false;
+  const endBeat = () => {
+    if (beat?.prop.parent) beat.prop.parent.remove(beat.prop);
+    beat = null;
+  };
   const placeBob = (x: number, z: number, rest: number, look: number, showNow = false) => {
     if (!bob) return;
+    endBeat();
     if (bobSeated) {
       bobSeated = false;
       bob.setMode('counter');
@@ -237,8 +252,27 @@ export function createBackroom(deps: BackroomDeps) {
    * view (now and then, right behind you), never somewhere you'd see him appear.
    */
   const bobMaybeTurnsUp = (r: number) => {
-    if (!stage || !bob || visit || r < 0 || r === bobRoom || Math.random() > 0.65) return;
+    const roomBeat = stage?.bobBeat(r) ?? null;
+    if (!stage || !bob || visit || r < 0 || r === bobRoom || (!roomBeat && Math.random() > 0.65)) return;
     const ok = (x: number, z: number) => Math.hypot(x - pos.x, z - pos.z) > 1.3 && !inView(x, z) && !blocked(x, z);
+    if (roomBeat) {
+      // on his rounds: somewhere along the loop you can't see yet
+      const i = roomBeat.path.findIndex(([x, z]) => ok(x, z));
+      if (i < 0) return;
+      const [x, z] = roomBeat.path[i];
+      const [nx, nz] = roomBeat.path[(i + 1) % roomBeat.path.length];
+      const face = Math.atan2(nx - x, nz - z);
+      placeBob(x, z, face, face);
+      beat = roomBeat;
+      bob.holder.add(beat.prop);
+      beatI = (i + 1) % roomBeat.path.length;
+      beatWait = 0.5;
+      beatLastRun = -1;
+      bobRoom = r;
+      greeted = false;
+      bobNext = 3;
+      return;
+    }
     // right behind you, facing your back
     fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
     const bx = pos.x - fwd.x * 1.5;
@@ -285,6 +319,7 @@ export function createBackroom(deps: BackroomDeps) {
   };
   const sitBobDown = (now: boolean) => {
     if (!stage || !bob) return;
+    endBeat();
     const [cx, cz] = stage.reception.chair;
     bob.holder.position.set(cx, 0, cz);
     bob.holder.rotation.y = 0;
@@ -569,6 +604,53 @@ export function createBackroom(deps: BackroomDeps) {
       bob.update(dt, t);
       return;
     }
+    if (beat && !visit && bob.loaded) {
+      const run = beat.run();
+      if (run >= 0) {
+        // you started the machine: he stops dead and glares at it, then has a view on what came out
+        if (beatLastRun < 0) {
+          bob.setMode('counter');
+          bobTurn = Math.atan2(beat.machine[0] - bobAt.x, beat.machine[1] - bobAt.y);
+          if (!deps.reduce) bob.react('shake-annoyed');
+          beatCheered = false;
+        } else if (run > 8.8 && !beatCheered) {
+          beatCheered = true;
+          if (!deps.reduce) bob.react(pick<ClerkClip>(['happy', 'nod-sarcastic', 'whatever', 'acknowledge']));
+        }
+        beatWait = 2.5;
+      } else if (beatWait > 0) {
+        if ((beatWait -= dt) <= 0) bob.setMode('walk');
+      } else {
+        const [tx, tz] = beat.path[beatI];
+        const dx = tx - bobAt.x;
+        const dz = tz - bobAt.y;
+        const d = Math.hypot(dx, dz);
+        if (Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 1.0) {
+          // you're in his way: he waits, and gives you a look
+          bob.setMode('counter');
+          bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
+          beatWait = 1.5;
+        } else if (d < 0.08) {
+          // a corner of the loop: a look round before the next leg
+          beatI = (beatI + 1) % beat.path.length;
+          beatWait = 1.5 + Math.random() * 2.5;
+          bob.setMode('counter');
+          if (!deps.reduce && Math.random() < 0.5) bob.react(pick<ClerkClip>(['thoughtful', 'look-away', 'sigh', 'whatever']));
+        } else {
+          const step = Math.min(d, bob.walkSpeed * dt);
+          bobAt.x += (dx / d) * step;
+          bobAt.y += (dz / d) * step;
+          bob.holder.position.set(bobAt.x, 0, bobAt.y);
+          bobTurn = Math.atan2(dx, dz);
+        }
+      }
+      beatLastRun = run;
+      const dYaw = Math.atan2(Math.sin(bobTurn - bobYaw), Math.cos(bobTurn - bobYaw));
+      bobYaw += dYaw * Math.min(1, dt * 5);
+      bob.holder.rotation.y = bobYaw;
+      bob.update(dt, t);
+      return;
+    }
     if (!visit && (bobNext -= dt) <= 0) {
       bobNext = 6 + Math.random() * 7;
       const near = Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 3;
@@ -586,6 +668,7 @@ export function createBackroom(deps: BackroomDeps) {
     hall ??= buildHall({ inventory, reduce: deps.reduce, stats: deps.stats });
     place = 'hall';
     // Bob's on his break at the table (whatever room you last saw him in)
+    endBeat();
     hall.addBob(ensureBob().holder);
     bobAt.set(HALL_BOB[0], HALL_BOB[1]);
     bobRest = bobLook = bobYaw = bobTurn = HALL_BOB[2];
@@ -930,6 +1013,11 @@ export function createBackroom(deps: BackroomDeps) {
         say('bob', last ? lastRoomLine : ls[roomLine++ % ls.length]);
         bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
         bobNext = 5;
+        if (beat) {
+          // on his rounds: he stops to say it
+          bob.setMode('counter');
+          beatWait = 3;
+        }
       }
       tickDesk(dt);
       tickBob(dt, t);
