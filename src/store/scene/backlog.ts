@@ -14,7 +14,7 @@ import type { Readable } from '../engine/readable';
 import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
-import { airmailTex, envelopeBackTex, envelopeFrontTex, oneStampTex, sheetFor, stampSheetTex } from './mailroomArt';
+import { envelopeBackTex, envelopeFrontTex, postmarkWallTex, sheetFor, stampSheetTex } from './mailroomArt';
 
 /**
  * The Backlog (Phase 2 Architecture):
@@ -3149,9 +3149,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         [-1, 1].forEach((sd) => block(sd * 2.35, DZ, 0.72, 0.25));
       }
       pedGate.on = true;
-      // the mail worm (Sam's) has burst through the front wall over the drop boxes, and an airmail ribbon
-      // unspools from it right across the wall over the door (Sam: the front wall gets mural A, the stamps
-      // stay on the sides), with stamps stuck along it
+      // the mail worm (Sam's) has burst through the front wall over the drop boxes, and the postmark's
+      // cancellation lines sweep out of its hole right across the wall over the door (Sam: front wall mural C,
+      // the stamps stay on the sides)
       {
         const WX = -3.75;
         const WY = 2.35;
@@ -3169,46 +3169,33 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           return new THREE.ShapeGeometry(sh);
         };
         // broken plaster round the hole, then the dark inside
-        add(ragged(WX, WY + 0.8, 1.15, 0.95, 26, 0.14), L(0x9fd6ee), 0, 0, WZ + 0.004);
+        add(ragged(WX, WY + 0.8, 1.15, 0.95, 26, 0.14), L(0xfff0d8), 0, 0, WZ + 0.004);
         add(ragged(WX, WY + 0.8, 1.0, 0.82, 22, 0.1), L(0x2a1e14), 0, 0, WZ + 0.008);
         const stand = box(1.6, 1.4, 0.6, L(0xff7ac8), WX, WY + 0.7, WZ + 0.32, 0);
         dress('mailworm', room, [1.79, 1.6, 0.67], [WX, WY, WZ + 0.34], 0, [stand], { uniform: true });
-        // the ribbon: a flat band along a curve on the wall, airmail stripes running along it
-        const path = new THREE.CatmullRomCurve3(
-          [[-2.95, 3.25], [-2.1, 4.2], [-0.9, 3.25], [0.5, 4.3], [1.85, 3.3], [3.15, 4.3], [4.35, 3.35], [4.7, 2.3], [4.35, 1.45]].map(([x, y]) => new THREE.Vector3(x, y, 0)),
-          false,
-          'centripetal',
-        );
-        const RW = 0.42;
-        const N = 240;
-        const pts = path.getSpacedPoints(N);
-        const len = path.getLength();
-        const verts: number[] = [];
-        const uvs: number[] = [];
-        const idx: number[] = [];
-        for (let i = 0; i <= N; i++) {
-          const p = pts[i];
-          const t = path.getTangentAt(i / N);
-          const nx = -t.y;
-          const ny = t.x;
-          verts.push(p.x + (nx * RW) / 2, p.y + (ny * RW) / 2, 0, p.x - (nx * RW) / 2, p.y - (ny * RW) / 2, 0);
-          const u = ((i / N) * len) / 0.42;
-          uvs.push(u, 1, u, 0);
-          if (i < N) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-        }
-        const rg = new THREE.BufferGeometry();
-        rg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-        rg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-        rg.setIndex(idx);
-        rg.computeVertexNormals();
-        add(rg, L(0xffffff, { map: airmailTex(), side: THREE.DoubleSide }), 0, 0, WZ + 0.012);
-        // stamps stuck on along it, each at a slight angle to the ribbon
-        [0.13, 0.36, 0.6, 0.83].forEach((u, k) => {
-          const p = path.getPointAt(u);
-          const t = path.getTangentAt(u);
-          const st = add(planeGeo(0.33, 0.41), L(0xffffff, { map: oneStampTex([0, 4, 2, 6][k]), transparent: true, alphaTest: 0.5 }), p.x, p.y, WZ + 0.02);
-          st.rotation.z = Math.atan2(t.y, t.x) * 0.5 + (k % 2 ? 0.12 : -0.12);
-        });
+        // the front wall's mural (Sam: C, postmark swoosh), one canvas over the whole wall with the door cut out
+        const fw = halfAt(SHOP_Z) * 2;
+        const T = 0.16;
+        const wallShape = new THREE.Shape();
+        wallShape.moveTo(-fw / 2, 0);
+        wallShape.lineTo(fw / 2, 0);
+        wallShape.lineTo(fw / 2, WEDGE_H);
+        wallShape.lineTo(-fw / 2, WEDGE_H);
+        wallShape.closePath();
+        const doorHole = new THREE.Path();
+        const dw = DOOR_SIZE.free[0] / 2 + T;
+        const dh = DOOR_SIZE.free[1] + T;
+        doorHole.moveTo(-dw, 0);
+        doorHole.lineTo(-dw, dh);
+        doorHole.lineTo(dw, dh);
+        doorHole.lineTo(dw, 0);
+        doorHole.closePath();
+        wallShape.holes.push(doorHole);
+        const mural = postmarkWallTex(fw, WEDGE_H, WX, WY + 0.8, dw, dh);
+        // ShapeGeometry's UVs are its x, y in metres: map x -fw/2..fw/2 and y 0..H onto the canvas
+        mural.repeat.set(1 / fw, 1 / WEDGE_H);
+        mural.offset.set(0.5, 0);
+        add(new THREE.ShapeGeometry(wallShape), L(0xffffff, { map: mural }), 0, 0, WZ + 0.002);
       }
       // rolling mail carts (the return cart, painted for the post), loaded
       ([
@@ -4049,7 +4036,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const sideW = wHalf - OPEN_W / 2;
     const shopHex = new THREE.Color(signStyle[0]).getHex();
     const wallM = L(M.wall);
-    const shopM = L(shopHex);
+    // the mail room's face is its own blue, so the letter door sits on it plain
+    const shopM = L(def.id === 'free' ? M.wall : shopHex);
     // the front wall stays the room's plain paint (the mail room's stamps are on the side walls only, Sam)
     const partFace = [wallM, wallM, wallM, wallM, wallM, shopM];
     [-1, 1].forEach((sd) => {
@@ -4143,30 +4131,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     } else if (def.id === 'free') {
       // Meow Wolf, mail room: the shop front is a giant letterbox and its flap is a letter (Sam: make the door
       // look like a letter). Addressed and stamped on the Rotunda side, sealed on the room side; it lifts as you
-      // come up to it and you walk in through the slot like a letter. Airmail stripes round the slot.
+      // come up to it and you walk in through the slot like a letter. Navy jambs, nothing else round it (Sam: less busy).
       const brass = L(0x1f3f8a);
       const T = 0.16;
       box(OPEN_W + 2 * T, T, 0.34, brass, 0, OPEN_H + T / 2, SHOP_Z);
       box(OPEN_W + 2 * T, 0.06, 0.34, brass, 0, 0.03, SHOP_Z);
       [-1, 1].forEach((sd) => box(T, OPEN_H + T, 0.34, brass, sd * (OPEN_W / 2 + T / 2), (OPEN_H + T) / 2, SHOP_Z));
-      // the big plate round it, and the word on it, on the Rotunda side
-      const brassPlate = new THREE.Shape();
-      brassPlate.moveTo(-OPEN_W / 2 - 0.7, 0);
-      brassPlate.lineTo(OPEN_W / 2 + 0.7, 0);
-      brassPlate.lineTo(OPEN_W / 2 + 0.7, OPEN_H + 1.2);
-      brassPlate.lineTo(-OPEN_W / 2 - 0.7, OPEN_H + 1.2);
-      brassPlate.closePath();
-      const slot = new THREE.Path();
-      slot.moveTo(-OPEN_W / 2, 0);
-      slot.lineTo(-OPEN_W / 2, OPEN_H);
-      slot.lineTo(OPEN_W / 2, OPEN_H);
-      slot.lineTo(OPEN_W / 2, 0);
-      slot.closePath();
-      brassPlate.holes.push(slot);
-      const stripes = airmailTex();
-      // ShapeGeometry's UVs are in metres: one stripe repeat every 0.35 m
-      stripes.repeat.set(1 / 0.35, 1 / 0.35);
-      add(new THREE.ShapeGeometry(brassPlate), L(0xffffff, { side: THREE.DoubleSide, map: stripes }), 0, 0, SHOP_Z - 0.125);
       const flapPivot = group(0, OPEN_H, SHOP_Z + 0.16, 0);
       {
         const paper = L(0xfbf6ea);

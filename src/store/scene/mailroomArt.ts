@@ -342,3 +342,84 @@ export function envelopeFrontTex(name: string, numeral: string): THREE.CanvasTex
     px(g, INK, 16, h * 0.56 + 20, 60, 1);
   });
 }
+
+/**
+ * The front wall, mural C ("postmark swoosh"): a warm wall with wavy cancellation lines sweeping out of the
+ * worm's hole and right across, round postmarks on them, and painted envelopes flying off. `w` x `h` metres,
+ * x from -w/2; the worm's hole is at (wx, wy); the door (half width `door`, height `doorH`) stays clear.
+ */
+export function postmarkWallTex(w: number, h: number, wx: number, wy: number, door: number, doorH: number): THREE.CanvasTexture {
+  const S = 48; // pixels a metre
+  return canvasTexture(Math.round(w * S), Math.round(h * S), (g, cw, ch) => {
+    const X = (x: number) => (x + w / 2) * S;
+    const Y = (y: number) => ch - y * S;
+    px(g, '#ffd9a0', 0, 0, cw, ch);
+    // the cancellation: five wavy lines out of the hole, rising over the door and off the right edge
+    g.strokeStyle = INK;
+    g.lineWidth = 4;
+    for (let k = 0; k < 5; k++) {
+      g.beginPath();
+      for (let x = wx + 0.7; x <= w / 2 + 0.2; x += 0.05) {
+        // a band about a metre deep, under the belt and over the door's sign
+        const u = (x - wx) / (w / 2 - wx);
+        const base = wy - 0.15 + Math.sin(u * Math.PI * 2) * 0.12 + k * 0.17;
+        const y = base + Math.sin(x * 4.2) * 0.07;
+        if (x === wx + 0.7) g.moveTo(X(x), Y(y));
+        else g.lineTo(X(x), Y(y));
+      }
+      g.stroke();
+    }
+    // round postmarks on the lines, double ring, the date in the middle
+    const mark = (x: number, y: number, r: number, top: string, mid: string) => {
+      g.fillStyle = '#ffd9a0';
+      g.beginPath();
+      g.arc(X(x), Y(y), r * S, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = RED;
+      g.lineWidth = 5;
+      g.stroke();
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(X(x), Y(y), r * S * 0.68, 0, Math.PI * 2);
+      g.stroke();
+      g.fillStyle = RED;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      let sz = 9;
+      g.font = `bold ${sz}px monospace`;
+      while (g.measureText(top).width > r * S * 1.1 && sz > 6) g.font = `bold ${(sz -= 1)}px monospace`;
+      g.fillText(top, X(x), Y(y) - r * S * 0.3);
+      g.font = 'bold 11px monospace';
+      g.fillText(mid, X(x), Y(y) + 3);
+    };
+    mark(1.25, wy + 0.2, 0.5, 'BACKLOG', 'DEC 8');
+    mark(3.75, wy + 0.2, 0.44, 'FREEBIE', 'II');
+    // painted envelopes flying off the line, and a dotted paper-plane trail
+    const env = (x: number, y: number, s: number, a: number) => {
+      g.save();
+      g.translate(X(x), Y(y));
+      g.rotate(a);
+      const ew = s * S;
+      const eh = s * 0.64 * S;
+      px(g, PAPER, -ew / 2, -eh / 2, ew, eh);
+      g.strokeStyle = '#c9b98f';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(-ew / 2, -eh / 2);
+      g.lineTo(0, eh * 0.1);
+      g.lineTo(ew / 2, -eh / 2);
+      g.stroke();
+      g.restore();
+    };
+    env(2.3, wy - 1.05, 0.5, -0.25);
+    env(4.3, wy - 0.85, 0.42, 0.2);
+    env(-1.9, wy - 1.3, 0.4, 0.3);
+    g.fillStyle = INK;
+    for (let i = 0; i < 14; i++) {
+      const x = -4.6 + i * 0.22;
+      const y = wy - 0.5 + Math.sin(i * 0.5) * 0.25 - i * 0.03;
+      if (Math.abs(x) < door + 0.3 && y < doorH + 0.4) continue;
+      px(g, INK, X(x), Y(y), 4, 4);
+    }
+  });
+}
