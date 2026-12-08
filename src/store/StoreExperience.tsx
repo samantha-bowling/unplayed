@@ -49,6 +49,7 @@ import { markStoreVisit } from '@/hooks/use-store-visit';
 import { useQueryClient } from '@tanstack/react-query';
 import type { LibraryStats } from './lib/libraryStats';
 import { StoreLite } from './ui/StoreLite';
+import { FEATURE_FLAGS } from '@/lib/feature-flags';
 import { bothOwn, possessive, steamStorePage, visitWelcome, type StoreVisit } from './lib/visit';
 import { createStoreRadio, radioStartsMuted, STORE_TRACKS, type RadioTrack, type StoreRadio } from './engine/storeRadio';
 
@@ -1618,6 +1619,7 @@ function GameCanvas({
       openBox: openBox(inventory),
       delivery: delivery ? { shipTo: delivery } : undefined,
       visitor: visitorBacklog === undefined ? undefined : { backlog: visitorBacklog },
+      backlogOpen: FEATURE_FLAGS.BACKLOG_ROOMS,
       onSay: (l) => latest.current.onSay(l),
       onView: (v) => setView(v),
       onArea: (a) => setArea(a),

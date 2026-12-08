@@ -1,5 +1,8 @@
 # Store link previews (card.unplayed.wtf/u/<id>/store), December 2026
 
+> **Completed 2026-12-08.** Steps 1-5 ran: both policies allow `<id>-store.jpg`, `delete-account` redeployed,
+> Sam's two pictures uploaded (80 KB + 117 KB) and her store link's live preview checked.
+
 Board `MemberLinks`, option C for store links: the storefront at night, the member's name on a banner,
 their card tilted bottom right. Same pattern as the member link previews
 (`docs/runbooks/member-cards-2026-12.md`): the member's own browser draws the picture from their saved

@@ -49,6 +49,8 @@ export interface BackroomDeps {
   stats: LibraryStats;
   /** You've moved between the hall and the Backlog (the jump bar shows that area's stops). */
   onArea?: (area: BackArea) => void;
+  /** False while the Backlog rooms are still being built: the EMERGENCY EXIT doesn't open. Default true. */
+  backlogOpen?: boolean;
 }
 
 /** Where you are back here, for the jump bar. */
@@ -783,7 +785,7 @@ export function createBackroom(deps: BackroomDeps) {
   };
   /** Through the EMERGENCY EXIT: the alarm doesn't sound. */
   const toBacklog = () => {
-    if (place !== 'hall' || swapping) return;
+    if (place !== 'hall' || swapping || deps.backlogOpen === false) return;
     swapping = true;
     keys.clear();
     deps.blink(() => {

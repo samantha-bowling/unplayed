@@ -136,6 +136,8 @@ export interface InteriorOptions {
    * `backlog` off the EMPLOYEES ONLY door says STAFF ONLY TODAY.
    */
   visitor?: { backlog: boolean };
+  /** False while the Backlog rooms are still being built: the back hall's EMERGENCY EXIT stays shut. */
+  backlogOpen?: boolean;
 }
 
 export interface InteriorStage extends Stage {
@@ -2728,6 +2730,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   const stats: LibraryStats = { clean: null, dust: null };
   const backroom = createBackroom({
     onArea: (a) => opts.onArea?.(a),
+    backlogOpen: opts.backlogOpen,
     inventory,
     stats,
     sam,
