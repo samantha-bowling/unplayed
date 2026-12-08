@@ -2214,6 +2214,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const slots: Slot[] = [];
     const overflow: Array<[number, number, number]> = [];
     let labelFn: (s: Slot, text: string) => void = (s, t) => labelOn(s.parent, t, s.x, s.y + 0.32, s.z + 0.1, 0);
+    /** A room whose machine hands over the pedestal's game: the pedestal waits empty until `reveal` is called. */
+    const pedGate: { on: boolean; start?: () => void; reveal?: (item: StoreItem) => void } = { on: false };
 
     if (def.id === 'tried') {
       // LAUNDROMAT: washers down both walls, and THE SPIN CYCLE (Sam: big, obnoxious, Rube Goldberg).
@@ -2456,25 +2458,31 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       };
       [-1, 1].forEach((sd) => [16.8, 18.65, 20.5, 22.35, 24.2].forEach((z) => cab(sd * (z * T8 - 0.22 / Math.cos(Math.PI / 8)), z, inward(sd))));
       // a pair of drop boxes by the way in
-      dress('mailbox', room, [1.43, 1.15, 0.5], [-2.9, 0, SHOP_Z + 0.55], 0, [], { uniform: true });
+      // the drop boxes start the machine: post a letter and the whole room runs, then a game turns up on the pedestal
+      const dropBoxes = group(-2.9, 0, SHOP_Z + 0.55, 0);
+      dress('mailbox', dropBoxes, [1.43, 1.15, 0.5], [0, 0, 0], 0, [], { uniform: true });
+      add(boxGeo(1.5, 1.25, 0.6), new THREE.MeshBasicMaterial({ visible: false }), 0, 0.62, 0, 0, dropBoxes);
       block(-2.9, SHOP_Z + 0.55, 0.74, 0.27);
+      pedGate.on = true;
 
       // ---- the hopper the tubes drop into
       const HX = -4.4;
       const HZ = 20.0;
       const steel = L(0x5f6a72);
       // the hungry hopper: a red funnel with googly eyes, mouth open for the post
-      box(1.2, 1.1, 1.2, L(0xe8453c), HX, 0.55, HZ);
-      add(new THREE.CylinderGeometry(0.85, 0.35, 0.7, 12, 1, true), L(0xffc93c, { side: THREE.DoubleSide }), HX, 1.45, HZ);
+      const hopper = group(0, 0, 0, 0);
+      box(1.2, 1.1, 1.2, L(0xe8453c), HX, 0.55, HZ, 0, hopper);
+      add(new THREE.CylinderGeometry(0.85, 0.35, 0.7, 12, 1, true), L(0xffc93c, { side: THREE.DoubleSide }), HX, 1.45, HZ, 0, hopper);
       block(HX, HZ, 0.62, 0.62);
       const googly = (x: number, y: number, z: number, r: number, ry: number) => {
         const eye = group(x, y, z, ry);
+        hopper.add(eye);
         add(new THREE.SphereGeometry(r, 12, 8), L(0xffffff), 0, 0, 0, 0, eye);
         const pupil = add(new THREE.SphereGeometry(r * 0.45, 10, 6), L(0x111111), 0, -r * 0.2, r * 0.7, 0, eye);
         return pupil;
       };
       const pupils = [googly(HX - 0.25, 0.78, HZ - 0.62, 0.17, Math.PI), googly(HX + 0.25, 0.78, HZ - 0.62, 0.17, Math.PI)];
-      box(0.6, 0.12, 0.02, L(0x2a0a0a), HX, 0.42, HZ - 0.61);
+      box(0.6, 0.12, 0.02, L(0x2a0a0a), HX, 0.42, HZ - 0.61, 0, hopper);
       // ---- the belt, as one smooth line that never crosses itself (Sam: no overlaps, no sharp zigzags):
       // round-ended switchbacks at waist height on the left, a climb along the left wall, a long arc over
       // the front of the room, down the right wall into matching switchbacks, up a lift, and one wide
@@ -2650,7 +2658,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         });
         // the dark wall behind them shows in the gaps, like the boxes' insides
         add(planeGeo(half * 2 + 0.4, WEDGE_H - 0.5), L(0x2a1e14), 0, (WEDGE_H - 0.5) / 2 + 0.2, BWZ + 0.03, Math.PI);
-        add(planeGeo(3.6, 0.42), new THREE.MeshBasicMaterial({ map: signTex(['P.O. BOXES'], '#2e7ad8', '#ffe14d', 192, 24, 16), fog: false }), -half + 2.2, WEDGE_H - 0.3, BWZ - 0.04, Math.PI);
       }
       const envInst = new THREE.InstancedMesh(envGeo, envM, filed.length);
       filed.forEach((m, i) => envInst.setMatrixAt(i, m));
@@ -2729,19 +2736,64 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const q0 = new THREE.Vector3();
       const q1 = new THREE.Vector3();
       const UP = new THREE.Vector3(0, 1, 0);
-      const SPEED = 0.55;
+      // one run: the tubes whoosh (0-1.4 s), the hopper gulps (1.4-2.2), the belt races (2.2-8.6), the bin thumps
+      // and the pedestal pops (9.0). Between runs the machine stands still and only the eyes move.
+      const RUN = 9.4;
+      const TOP = 2.6;
+      let runT = -1;
+      let shift = 0;
+      let capShift = 0;
+      let pressT = 0;
+      let given: StoreItem | undefined;
+      const binBase = binSign.position.y;
+      const startRun = () => {
+        if (runT >= 0) return;
+        runT = 0;
+        sfx.rustle();
+        sfx.whirr();
+      };
+      heroToys.push({ obj: dropBoxes, hit: { kind: 'note', label: 'Post a letter', lines: [] }, act: startRun });
+      pedGate.start = startRun;
+      const beltSpeed = (r: number) => (r < 2.2 ? 0 : r < 3.4 ? ((r - 2.2) / 1.2) * TOP : r < 7.4 ? TOP : r < 8.6 ? ((8.6 - r) / 1.2) * TOP : 0);
       roomTicks.push({
         room,
         tick: (dt, t) => {
-          ram.position.y = 0.45 - Math.max(0, Math.sin(t * 4)) * 0.3;
-          pupils.forEach((pp, i) => pp.position.set(Math.sin(t * 1.3 + i) * 0.05, -0.03 + Math.cos(t * 0.9) * 0.03, 0.12));
+          const d0 = Math.min(dt, 0.1);
+          const r = runT;
+          if (r >= 0) {
+            runT += d0;
+            if (r < 1.4 && runT >= 1.4) sfx.thump();
+            if (r < 2.2 && runT >= 2.2) sfx.rumble();
+            if (r < 8.6 && runT >= 8.6) sfx.thump();
+            if (r < 9.0 && runT >= 9.0) {
+              // the first run hands over the room's own pick, each run after that another of its games
+              const others = items.filter((it) => it !== given);
+              given = given === undefined ? (pedestalPick(def.id, items, mood) ?? items[0]) : (others[Math.floor(rnd() * others.length)] ?? given);
+              if (given) pedGate.reveal?.(given);
+              sfx.land();
+            }
+            if (runT >= RUN) runT = -1;
+          }
+          const v = r >= 0 ? beltSpeed(r) : 0;
+          shift += v * d0;
+          capShift += (r >= 0 && r < 2.2 ? 9 : v > 0 ? 1 : 0) * d0;
+          if (v > 0) pressT += d0 * (1 + v);
+          ram.position.y = 0.45 - Math.max(0, Math.sin(pressT * 4)) * 0.3;
+          // the hopper shakes as the post lands in it; the eyes roll while the machine runs
+          hopper.position.x = r >= 1.4 && r < 2.4 ? Math.sin((r - 1.4) * 40) * 0.05 * (2.4 - r) : 0;
+          binSign.position.y = binBase + (r >= 8.6 && r < 9.0 ? Math.sin(((r - 8.6) / 0.4) * Math.PI) * 0.08 : 0);
+          pupils.forEach((pp, i) => {
+            if (r >= 1.4 && r < 8.6) {
+              const a = t * (9 + i * 2);
+              pp.position.set(Math.cos(a) * 0.06, Math.sin(a) * 0.06, 0.12);
+            } else pp.position.set(Math.sin(t * 1.3 + i) * 0.05, -0.03 + Math.cos(t * 0.9) * 0.03, 0.12);
+          });
           caps.forEach((c) => {
-            const u = (c.u + t * c.v) % 1;
+            const u = (((c.u + capShift * c.v) % 1) + 1) % 1;
             c.m.position.copy(c.c.getPointAt(u));
             c.c.getTangentAt(u, q1);
             c.m.quaternion.setFromUnitVectors(UP, q1);
           });
-          const shift = t * SPEED;
           for (const mm of mail) {
             const d = (((mm.s + shift) % total) + total) % total;
             along(d, q0, q1);
@@ -3568,8 +3620,49 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       standGroup.add(badge);
       const heroBox = gameBox(pick, 0, 0, 0, 0, 1.85, standGroup);
       heroBox.position.set(0, 1.24, 0);
-      heroStands.push({ box: heroBox, room, baseY: 1.24, phase: ri * 1.3 });
-      heroToys.push({ obj: standGroup, hit: { kind: 'item', item: pick } });
+      const stand = { box: heroBox, room, baseY: 1.24, phase: ri * 1.3 };
+      heroStands.push(stand);
+      const hit: { kind: 'item'; item: StoreItem } = { kind: 'item', item: pick };
+      if (pedGate.on) {
+        // empty until the room's machine has run; each run swaps in the game it hands over and pops it up
+        heroBox.visible = false;
+        badge.visible = false;
+        // the empty pedestal starts the machine too, so nobody is stuck wondering
+        const pedToy: (typeof heroToys)[number] = { obj: standGroup, hit: { kind: 'note', label: 'Post a letter', lines: [] }, act: () => pedGate.start?.() };
+        let popT = -1;
+        pedGate.reveal = (item) => {
+          if (item !== hit.item) {
+            const next = gameBox(item, 0, 0, 0, 0, 1.85, standGroup);
+            next.position.copy(stand.box.position);
+            standGroup.remove(stand.box);
+            stand.box = next;
+            hit.item = item;
+          }
+          stand.box.visible = true;
+          badge.visible = true;
+          pedToy.hit = hit;
+          pedToy.act = undefined;
+          popT = 0;
+        };
+        roomTicks.push({
+          room,
+          tick: (dt) => {
+            if (popT < 0) return;
+            popT = Math.min(1, popT + dt / 0.55);
+            // out of the plinth with a little overshoot
+            const k = popT;
+            const ease = 1 - Math.pow(1 - k, 3) + Math.sin(k * Math.PI) * 0.18;
+            stand.baseY = 0.95 + 0.29 * ease;
+            stand.box.scale.setScalar(Math.max(0.05, Math.min(1.08, ease)));
+            if (popT >= 1) {
+              stand.baseY = 1.24;
+              stand.box.scale.setScalar(1);
+              popT = -1;
+            }
+          },
+        });
+        heroToys.push(pedToy);
+      } else heroToys.push({ obj: standGroup, hit });
       pool(hx, hz, 1.2, trimCol, 0.6);
     }
 
