@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
 import { useMyMembership, useCardSnapshot } from '@/hooks/use-card-snapshot';
+import { useCardImage } from '@/hooks/use-card-image';
+import { memberShareUrl } from '@/lib/member-link';
 import { useStoreVisit } from '@/hooks/use-store-visit';
 import { useUserMetrics } from '@/hooks/use-user-metrics';
 import { useMetricsRefresh } from '@/hooks/useMetricsRefresh';
@@ -41,7 +43,9 @@ export default function ClassicMember() {
   const { nudge: firstVisit } = useStoreVisit();
   // before the first store visit the card isn't printed yet: no snapshot for visitors (they see the temporary card)
   useCardSnapshot(firstVisit ? null : membership, profile?.profile_theme, profile?.public_card);
-  const url = user ? `${window.location.origin}/u/${user.id}` : '';
+  // the link-preview picture follows the saved card (and goes away when the page goes private)
+  useCardImage(user?.id, profile?.public_card, profile ? profile.profile_visibility !== 'private' : null);
+  const url = user ? memberShareUrl(user.id) : '';
   const isPublic = profile?.profile_visibility !== 'private';
   const dust = inv.counted.reduce((t, i) => t + (i.dustScore ?? 0), 0);
   const name = (profile?.steam_name || profile?.profile_username || 'MEMBER').toUpperCase();

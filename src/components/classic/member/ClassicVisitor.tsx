@@ -9,6 +9,7 @@ import { PROFILE_BADGES, type ProfileBadgeType } from '@/lib/profile-badges';
 import { cardTheme, themeBand } from '@/lib/card-themes';
 import { membershipFrom, readSnapshot } from '@/lib/card-snapshot';
 import { shareLinks } from '@/lib/member-file';
+import { memberShareUrl } from '@/lib/member-link';
 import type { UserProfile } from '@/hooks/use-profile';
 import { ProfileBackgroundAnimations } from '@/components/profile/ProfileBackgroundAnimations';
 import type { AnimationPackId } from '@/lib/profile-animation-packs';
@@ -53,15 +54,16 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
   const glow = profile.show_mint_glow ?? true;
   const dust = stats?.metrics?.total_dust_score ?? 0;
   const rank = stats?.leaderboardRank ?? null;
-  const links = shareLinks(name, dust, url);
+  const shareUrl = memberShareUrl(userId);
+  const links = shareLinks(name, dust, shareUrl);
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      toast.error("Couldn't copy", { description: url });
+      toast.error("Couldn't copy", { description: shareUrl });
     }
   };
   const chip = 'inline-flex min-h-[34px] items-center whitespace-nowrap border-[3px] border-[#2E352F] px-2.5 text-xs font-bold text-[#C9D1C9] hover:text-unplayed-amber';

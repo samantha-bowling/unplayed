@@ -1,0 +1,3 @@
+# Link previews need these pages readable; each one also says noindex, so search engines skip them.
+User-agent: *
+Allow: /
