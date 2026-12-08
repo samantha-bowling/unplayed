@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Helmet } from 'react-helmet-async';
+import PageMeta from '@/components/PageMeta';
+import { SHARE_IMAGE, siteUrl } from '@/lib/site-meta';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { useProfileStats, type ProfileStats } from '@/hooks/use-profile-stats';
@@ -68,23 +69,11 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
   return (
     <div className="classic-page relative flex-grow">
       <ProfileBackgroundAnimations packId={(profile.background_animation_pack || 'gaming') as AnimationPackId} enabled={!!profile.background_animation_pack && profile.background_animation_pack !== 'none'} />
-      <Helmet>
-        <title>{`${profile.steam_name || profile.profile_username} on Unplayed`}</title>
-        <meta name="description" content={`${profile.profile_tagline || `${profile.steam_name}'s member file on Unplayed`} — ${dust.toLocaleString()} dust.`} />
-        <meta property="og:title" content={`${profile.steam_name} - ${profile.profile_tagline || 'Unplayed member file'}`} />
-        <meta property="og:description" content={`${featuredData.label}: ${featuredData.value} | ${dust.toLocaleString()} total dust`} />
-        <meta property="og:image" content={profile.steam_avatar || '/placeholder.svg'} />
-        <meta property="og:url" content={url} />
-        <meta property="og:type" content="profile" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content={`${profile.steam_name} on Unplayed`} />
-        <meta name="twitter:description" content={`${dust.toLocaleString()} dust - ${profile.profile_tagline || 'Unplayed member file'}`} />
-        <meta name="twitter:image" content={profile.steam_avatar || '/placeholder.svg'} />
-        <link rel="canonical" href={url} />
+      <PageMeta title={profile.steam_name || profile.profile_username || 'Member file'} path={`/u/${userId}`}>
         <script type="application/ld+json">
-          {JSON.stringify({ '@context': 'https://schema.org', '@type': 'ProfilePage', name: profile.steam_name, description: profile.profile_tagline || `${profile.steam_name}'s Unplayed member file`, url, image: profile.steam_avatar })}
+          {JSON.stringify({ '@context': 'https://schema.org', '@type': 'ProfilePage', name: profile.steam_name, description: profile.profile_tagline || `${profile.steam_name}'s Unplayed member file`, url: siteUrl(`/u/${userId}`), image: profile.steam_avatar || SHARE_IMAGE })}
         </script>
-      </Helmet>
+      </PageMeta>
       <main id="main-content" className="relative mx-auto flex max-w-[1240px] flex-col gap-8 px-4 pb-16 pt-8 md:gap-9 md:px-8 md:pt-11">
         <header className="flex flex-col gap-4 border-[3px] border-black px-5 py-5 shadow-[6px_6px_0_#000] md:flex-row md:items-center md:gap-6 md:px-7" style={{ background: themeBand(theme) }}>
           <div className="min-w-0 flex-1">

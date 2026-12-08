@@ -1,9 +1,20 @@
-# unplayed
+# Unplayed
 
-> unplayed helps PC gamers discover games in their Steam library they've never played, surface forgotten gems, and conquer their backlog with stats like Dust Score, shelf life, and spending insights.
+> Unplayed (unplayed.wtf) shows PC gamers the Steam games they own and haven't played: how many, how long they've been sitting there, and what they're worth at today's Steam prices. Then it picks one for tonight. Free to use.
+
+Members sign in with Discord or Twitch, then link their Steam account. Unplayed reads their Steam library and playtime; it never sees their Steam password and doesn't post anything on their behalf.
+
+## What it does
+
+- Tonight's Pick: shuffles the games you haven't opened and hands you one, filtered by mood (cozy, spooky, a story, quick, with friends and more), with a reason to play it from Steam reviews.
+- Dust Score: every unplayed game gathers dust, more if it's old, well reviewed or pricey. Your total is your Dust Score.
+- The Damage: what your library would cost at today's Steam prices (not what you paid).
+- Library: your games as shelves, with genres, decades and how long each game has gone unplayed.
+- Member files: an optional public page with a member card, shareable at unplayed.wtf/u/<id>.
+- Leaderboard: members ranked by how much dust their libraries have gathered.
 
 ## Pages
 
-- [Home](/): Overview of unplayed and how it helps you conquer your Steam backlog.
-- [Leaderboard](/leaderboard): Global rankings of gamers by Dust Score and backlog stats.
-- [Sign in](/auth): Sign in with Steam to import your library and analyze your backlog.
+- [Home](https://unplayed.wtf/): What Unplayed is, live totals from members, and a try-it picker on real games members own.
+- [Leaderboard](https://unplayed.wtf/leaderboard): The dustiest shelves on Unplayed.
+- [Sign in](https://unplayed.wtf/auth): Sign in with Discord or Twitch, then link Steam.
