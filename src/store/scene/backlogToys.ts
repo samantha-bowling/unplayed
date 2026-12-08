@@ -163,11 +163,15 @@ export function addBacklogToys(o: ToyOptions) {
         const sectorSpan = Math.PI / 4; // 45° per wedge
         const totalArc = sectorAngles.length * sectorSpan; // 6 * 45° = 270° of real space folded into a continuous loop
         let headArc = rnd() * totalArc;
+        // walk the wedges in the order they sit round the Rotunda, so it crawls straight through each side
+        // door into the room next door; the only jumps are the two folds, through the static, like you
+        const order = sectorAngles.map((_, i) => i).sort((a, b) => sectorAngles[a] - sectorAngles[b]);
+        const roomAt = (sArc: number) => order[Math.floor((((sArc % totalArc) + totalArc) % totalArc) / sectorSpan) % order.length];
         const arcToWorld = (sArc: number): [number, number, number] => {
           const wrapped = ((sArc % totalArc) + totalArc) % totalArc;
-          const sIdx = Math.floor(wrapped / sectorSpan) % sectorAngles.length;
-          const local = wrapped - sIdx * sectorSpan - sectorSpan / 2;
-          const theta = sectorAngles[sIdx] + local;
+          const k = Math.floor(wrapped / sectorSpan) % order.length;
+          const local = wrapped - k * sectorSpan - sectorSpan / 2;
+          const theta = sectorAngles[order[k]] + local;
           return [cx + Math.sin(theta) * r, cz + Math.cos(theta) * r, theta];
         };
         const placeRing = (tNow: number) => {
@@ -178,6 +182,8 @@ export function addBacklogToys(o: ToyOptions) {
             const hop = Math.max(0, Math.sin(tNow * 3.2 - i * 0.65)) * 0.08;
             p.m.position.set(wx, p.r + hop, wz);
             if (i === 0) head.rotation.y = theta + Math.PI / 2;
+            // mid-fold the body is in two places: the footprint keeps to the head's side
+            if (i > 0 && Math.hypot(wx - parts[0].m.position.x, wz - parts[0].m.position.z) > L + 1) return;
             x0 = Math.min(x0, wx - p.r);
             x1 = Math.max(x1, wx + p.r);
             z0 = Math.min(z0, wz - p.r);
@@ -187,7 +193,7 @@ export function addBacklogToys(o: ToyOptions) {
           foot[1] = x1 + 0.08;
           foot[2] = z0 - 0.08;
           foot[3] = z1 + 0.08;
-          const sIdx = Math.floor((((headArc % totalArc) + totalArc) % totalArc) / sectorSpan) % N;
+          const sIdx = roomAt(headArc);
           if (sIdx !== lastRoom) {
             lastRoom = sIdx;
             const f = o.fade(sIdx);

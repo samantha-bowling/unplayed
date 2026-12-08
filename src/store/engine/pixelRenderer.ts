@@ -40,6 +40,14 @@ export function setPixelRows(rows: number) {
   defaultRows = rows;
 }
 
+let glitchFrom = 0;
+let glitchUntil = 0;
+/** A quick VHS tracking glitch over the whole picture (the Backlog's fold doors: changing channels). */
+export function vhsGlitch(ms = 450) {
+  glitchFrom = performance.now();
+  glitchUntil = glitchFrom + ms;
+}
+
 export function webglAvailable(): boolean {
   try {
     const c = document.createElement('canvas');
@@ -54,6 +62,7 @@ export class PixelRenderer {
   private target: THREE.WebGLRenderTarget;
   private blitScene = new THREE.Scene();
   private blitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private blit: THREE.ShaderMaterial | null = null;
   private stage: Stage | null = null;
   private raf = 0;
   private last = 0;
@@ -78,14 +87,23 @@ export class PixelRenderer {
     });
     hiResUniforms.uSceneDepth.value = this.target.depthTexture;
     const blit = new THREE.ShaderMaterial({
-      uniforms: { t: { value: this.target.texture } },
+      uniforms: { t: { value: this.target.texture }, g: { value: 0 }, tm: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader:
-        'uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = vec4(linearToOutputTexel(texture2D(t, vUv)).rgb, 1.0); }',
+        // g > 0: a VHS tracking glitch (rows shove sideways, colour splits, static and scanlines)
+        'uniform sampler2D t; uniform float g; uniform float tm; varying vec2 vUv;' +
+        'float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }' +
+        'void main(){ vec2 uv = vUv; vec3 c;' +
+        ' if (g > 0.0) { float row = floor(uv.y * 90.0); uv.x += (h(vec2(row, floor(tm * 30.0))) - 0.5) * 0.09 * g;' +
+        '  c = vec3(texture2D(t, uv + vec2(0.006 * g, 0.0)).r, texture2D(t, uv).g, texture2D(t, uv - vec2(0.006 * g, 0.0)).b);' +
+        '  c = mix(c, vec3(h(floor(vUv * vec2(160.0, 120.0)) + tm)), 0.45 * g); c *= 1.0 - 0.3 * g * step(0.5, fract(vUv.y * 120.0)); }' +
+        ' else c = texture2D(t, uv).rgb;' +
+        ' gl_FragColor = vec4(linearToOutputTexel(vec4(c, 1.0)).rgb, 1.0); }',
       depthTest: false,
       depthWrite: false,
     });
     this.blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blit));
+    this.blit = blit;
     this.resize();
     if (typeof ResizeObserver !== 'undefined') {
       this.ro = new ResizeObserver(() => this.resize());
@@ -109,6 +127,11 @@ export class PixelRenderer {
       const dt = Math.min(0.05, (now - this.last) / 1000);
       this.last = now;
       this.stage.update(dt, now / 1000);
+      if (this.blit) {
+        const left = glitchUntil - now;
+        this.blit.uniforms.g.value = left > 0 ? Math.min(1, left / Math.max(1, glitchUntil - glitchFrom) + 0.25) : 0;
+        this.blit.uniforms.tm.value = now / 1000;
+      }
       const { scene, camera } = this.stage;
       // a stage that swapped cameras since the last resize (walking back out of the back of house after the
       // window changed size) would draw stretched: every camera gets the canvas's shape before it draws
