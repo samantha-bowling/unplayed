@@ -277,6 +277,7 @@ const PROP_URL = {
   ficus: `${import.meta.env.BASE_URL}models/props/ficus.glb`,
   monstera: `${import.meta.env.BASE_URL}models/props/monstera.glb`,
   returncart: `${import.meta.env.BASE_URL}models/props/returncart.glb`,
+  indoorreturn: `${import.meta.env.BASE_URL}models/props/indoorreturn.glb`,
   baskets: `${import.meta.env.BASE_URL}models/props/baskets.glb`,
   gumball: `${import.meta.env.BASE_URL}models/props/gumball.glb`,
   arcade1: `${import.meta.env.BASE_URL}models/props/arcade1.glb`,
@@ -1046,7 +1047,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   windowPanes.forEach((p) => clickables.push({ obj: p, hit: { kind: 'egg', egg: 'window' } }));
 
   // ---- catalog kiosk: click it and you lean in to its screen, then the full-screen catalog takes over (ui/Catalog). Against the front wall
-  // left of the door, facing into the store: it needs an outlet.
+  // between the ficus and the returns drop, facing into the store: it needs an outlet.
   const KIOSK = { x: -3.3, z: -0.5 };
   // the kiosk faces into the store (-z); until the model says otherwise, its glass is about here
   const kioskGlass = { at: new THREE.Vector3(KIOSK.x + 0.13, 1.17, KIOSK.z - 0.16), normal: new THREE.Vector3(0, 0, -1) };
@@ -1889,6 +1890,20 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     binSign.position.y = deals.length ? 1.48 : 1.38;
   };
   setBargains(opts.bargains ?? []);
+  // the returns drop by the door: Sam's box (it says RETURN on it), the code-built one stands in until it loads
+  const dropParts = [
+    box(0.8, 0.95, 0.45, lam(0x5a5f6b), -1.9, 0.48, -0.4),
+    box(0.45, 0.05, 0.06, lam(0x0b0b0b), -1.9, 0.8, -0.63),
+    sign('RETURNS', 0.7, 0.16, '#ffd866', '#0b0c0b', -1.9, 1.08, -0.64, 0, 18),
+  ];
+  block(-1.9, -0.4, 0.9, 0.55);
+  loadProp(PROP_URL.indoorreturn, { place: { at: [-1.9, -0.4], height: 1.1, rotateY: Math.PI } }).then((model) => {
+    if (!model) return;
+    if (!alive) return disposeScene(model);
+    dropParts.forEach((m) => m && (m.visible = false));
+    scene.add(model);
+  });
+
   // ---- Open Box: opened, then put down within the hour. Like new.
   const ob = opts.openBox ?? [];
   if (ob.length) {
@@ -2211,6 +2226,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const ROUNDS: Round[] = [
     { at: [SP, -1.3], face: 0, clip: 'thoughtful', lines: ['Fixing Staff Picks.', 'Nobody reads these.'] },
     { at: [0.3, -1.0], face: 0, clip: 'look-away', lines: ["Just checking it's still out there."] },
+    { at: [-1.9, -1.2], face: 0, clip: 'sigh', lines: ['Somebody returned something. Weird.'] },
     { at: [-3.3, -1.5], face: 0, clip: 'shake-annoyed', lines: ['Rebooting the kiosk. Percussively.'] },
     { at: [0.6, -2.6], face: Math.PI, clip: 'dismiss', lines: ['Open box. Opened, closed, ignored.'] },
     { at: [4.85, CART.z], face: Math.PI / 2, clip: 'thoughtful', lines: ['Reshelving. Allegedly.'] },

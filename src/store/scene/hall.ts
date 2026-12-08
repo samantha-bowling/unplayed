@@ -753,7 +753,7 @@ export function buildHall(opts: HallOptions): HallStage {
     );
   }
   // the rest: store junk, about half full
-  const junk = [['MISC', 'CABLES?'], ['POS PAPER'], ['HOLIDAY', 'DECOR'], ['DO NOT OPEN', '-BOB'], ['CASE', 'SHELLS'], ['SHRINK', 'WRAP'], ['LOST +', 'FOUND']];
+  const junk = [['MISC', 'CABLES?'], ['POS PAPER'], ['HOLIDAY', 'DECOR'], ['DO NOT OPEN', '-BOB'], ['RETURNS', '(OLD)'], ['SHRINK', 'WRAP'], ['LOST +', 'FOUND']];
   let j = 0;
   slots.slice(shown).forEach((s) => {
     if (rnd() < 0.5) carton(s, junk[j++ % junk.length], true, '#3a2a1a');
