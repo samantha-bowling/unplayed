@@ -26,19 +26,15 @@
 // games.library_capsule_checked_at: when all of the above were last fetched.
 //   Re-checked every 30 days by the enrichment job's top-up.
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+import { type UsPrice, usPrice } from "./steam-price.ts";
+
+export type { UsPrice };
 
 const GET_ITEMS_URL = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/";
 const TAG_LIST_URL = "https://api.steampowered.com/IStoreService/GetTagList/v1/?language=english";
 const ASSET_BASE = "https://shared.akamai.steamstatic.com/store_item_assets/";
 export const CAPSULE_BATCH = 100; // app ids per GetItems call
 const TAG_COUNT = 20;
-
-export type UsPrice = {
-  status: "free" | "priced" | "not_sold";
-  initialCents: number | null; // list price
-  finalCents: number | null; // today's price
-  discountPercent: number;
-};
 
 /**
  * known false = Steam answered for this id but doesn't know the app (success != 1):
@@ -48,38 +44,6 @@ export type UsPrice = {
 export type StoreItemData =
   | { known: true; capsule: string | null; tags: string[] | null; price: UsPrice }
   | { known: false };
-
-const cents = (v: unknown): number | null => {
-  const n = Number(v);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
-};
-
-function ownPackage(item: any): any | null {
-  const options: any[] = Array.isArray(item?.purchase_options) ? item.purchase_options : [];
-  // A package (not a bundle) for this game alone. Steam omits included_game_count
-  // on some single-game packages, so a missing count counts as one.
-  const isOwnPackage = (o: any) =>
-    o && o.packageid != null && o.bundleid == null && Number(o.included_game_count ?? 1) === 1;
-  const first = options.find(isOwnPackage);
-  if (first) return first;
-  return isOwnPackage(item?.best_purchase_option) ? item.best_purchase_option : null;
-}
-
-function usPrice(item: any): UsPrice {
-  if (item?.is_free === true) return { status: "free", initialCents: 0, finalCents: 0, discountPercent: 0 };
-  const option = ownPackage(item);
-  const final = cents(option?.final_price_in_cents);
-  if (option && final != null) {
-    const original = cents(option.original_price_in_cents);
-    return {
-      status: "priced",
-      initialCents: original ?? final,
-      finalCents: final,
-      discountPercent: Math.max(0, Math.min(100, Number(option.discount_pct) || 0)),
-    };
-  }
-  return { status: "not_sold", initialCents: null, finalCents: null, discountPercent: 0 };
-}
 
 export type CapsuleLookup =
   // Only ids Steam actually returned. Ids missing from the reply have no entry,
