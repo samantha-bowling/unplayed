@@ -756,7 +756,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     sides.forEach(([aisle, s], j) => {
       const lay = layouts[j];
       const base = new THREE.Color(aisle.color);
-      const cols = lay.faceOut ? Math.floor((L - 0.2) / lay.step) + 1 : Math.floor((L - 0.15) / lay.step) + 1;
+      // columns fill the shelf itself: L also counts the cross aisle, which zAt() adds back when placing
+      const shelfLen = L - (run.split ? CROSS : 0);
+      const cols = lay.faceOut ? Math.floor((shelfLen - 0.2) / lay.step) + 1 : Math.floor((shelfLen - 0.15) / lay.step) + 1;
       const plan = lay.faceOut ? spreadPlan(aisle.items, cols) : packedPlan(aisle.items.slice(0, lay.cap), cols);
       const spineRot = new THREE.Matrix4().makeRotationY(s > 0 ? 0 : Math.PI);
       plan.forEach((cell, c) => {
