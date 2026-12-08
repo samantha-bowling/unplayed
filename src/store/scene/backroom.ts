@@ -51,6 +51,8 @@ export interface BackroomDeps {
   onArea?: (area: BackArea) => void;
   /** False while the Backlog rooms are still being built: the EMERGENCY EXIT doesn't open. Default true. */
   backlogOpen?: boolean;
+  /** Which games count as yours in the library (a visit: the visitor's, not the host's). Default: the inventory. */
+  owns?: (appId: number) => boolean;
 }
 
 /** Where you are back here, for the jump bar. */
@@ -727,7 +729,7 @@ export function createBackroom(deps: BackroomDeps) {
     const n = visits();
     countVisit(n + 1);
     // the whole chain of years, newest first; it looks the same at any hour
-    stage = buildBacklog({ inventory, seed: Date.now(), controlled: true, reduce: deps.reduce });
+    stage = buildBacklog({ inventory, seed: Date.now(), controlled: true, reduce: deps.reduce, owns: deps.owns });
     stage.scene.traverse((o) => {
       if ((o as THREE.Light).isLight) o.layers.enable(HI_RES_LAYER);
     });

@@ -34,6 +34,8 @@ export interface BacklogOptions {
   reduce?: boolean;
   /** The Great Unplayed Library past the north door (default on); 'sample' skips the database (previews). */
   library?: boolean | 'sample';
+  /** Which games are yours, for the library (a visit passes the visitor's own; default: the inventory). */
+  owns?: (appId: number) => boolean;
 }
 
 /** [x0, x1, z0, z1] on the floor. */
@@ -1937,7 +1939,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     ? buildGreatLibrary({
         origin: new THREE.Vector3(0, 0, CZ - (APOTHEM_IN + 0.3) - LIBRARY_ANTEROOM_D - 0.75),
         doorOpen: () => grandDoors.find((d) => d.yi === -3)?.t ?? 0,
-        owned: (id) => owned.has(id),
+        owned: opts.owns ?? ((id) => owned.has(id)),
         sample: opts.library === 'sample',
         reduce: opts.reduce,
         addToy: (t) => stageRef?.toys.push(t),

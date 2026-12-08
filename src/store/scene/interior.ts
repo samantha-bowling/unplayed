@@ -135,7 +135,7 @@ export interface InteriorOptions {
    * Someone else's store (a visit): the bargain bin is roped off, the WISHLISTS rack is on hold, and with
    * `backlog` off the EMPLOYEES ONLY door says STAFF ONLY TODAY.
    */
-  visitor?: { backlog: boolean };
+  visitor?: { backlog: boolean; owns?: (appId: number) => boolean };
   /** False while the Backlog rooms are still being built: the back hall's EMERGENCY EXIT stays shut. */
   backlogOpen?: boolean;
 }
@@ -2731,6 +2731,8 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   const backroom = createBackroom({
     onArea: (a) => opts.onArea?.(a),
     backlogOpen: opts.backlogOpen,
+    // a visitor's own games, not the host's: the library's "in your library" and SAM's picks are about them
+    owns: opts.visitor ? (opts.visitor.owns ?? (() => false)) : undefined,
     inventory,
     stats,
     sam,
