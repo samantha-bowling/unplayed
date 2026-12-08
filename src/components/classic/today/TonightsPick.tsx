@@ -7,6 +7,8 @@ import { safeStorage } from '@/lib/safe-storage';
 import { readPile, shortlist } from '@/lib/pile';
 import { Art } from './TodayPanels';
 import { PlayOrTonight } from '../PlayOrTonight';
+import { SteamRatingLine, SteamRatingStamp } from '../SteamRatingStamp';
+import { useSteamRating } from '@/hooks/use-steam-rating';
 import { savePick } from '@/hooks/use-pick-history';
 import {
   FILTER_GROUPS,
@@ -234,6 +236,7 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
 
   const none = pool.length === 0;
   const rarity = pick ? rarityOf(pick) : null;
+  useSteamRating(pick?.appId); // start the lookup during the shuffle, so the stamp lands with the cover
   const open = phase === 'open' && pick && rarity;
 
   const shuffling = phase === 'shuffling' && !reducedMotion();
@@ -404,6 +407,7 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
       </span>
       <h2 className="m-0 font-vt text-[42px] font-normal leading-[0.9] text-white [text-shadow:4px_4px_0_#000] md:text-[64px]">{pick.title}</h2>
       <p className="m-0 max-w-[46ch] text-[#E8EDE8]">{visitor ? visitor.line(pick) : pickLine(pick)}</p>
+      <SteamRatingStamp appId={pick.appId} />
       {pick.tags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {pick.tags.slice(0, 5).map((t) => (
@@ -476,11 +480,8 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
         <span className={`font-bold ${sinceColor}`}>{sinceText}</span>
       </span>
       <span className="min-w-[200px] flex-1 italic text-[#C9D1C9]">
-        {last.review ? (
-          <>
-            “{last.review.line}” {last.review.score && <span className="not-italic font-bold text-unplayed-mint">{last.review.score}</span>}
-          </>
-        ) : null}
+        {last.review ? <>“{last.review.line}” </> : null}
+        <SteamRatingLine appId={last.appId} className="not-italic" />
       </span>
       {lastPlay}
       <a href={steamPage(last.appId)} target="_blank" rel="noopener noreferrer" className="text-[13px] font-bold text-unplayed-mint hover:text-unplayed-amber">
@@ -742,11 +743,8 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
                       <span className={`flex-1 font-bold ${sinceColor}`}>{sinceText}</span>
                       {lastPlay}
                     </span>
-                    {last.review && (
-                      <span className="italic text-[#C9D1C9]">
-                        “{last.review.line}” {last.review.score && <span className="not-italic font-bold text-unplayed-mint">{last.review.score}</span>}
-                      </span>
-                    )}
+                    {last.review && <span className="italic text-[#C9D1C9]">“{last.review.line}”</span>}
+                    <SteamRatingLine appId={last.appId} className="text-[13px]" />
                     <a href={steamPage(last.appId)} target="_blank" rel="noopener noreferrer" className="flex min-h-[32px] items-center font-bold text-unplayed-mint">
                       STEAM PAGE ▸
                     </a>
