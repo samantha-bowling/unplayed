@@ -3130,7 +3130,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             let mean = 0;
             for (let i = 0; i < d.data.length; i += 4) mean += d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11;
             mean = Math.max(1, mean / (d.data.length / 4));
-            const c = new THREE.Color(hex);
+            // the swatch in sRGB, as the texture is (THREE.Color would hand back linear values)
+            const c = { r: ((hex >> 16) & 255) / 255, g: ((hex >> 8) & 255) / 255, b: (hex & 255) / 255 };
             for (let i = 0; i < d.data.length; i += 4) {
               const lum = (d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11) / mean;
               const k = Math.min(1.2, Math.max(0.45, 0.95 + 0.3 * (lum - 1)));
