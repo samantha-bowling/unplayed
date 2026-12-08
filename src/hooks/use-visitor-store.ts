@@ -4,9 +4,26 @@ import { FEATURE_FLAGS } from '@/lib/feature-flags';
 import { readVisitorStore, type VisitorStore } from '@/lib/visit-store';
 import { isDesktop, isStoreEnabled } from '@/store';
 
-/** Whether this browser can walk into someone's store: the feature is on, the store is on, and it's a computer. */
+/**
+ * Visiting stores is on: FEATURE_FLAGS.VISIT_STORES, or a per-browser opt-in for trying it before launch
+ * (?visit=1 once, or localStorage "unplayed:visit" = "1"; ?visit=0 turns it back off), like ?store=1.
+ */
+export function isVisitEnabled(): boolean {
+  if (FEATURE_FLAGS.VISIT_STORES) return true;
+  if (typeof window === 'undefined') return false;
+  try {
+    const param = new URLSearchParams(window.location.search).get('visit');
+    if (param === '1') localStorage.setItem('unplayed:visit', '1');
+    if (param === '0') localStorage.removeItem('unplayed:visit');
+    return localStorage.getItem('unplayed:visit') === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this browser can walk into someone's store: visiting is on, the store is on, and it's a computer. */
 export function canWalkIn(): boolean {
-  return FEATURE_FLAGS.VISIT_STORES && isStoreEnabled() && isDesktop();
+  return isVisitEnabled() && isStoreEnabled() && isDesktop();
 }
 
 /**

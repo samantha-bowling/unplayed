@@ -26,15 +26,18 @@ function readSaved(userId: string): { at: number; data: GetWishlistResponse } | 
   }
 }
 
-/** `fixture` (dev preview only) replaces the get-wishlist call with a saved response. */
-export function useStoreWishlist(isDemo: boolean, fixture?: GetWishlistResponse): StoreWishlist {
+/**
+ * `fixture` (dev preview only) replaces the get-wishlist call with a saved response. `off`: someone else's
+ * store (a visit): the signed-in player's own wishlist doesn't go on their rack.
+ */
+export function useStoreWishlist(isDemo: boolean, fixture?: GetWishlistResponse, off = false): StoreWishlist {
   const { user } = useAuth();
   const userId = user?.id;
   const saved = userId && !fixture ? readSaved(userId) : undefined;
 
   const query = useQuery({
     queryKey: ['storeWishlist', userId],
-    enabled: Boolean(userId) && !isDemo && !fixture,
+    enabled: Boolean(userId) && !isDemo && !fixture && !off,
     staleTime: KEEP_MS,
     gcTime: KEEP_MS,
     retry: false,
@@ -63,8 +66,8 @@ export function useStoreWishlist(isDemo: boolean, fixture?: GetWishlistResponse)
   }, [userId, fixture, query.data, query.dataUpdatedAt, saved?.at]);
 
   return useMemo(() => {
-    const res = fixture ?? (isDemo ? undefined : query.data);
+    const res = off ? undefined : (fixture ?? (isDemo ? undefined : query.data));
     return res ? toWishlist(res) : EMPTY_WISHLIST;
-  }, [fixture, isDemo, query.data]);
+  }, [fixture, isDemo, query.data, off]);
 }
 

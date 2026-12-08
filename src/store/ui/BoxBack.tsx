@@ -3,6 +3,7 @@ import type { StoreItem } from '../data/inventory';
 import { coverSources } from '../engine/shelfArt';
 import { formatPlaytime } from '../lib/checkout';
 import { formatPrice, type Sale } from '../data/useStoreSales';
+import { steamStorePage } from '../lib/visit';
 import { isDemoItem } from '../data/demo';
 import { REQUIREMENT_LINES, requirementsFor, type MinRequirements } from '../engine/requirements';
 import { paperPrimary, paperSecondary } from './buttons';
@@ -41,6 +42,12 @@ interface BoxBackProps {
   /** Set when this owned game is on sale on Steam right now. */
   sale?: Sale;
   currency?: string;
+  /**
+   * Someone else's store: their numbers only as their switches allow, STEAM PAGE and PUT BACK instead of
+   * CHECK OUT, and (signed in) whether you own it too. `mine`: your minutes in it, null when you don't own
+   * it, undefined when you're signed out.
+   */
+  guest?: { playtime: boolean; worth: boolean; mine: number | null | undefined };
 }
 
 // demo stock: invented games get the box a 1997 shareware disc would have printed
@@ -92,8 +99,9 @@ export function RequirementsPanel({ appId }: { appId: number }) {
 }
 
 /** The back of the box: what you see when you pick a game up. */
-export function BoxBack({ item, color, onCheckout, onClose, onShowMe, sale, currency = 'USD' }: BoxBackProps) {
+export function BoxBack({ item, color, onCheckout, onClose, onShowMe, sale, currency = 'USD', guest }: BoxBackProps) {
   const dustPct = Math.round(item.dust * 100);
+  const hours = (m: number) => (m < 60 ? `${m} MIN` : `${Math.round(m / 60).toLocaleString()} H`);
   return (
     <div
       role="dialog"
@@ -121,10 +129,12 @@ export function BoxBack({ item, color, onCheckout, onClose, onShowMe, sale, curr
           {sale && <span className="border border-black bg-[#d7392f] px-1 font-bold text-unplayed-amber">-{sale.discountPercent}% on Steam</span>}
         </div>
         <dl className="mt-2 space-y-0.5 font-mono text-xs">
-          <div className="flex justify-between gap-2">
-            <dt className="opacity-60">Playtime</dt>
-            <dd>{formatPlaytime(item.playtimeMinutes)}</dd>
-          </div>
+          {(!guest || guest.playtime) && (
+            <div className="flex justify-between gap-2">
+              <dt className="opacity-60">Playtime</dt>
+              <dd>{guest && !item.playtimeMinutes ? 'Never checked out' : formatPlaytime(item.playtimeMinutes)}</dd>
+            </div>
+          )}
           {item.releaseDate && (
             <div className="flex justify-between gap-2">
               <dt className="opacity-60">Released</dt>
@@ -139,23 +149,45 @@ export function BoxBack({ item, color, onCheckout, onClose, onShowMe, sale, curr
               </dd>
             </div>
           )}
+          {guest?.worth && item.priceCents !== null && !sale && (
+            <div className="flex justify-between gap-2">
+              <dt className="opacity-60">Price today</dt>
+              <dd>{item.priceCents ? formatPrice(item.priceCents, 'USD') : 'Free'}</dd>
+            </div>
+          )}
           <div className="flex justify-between gap-2">
             <dt className="opacity-60">Due back</dt>
             <dd>Whenever</dd>
           </div>
         </dl>
+        {guest && guest.mine !== undefined && (
+          <div className={`mt-2 self-start border-2 border-black px-1.5 py-0.5 font-pixel text-[8px] leading-relaxed ${guest.mine === null ? 'bg-white' : 'bg-unplayed-mint'}`}>
+            {guest.mine === null ? 'NOT IN YOUR LIBRARY' : `YOU OWN THIS TOO · YOU: ${guest.mine ? hours(guest.mine) : 'SEALED'}`}
+          </div>
+        )}
         <RequirementsPanel appId={item.appId} />
         <div className="mt-2 font-mono text-[10px] uppercase opacity-60">Dust {dustPct}%</div>
         <div className="h-2 border border-black bg-white">
           <div className="h-full bg-[#8a8794]" style={{ width: `${Math.max(3, dustPct)}%` }} />
         </div>
         <div className="mt-auto flex gap-2 pt-3">
-          <button
-            onClick={() => onCheckout(item)}
-            className={`flex-1 ${paperPrimary}`}
-          >
-            Check out
-          </button>
+          {guest ? (
+            <>
+              <a href={steamStorePage(item.appId)} target="_blank" rel="noopener noreferrer" className={`flex-1 text-center ${paperPrimary}`}>
+                Steam page
+              </a>
+              <button onClick={onClose} className={paperSecondary}>
+                Put back
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => onCheckout(item)}
+              className={`flex-1 ${paperPrimary}`}
+            >
+              Check out
+            </button>
+          )}
           {onShowMe && (
             <button
               onClick={() => onShowMe(item)}

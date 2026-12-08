@@ -37,8 +37,11 @@ export function Catalog({
   onCheckout,
   onShowMe,
   onClose,
+  checkoutLabel = 'CHECK OUT NOW',
 }: {
   inventory: Inventory;
+  /** Someone else's store: STEAM PAGE (their games aren't yours to check out). */
+  checkoutLabel?: string;
   onCheckout: (item: StoreItem) => void;
   onShowMe: (item: StoreItem) => void;
   onClose: () => void;
@@ -107,13 +110,13 @@ export function Catalog({
     if (screen.view === 'record') {
       const { item } = screen;
       return [
-        { label: 'CHECK OUT NOW', go: () => onCheckout(item) },
+        { label: checkoutLabel, go: () => onCheckout(item) },
         ...(item.hidden ? [] : [{ label: 'SHOW ME ON THE SHELF', go: () => onShowMe(item) }]),
         { label: 'BACK TO THE LIST', go: () => setScreen({ view: 'list', source: screen.from }) },
       ];
     }
     return [];
-  }, [screen, rows, inventory, onClose, onCheckout, onShowMe]);
+  }, [screen, rows, inventory, onClose, onCheckout, onShowMe, checkoutLabel]);
 
   useEffect(() => setSel(0), [screen, query]);
   useEffect(() => {
