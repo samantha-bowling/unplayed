@@ -1,8 +1,0 @@
-# card.unplayed.wtf only: member link previews (share/, src/lib/share-card.ts). The web app itself is
-# hosted by Lovable and never built here. Setup: docs/runbooks/member-cards-2026-12.md.
-[build]
-  command = "echo 'nothing to build: share/ is static plus one edge function'"
-  publish = "share/public"
-  edge_functions = "share/edge-functions"
-  # skip deploys when nothing the share address uses has changed
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- share/ src/lib/share-card.ts netlify.toml"

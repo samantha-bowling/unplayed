@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "echo 'no dependencies: share-card.ts has no imports'",
+  "buildCommand": "echo 'nothing to build'",
+  "outputDirectory": "public",
+  "rewrites": [
+    {
+      "source": "/:path*",
+      "destination": "/api/card?path=/:path*"
+    }
+  ]
+}
