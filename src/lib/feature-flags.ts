@@ -11,10 +11,17 @@ export const FEATURE_FLAGS = {
   USE_DIRECT_RPC: true,
 
   /**
-   * The 3D store (src/store). Off for everyone until it ships; testers can opt in
-   * per browser with ?store=1 (see isStoreEnabled in src/store/index.ts).
+   * The 3D store (src/store). On for everyone since 2026-12-08 (desktop only; phones always get the
+   * classic site). ?store=1 was the per-browser opt-in before launch (see isStoreEnabled in src/store/index.ts).
    */
-  STORE_MODE: false,
+  STORE_MODE: true,
+
+  /**
+   * The Backlog rooms behind the back hall's EMERGENCY EXIT (year rooms, rotunda, Bob's room). Off while
+   * they're still being built: the door just doesn't open (clicking it or walking into it). The hall,
+   * break room, restroom and stockroom stay open.
+   */
+  BACKLOG_ROOMS: false,
 
   /**
    * Member link previews (src/lib/share-card.ts): SHARE and COPY LINK hand out
@@ -25,10 +32,10 @@ export const FEATURE_FLAGS = {
 
   /**
    * Visiting someone else's store (board VisitStore): the owner's switches on the Member file and
-   * phone Me, WALK INTO THEIR STORE on member pages, STORE ▸ on the leaderboard. Off until the inside
-   * of a visited store ships (runbook docs/runbooks/visit-stores-2026-12.md).
+   * phone Me, WALK INTO THEIR STORE on member pages, STORE ▸ on the leaderboard. On since 2026-12-08
+   * (runbooks docs/runbooks/visit-stores-2026-12.md, store-link-previews-2026-12.md).
    */
-  VISIT_STORES: false,
+  VISIT_STORES: true,
 
   /**
    * Extended cache staleness times (in milliseconds).
