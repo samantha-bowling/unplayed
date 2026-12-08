@@ -96,7 +96,7 @@ const AuthCallbackHandler = () => {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen p-4">
-      <SteamLoader message="Signing you in..." size="md" variant="secondary" />
+      <SteamLoader message="Signing you in…" size="md" variant="secondary" />
     </div>
   );
 };

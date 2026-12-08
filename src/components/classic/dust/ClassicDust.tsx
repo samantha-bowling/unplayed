@@ -84,7 +84,7 @@ export default function ClassicDust() {
   } else if (rowsLoading && !rows) {
     body = (
       <div className="flex justify-center py-20">
-        <SteamLoader message="Computing dust particles..." size="md" variant="secondary" />
+        <SteamLoader message="Computing dust particles…" size="md" variant="secondary" />
       </div>
     );
   } else if (!counted.length) {
@@ -114,10 +114,10 @@ export default function ClassicDust() {
             className="flex -rotate-3 flex-col items-center gap-1 self-start border-[3px] border-black bg-[#F2EEDD] px-3 py-3.5 text-[#1A1A1A] shadow-[6px_6px_0_#000] hover:rotate-0 sm:row-span-2 lg:row-span-1"
             title={`Average dust per game: ${grade.average.toFixed(1)}`}
           >
-            <span className="text-center font-pixel text-[9px] leading-relaxed">DEPT. OF SHELF HEALTH</span>
+            <span className="text-center font-pixel text-[9px] leading-relaxed">DEPT. OF DUST</span>
             <span className="font-vt text-[150px] leading-[0.8] text-[#C2321E]">{grade.grade}</span>
             <span className="text-center text-xs font-bold">
-              {next ? `Open ${say(next.n)} overdue ${next.n === 1 ? 'game' : 'games'} to reach ${next.grade === 'A' ? 'an' : 'a'} ${next.grade}.` : grade.grade === 'A' ? 'Top marks. Keep it up.' : 'Open a few overdue games to move up.'}
+              {next ? `Play ${say(next.n)} overdue ${next.n === 1 ? 'game' : 'games'} (30 min each) to reach ${next.grade === 'A' ? 'an' : 'a'} ${next.grade}.` : grade.grade === 'A' ? 'Top marks. Keep it up.' : 'Play a few overdue games to move up.'}
             </span>
           </a>
           <TabPanel tab="DUST SCORE" color="bg-unplayed-amber">

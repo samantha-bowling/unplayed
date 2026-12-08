@@ -30,13 +30,13 @@ const TERMS: Array<[string, React.ReactNode]> = [
     "Other people's content.",
     "Game names, art and store details belong to their publishers and come from Steam. Review quotes are written by Steam users and shown as Steam provides them. Store characters and fortunes are for fun.",
   ],
-  ["Our stuff.", "The site's design, code, characters and writing belong to unplayed. Don't copy or republish them without asking."],
+  ["Our stuff.", "The site's design, code, characters and writing belong to Unplayed. Don't copy or republish them without asking."],
   [
     "Steam.",
-    "We use Valve's Steam Web API under its terms. unplayed isn't affiliated with or endorsed by Valve. Breaking the Steam Subscriber Agreement through unplayed can get your access removed.",
+    "We use Valve's Steam Web API under its terms. Unplayed isn't affiliated with or endorsed by Valve. Breaking the Steam Subscriber Agreement through Unplayed can get your access removed.",
   ],
   ["No guarantees.", "The site is provided as is. We don't promise it will always be available, error-free or accurate."],
-  ["Limits on liability.", "To the extent the law allows, unplayed isn't liable for indirect, incidental or consequential damages from using the site."],
+  ["Limits on liability.", "To the extent the law allows, Unplayed isn't liable for indirect, incidental or consequential damages from using the site."],
   ["Ending things.", "You can delete your account at any time. We can suspend or close accounts that break these terms."],
   ["Changes.", "We'll post changes here and update the date. Using the site after a change means you accept it."],
   [
@@ -57,13 +57,13 @@ const TermsOfServiceDialog = ({ open, onOpenChange }: TermsOfServiceDialogProps)
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2 text-2xl font-bold">
           <span className="text-unplayed-mint">Terms of Service</span>
-          <span className="text-unplayed-pink">– unplayed</span>
+          <span className="text-unplayed-pink">– Unplayed</span>
         </DialogTitle>
         <DialogDescription className="text-sm text-gray-400">Effective {TERMS_EFFECTIVE}. Replaces the version of May 10, 2025.</DialogDescription>
       </DialogHeader>
 
       <div className="mt-4 space-y-3 text-sm text-gray-300">
-        <p>By using unplayed you agree to these terms. If you don't, please don't use the site.</p>
+        <p>By using Unplayed you agree to these terms. If you don't, please don't use the site.</p>
         {TERMS.map(([title, body], k) => (
           <p key={title}>
             <span className="font-bold text-white">

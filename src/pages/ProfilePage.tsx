@@ -50,7 +50,7 @@ function PublicProfile({ userId }: { userId: string | undefined }) {
       <Header />
       {isLoading ? (
         <div className="classic-page flex-grow py-24">
-          <SteamLoader message="Pulling the file..." />
+          <SteamLoader message="Pulling the file…" />
         </div>
       ) : !profile || profile.profile_visibility === 'private' || !userId ? (
         <>

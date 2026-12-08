@@ -171,7 +171,7 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     };
 
     const handleError = () => {
-      dispatch({ type: 'SET_ERROR', payload: 'Failed to load audio' });
+      dispatch({ type: 'SET_ERROR', payload: "The tape's stuck. Try another track." });
     };
 
     audio.addEventListener('loadedmetadata', handleLoadedMetadata);
@@ -359,7 +359,7 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       dispatch({ type: 'SET_STATUS', payload: 'playing' });
     }).catch((error) => {
       console.error('Playback failed:', error);
-      dispatch({ type: 'SET_ERROR', payload: 'Playback failed' });
+      dispatch({ type: 'SET_ERROR', payload: "The tape's stuck. Try another track." });
     });
   }, [initializeAudioContext]);
 

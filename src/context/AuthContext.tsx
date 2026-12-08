@@ -73,18 +73,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setIsLoading(true);
         clearError();
         if (!user?.id) {
-          throw new Error('You must be logged in to link a Steam account');
+          throw new Error('Sign in first, then link Steam.');
         }
         const { data, error: fnError } = await supabase.functions.invoke('steam-auth', {
           body: { action: 'start', origin: window.location.origin },
         });
         if (fnError || typeof data?.url !== 'string') {
-          throw new Error('Could not start the Steam link. Please try again.');
+          throw new Error("Couldn't start the Steam link. Try again.");
         }
         window.location.href = data.url;
       } catch (err: any) {
         console.error('[Auth] Steam link error:', err);
-        toast.error(`Steam link failed: ${err.message}`);
+        toast.error(err?.message || "Couldn't start the Steam link. Try again.");
         setIsLoading(false);
       }
       return;
@@ -124,7 +124,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       
       
     } catch (err: any) {
-      toast.error(`Login with ${provider} failed: ${err.message}`);
+      console.error('[Auth] sign-in error:', err);
+      toast.error(`Couldn't sign you in with ${provider === 'twitch' ? 'Twitch' : 'Discord'}. Try again.`);
       setError({
         code: 'oauth_error',
         message: err.message,
@@ -154,9 +155,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       // Clear auth state in storage
       AuthStorage.clearAuthData();
       
-      toast.info('You have been signed out');
+      toast.info('Signed out. The shelves will wait.');
     } catch (err: any) {
-      toast.error(`Sign out failed: ${err.message}`);
+      console.error('[Auth] sign-out error:', err);
+      toast.error("Couldn't sign you out. Try again.");
       setError({
         code: 'sign_out_error',
         message: err.message,

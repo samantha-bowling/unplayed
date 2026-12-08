@@ -25,10 +25,10 @@ describe('floor shelf', () => {
     expect(inv.counted[0].metacritic).toBe(88);
   });
 
-  it('says how many own it and how many never opened it', () => {
-    expect(ownersLine({ owners: 412, sealed: 333 })).toBe('412 members own it. 81% never opened it.');
-    expect(ownersLine({ owners: 1250, sealed: 1250 })).toBe('1,250 members own it. Not one of them has opened it.');
-    expect(ownersLine({ owners: 300, sealed: 1 })).toBe('300 members own it. 1% never opened it.');
+  it("says how many own it and how many haven't played it", () => {
+    expect(ownersLine({ owners: 412, sealed: 333 })).toBe("412 members own it. 81% haven't played it.");
+    expect(ownersLine({ owners: 1250, sealed: 1250 })).toBe('1,250 members own it. Not one of them has played it.');
+    expect(ownersLine({ owners: 300, sealed: 1 })).toBe("300 members own it. 1% haven't played it.");
     expect(ownersLine(undefined)).toBeNull();
   });
 });

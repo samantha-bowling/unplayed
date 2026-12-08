@@ -42,35 +42,35 @@ export type ProfileBadge = {
 export const PROFILE_BADGES: Record<ProfileBadgeType, ProfileBadge> = {
   total_games: {
     id: 'total_games',
-    name: 'Total Games',
+    name: 'Titles',
     icon: Gamepad2,
-    description: 'Total number of games in your library',
+    description: 'Games on your shelf',
     format: (metrics) => ({
-      label: 'Total Games',
+      label: 'Titles',
       value: metrics?.total_games?.toLocaleString() || '0',
-      subtitle: 'In Library',
+      subtitle: 'on the shelf',
     }),
   },
   total_playtime: {
     id: 'total_playtime',
-    name: 'Total Playtime',
+    name: 'Hours played',
     icon: Clock,
-    description: 'Total hours spent playing',
+    description: 'Hours played, all games',
     format: (metrics) => ({
-      label: 'Total Playtime',
+      label: 'Hours played',
       value: `${Math.round(metrics?.total_playtime_hours || 0)}h`,
-      subtitle: 'Hours Played',
+      subtitle: 'all games',
     }),
   },
   top_genre: {
     id: 'top_genre',
-    name: 'Top Genre',
+    name: 'Top genre',
     icon: Tag,
     description: 'Your most collected genre',
     format: (genreStats) => {
       const topGenre = genreStats?.[0];
       return {
-        label: 'Top Genre',
+        label: 'Top genre',
         value: topGenre?.genre_name || 'None',
         // Visitors get genre names only (counts would reveal library size).
         subtitle: typeof topGenre?.game_count === 'number' ? `${topGenre.game_count} games` : undefined,
@@ -79,44 +79,44 @@ export const PROFILE_BADGES: Record<ProfileBadgeType, ProfileBadge> = {
   },
   top_played_game: {
     id: 'top_played_game',
-    name: 'Top Played Game',
+    name: 'Most played',
     icon: TrendingUp,
     description: 'Your most played game by hours',
     format: (topPlayedGame) => {
       const hours = topPlayedGame?.playtime_hours || 0;
       return {
-        label: 'Top Played Game',
+        label: 'Most played',
         value: topPlayedGame?.game_name || 'None',
-        subtitle: hours > 0 ? `${Math.round(hours)}h played` : undefined,
+        subtitle: hours > 0 ? `${Math.round(hours)} h played` : undefined,
       };
     },
   },
   dustiest_game: {
     id: 'dustiest_game',
-    name: 'Dustiest Game',
+    name: 'Dustiest',
     icon: Sparkles,
     description: 'Your highest Dust Score game',
     format: (dustiestGame) => ({
-      label: 'Dustiest Game',
+      label: 'Dustiest',
       value: dustiestGame?.game_name || 'None',
-      subtitle: dustiestGame ? `${dustiestGame.current_dust_score} Dust` : undefined,
+      subtitle: dustiestGame ? `${dustiestGame.current_dust_score} dust` : undefined,
     }),
   },
   dust_score: {
     id: 'dust_score',
-    name: 'Dust Score',
+    name: 'Dust',
     icon: Sparkles,
-    description: 'Your total library dust accumulation',
+    description: 'Every unplayed game\'s dust, added up',
     format: (metrics) => ({
-      label: 'Dust Score',
+      label: 'Dust',
       value: metrics?.total_dust_score?.toLocaleString() || '0',
       // unplayed_games is 0 for visitors (stripped) and can lag behind the score, so only say
-      // "No Dust" when the score itself is zero.
+      // "not dusty" when the score itself is zero.
       subtitle: metrics?.unplayed_games
-        ? `${metrics.unplayed_games} Unplayed`
+        ? `${metrics.unplayed_games} unplayed`
         : metrics?.total_dust_score
           ? undefined
-          : 'No Dust',
+          : 'not dusty',
     }),
   },
   clean_score: {
@@ -128,62 +128,62 @@ export const PROFILE_BADGES: Record<ProfileBadgeType, ProfileBadge> = {
       label: 'Clean Score',
       value: metrics?.clean_score?.toString() || '0',
       // the database stores a slug ("needs-wipe"): show the tier's name for the score instead
-      subtitle: metrics?.clean_score != null ? cleanTier(metrics.clean_score) : 'Calculating',
+      subtitle: metrics?.clean_score != null ? cleanTier(metrics.clean_score) : 'counting…',
     }),
   },
   clean_streak: {
     id: 'clean_streak',
-    name: 'Clean Streak',
+    name: 'Clean streak',
     icon: Flame,
     description: "Days in a row you've played something, going by each game's last-played date",
     format: (metrics) => ({
-      label: 'Clean Streak',
+      label: 'Clean streak',
       value: `${metrics?.clean_streak || 0} ${metrics?.clean_streak === 1 ? 'day' : 'days'}`,
-      subtitle: 'Days In A Row',
+      subtitle: 'days in a row',
     }),
   },
   library_value: {
     id: 'library_value',
-    name: 'Library Value',
+    name: 'Library value',
     icon: DollarSign,
     description: "Your library at today's Steam prices",
     format: (metrics) => ({
-      label: 'Library Value',
+      label: 'Library value',
       value: `$${((metrics?.total_library_value_cents || 0) / 100).toFixed(0)}`,
-      subtitle: "At Today's Prices",
+      subtitle: "at today's prices",
     }),
   },
   recently_played: {
     id: 'recently_played',
-    name: 'Recently Played',
+    name: 'Played lately',
     icon: Flame,
-    description: 'Games played in last 30 days',
+    description: 'Games played in the last 30 days',
     format: (metrics) => ({
-      label: 'Recently Played',
+      label: 'Played lately',
       value: metrics?.recently_played_count?.toString() || '0',
-      subtitle: 'Last 30 Days',
+      subtitle: 'last 30 days',
     }),
   },
   leaderboard_rank: {
     id: 'leaderboard_rank',
-    name: 'Leaderboard Rank',
+    name: 'Rank',
     icon: Trophy,
-    description: 'Your current ranking',
+    description: 'Your place on Dust Dynasty',
     format: (ranking) => ({
-      label: 'Leaderboard Rank',
-      value: ranking ? `#${ranking}` : 'Unranked',
-      subtitle: ranking ? 'Global' : undefined,
+      label: 'Rank',
+      value: ranking ? `#${ranking}` : '—',
+      subtitle: ranking ? 'Dust Dynasty' : 'not on the board',
     }),
   },
   played_games: {
     id: 'played_games',
-    name: 'Played Games',
+    name: 'Played',
     icon: Library,
     description: 'Games played for 30 minutes or more',
     format: (metrics) => ({
-      label: 'Played Games',
+      label: 'Played',
       value: metrics?.played_games?.toLocaleString() || '0',
-      subtitle: '30+ Minutes Played',
+      subtitle: '30 min or more',
     }),
   },
 };

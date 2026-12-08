@@ -94,7 +94,7 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
 
         {isLoading ? (
           <div className="py-10">
-            <SteamLoader message="Pulling the file..." />
+            <SteamLoader message="Pulling the file…" />
           </div>
         ) : (
           <>

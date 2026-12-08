@@ -54,13 +54,13 @@ export function snapshotDay(date: string | null | undefined): string | null {
 }
 
 export const VISIBILITY: Array<{ id: Visibility; label: string; line: string }> = [
-  { id: 'public', label: 'PUBLIC', line: 'Your Steam name on the board.' },
-  { id: 'anonymous', label: 'ANON', line: 'You show as "Anonymous Player" (??? on the arcade cabinet).' },
-  { id: 'off', label: 'PRIVATE', line: "Browse only; you're not on it." },
+  { id: 'public', label: 'ON THE BOARD', line: 'Your Steam name on the board.' },
+  { id: 'anonymous', label: 'ANONYMOUS', line: 'You show as ANONYMOUS (??? on the arcade cabinet).' },
+  { id: 'off', label: 'OFF THE BOARD', line: "You can look; you're not on it." },
 ];
 
 /** The name a row shows. Anonymous players stay anonymous, even to themselves, so you see what others see. */
 export function playerName(row: { username: string | null; is_anonymous: boolean | null }): string {
-  if (row.is_anonymous) return 'ANONYMOUS PLAYER';
-  return (row.username || 'UNKNOWN PLAYER').toUpperCase();
+  if (row.is_anonymous || !row.username) return 'ANONYMOUS';
+  return row.username.toUpperCase();
 }

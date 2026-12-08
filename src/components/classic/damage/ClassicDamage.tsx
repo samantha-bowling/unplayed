@@ -51,7 +51,7 @@ export default function ClassicDamage() {
   } else if (isLoading && !rows) {
     body = (
       <div className="flex justify-center py-20">
-        <SteamLoader message="Totting up the damage..." size="md" variant="secondary" />
+        <SteamLoader message="Totting up the damage…" size="md" variant="secondary" />
       </div>
     );
   } else if (!inv.counted.length) {
@@ -96,7 +96,7 @@ export default function ClassicDamage() {
 
           <div className="flex flex-col gap-8">
             <TabPanel tab="PRICIEST SEALED" color="bg-[#FF3C38]">
-              <p className="m-0 text-xs text-[#A8B2A8]">Your priciest backlog investments, waiting to be played.</p>
+              <p className="m-0 text-xs text-[#A8B2A8]">Your priciest sealed games, at today's prices.</p>
               {pricey.length ? (
                 pricey.map((i) => (
                   <div key={i.key} className="flex min-h-[44px] items-center gap-2.5 border-b-2 border-dotted border-[#2E352F] text-[13px] font-bold">
@@ -129,7 +129,7 @@ export default function ClassicDamage() {
               <Label color="text-unplayed-amber">NOT WHAT YOU PAID</Label>
               <p className="m-0 text-sm text-[#C9D1C9]">
                 Steam's current list price, in USD, for each game. Sales you caught aren't in it, gifts aren't either.
-                {r.onSale ? " ON SALE TODAY is Steam's discount right now on games you haven't opened." : ''}
+                {r.onSale ? " ON SALE TODAY is Steam's discount right now on games you haven't played." : ''}
               </p>
             </div>
             <div className="flex flex-col gap-1.5">

@@ -211,7 +211,7 @@ function Drawer({ item, row, onClose }: { item: StoreItem; row: UserGame | undef
               value={note}
               maxLength={NOTE_MAX_LENGTH}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Add your thoughts about this game..."
+              placeholder="A note to yourself. Only you see it."
               aria-label={`Note for ${item.title}`}
               rows={3}
               className="w-full resize-y border-[3px] border-dashed border-[#2E352F] bg-[#0B0C0B] px-3 py-2 text-sm text-[#E8EDE8] placeholder:text-[#7A837A] focus:border-unplayed-mint focus:outline-none"

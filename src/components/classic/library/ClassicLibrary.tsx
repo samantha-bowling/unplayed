@@ -64,7 +64,7 @@ export default function ClassicLibrary() {
   } else if (isLoading && !rows) {
     body = (
       <div className="flex justify-center py-20">
-        <SteamLoader message="Stocking the shelves..." size="md" variant="secondary" />
+        <SteamLoader message="Stocking the shelves…" size="md" variant="secondary" />
       </div>
     );
   } else if (!inv.owned) {

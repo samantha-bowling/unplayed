@@ -112,7 +112,7 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
     try {
       await libraryDataResult.markAsPlayed.mutateAsync({ userGameId });
     } catch {
-      toast.error("Couldn't mark game as played", { description: 'Please try again.' });
+      toast.error("Couldn't mark it played", { description: 'Please try again.' });
     }
   };
 
@@ -124,7 +124,7 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
     try {
       await libraryDataResult.toggleGameHidden.mutateAsync({ userGameId, hidden: !currentHidden });
     } catch {
-      toast.error("Couldn't update game visibility", { description: 'Please try again.' });
+      toast.error("Couldn't update it", { description: 'Please try again.' });
     }
   };
 
@@ -169,10 +169,10 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
-              <h3 className="terminal-header text-2xl cursor-help">Library Preview</h3>
+              <h3 className="terminal-header text-2xl cursor-help">ZEN</h3>
             </TooltipTrigger>
             <TooltipContent>
-              <p>This is a preview of your library. Visit the Library tab to see your full library with advanced features.</p>
+              <p>Just the shelf. Exit zen for filters, moods and the stats.</p>
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
@@ -194,7 +194,7 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
                 </Select>
               </TooltipTrigger>
               <TooltipContent>
-                <p>Games to show</p>
+                <p>Games per page</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -207,11 +207,11 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
             <Input
-              placeholder="Search games..."
+              placeholder="Search your library"
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
               className="pl-10"
-              aria-label="Search games"
+              aria-label="Search your library"
             />
           </div>
         </div>
@@ -224,7 +224,7 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
             onClick={() => setOnlyUnplayed(!onlyUnplayed)}
             aria-pressed={onlyUnplayed}
           >
-            Only Unplayed
+            UNPLAYED ONLY
           </Button>
           <Button
             variant={hideIgnored ? "default" : "outline"}
@@ -232,7 +232,7 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
             onClick={() => setHideIgnored(!hideIgnored)}
             aria-pressed={hideIgnored}
           >
-            Hide Ignored
+            HIDE IGNORED
           </Button>
           {(searchFilter || onlyUnplayed || hideIgnored) && (
             <Button
@@ -240,7 +240,7 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
               size="sm"
               onClick={resetFilters}
             >
-              Clear Filters
+              CLEAR
             </Button>
           )}
         </div>
@@ -249,11 +249,11 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
       {/* Results Summary */}
       <div className="flex items-center justify-between text-sm text-gray-400 mb-4">
         <span>
-          Showing {processedGames.length} of {filteredGames.length} games
+          {processedGames.length} OF {filteredGames.length} GAMES
         </span>
         {totalPages > 1 && (
           <span>
-            Page {currentPage} of {totalPages}
+            PAGE {currentPage} OF {totalPages}
           </span>
         )}
       </div>
@@ -261,15 +261,15 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
       <div className="terminal-content">
         {isLoading ? (
           <div className="flex items-center justify-center py-8">
-            <SteamLoader message="Loading your library..." size="md" variant="secondary" />
+            <SteamLoader message="Stocking the shelves…" size="md" variant="secondary" />
           </div>
         ) : error ? (
           <div className="text-center py-8 text-red-400">
-            <p>Error loading library: {error.message}</p>
+            <p>Couldn't load your shelf. Try again in a moment.</p>
           </div>
         ) : processedGames.length === 0 ? (
           <div className="text-center py-8 text-gray-400">
-            <p>No games found matching your criteria.</p>
+            <p>Nothing on the shelf matches that. Try CLEAR.</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
@@ -302,7 +302,7 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
               onClick={previousPage}
               disabled={currentPage === 1}
             >
-              Previous
+              ◀ PREV
             </Button>
             
             <div className="flex gap-1">
@@ -327,7 +327,7 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
               onClick={nextPage}
               disabled={currentPage === totalPages}
             >
-              Next
+              NEXT ▶
             </Button>
           </div>
         )}

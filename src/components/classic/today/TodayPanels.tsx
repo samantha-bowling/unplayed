@@ -88,7 +88,7 @@ export function StaffPicks({ inv }: { inv: Inventory }) {
       <h2 id="sp-h" className="classic-tab bg-unplayed-pink text-[10px] md:text-xs">
         STAFF PICKS
       </h2>
-      <p className="m-0 hidden text-[13px] text-[#A8B2A8] md:block">Critics loved these. You didn't open 'em.</p>
+      <p className="m-0 hidden text-[13px] text-[#A8B2A8] md:block">Critics loved these. Still sealed.</p>
       <div className="classic-swipe flex gap-2.5 pb-2 pl-0.5 pr-1 pt-0.5 md:grid md:grid-cols-5 md:gap-3 md:overflow-visible md:p-0">{picks.map(tile)}</div>
     </section>
   );

@@ -96,7 +96,7 @@ const GameCard: React.FC<GameCardProps> = ({
         {/* Dust score */}
         {dustScore !== null && (
           <span className="absolute top-2 right-2 bg-black/70 text-unplayed-mint px-2 py-1 rounded text-xs font-medium">
-            {dustScore} Dust
+            {dustScore} dust
           </span>
         )}
         
@@ -140,7 +140,7 @@ const GameCard: React.FC<GameCardProps> = ({
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p>Play Now</p>
+                  <p>▶ PLAY</p>
                 </TooltipContent>
               </Tooltip>
 
@@ -158,7 +158,7 @@ const GameCard: React.FC<GameCardProps> = ({
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p>Visit on Steam</p>
+                  <p>STEAM PAGE</p>
                 </TooltipContent>
               </Tooltip>
 
@@ -180,7 +180,7 @@ const GameCard: React.FC<GameCardProps> = ({
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p>{isHidden ? "Show Game" : "Ignore Game"}</p>
+                  <p>{isHidden ? "UNIGNORE" : "IGNORE"}</p>
                 </TooltipContent>
               </Tooltip>
 
@@ -200,18 +200,18 @@ const GameCard: React.FC<GameCardProps> = ({
                     </DialogTrigger>
                   </TooltipTrigger>
                   <TooltipContent>
-                    <p>{notes ? "Edit Note" : "Add Note"}</p>
+                    <p>{notes ? "✎ EDIT NOTE" : "✎ NOTE"}</p>
                   </TooltipContent>
                 </Tooltip>
                 
                 <DialogContent>
                   <DialogHeader>
-                    <DialogTitle>Game Notes: {title}</DialogTitle>
+                    <DialogTitle>Note: {title}</DialogTitle>
                   </DialogHeader>
                   
                   <div className="py-4">
                     <Textarea
-                      placeholder="Add your thoughts about this game..."
+                      placeholder="A note to yourself. Only you see it."
                       value={noteText}
                       onChange={(e) => setNoteText(e.target.value.slice(0, NOTE_MAX_LENGTH))}
                       maxLength={NOTE_MAX_LENGTH}
@@ -234,7 +234,7 @@ const GameCard: React.FC<GameCardProps> = ({
                         onClick={() => onSaveNote(noteText.slice(0, NOTE_MAX_LENGTH))}
                         className="bg-unplayed-mint hover:bg-unplayed-mint/90 text-black"
                       >
-                        Save Note
+                        SAVE NOTE
                       </Button>
                     </DialogClose>
                   </DialogFooter>

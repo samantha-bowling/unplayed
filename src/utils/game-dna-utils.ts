@@ -32,7 +32,7 @@ function calcCollector(totalGames: number): { score: number; stat: string; desc:
   const stat = `${totalGames} games owned`;
   const tiers: [number, string][] = [
     [90, "Your library has its own gravitational pull"],
-    [70, "Steam sales fear your wallet"],
+    [70, "Your shelves have shelves"],
     [50, "A respectable collection in the making"],
     [25, "Quality over quantity, right?"],
     [0,  "Just getting started — the world awaits"],
@@ -111,7 +111,7 @@ interface SpendingData {
 
 function calcBargainHunter(spending: SpendingData): { score: number; stat: string; desc: string; explanation: string } {
   const { totalSpentCents, freeGames, paidGames, totalGames, totalPlaytimeHours } = spending;
-  if (!totalGames) return { score: 0, stat: '$0 spent', desc: 'No spending data yet', explanation: 'No spending data available yet.' };
+  if (!totalGames) return { score: 0, stat: '$0 so far', desc: 'No price data yet', explanation: 'No price data yet.' };
   const freePct = (freeGames / totalGames) * 100;
   const avgPricePaid = paidGames > 0 ? totalSpentCents / paidGames / 100 : 0;
   const hasPlaytime = totalPlaytimeHours > 0;
@@ -122,7 +122,7 @@ function calcBargainHunter(spending: SpendingData): { score: number; stat: strin
   const cphScore = costPerHour === null ? 0 : clamp(100 - (costPerHour / 5) * 100);
   const score = clamp(priceScore * 0.4 + freeScore * 0.3 + cphScore * 0.3);
   const cphText = costPerHour === null ? 'no playtime yet' : `$${costPerHour.toFixed(2)}/hr`;
-  const stat = `$${(totalSpentCents / 100).toFixed(0)} value · ${cphText}`;
+  const stat = `$${(totalSpentCents / 100).toFixed(0)} at today's prices · ${cphText}`;
   const tiers: [number, string][] = [
     [85, "Cheap shelf, lots of hours"],
     [60, "An eye for value"],
@@ -130,7 +130,7 @@ function calcBargainHunter(spending: SpendingData): { score: number; stat: strin
     [0,  "You buy the big releases"],
   ];
   const desc = tiers.find(([t]) => score >= t)?.[1] ?? tiers[tiers.length - 1][1];
-  const explanation = `Avg regular price $${avgPricePaid.toFixed(2)} per paid game (40% weight, $0=100), ${Math.round(freePct)}% free games (30% weight), ${costPerHour === null ? 'no playtime yet' : `$${costPerHour.toFixed(2)}/hr of play`} (30% weight, $0=100). Prices are regular US prices; Steam doesn't share what you paid.`;
+  const explanation = `Avg price today $${avgPricePaid.toFixed(2)} per priced game (40% weight, $0=100), ${Math.round(freePct)}% free games (30% weight), ${costPerHour === null ? 'no playtime yet' : `$${costPerHour.toFixed(2)}/hr of play`} (30% weight, $0=100). Prices are Steam's US list prices today, not what you paid; Steam doesn't share that.`;
   return { score, stat, desc, explanation };
 }
 
@@ -191,27 +191,27 @@ function detectArchetype(dims: DNADimension[]): { name: string; description: str
   if (topSet.has('completionist') && topSet.has('explorer'))
     return { name: 'The Adventurer', description: "Goes deep, across a lot of genres." };
   if (topSet.has('completionist') && topSet.has('bargain'))
-    return { name: 'The Efficient Gamer', description: "Gets maximum value from every purchase." };
+    return { name: 'The Efficient Gamer', description: "Lots of hours for the price." };
   if (topSet.has('retro') && topSet.has('completionist'))
     return { name: 'The Nostalgia Seeker', description: "Old games, long sessions." };
   if (topSet.has('bargain') && topSet.has('hoarder'))
-    return { name: 'The Bargain Bin', description: "Cheap games, lots of them, mostly sealed." };
+    return { name: 'The Clearance Rack', description: "Cheap games, lots of them, mostly sealed." };
   if (topSet.has('retro') && topSet.has('explorer'))
-    return { name: 'The Historian', description: "Explores gaming's rich past across all genres." };
+    return { name: 'The Historian', description: "Old games, lots of genres." };
   if (topSet.has('collector') && topSet.has('completionist'))
     return { name: 'The Dedicated Gamer', description: "A big library and long sessions." };
 
   // Fallback based on single highest
   const highest = byScore[0];
   const fallbacks: Record<string, { name: string; description: string }> = {
-    collector: { name: 'The Collector', description: "Building an empire, one game at a time." },
+    collector: { name: 'The Collector', description: "One more shelf, then another." },
     explorer: { name: 'The Explorer', description: "No genre is off limits." },
     completionist: { name: 'The Deep Diver', description: "Once you start, you stay a while." },
-    hoarder: { name: 'The Hoarder', description: "Your backlog is legendary." },
+    hoarder: { name: 'The Hoarder', description: "Sealed, stacked and proud of it." },
     bargain: { name: 'The Value Hunter', description: "More hours per dollar than most." },
     retro: { name: 'The Retro Gamer', description: "They don't make 'em like they used to." },
   };
-  return fallbacks[highest.key] || { name: 'The Gamer', description: "A unique blend of gaming styles." };
+  return fallbacks[highest.key] || { name: 'The Gamer', description: "A bit of everything. Hard to pin down." };
 }
 
 // --- Surprising stat ---
@@ -236,7 +236,7 @@ function findSurprisingStat(metrics: UserMetrics, genreStats: GenreStat[], spend
   if (metrics.cleanScore > 80)
     candidates.push(`Your Clean Score of ${metrics.cleanScore} puts you in elite territory`);
   if (spending.totalSpentCents > 100000)
-    candidates.push(`Your collection is worth over $${(spending.totalSpentCents / 100).toFixed(0)} at regular prices`);
+    candidates.push(`Your library comes to $${(spending.totalSpentCents / 100).toFixed(0)} at today's prices`);
 
   return candidates.length
     ? candidates[Math.floor((seed ? unitFrom(seed) : Math.random()) * candidates.length)]

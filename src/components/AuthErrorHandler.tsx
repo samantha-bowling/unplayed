@@ -111,14 +111,14 @@ Browser: ${navigator.userAgent}
         </div>
         
         <div className="flex-1">
-          <h3 className="font-medium text-red-400 mb-1">Authentication Error</h3>
+          <h3 className="font-medium text-red-400 mb-1">Sign-in didn't work</h3>
           
           <p className="text-sm text-gray-300 mb-3">{message}</p>
           
           <div className="space-y-3 text-sm">
             {getTroubleshootingSteps().length > 0 && (
               <div className="mb-3">
-                <h4 className="text-xs text-gray-400 mb-1">Try these steps:</h4>
+                <h4 className="text-xs text-gray-400 mb-1">A few things that usually fix it:</h4>
                 <ul className="list-disc list-inside space-y-1 text-xs text-gray-400">
                   {getTroubleshootingSteps().map((step, i) => (
                     <li key={i}>{step}</li>
@@ -135,7 +135,7 @@ Browser: ${navigator.userAgent}
                 className="h-6 text-xs hover:bg-gray-800"
                 onClick={handleCopyErrorDetails}
               >
-                Copy details
+                COPY DETAILS FOR SUPPORT
               </Button>
             </div>
             
@@ -145,7 +145,7 @@ Browser: ${navigator.userAgent}
                 className="bg-unplayed-mint text-black hover:bg-unplayed-mint/80"
                 onClick={handleRetry}
               >
-                <RefreshCw className="mr-2 h-3 w-3" /> Try Again
+                <RefreshCw className="mr-2 h-3 w-3" /> TRY AGAIN
               </Button>
               
               {showHomeButton && (
@@ -155,7 +155,7 @@ Browser: ${navigator.userAgent}
                   className="border-gray-700"
                   onClick={() => navigate('/')}
                 >
-                  <Home className="mr-2 h-3 w-3" /> Return to Home
+                  <Home className="mr-2 h-3 w-3" /> BACK TO THE FRONT
                 </Button>
               )}
             </div>

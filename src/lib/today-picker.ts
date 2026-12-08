@@ -51,7 +51,8 @@ export const FILTER_GROUPS: FilterGroup[] = [
   {
     id: 'vibe',
     cap: 'VIBE',
-    opts: [['Atmospheric', 'ATMOSPHERIC'], ['Story Rich', 'STORY'], ['Funny', 'FUNNY'], ['Horror', 'SPOOKY'], ['Relaxing', 'RELAXING'], ['Cute', 'CUTE']],
+    // STORY and SPOOKY live in the moods (A STORY, SPOOKY) only, so one word never gives two counts.
+    opts: [['Atmospheric', 'ATMOSPHERIC'], ['Funny', 'FUNNY'], ['Relaxing', 'RELAXING'], ['Cute', 'CUTE']],
     test: hasTag,
   },
   {
@@ -230,15 +231,15 @@ export const SHUFFLE_QUIPS = [
   'Shuffling the cases…',
   'Keep your eye on the middle one…',
   'No peeking.',
-  'Consulting the backlog spirits…',
   'Dusting off the good stuff…',
-  'Spinning up the regret engine…',
   'Filtering out the 300-hour RPG. You\'re welcome.',
   'Checking which one you\'ve ignored longest…',
-  'Shuffling bytes and broken promises…',
-  'Rebooting your impulse control…',
-  'Defragmenting expectations…',
   'One of these is tonight. Maybe.',
+  'Cases are shuffled. My enthusiasm isn\'t.',
+  'Three cases. All dusty. Pick a favorite.',
+  'Hands where I can see them.',
+  'Last guy played his. Allegedly.',
+  'I\'ve done this a thousand times. Today too.',
 ] as const;
 
 /**

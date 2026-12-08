@@ -28,9 +28,9 @@ const AuthModal = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle className="text-center text-xl">Sign In to Unplayed</DialogTitle>
+          <DialogTitle className="text-center text-xl">Get a membership card</DialogTitle>
           <DialogDescription className="text-center text-muted-foreground">
-            Choose a provider to continue.
+            Pick Discord or Twitch for your account. Linking Steam comes next; that's what fills your shelves.
           </DialogDescription>
         </DialogHeader>
 
@@ -39,7 +39,7 @@ const AuthModal = ({
           <Button onClick={() => handleProviderLogin('twitch')}>Continue with Twitch</Button>
           
           <p className="text-xs text-gray-400 mt-2">
-            After signing in, you'll be able to link your Steam account to access your game library.
+            Already a member? Same buttons.
           </p>
         </div>
       </DialogContent>

@@ -34,7 +34,7 @@ describe('dust report', () => {
 
   it('suggests the two factors with the most room', () => {
     expect(howToImprove({ backlogConversionScore: 10, recencyScore: 22, sessionDepthScore: 12, diversityScore: 10 })).toBe(
-      'open one sealed game this week (conversion), and give one game a proper session (an hour or more) (session depth).',
+      'give one sealed game 30 minutes this week (opened), and give one game a proper session (an hour or more) (proper sessions).',
     );
   });
 

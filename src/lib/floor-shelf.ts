@@ -47,11 +47,11 @@ export function shelfAsLibrary(rows: ShelfRow[]): UserGame[] {
   }));
 }
 
-/** "412 members own it. 81% never opened it." */
+/** "412 members own it. 81% haven't played it." */
 export function ownersLine(row: Pick<ShelfRow, 'owners' | 'sealed'> | undefined): string | null {
   if (!row || row.owners <= 0) return null;
   const n = row.owners.toLocaleString('en-US');
-  if (row.sealed >= row.owners) return `${n} members own it. Not one of them has opened it.`;
+  if (row.sealed >= row.owners) return `${n} members own it. Not one of them has played it.`;
   const pct = Math.max(1, Math.round((100 * row.sealed) / row.owners));
-  return `${n} members own it. ${pct}% never opened it.`;
+  return `${n} members own it. ${pct}% haven't played it.`;
 }

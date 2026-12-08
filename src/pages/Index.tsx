@@ -25,7 +25,7 @@ const Index = () => {
   if (profileLoading && user) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <SteamLoader message="Loading your profile..." size="md" variant="secondary" />
+        <SteamLoader message="Pulling your file…" size="md" variant="secondary" />
       </div>
     );
   }
