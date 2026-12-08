@@ -179,6 +179,12 @@ const MODELS = {
   ladder: 'libraryladder',
   chandelier: 'chandelier1-lit',
   sconce: 'wallsconce-lit',
+  hearth: 'hearth',
+  // Sam's four busts, one each, at alternate aisle ends
+  marine: 'marinebust',
+  cube: 'companioncubebust',
+  gordon: 'gordonfreemanbust',
+  plumbob: 'plumbobbust',
 } as const;
 type ModelKey = keyof typeof MODELS;
 /** A model, flattened to one mesh in its own space, measured. */
@@ -417,6 +423,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   let glowBox: THREE.Mesh | null = null;
   let samClerk: ClerkController | null = null;
   const fires: THREE.Mesh[] = [];
+  const spinners: THREE.Group[] = [];
   let doorT = 0;
   let doorTarget = 0;
   let pocket: THREE.Group | null = null;
@@ -867,22 +874,18 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       g.rotation.y = (-s * Math.PI) / 2;
       hall.add(g);
       panel(g, len);
-      box(g, 2.6, 1.6, 0.5, marble, 0, 0.8, 0.1);
-      box(g, 1.3, 1.0, 0.52, sootM, 0, 0.5, 0.11);
-      fires.push(box(g, 0.9, 0.3, 0.2, fireM, 0, 0.25, 0.2), box(g, 0.7, 0.18, 0.18, emberM, 0, 0.3, 0.24));
-      box(g, 2.9, 0.12, 0.65, marble, 0, 1.66, 0.15);
-      framed(g, 1.6, 1.25, 2.95, -0.12);
+      // Sam's hearth (a marble stand-in until it lands), the fire inside it, a painting over the mantel
+      const stand = new THREE.Group();
+      g.add(stand);
+      box(stand, 2.6, 1.6, 0.5, marble, 0, 0.8, 0.1);
+      box(stand, 2.9, 0.12, 0.65, marble, 0, 1.66, 0.15);
+      box(g, 1.1, 0.9, 0.3, sootM, 0, 0.5, 0.02);
+      fires.push(box(g, 0.9, 0.3, 0.2, fireM, 0, 0.25, 0.12), box(g, 0.7, 0.18, 0.18, emberM, 0, 0.3, 0.16));
+      put(g, 'hearth', { w: 2.6, z: 0.24 }, stand);
+      framed(g, 1.6, 1.0, 3.55, -0.12);
       colliders.push(s < 0 ? [-6.9, -6.25, z - 1.5, z + 1.5] : [6.25, 6.9, z - 1.5, z + 1.5]);
     };
-    const painting = (s: -1 | 1, z: number, len: number) => {
-      const g = new THREE.Group();
-      g.position.set(s * 6.9, 0, z);
-      g.rotation.y = (-s * Math.PI) / 2;
-      hall.add(g);
-      panel(g, len);
-      framed(g, 2.1, 2.7, 2.6, -0.12);
-    };
-    const bustSpots: Put[] = [];
+    const bustSpots: Array<Put & { who: 'marine' | 'cube' | 'gordon' | 'plumbob' }> = [];
     let bayN = 0;
     const stackZ: number[] = [];
     ([-1, 1] as const).forEach((s) => {
@@ -904,13 +907,16 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         if (k % 2) windowBay(s, ZS - (k + 0.5) * PITCH, PITCH - 0.2);
         else wallRun(s, ZS - (k + 0.5) * PITCH, PITCH - 0.2, HI, bayN);
         pilaster(s, ZS - k * PITCH);
-        bustSpots.push({ x: s * (SX - 0.42), z: zs, ry: (-s * Math.PI) / 2 });
+        // Sam's busts, no repeats, with an empty aisle end between: the marine and the cube on the left,
+        // Gordon Freeman and the plumbob on the right, at the first and last stacks
+        const who = k === 0 ? (s < 0 ? 'marine' : 'gordon') : k === NST - 1 ? (s < 0 ? 'cube' : 'plumbob') : null;
+        if (who) bustSpots.push({ x: s * (SX - 0.42), z: zs, ry: (-s * Math.PI) / 2, who });
         sconces.push({ h: 0.5, x: s * 1.88, y: 2.85, z: zs, ry: (-s * Math.PI) / 2 });
       }
       for (let k = 0; k < bb; k++) {
         const z = ZB - (k + 0.5) * bl2;
         bayN++;
-        if (k === 0) (s < 0 ? fireplace : painting)(s, z, bl2 - 0.2);
+        if (k === 0) fireplace(s, z, bl2 - 0.2); // a fireplace each side (Sam's hearth)
         else wallRun(s, z, bl2 - 0.2, LO, bayN);
         if (k === 1) windowBay(s, z, bl2 - 0.2);
         else wallRun(s, z, bl2 - 0.2, HI, bayN);
@@ -926,7 +932,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     makeCase({ x: 0, y: HI, z: END + 0.21, len: 2.2, h: ROWS * RH, rows: ROWS, bay: BACKBAY, side: 0, kind: 'back', ord: 2 });
     box(hall, 2.2, 0.75, 0.06, woodM, 0, 4.57, END + 0.1);
 
-    // busts at every aisle end (marble stand-ins until Sam's busts arrive: archetypes, no one real)
+    // the busts, each on a plinth facing the middle aisle (a plain marble head stands in until each one lands)
     bustSpots.forEach((b) => {
       const g = new THREE.Group();
       g.position.set(b.x!, 0, b.z!);
@@ -935,17 +941,28 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       box(g, 0.6, 1.3, 0.6, plinthM, 0, 0.65, 0);
       box(g, 0.74, 0.08, 0.74, plinthM, 0, 1.34, 0);
       box(g, 0.7, 0.08, 0.7, gold, 0, 0.04, 0);
+      const stand = new THREE.Group();
+      g.add(stand);
       const torso = new THREE.Mesh(torsoGeo, marble);
       torso.scale.set(1, 0.75, 0.6);
       torso.position.y = 1.38;
-      g.add(torso);
+      stand.add(torso);
       const neck = new THREE.Mesh(neckGeo, marble);
       neck.position.y = 1.66;
-      g.add(neck);
+      stand.add(neck);
       const head = new THREE.Mesh(headGeo, marble);
       head.scale.set(0.9, 1.15, 1);
       head.position.y = 1.86;
-      g.add(head);
+      stand.add(head);
+      const top = 1.38;
+      if (b.who === 'plumbob') {
+        // it hovers and turns, the way it does over a head
+        const hover = new THREE.Group();
+        hover.position.y = top + 0.14;
+        g.add(hover);
+        put(hover, 'plumbob', { h: 0.7 }, stand);
+        spinners.push(hover);
+      } else put(g, b.who, { h: b.who === 'cube' ? 0.55 : 0.85, y: top }, stand);
     });
 
     // ---- the books: shelf places in order, bay by bay, a new shelf for each new section ----
@@ -1726,6 +1743,10 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
               .catch(() => {}),
           );
       }
+      spinners.forEach((g, k) => {
+        g.rotation.y = t * 0.8 + k;
+        g.position.y = 1.52 + Math.sin(t * 1.6 + k) * 0.04;
+      });
       if (fires.length) fires.forEach((f, k) => (f.scale.y = (k ? 0.18 : 0.3) * (0.85 + Math.sin(t * 9 + k * 2) * 0.12 + Math.sin(t * 23) * 0.05)));
       if (glowBox?.visible) (glowBox.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(t * 5) * 0.3;
       if (spine) (spine.material as THREE.MeshBasicMaterial).color.setHex(Math.sin(t * 4) > 0 ? 0xffd36a : 0xffe7a0);
