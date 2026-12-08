@@ -58,7 +58,7 @@ export function parseMinimumRequirements(pcRequirements: unknown): MinRequiremen
     let value = clean(m[2]).replace(/^[:\s]+/, "");
     const key = KEYS.find(([, re]) => re.test(label))?.[0];
     if (!key || !value || out[key]) continue;
-    if (key === "storage") value = value.replace(/\s*(of\s+)?(available|free)\s+(hard\s+drive\s+|disk\s+)?space\b\.?/i, "").trim();
+    if (key === "storage") value = value.replace(/\s*(of\s+)?((available|free)\s+)?(hard\s+drive\s+|hard\s+disk\s+|disk\s+|HDD?\s+)?space\b\.?/i, "").trim();
     out[key] = cut(value, MAX_VALUE);
   }
   if (Object.keys(out).length) return out;

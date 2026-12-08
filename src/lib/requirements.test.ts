@@ -51,3 +51,17 @@ describe('minimum requirements from Steam', () => {
     expect(parseMinimumRequirements(long).cpu?.length).toBe(80);
   });
 });
+
+describe('storage wording', () => {
+  it('drops the space phrasing, whatever the store calls it', () => {
+    for (const [raw, want] of [
+      ['75 GB available HD space', '75 GB'],
+      ['1 GB HD space', '1 GB'],
+      ['2 GB available space', '2 GB'],
+      ['500 MB of free hard drive space', '500 MB'],
+    ]) {
+      const r = parseMinimumRequirements({ minimum: `<strong>Minimum:</strong><ul><li><strong>Storage:</strong> ${raw}</li></ul>` });
+      expect(r.storage).toBe(want);
+    }
+  });
+});
