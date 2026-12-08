@@ -108,7 +108,7 @@ export interface Reception {
   setServing(n: number): void;
   /** A ticket hanging out of the dispenser (there's one to take). */
   setTicket(out: boolean): void;
-  /** Your intake form on its clipboard at the right end of the ledge (click it to read it again); null takes it away. */
+  /** Your member file on its clipboard at the right end of the ledge (click it to read it again); null takes it away. */
   setPaperwork(read: Readable | null): void;
   /** Set by the backroom: the bell, the ticket, a seat. */
   on?: (e: ReceptionEvent) => void;
@@ -896,7 +896,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         },
       });
 
-      // YOUR FILE: Bob's intake form on a clipboard, at the right end of the ledge once he's handed it over
+      // MEMBER FILE: Bob's paperwork on a clipboard, at the right end of the ledge once he's handed it over
       const clip = new THREE.Group();
       clip.position.set(winX1 - 0.32, 0.975, fz + 0.16);
       clip.rotation.y = -0.18;
@@ -913,7 +913,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       sheet.rotation.x = -Math.PI / 2;
       sheet.position.set(0, 0.0135, 0.01);
       clip.add(sheet);
-      const clipToy: Toy = { obj: clip, hit: { kind: 'note', label: 'Your file', lines: [] } };
+      const clipToy: Toy = { obj: clip, hit: { kind: 'note', label: 'Member file', lines: [] } };
       paperwork = (read) => {
         clip.visible = !!read;
         const at = heroToys.indexOf(clipToy);
@@ -923,7 +923,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         sheetMat?.dispose();
         sheetMat = lam(0xffffff, { map: canvasTexture(read.w, read.h, read.draw) });
         sheet.material = sheetMat;
-        clipToy.hit = { kind: 'note', label: 'Your file', lines: [], read };
+        clipToy.hit = { kind: 'note', label: 'Member file', lines: [], read };
         heroToys.push(clipToy);
       };
 

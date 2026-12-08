@@ -398,7 +398,7 @@ export function addBacklogToys(o: ToyOptions) {
     );
     void marquee;
     mesh(new THREE.BoxGeometry(0.8, 0.15, 0.04), lam(0x1b1c22), holder, 0, 2.1, 0.17);
-    // her front panel: a brass plate (the trait dials moved to Bob's intake form, where they're about you)
+    // her front panel: a brass plate (the trait dials moved to Bob's member file, where they're about you)
     const plate = canvasTexture(150, 96, (g, w, h) => {
       px(g, '#2a1218', 0, 0, w, h);
       px(g, '#9c7424', 8, 14, w - 16, h - 28);

@@ -3,11 +3,12 @@ import type { Readable } from '../engine/readable';
 import { px } from '../engine/textures';
 
 /**
- * YOUR FILE: the new-patient paperwork Bob slides under the glass when you take a number, like a doctor's
- * front desk. Your six Gaming DNA traits as shaded dials (the ones that used to sit on Madame Poussière's
- * cabinet), your archetype as the diagnosis. A clipboard, so it's drawn like the restroom's cleaning log.
+ * MEMBER FILE: the front-desk paperwork Bob slides under the glass when you take a number (the classic
+ * site's profile page has the same name). Your six Gaming DNA traits as shaded dials (the ones that used to
+ * sit on Madame Poussière's cabinet) and your archetype. A clipboard, so it's drawn like the restroom's
+ * cleaning log. No patient or medical wording (Sam, 2026-12-07).
  */
-export function intakeForm(dna: DNAProfile, ticket: number, date = new Date()): Readable {
+export function memberFile(dna: DNAProfile, ticket: number, date = new Date()): Readable {
   const W = 150;
   const H = 216;
   const ink = '#1b1c22';
@@ -31,7 +32,7 @@ export function intakeForm(dna: DNAProfile, ticket: number, date = new Date()): 
     g.fillText('THE BACKLOG · WALK-INS WELCOME', w / 2, 10);
     g.fillStyle = '#c2321e';
     g.font = 'bold 10px monospace';
-    g.fillText('NEW PATIENT INTAKE', w / 2, 28);
+    g.fillText('NEW MEMBER FILE', w / 2, 28);
     g.textAlign = 'left';
     // the details, in Bob's handwriting (blue)
     const field = (label: string, value: string, x: number, y: number, lineTo: number) => {
@@ -43,7 +44,7 @@ export function intakeForm(dna: DNAProfile, ticket: number, date = new Date()): 
       g.font = 'bold 7px monospace';
       g.fillText(value, x + g.measureText(label).width + 4, y - 0.5);
     };
-    field('PATIENT', 'YOU', 6, 42, 88);
+    field('MEMBER', 'YOU', 6, 42, 88);
     field('TICKET', String(ticket).padStart(2, '0'), 94, 42, 144);
     field('DATE', day, 6, 53, 88);
     // reason for visit: one box ticked for you
@@ -70,9 +71,9 @@ export function intakeForm(dna: DNAProfile, ticket: number, date = new Date()): 
     };
     box(8, 76, 'TOO MANY GAMES', true);
     box(82, 76, 'JUST BROWSING', false);
-    // symptoms: the six dials, shaded in
+    // Gaming DNA: the six dials, shaded in
     g.fillStyle = faint;
-    g.fillText('SYMPTOMS (SHADED BY STAFF)', 6, 90);
+    g.fillText('YOUR GAMING DNA (SHADED BY STAFF)', 6, 90);
     dna.dimensions.slice(0, 6).forEach((d, i) => {
       const cx = 26 + (i % 3) * 49;
       const cy = 103 + Math.floor(i / 3) * 35;
@@ -98,18 +99,18 @@ export function intakeForm(dna: DNAProfile, ticket: number, date = new Date()): 
       g.fillText(`${Math.round(d.score)}%`, cx, cy + 23);
       g.textAlign = 'left';
     });
-    // diagnosis and the rest of the form
+    // archetype and the rest of the form
     px(g, '#b8b4a6', 6, 165, w - 12, 1);
     g.fillStyle = faint;
     g.font = '6px monospace';
-    g.fillText('DIAGNOSIS', 6, 176);
+    g.fillText('ARCHETYPE', 6, 176);
     g.fillStyle = blue;
     g.font = 'bold 7px monospace';
     words(dna.archetype, 26).slice(0, 2).forEach((l, i) => g.fillText(l, 46, 176 + i * 8));
-    field('ALLERGIES', 'FINISHING THINGS', 6, 196, 144);
+    field('KNOWN ISSUES', 'FINISHING THINGS', 6, 196, 144);
     g.fillStyle = faint;
     g.font = '5px monospace';
     g.fillText('PLEASE HAVE A SEAT. YOU WILL BE CALLED.', 6, 210);
   };
-  return { title: 'Your file', w: W, h: H, draw };
+  return { title: 'Member file', w: W, h: H, draw };
 }

@@ -18,7 +18,7 @@ export interface Readable {
 type HandListener = (read: Readable) => void;
 const handListeners = new Set<HandListener>();
 
-/** Someone hands you paper to read (Bob's intake form): the store UI opens it like a picked-up note. */
+/** Someone hands you paper to read (Bob's member file): the store UI opens it like a picked-up note. */
 export function handOver(read: Readable) {
   handListeners.forEach((l) => l(read));
 }

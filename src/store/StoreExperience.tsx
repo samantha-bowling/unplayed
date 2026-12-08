@@ -240,7 +240,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const say = useCallback((lines: string[], who: Speaker = 'sam') => setSpeech((s) => ({ lines, nonce: s.nonce + 1, who })), []);
   // Bob, Madame Poussière (and SAM, when she's in the back) speak from their scenes through the same bubble
   useEffect(() => onSpeech((lines, who) => say(lines, who)), [say]);
-  // paper handed to you in a scene (Bob's intake form) opens like a picked-up note
+  // paper handed to you in a scene (Bob's member file) opens like a picked-up note
   useEffect(
     () =>
       onHandOver((read) => {

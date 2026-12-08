@@ -12,7 +12,7 @@ import type { LibraryStats } from '../lib/libraryStats';
 import { speak } from '../engine/speech';
 import { handOver } from '../engine/readable';
 import { buildMembership } from '../lib/membership';
-import { intakeForm } from './intakeForm';
+import { memberFile } from './memberFile';
 import { buildHall, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, type HallHit, type HallStage } from './hall';
 
 /**
@@ -199,7 +199,7 @@ export function createBackroom(deps: BackroomDeps) {
   let youRoom = 0;
   let greeted = true; // said his line since he last turned up
   let bobSeated = false; // at the reception desk, in the chair
-  // your Gaming DNA, for the intake form Bob hands you with your ticket
+  // your Gaming DNA, for the member file Bob hands you with your ticket
   const dna = buildMembership(inventory, {}).dna;
   const ensureBob = () => (bob ??= createClerk(undefined, { url: BOB_MODEL_URL, idle: 'neutral-idle', standIn: false }));
   // Bob only ever appears where you aren't looking: a newly placed Bob stays hidden until his model
@@ -383,7 +383,7 @@ export function createBackroom(deps: BackroomDeps) {
       desk = 'serving';
       queueT = -0.5; // a beat for the window to slide open
       // the paperwork, like any front desk: it comes under the glass, and stays on the ledge to read again
-      const file = intakeForm(dna, YOUR_NUMBER);
+      const file = memberFile(dna, YOUR_NUMBER);
       stage?.reception.setPaperwork(file);
       handOver(file);
       bobSays(pick(["Seven! Fill these out while you wait. It's mostly about you.", 'Seven! Paperwork. My favourite part.', "Seven! Here's your file. Pen's attached. Pen's not attached."]));
