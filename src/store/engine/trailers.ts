@@ -13,19 +13,33 @@ export interface Trailer {
   thumbnail: string | null;
 }
 
-const lists = new Map<number, Promise<Trailer[]>>();
+// null: we couldn't ask (offline, a blip); not kept, so the next ask tries again
+const lists = new Map<number, Promise<Trailer[] | null>>();
 
-/** A game's trailers (Steam's highlighted one first); [] when it has none or we can't reach them. */
-export function trailersFor(appId: number): Promise<Trailer[]> {
+function lookUp(appId: number): Promise<Trailer[] | null> {
   let p = lists.get(appId);
   if (!p) {
     p = supabase.functions
       .invoke('steam-trailers', { body: { appId } })
-      .then(({ data, error }) => (error || !Array.isArray(data?.trailers) ? [] : (data.trailers as Trailer[])))
-      .catch(() => []);
+      .then(({ data, error }) => (error ? null : Array.isArray(data?.trailers) ? (data.trailers as Trailer[]) : []))
+      .catch(() => null)
+      .then((list) => {
+        if (list === null) lists.delete(appId);
+        return list;
+      });
     lists.set(appId, p);
   }
   return p;
+}
+
+/** A game's trailers (Steam's highlighted one first); [] when it has none or we can't reach them. */
+export function trailersFor(appId: number): Promise<Trailer[]> {
+  return lookUp(appId).then((list) => list ?? []);
+}
+
+/** How many trailers a game has: 0 when Steam has none, null when we couldn't find out. */
+export function trailerCount(appId: number): Promise<number | null> {
+  return lookUp(appId).then((list) => (list === null ? null : list.length));
 }
 
 // the light build: no alternate audio, subtitles or DRM, none of which a muted TV needs
