@@ -7,6 +7,8 @@ import { useProfile } from '@/hooks/use-profile';
 import { useMyMembership, useCardSnapshot } from '@/hooks/use-card-snapshot';
 import { useCardImage } from '@/hooks/use-card-image';
 import { memberShareUrl } from '@/lib/member-link';
+import { FEATURE_FLAGS } from '@/lib/feature-flags';
+import { StoreVisitorsPanel } from './StoreVisitorsPanel';
 import { useStoreVisit } from '@/hooks/use-store-visit';
 import { useUserMetrics } from '@/hooks/use-user-metrics';
 import { useMetricsRefresh } from '@/hooks/useMetricsRefresh';
@@ -118,6 +120,7 @@ export default function ClassicMember() {
           </TabPanel>
           <AccountPanel steamLinked={!!profile.steam_id} />
         </div>
+        {FEATURE_FLAGS.VISIT_STORES && <StoreVisitorsPanel />}
       </main>
     </div>
   );

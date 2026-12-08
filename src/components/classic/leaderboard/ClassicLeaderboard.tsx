@@ -5,6 +5,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
 import { useLeaderboardData, type LeaderboardEntry } from '@/hooks/use-leaderboard-data';
 import { pageWindow } from '@/lib/library-shelf';
+import { canWalkIn, usePublicMembers } from '@/hooks/use-visitor-store';
+import { visitStorePath } from '@/lib/visit-store';
 import {
   BOARDS,
   DEFAULT_PAGE_SIZE,
@@ -102,6 +104,11 @@ function BoardBody({ board }: { board: Board }) {
   const onPage = !!user && rows.some((r) => r.user_id === user.id);
   const cols = dust ? 4 : 3;
   const scoreColor = dust ? 'text-[#EF5DFF]' : 'text-unplayed-mint';
+  const walkIn = canWalkIn();
+  const { data: publicIds } = usePublicMembers(
+    rows.filter((r) => !r.is_anonymous && r.user_id && r.user_id !== user?.id).map((r) => r.user_id as string),
+    walkIn,
+  );
 
   useEffect(() => {
     if (error) toast.error("Couldn't load the board", { description: 'Try REFRESH in a moment.' });
@@ -173,9 +180,16 @@ function BoardBody({ board }: { board: Board }) {
                   <td className={`border-b-2 border-dotted border-[#2E352F] px-1.5 py-2.5 font-pixel text-[11px] md:px-2.5 md:text-[13px] ${you ? '' : 'text-unplayed-amber'}`}>{rank(r, i)}</td>
                   <td className="truncate border-b-2 border-dotted border-[#2E352F] px-1.5 py-2.5 font-bold md:px-2.5">
                     {linked && !you ? (
-                      <button onClick={() => navigate(`/u/${r.user_id}`)} className="max-w-full truncate text-left hover:text-unplayed-amber" aria-label={`View ${name}'s member file`}>
-                        {name}
-                      </button>
+                      <span className="flex min-w-0 items-baseline gap-2">
+                        <button onClick={() => navigate(`/u/${r.user_id}`)} className="min-w-0 truncate text-left hover:text-unplayed-amber" aria-label={`View ${name}'s member file`}>
+                          {name}
+                        </button>
+                        {walkIn && publicIds?.has(r.user_id as string) && (
+                          <Link to={visitStorePath(r.user_id as string)} className="shrink-0 font-pixel text-[8px] text-unplayed-mint hover:text-unplayed-amber" aria-label={`Walk into ${name}'s store`}>
+                            STORE ▸
+                          </Link>
+                        )}
+                      </span>
                     ) : (
                       <>
                         {name}
