@@ -2,18 +2,22 @@
 
 Board `MemberLinks` (option A for member pages). Code: `src/lib/share-card.ts` (the share address,
 tested in `share-card.test.ts`), `src/lib/card-image.ts` + `src/hooks/use-card-image.ts` (the picture),
-`share/deno.ts` (the share address, on Deno Deploy), `FEATURE_FLAGS.SHARE_CARDS` (off until step 7).
+`share/` (the share address: a Vercel edge function, `share/api/card.ts` + `share/vercel.json`), `FEATURE_FLAGS.SHARE_CARDS` (off until step 7).
 
 **Status (2026-12-08):** steps 1-5 ran (step 3 in its owner-bound form below; Sam's picture saved,
 80 KB, owner = her id). Netlify was tried first for step 6 and refused the subdomain: Lovable keeps
 unplayed.wtf's DNS on Netlify DNS under its own team, so no other Netlify team can add
-`card.unplayed.wtf`. The share address moved to Deno Deploy (free plan: custom domains, 1M requests/month).
+`card.unplayed.wtf`. Deno Deploy was next, but Deno announced on 2026-10-09 that Deploy shuts down
+six months later (the team joined Cloudflare). Cloudflare Workers need the domain's DNS on Cloudflare.
+So the share address runs on Vercel's free Hobby plan (custom domains by CNAME, 1M edge requests a
+month; Hobby is for personal, non-commercial use, which Unplayed is today: if it ever makes money,
+move to Pro or another host).
 
 How it fits together:
 - A member's browser draws their card as a 1200×630 picture whenever their saved public card changes
   and uploads it to the public `cards` bucket as `<their id>.jpg`. Going private deletes it; so does
   deleting the account (delete-account function).
-- `card.unplayed.wtf/u/<id>` is a small Deno Deploy app (`share/deno.ts`). It reads `v_public_profiles` with the public
+- `card.unplayed.wtf/u/<id>` is a Vercel edge function (`share/api/card.ts`; `share/vercel.json` sends every path to it). It reads `v_public_profiles` with the public
   key (public files only), answers chat apps with the member's name, words and picture, and sends
   people straight on to `unplayed.wtf/u/<id>`. Private, missing or a hiccup: the site-wide card.
 - SHARE and COPY LINK hand out the card.unplayed.wtf address once `SHARE_CARDS` is on.
@@ -103,19 +107,19 @@ Expect a row named `<your id>.jpg` with your id as `owner_id`. Open
 `https://gwmygthanyycveyqqspr.supabase.co/storage/v1/object/public/cards/<your id>.jpg` to see it.
 Other members' pictures appear as they open their own Member file.
 
-## 6. The share address (Deno Deploy, free)
+## 6. The share address (Vercel, free)
 
-1. console.deno.com → sign in with GitHub → **New app** → pick **samantha-bowling/unplayed**.
-   Entrypoint: `share/deno.ts`. No build command, no install step. Production branch: `main`.
-   Deploy. You get an address like `unplayed-cards.<your-org>.deno.net`.
+1. vercel.com → sign up with GitHub (Hobby) → **Add New → Project → Import samantha-bowling/unplayed**.
+   Before deploying: **Root Directory: `share`**, Framework Preset: **Other**, leave build and output
+   settings empty (they come from `share/vercel.json`). Deploy. You get an address like
+   `unplayed-card.vercel.app`.
 2. Open `https://<that address>/u/<your id>`: you should land on your member page.
-3. In the app's **Settings → Domains**, add `card.unplayed.wtf` and choose the **CNAME** method. It
-   shows two CNAME records (one for the domain, one `_acme-challenge` for the certificate).
+3. In the project: **Settings → Domains → Add** `card.unplayed.wtf`. Vercel shows one CNAME record
+   (name `card`, value like `cname.vercel-dns.com` or a project-specific one); use exactly what it shows.
+   If it also asks for a TXT record to verify, add that too.
 4. In Lovable: **Workspace settings → Workspace domains → unplayed.wtf → Configure → DNS records**,
-   add both CNAMEs exactly as Deno shows them (name `card` and name `_acme-challenge.card`). Nothing
-   else changes.
-5. Back in Deno, verify the domain and provision the certificate (Let's Encrypt; minutes, sometimes
-   up to an hour).
+   add the record(s) exactly as Vercel shows them. Nothing else changes.
+5. Back in Vercel, wait for the domain to show as valid and for the certificate (minutes).
 6. Check what chat apps will see:
 
 ```sh
@@ -130,13 +134,13 @@ Expect your name in the title and the `cards/<id>.jpg?v=…` picture. A link pre
 A one-line PR turns on `SHARE_CARDS`: from then on SHARE and COPY LINK hand out the
 card.unplayed.wtf address.
 
-Deno Deploy redeploys on every push to `main`; the app is one small file, so that's quick and free.
+Vercel redeploys on pushes to `main` (no build, so it's quick). To skip deploys when `share/` hasn't changed: Settings → Git → Ignored Build Step → "Only build if there are changes in a folder".
 
 ## Undo
 
 - Turn `SHARE_CARDS` off: share buttons go back to unplayed.wtf links (the share address keeps working
   for links already sent).
-- Remove the two `card` DNS records in Lovable and delete the Deno Deploy app.
+- Remove the `card` DNS record(s) in Lovable and delete the Vercel project.
 - Database:
 
 ```sql
