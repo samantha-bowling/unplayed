@@ -2619,6 +2619,8 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
 
   type Ask = { slot: Slot; kind: 'near' | 'far'; path?: THREE.Vector3[]; seg: number; u: number; done: boolean; follow: boolean; wait?: number };
   let ask: Ask | null = null;
+  // how far you stood from the lit box once SAM was done steering (or you took over); null until then
+  let askReach: number | null = null;
 
   let samYaw = SAM_FACING;
   // ---- SAM's rounds: every minute or two she leaves the counter, does one small thing somewhere
@@ -2884,6 +2886,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     settleLook();
     zoomT = 1;
     light(slot);
+    askReach = null;
     opts.onView?.('ask');
     // Near = the aisle facing the counter, close to the front: SAM can just point.
     if (Math.abs(slot.aisleX - 2.4) < 0.01 && slot.pos.z > Z0 - 2.2) {
@@ -2907,9 +2910,20 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     return 'far';
   };
 
+  // the game SAM walked you to stops glowing once you're done with it: put back, or left behind
+  const dropAsk = () => {
+    if (!ask) return;
+    ask = null;
+    askReach = null;
+    clerk.pointAt(null);
+    unlight();
+  };
+
   const spotlight = (item: StoreItem | null) => {
     if (!item) {
-      if (!ask) unlight();
+      // putting a box back clears the glow, including one SAM led you to (it used to stay lit)
+      if (ask) dropAsk();
+      else unlight();
       return;
     }
     const slot = slots.get(item.appId);
@@ -3154,6 +3168,16 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
           settleLook();
         }
       }
+      // walked off (or took over mid-walk and went elsewhere): the lit box and its marker go out. Measured
+      // from where you stood once SAM stopped steering, so the near case (pointing from the counter) stays lit
+      if (ask && hl.visible) {
+        const settled = !ask.follow || (ask.done && !(ask.wait !== undefined && ask.wait > 0) && pos.distanceToSquared(tPos) < 0.04);
+        if (settled) {
+          const d = Math.hypot(pos.x - featuredPos.x, pos.z - featuredPos.z);
+          if (askReach === null) askReach = d;
+          else if (d > Math.max(askReach, 1.5) + LEAVE_LIT) dropAsk();
+        }
+      }
       if (hl.visible) {
         const pulse = 0.5 + 0.5 * Math.sin(t * 6);
         (hl.material as THREE.MeshBasicMaterial).opacity = 0.25 + pulse * 0.35;
@@ -3226,6 +3250,9 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     },
   };
 }
+
+/** How much further (m) than where you ended up you can wander from a game SAM walked you to before it stops glowing. */
+const LEAVE_LIT = 1.5;
 
 /** Invented posters for empty walls (no real game art). */
 function inventedPosters(): THREE.CanvasTexture[] {
