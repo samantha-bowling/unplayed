@@ -3,7 +3,7 @@
  *
  * Chat apps read a page's tags without running its code, and unplayed.wtf is a static app, so every
  * /u/<id> link used to show the same site-wide card. The share address (card.unplayed.wtf, a small
- * Netlify edge function in share/) answers those links instead: it looks the member up in
+ * Deno Deploy app, share/deno.ts) answers those links instead: it looks the member up in
  * v_public_profiles (public files only), and replies with their name, words and card image, plus an
  * instant redirect to the real page for people.
  *
