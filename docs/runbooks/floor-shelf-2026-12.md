@@ -3,6 +3,7 @@
 The signed-out front page now has the real Tonight's Pick (board *FrontPicker*, option B): the same picker members get, drawing from **the floor's shelf**, the games members own most and have opened least. A signed-out visitor can't read `user_games`, so the shelf is worked out by the database and handed out as game facts and counts only, never who owns what.
 
 - A game shows only when **5 or more members** own it.
+- It needs a **Metacritic score** (a reviewed release). Steam drops freebies into libraries with other games (Half-Life Deathmatch: Source, Team Fortress Classic, ARK: Survival Of The Fittest, beta branches like Starbound - Unstable); they topped the first preview and sell nothing.
 - Counted the way every number is: not hidden, still in the Steam library, not an extra or software (`public.is_not_a_game`), already released.
 - "Sealed" = under 30 minutes played.
 - The top **300** by how many members still have it sealed.
@@ -14,6 +15,8 @@ Until step 3 runs, the page shows the sample shelf (made-up games) instead.
 Run each block in the Supabase SQL Editor, one at a time.
 
 ## 1. Preview (read-only)
+
+(First run, 2026-12-07, before the Metacritic rule: the top 20 was mostly bundled freebies.)
 
 The top 20, as the refresh will work them out. Skim it for anything that isn't a game (software or an extra the rules missed). It takes a few seconds.
 
@@ -31,17 +34,19 @@ from (
     having count(*) >= 5
        and count(*) filter (where coalesce(ug.playtime_minutes, 0) < 30) > 0
   ), candidates as (
-    select * from per_game
-    order by sealed desc, owners desc, game_id
+    select p.owners, p.sealed, g.id, g.name, g.genres, g.tags, g.release_date, g.metacritic_score, g.header_image, g.library_capsule
+    from per_game p
+    join public.games g on g.id = p.game_id
+    where g.metacritic_score is not null
+    order by p.sealed desc, p.owners desc, g.id
     limit 1000
   )
-  select g.id::bigint, g.name::text, g.genres, g.tags, g.release_date::date, g.metacritic_score::integer,
-         g.header_image::text, g.library_capsule::text, c.owners, c.sealed
+  select c.id::bigint, c.name::text, c.genres, c.tags, c.release_date::date, c.metacritic_score::integer,
+         c.header_image::text, c.library_capsule::text, c.owners, c.sealed
   from candidates c
-  join public.games g on g.id = c.game_id
-  where not public.is_not_a_game(g.name, g.tags)
-    and (g.release_date is null or g.release_date::date <= current_date)
-  order by c.sealed desc, c.owners desc, g.id
+  where not public.is_not_a_game(c.name, c.tags)
+    and (c.release_date is null or c.release_date::date <= current_date)
+  order by c.sealed desc, c.owners desc, c.id
   limit 20
 ) s;
 ```
@@ -66,8 +71,9 @@ create table if not exists public.floor_shelf (
 alter table public.floor_shelf enable row level security;
 revoke all on table public.floor_shelf from anon, authenticated;
 
--- Rebuilds the shelf: games owned by 5+ members (not hidden, still in the library), the 1,000 with the
--- most members still sealed (under 30 minutes), then extras/software and unreleased games out, top 300.
+-- Rebuilds the shelf: games owned by 5+ members (not hidden, still in the library) that have a Metacritic
+-- score (a reviewed release: keeps out the freebies bundled with other games), the 1,000 with the most
+-- members still sealed (under 30 minutes), then extras/software and unreleased games out, top 300.
 create or replace function public.refresh_floor_shelf()
 returns integer
 language plpgsql
@@ -90,17 +96,19 @@ begin
     having count(*) >= 5
        and count(*) filter (where coalesce(ug.playtime_minutes, 0) < 30) > 0
   ), candidates as (
-    select * from per_game
-    order by sealed desc, owners desc, game_id
+    select p.owners, p.sealed, g.id, g.name, g.genres, g.tags, g.release_date, g.metacritic_score, g.header_image, g.library_capsule
+    from per_game p
+    join public.games g on g.id = p.game_id
+    where g.metacritic_score is not null
+    order by p.sealed desc, p.owners desc, g.id
     limit 1000
   )
-  select g.id::bigint, g.name::text, g.genres, g.tags, g.release_date::date, g.metacritic_score::integer,
-         g.header_image::text, g.library_capsule::text, c.owners, c.sealed
+  select c.id::bigint, c.name::text, c.genres, c.tags, c.release_date::date, c.metacritic_score::integer,
+         c.header_image::text, c.library_capsule::text, c.owners, c.sealed
   from candidates c
-  join public.games g on g.id = c.game_id
-  where not public.is_not_a_game(g.name, g.tags)
-    and (g.release_date is null or g.release_date::date <= current_date)
-  order by c.sealed desc, c.owners desc, g.id
+  where not public.is_not_a_game(c.name, c.tags)
+    and (c.release_date is null or c.release_date::date <= current_date)
+  order by c.sealed desc, c.owners desc, c.id
   limit 300;
   get diagnostics n = row_count;
   return n;
