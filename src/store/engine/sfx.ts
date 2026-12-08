@@ -352,6 +352,8 @@ export const sfx = {
     tone(1975, 1.2, { type: 'sine', gain: 0.14 });
     tone(1975 * 2.4, 0.4, { type: 'sine', gain: 0.03 });
   },
+  /** A constellation found in the coin-op viewer: a soft rising shimmer. */
+  twinkle: () => [1319, 1568, 1976, 2637].forEach((f, i) => tone(f, 0.5, { type: 'sine', gain: 0.07, at: i * 0.09 })),
   /** A coin down the slot. */
   coin: () => {
     tone(2600, 0.08, { type: 'triangle', gain: 0.08 });
