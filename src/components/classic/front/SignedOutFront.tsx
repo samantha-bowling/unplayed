@@ -7,6 +7,8 @@ import { demoLibrary } from '@/store/data/demo';
 import { pickPool, pickTonight, releaseYear, SHUFFLE_QUIPS } from '@/lib/today-picker';
 import { floorLine, type FloorTotals } from '@/lib/floor-totals';
 import StorefrontHero from './StorefrontHero';
+import TonightsPick, { type PickVisitor } from '../today/TonightsPick';
+import { MIN_SHELF, ownersLine, shelfAsLibrary, type ShelfRow } from '@/lib/floor-shelf';
 
 /**
  * The front page for everyone signed out (phones, computers, search engines and link previews): the
@@ -83,12 +85,18 @@ function Floor() {
   );
 }
 
+/**
+ * The sample shelf (board FrontPicker, A): the store's made-up demo stock, labelled. The fallback for the
+ * real picker when the floor's shelf isn't there (function missing, failed, or too few games). It plays one
+ * shuffle on its own the first time it scrolls into view (not with reduced motion), then it's yours.
+ */
 function SamplePick() {
   const pool = useMemo(() => pickPool(buildInventory(demoLibrary()), { whole: false, mood: null }), []);
   const [phase, setPhase] = useState<'sealed' | 'shuffling' | 'open'>('sealed');
   const [pick, setPick] = useState<StoreItem | null>(null);
   const [quip, setQuip] = useState<string>(SHUFFLE_QUIPS[0]);
   const timer = useRef<number>();
+  const box = useRef<HTMLElement>(null);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const shuffle = useCallback(() => {
@@ -106,66 +114,142 @@ function SamplePick() {
     );
   }, [pool, pick]);
 
+  // one shuffle on its own, the first time it's mostly on screen
+  const shuffled = useRef(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || reducedMotion() || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting || shuffled.current) return;
+        shuffled.current = true;
+        io.disconnect();
+        shuffle();
+      },
+      { threshold: 0.6 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shuffle]);
+
   const open = phase === 'open' && pick;
   const shuffling = phase === 'shuffling' && !reducedMotion();
   const year = pick ? releaseYear(pick.releaseDate) : null;
 
   return (
-    <Panel tab="TRY TONIGHT'S PICK" color="bg-unplayed-mint">
-      <span className="self-start bg-[#2E352F] px-2 py-1.5 font-pixel text-[8px] leading-none text-[#C9D1C9]">SAMPLE SHELF · MADE-UP GAMES</span>
-      <div aria-live="polite" className="flex justify-center gap-[var(--case-gap)] py-2 [--case-gap:12px] md:[--case-gap:14px]">
-        {[0, 1, 2].map((n) => {
-          const winner = open && n === 1;
-          return (
-            <div
-              key={n}
-              className="classic-case h-[110px] w-[78px] transition-opacity duration-300 md:h-[160px] md:w-[112px]"
-              style={{
-                opacity: open && !winner ? 0.35 : 1,
-                animation: shuffling ? `classic-shell-${n} ${SHUFFLE_MS}ms ease-in-out both` : undefined,
-                zIndex: n === 1 ? 2 : 1,
-              }}
-            >
-              <div className="classic-case-flip" style={{ transform: winner ? 'scale(1.1) rotateY(180deg)' : 'none' }}>
-                <div className="classic-case-face flex flex-col items-center justify-center gap-2 bg-[repeating-linear-gradient(0deg,#1C1F1C_0_7px,#222622_7px_14px)]">
-                  <span className="font-pixel text-2xl text-unplayed-pink [text-shadow:3px_3px_0_#000] md:text-3xl">?</span>
-                  <span className="font-pixel text-[7px] text-[#A8B2A8]">SEALED</span>
-                </div>
-                <div className="classic-case-face overflow-hidden [transform:rotateY(180deg)]" style={{ background: pick ? stripes(pick.appId) : '#1C1F1C' }}>
-                  {winner && (
-                    <span className="absolute inset-x-0 bottom-0 bg-unplayed-mint px-1 py-1 text-center font-vt text-sm leading-none text-[#0B0C0B] md:text-base">
-                      {pick!.title.toUpperCase()}
-                    </span>
-                  )}
+    <section
+      ref={box}
+      aria-labelledby="sample-h"
+      className="classic-panel flex flex-col gap-3 px-3.5 pb-4 pt-7 md:grid md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-x-10 md:gap-y-4 md:px-8 md:pb-7 md:pt-10"
+    >
+      <h2 id="sample-h" className="classic-tab bg-unplayed-mint text-[10px] md:text-xs">
+        TRY TONIGHT'S PICK
+      </h2>
+      <span className="self-start bg-[#2E352F] px-2 py-1.5 font-pixel text-[8px] leading-none text-[#C9D1C9] md:col-span-2 md:justify-self-start">SAMPLE SHELF · MADE-UP GAMES</span>
+      <div className="flex flex-col items-center gap-2">
+        <div aria-live="polite" className="flex justify-center gap-[var(--case-gap)] py-2 [--case-gap:12px] md:[--case-gap:16px]">
+          {[0, 1, 2].map((n) => {
+            const winner = open && n === 1;
+            return (
+              <div
+                key={n}
+                className="classic-case h-[110px] w-[78px] transition-opacity duration-300 md:h-[188px] md:w-[132px]"
+                style={{
+                  opacity: open && !winner ? 0.35 : 1,
+                  animation: shuffling ? `classic-shell-${n} ${SHUFFLE_MS}ms ease-in-out both` : undefined,
+                  zIndex: n === 1 ? 2 : 1,
+                }}
+              >
+                <div className="classic-case-flip" style={{ transform: winner ? 'scale(1.1) rotateY(180deg)' : 'none' }}>
+                  <div className="classic-case-face flex flex-col items-center justify-center gap-2 bg-[repeating-linear-gradient(0deg,#1C1F1C_0_7px,#222622_7px_14px)]">
+                    <span className="font-pixel text-2xl text-unplayed-pink [text-shadow:3px_3px_0_#000] md:text-4xl">?</span>
+                    <span className="font-pixel text-[7px] text-[#A8B2A8] md:text-[8px]">SEALED</span>
+                  </div>
+                  <div className="classic-case-face overflow-hidden [transform:rotateY(180deg)]" style={{ background: pick ? stripes(pick.appId) : '#1C1F1C' }}>
+                    {winner && (
+                      <span className="absolute inset-x-0 bottom-0 bg-unplayed-mint px-1 py-1 text-center font-vt text-sm leading-none text-[#0B0C0B] md:text-lg">
+                        {pick!.title.toUpperCase()}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
+        <p aria-live="polite" className="m-0 min-h-[20px] text-center text-sm font-bold italic text-unplayed-amber">
+          {phase === 'shuffling' ? quip : ''}
+        </p>
       </div>
-      <p aria-live="polite" className="m-0 min-h-[20px] text-center text-sm font-bold italic text-unplayed-amber">
-        {phase === 'shuffling' ? quip : ''}
-      </p>
       {open ? (
-        <div className="flex flex-col gap-2">
-          <p className="m-0 font-vt text-[30px] leading-[0.95] text-white [text-shadow:3px_3px_0_#000] md:text-[40px]">{pick!.title}</p>
-          <p className="m-0 text-sm text-[#C9D1C9]">{year ? `Out since ${year} and still in the wrap. Tonight's the night.` : "Still in the wrap. Tonight's the night."}</p>
-          <div className="grid grid-cols-[1fr_1.4fr] gap-2 pt-1">
-            <button onClick={shuffle} className="classic-btn justify-center bg-[#2E352F] px-2 text-sm !text-[#E8EDE8]">
+        <div className="flex flex-col gap-2.5 md:gap-3.5">
+          <p className="m-0 font-vt text-[30px] leading-[0.95] text-white [text-shadow:3px_3px_0_#000] md:text-[52px]">{pick!.title}</p>
+          <p className="m-0 text-sm text-[#C9D1C9] md:text-base">{year ? `Out since ${year} and still in the wrap. Tonight's the night.` : "Still in the wrap. Tonight's the night."}</p>
+          <div className="grid grid-cols-[1fr_1.4fr] gap-2 pt-1 md:flex md:gap-3.5">
+            <button onClick={shuffle} className="classic-btn justify-center bg-[#2E352F] px-2 text-sm !text-[#E8EDE8] md:px-5 md:text-[17px]">
               ↻ AGAIN
             </button>
-            <Link to="/auth" className="classic-btn justify-center bg-unplayed-mint px-2 text-sm text-[#0B0C0B]">
+            <Link to="/auth" className="classic-btn justify-center bg-unplayed-mint px-2 text-sm text-[#0B0C0B] md:px-5 md:text-[17px]">
               USE MY SHELF ▸
             </Link>
           </div>
+          <p className="m-0 text-xs text-[#A8B2A8]">Join, and it picks from your own Steam library.</p>
         </div>
       ) : (
-        <button onClick={shuffle} disabled={phase === 'shuffling'} className="classic-btn w-full justify-center bg-unplayed-pink text-base">
-          SHUFFLE &amp; OPEN ONE
-        </button>
+        <div className="flex flex-col gap-3">
+          <p className="m-0 hidden font-vt text-[52px] leading-[0.9] text-white [text-shadow:4px_4px_0_#000] md:block">Three cases. One tonight.</p>
+          <button onClick={shuffle} disabled={phase === 'shuffling'} className="classic-btn w-full justify-center bg-unplayed-pink text-base md:w-auto md:self-start">
+            SHUFFLE &amp; OPEN ONE
+          </button>
+        </div>
       )}
-    </Panel>
+    </section>
   );
+}
+
+/**
+ * Tonight's Pick on the front page (board FrontPicker, B): the members' picker, run on the floor's shelf,
+ * the games members own most and have opened least (public.get_floor_shelf). The sample shelf stands in
+ * while the function is missing or the shelf is thin.
+ */
+function FrontPick() {
+  const { data, isPending } = useQuery({
+    queryKey: ['floor-shelf'],
+    queryFn: async (): Promise<ShelfRow[]> => {
+      const { data, error } = await supabase.rpc('get_floor_shelf');
+      if (error) throw error;
+      return (data ?? []) as ShelfRow[];
+    },
+    staleTime: 60 * 60 * 1000,
+    retry: 1,
+  });
+  const rows = useMemo(() => data ?? [], [data]);
+  const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
+  const inv = useMemo(() => buildInventory(shelfAsLibrary(rows)), [rows]);
+  const visitor = useMemo<PickVisitor>(
+    () => ({
+      tab: "TRY TONIGHT'S PICK",
+      shelf: "THE FLOOR'S SHELF · REAL GAMES",
+      line: (i) => {
+        const y = releaseYear(i.releaseDate);
+        return [ownersLine(byId.get(i.appId)), y ? `Out since ${y}.` : null].filter(Boolean).join(' ');
+      },
+      pulled: (n, inMood) =>
+        `Pulled from the floor's shelf: ${n.toLocaleString()} ${n === 1 ? 'game' : 'games'}${inMood ? ' in the mood' : ''} members own and haven't opened. The covers stay sealed until one lands.`,
+      join: '/auth',
+    }),
+    [byId],
+  );
+
+  if (isPending) {
+    return (
+      <Panel tab="TRY TONIGHT'S PICK" color="bg-unplayed-mint" className="min-h-[300px] md:min-h-[400px]">
+        <p className="m-0 text-sm text-[#A8B2A8]">Stocking the shelf…</p>
+      </Panel>
+    );
+  }
+  if (inv.counted.length < MIN_SHELF) return <SamplePick />;
+  return <TonightsPick inv={inv} visitor={visitor} />;
 }
 
 const GETS: Array<[string, string]> = [
@@ -235,14 +319,14 @@ export default function SignedOutFront() {
     <div className="classic-page flex-grow">
       <main id="main-content">
         <StorefrontHero />
-        <div id="more" className="mx-auto flex max-w-[1100px] scroll-mt-6 flex-col gap-8 px-4 pb-16 pt-10 md:gap-11 md:px-8 md:pb-[72px] md:pt-12">
+        <div id="more" className="mx-auto flex max-w-[1240px] scroll-mt-6 flex-col gap-8 px-4 pb-16 pt-10 md:gap-11 md:px-8 md:pb-[72px] md:pt-12">
+          <FrontPick />
           <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-2 md:gap-10">
-            <Floor />
+            <div className="flex flex-col gap-8 md:gap-10">
+              <Floor />
+              <DustiestShelves />
+            </div>
             <WhatYouGet />
-          </div>
-          <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-2 md:gap-10">
-            <SamplePick />
-            <DustiestShelves />
           </div>
           <div className="md:hidden">
             <JoinButton />
