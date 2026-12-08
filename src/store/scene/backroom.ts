@@ -350,7 +350,7 @@ export function createBackroom(deps: BackroomDeps) {
     switch (desk) {
       case 'arriving':
       case 'sitting':
-        return bobSays(pick(['Coming. Coming.', 'One second. I have to sit down first. It’s a whole thing.']));
+        return bobSays(pick(['Coming! Coming.', 'One sec! Sitting down is a whole thing.']));
       case 'closed':
         desk = 'open';
         stage.reception.setWindow(true);
@@ -375,7 +375,7 @@ export function createBackroom(deps: BackroomDeps) {
     else if (e.type === 'ticket') {
       if (desk === 'regular') return deskBell(); // no ticket for regulars: he just buzzes you through
       if (hasTicket || desk === 'done') return;
-      if (desk === 'arriving' || desk === 'sitting') return bobSays('Hang on. Nobody’s at the desk yet.');
+      if (desk === 'arriving' || desk === 'sitting') return bobSays('Hang on! Nearly at the desk.');
       hasTicket = true;
       stage?.reception.setTicket(false);
       sfx.rustle();
@@ -386,7 +386,7 @@ export function createBackroom(deps: BackroomDeps) {
       const file = intakeForm(dna, YOUR_NUMBER);
       stage?.reception.setPaperwork(file);
       handOver(file);
-      bobSays(pick(['Seven. Fill these out while you wait.', "Seven. Paperwork. It's mostly about you.", 'Seven. Clipboard. Pen is attached. Pen is not attached.']));
+      bobSays(pick(["Seven! Fill these out while you wait. It's mostly about you.", 'Seven! Paperwork. My favourite part.', "Seven! Here's your file. Pen's attached. Pen's not attached."]));
     }
   }
   /** The reception routine, a step at a time. */
@@ -440,7 +440,7 @@ export function createBackroom(deps: BackroomDeps) {
         desk = 'open';
         rec.setTicket(true);
         sfx.blip();
-        bobSays(pick(['Take a number.', 'Welcome. Take a number. There is paperwork.']));
+        bobSays(pick(['Welcome! Take a number.', "Hi! Take a number. There's paperwork. Good paperwork."]));
       }
     } else if (desk === 'serving') {
       // the sign ticks up to you, a beat per number
@@ -638,10 +638,10 @@ export function createBackroom(deps: BackroomDeps) {
     window.setTimeout(
       () =>
         stage &&
-        desk === 'regular' &&
+        (desk === 'regular' || desk === 'closed') &&
         say(
           'bob',
-          pick(['Back again? Ring the bell.', 'You know the drill. Ring the bell or talk to me.', 'Reception is open. Unfortunately.']),
+          desk === 'closed' ? 'Take a number.' : pick(['Back again? Ring the bell.', 'You know the drill. Ring the bell or talk to me.', 'Reception is open. Unfortunately.']),
         ),
       1800,
     );
