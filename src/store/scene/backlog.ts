@@ -963,15 +963,24 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         ['RECEPTION (BOB)', 'DESK'],
         ['MADAME POUSSIÈRE', 'LOBBY'],
         ['LIBRARY ROTUNDA', 'CENTER'],
-        ...WHY_ROOMS.map((r, idx) => [r.name.toUpperCase().slice(0, 18), `${whyItems[idx].length}`] as [string, string]),
+        // each room by the numeral over its door in the Rotunda (and on its banner), not its game count
+        ...WHY_ROOMS.map((r, idx) => [r.name.toUpperCase(), roman(idx + 1)] as [string, string]),
         ['PLANETARIUM', 'BELOW'],
       ];
-      rows.slice(0, 9).forEach(([l, r], i) => {
-        const yy = 62 + i * 14.5;
+      rows.forEach(([l, r], i) => {
+        const yy = 60 + i * 13;
+        g.font = 'bold 9px monospace';
+        const room = i >= 3 && i < rows.length - 1;
+        // the number column: the room's numeral in gold, like over its door
+        const rw = g.measureText(r).width;
+        // full names, shrunk to fit beside it rather than cut off
+        let size = 9;
+        while (g.measureText(l).width > w - 28 - rw - 6 && size > 6) g.font = `bold ${(size -= 0.5)}px monospace`;
         g.fillStyle = i === 0 ? '#ffd866' : i === 1 ? '#a3f7bf' : i === rows.length - 1 ? '#5ac8fa' : '#f2efe6';
         g.fillText(l, 14, yy);
+        g.font = room ? 'bold 9px serif' : 'bold 9px monospace';
         g.textAlign = 'right';
-        g.fillStyle = '#b9b2a0';
+        g.fillStyle = room ? '#ffd866' : '#b9b2a0';
         g.fillText(r, w - 14, yy);
         g.textAlign = 'left';
       });

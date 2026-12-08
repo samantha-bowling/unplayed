@@ -398,38 +398,42 @@ export function addBacklogToys(o: ToyOptions) {
     );
     void marquee;
     mesh(new THREE.BoxGeometry(0.8, 0.15, 0.04), lam(0x1b1c22), holder, 0, 2.1, 0.17);
-    // her front panel: a brass plate (the trait dials moved to Bob's member file, where they're about you)
-    const plate = canvasTexture(150, 96, (g, w, h) => {
-      px(g, '#2a1218', 0, 0, w, h);
-      px(g, '#9c7424', 8, 14, w - 16, h - 28);
-      px(g, '#d9a73e', 10, 16, w - 20, h - 32);
-      px(g, '#e9c66a', 10, 16, w - 20, 3);
-      g.fillStyle = '#4a2c0c';
-      g.textAlign = 'center';
-      g.font = 'bold 13px serif';
-      g.fillText('ONE QUARTER', w / 2, 38);
-      g.fillText('ONE FUTURE', w / 2, 55);
-      g.font = 'bold 10px serif';
-      g.fillText('· NO REFUNDS ·', w / 2, 71);
-      [[14, 20], [w - 18, 20], [14, h - 24], [w - 18, h - 24]].forEach(([x, y]) => px(g, '#6a4a1a', x, y, 4, 4));
-    });
-    mesh(new THREE.PlaneGeometry(0.5, 0.32), lam(0xffffff, { map: plate }), holder, 0, 0.46, 0.53);
-    // the card it prints, in the slot
+    // her front panel is the cabinet model's own (Sam: no plate; the trait dials moved to Bob's member file)
+    // the card it prints, in the slot: portrait, like the fortune card it opens into (a little copy of its front)
     const card = mesh(
-      new THREE.PlaneGeometry(0.16, 0.1),
+      new THREE.PlaneGeometry(0.1, 0.16),
       lam(0xffffff, {
-        map: canvasTexture(64, 40, (g, w, h) => {
+        map: canvasTexture(50, 80, (g, w, h) => {
           px(g, '#f2eedd', 0, 0, w, h);
-          g.fillStyle = '#1b1c22';
-          g.font = 'bold 6px monospace';
-          g.fillText('YOU ARE', 4, 10);
-          g.font = 'bold 7px monospace';
+          // the fortune card's black rules, top and bottom, and a thin frame
+          px(g, '#1b1c17', 2, 2, w - 4, 2);
+          px(g, '#1b1c17', 2, h - 4, w - 4, 2);
+          px(g, '#1b1c17', 2, 2, 1, h - 4);
+          px(g, '#1b1c17', w - 3, 2, 1, h - 4);
+          g.fillStyle = '#1b1c17';
+          g.textAlign = 'center';
+          g.font = 'bold 5px serif';
+          g.fillText('MADAME', w / 2, 11);
+          g.font = 'bold 6px serif';
+          g.fillText('POUSSIÈRE', w / 2, 18);
+          // a little medallion where the card's zodiac ring sits
+          g.strokeStyle = '#1b1c17';
+          g.lineWidth = 1;
+          g.beginPath();
+          g.arc(w / 2, 32, 9, 0, Math.PI * 2);
+          g.stroke();
+          g.beginPath();
+          g.arc(w / 2, 32, 5.5, 0, Math.PI * 2);
+          g.stroke();
+          px(g, '#1b1c17', w / 2 - 1, 31, 2, 2);
+          g.font = 'bold 5px monospace';
+          g.fillText('YOU ARE', w / 2, 49);
           dna.archetype.toUpperCase().split(' ').reduce<string[]>((ls, wd) => {
             const last = ls[ls.length - 1];
-            if (last && (last + ' ' + wd).length <= 12) ls[ls.length - 1] = last + ' ' + wd;
+            if (last && (last + ' ' + wd).length <= 9) ls[ls.length - 1] = last + ' ' + wd;
             else ls.push(wd);
             return ls;
-          }, []).slice(0, 3).forEach((l, i) => g.fillText(l, 4, 20 + i * 8));
+          }, []).slice(0, 3).forEach((l, i) => g.fillText(l, w / 2, 57 + i * 6));
         }),
       }),
       holder,
@@ -494,7 +498,7 @@ export function addBacklogToys(o: ToyOptions) {
             sfx.printer(6);
           }
           const p = Math.min(1, (spin - 4.2) / 1.1);
-          card.position.set(cardHome.x, cardHome.y + 0.09 * (1 - p), cardHome.z + 0.01);
+          card.position.set(cardHome.x, cardHome.y + 0.15 * (1 - p), cardHome.z + 0.01);
         }
         if (spin > 5.4) {
           phase = 'ready';
