@@ -49,6 +49,8 @@ export interface BackroomDeps {
   stats: LibraryStats;
   /** You've moved between the hall and the Backlog (the jump bar shows that area's stops). */
   onArea?: (area: BackArea) => void;
+  /** False while the Backlog rooms are still being built: the EMERGENCY EXIT doesn't open. Default true. */
+  backlogOpen?: boolean;
 }
 
 /** Where you are back here, for the jump bar. */
@@ -235,7 +237,7 @@ export function createBackroom(deps: BackroomDeps) {
   let bobSeated = false; // at the reception desk, in the chair
   // your Gaming DNA, for the member file Bob hands you with your ticket
   const dna = buildMembership(inventory, {}).dna;
-  const ensureBob = () => (bob ??= createClerk(undefined, { url: BOB_MODEL_URL, idle: 'neutral-idle', standIn: false }));
+  const ensureBob = () => (bob ??= createClerk(undefined, { url: BOB_MODEL_URL, idle: 'neutral-idle' }));
   // Bob only ever appears where you aren't looking: a newly placed Bob stays hidden until his model
   // has loaded and his spot is out of view (or, when you walk in on him, he's shown at once if ready)
   let showWhenSafe = false;
@@ -783,7 +785,7 @@ export function createBackroom(deps: BackroomDeps) {
   };
   /** Through the EMERGENCY EXIT: the alarm doesn't sound. */
   const toBacklog = () => {
-    if (place !== 'hall' || swapping) return;
+    if (place !== 'hall' || swapping || deps.backlogOpen === false) return;
     swapping = true;
     keys.clear();
     deps.blink(() => {
