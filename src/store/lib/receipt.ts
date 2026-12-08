@@ -1,4 +1,5 @@
 import type { Inventory, StoreItem } from '../data/inventory';
+import { byRating, isPlayersPick } from '@/lib/steam-rating';
 
 export interface ReceiptLine {
   label: string;
@@ -39,8 +40,14 @@ export function lifetimeReceipt(inv: Inventory): ReceiptLine[] {
   }
   const priciest = [...unplayed].sort((a, b) => (b.priceCents ?? 0) - (a.priceCents ?? 0))[0];
   if (priciest?.priceCents) lines.push({ label: 'PRICIEST UNOPENED', value: money(priciest.priceCents) }, { label: `  ${short(priciest.title, 30)}` });
-  const rated = [...unplayed].filter((i) => i.metacritic).sort((a, b) => b.metacritic! - a.metacritic!)[0];
-  if (rated) lines.push({ label: 'BEST REVIEWED, UNOPENED', value: String(rated.metacritic) }, { label: `  ${short(rated.title, 30)}` });
+  // players' rating, same bar as Staff Picks (Very Positive+, 90%+, 1,000+ reviews), so a 100% from 12 reviews can't win
+  const rated = unplayed.filter((i) => isPlayersPick(i.steamRating)).sort(byRating)[0];
+  if (rated?.steamRating)
+    lines.push(
+      { label: 'BEST REVIEWED, UNOPENED', value: `${rated.steamRating.percent}%` },
+      { label: `  ${short(rated.title, 30)}` },
+      { label: `  ${rated.steamRating.count.toLocaleString('en-US')} STEAM REVIEWS` },
+    );
   // by release date: user_games.acquisition_date is when the library was imported (and was randomised by
   // the old importer), not when the game was bought, so it can't say how long anything has waited
   const oldest = [...unplayed].filter((i) => i.releaseDate).sort((a, b) => a.releaseDate!.localeCompare(b.releaseDate!))[0];

@@ -11,6 +11,7 @@ import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { addBacklogToys, type Toy } from './backlogToys';
 import type { Readable } from '../engine/readable';
+import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 
@@ -927,18 +928,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       sheet.rotation.x = -Math.PI / 2;
       sheet.position.set(0, 0.0135, 0.01);
       clip.add(sheet);
-      const clipToy: Toy = { obj: clip, hit: { kind: 'note', label: 'Member file', lines: [] } };
+      // registered now and only live while there's paperwork on it: the Backlog's list of things to click is
+      // fixed once it's built, so a toy added later never got clicks
+      const clipToy: Toy = { obj: clip, hit: { kind: 'note', label: 'Member file', lines: [] }, active: () => clip.visible };
+      heroToys.push(clipToy);
       paperwork = (read) => {
         clip.visible = !!read;
-        const at = heroToys.indexOf(clipToy);
-        if (at >= 0) heroToys.splice(at, 1);
         if (!read) return;
         sheetMat?.map?.dispose();
         sheetMat?.dispose();
         sheetMat = lam(0xffffff, { map: canvasTexture(read.w, read.h, read.draw) });
         sheet.material = sheetMat;
         clipToy.hit = { kind: 'note', label: 'Member file', lines: [], read };
-        heroToys.push(clipToy);
       };
 
       // the waiting area's seats: sit down, and the queue moves
@@ -1099,6 +1100,112 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     placeLobbyProp('coffeemaker', -3.68, -3.95, 0.36, Math.PI / 2 + 0.12, 0.92);
     placeLobbyProp('mug1', -3.6, -4.45, 0.11, 0.4, 0.92);
     placeLobbyProp('mug2', -3.7, -4.72, 0.11, -0.5, 0.92);
+
+    // ---- easter eggs: the vending machine takes your quarter (mostly), the coffee bar pours, Bob approves
+    {
+      // the click handler copies a toy's hit, so its lines are swapped in place
+      const say = (lines: string[], next: string[]) => {
+        lines.length = 0;
+        lines.push(...next);
+      };
+      const ghost = () => new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+      const vendHit = new THREE.Mesh(new THREE.BoxGeometry(0.84, 2.0, 1.4), ghost());
+      vendHit.position.set(-3.78, 1.0, -0.92);
+      lobby.add(vendHit);
+      let coins = 0;
+      const SNACK_COLORS = [0x2ed3b7, 0xff9f43, 0xef5dff];
+      const SNACK_LINES = [['Ooh! Good pick!'], ["That one's been in there since we opened! Vintage!"], ['Share? No? Fair!']];
+      // three slots in the tray at the bottom of its front (it faces into the lobby, +x), empty until something drops
+      // (made up front: the Backlog's list of things to click is fixed once it's built)
+      const tray = SNACK_COLORS.map((color, i) => {
+        const snack = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.035, 0.13), new THREE.MeshLambertMaterial({ color }));
+        snack.position.set(-3.34, 0.37, -1.12 + i * 0.11);
+        snack.visible = false;
+        lobby.add(snack);
+        heroToys.push({
+          obj: snack,
+          hit: { kind: 'note', label: 'Snack', lines: [] },
+          active: () => snack.visible,
+          act: () => {
+            sfx.crinkle();
+            snack.visible = false;
+            speak(SNACK_LINES[i], 'bob');
+          },
+        });
+        return snack;
+      });
+      const vendLines: string[] = [];
+      heroToys.push({
+        obj: vendHit,
+        hit: { kind: 'note', label: 'Vending machine', lines: vendLines },
+        act: () => {
+          sfx.coin();
+          const slot = tray.find((m) => !m.visible);
+          if (++coins % 3 !== 0 || !slot) return say(vendLines, coins === 1 ? ["(intercom) That one's worse than ours."] : []);
+          say(vendLines, []);
+          window.setTimeout(() => {
+            if (!alive) return;
+            sfx.vend();
+            slot.visible = true;
+            speak(['It worked! It never works for me!'], 'bob');
+          }, 300);
+        },
+      });
+      // the coffee bar: the nearer mug fills, it steams, and Bob is thrilled
+      const potHit = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.95), ghost());
+      potHit.position.set(-3.66, 0.92 + 0.25, -4.25);
+      lobby.add(potHit);
+      const coffee = new THREE.Mesh(new THREE.CircleGeometry(0.032, 12), new THREE.MeshLambertMaterial({ color: 0x3a2010 }));
+      coffee.rotation.x = -Math.PI / 2;
+      coffee.position.set(-3.6, 0.92 + 0.02, -4.45);
+      coffee.visible = false;
+      lobby.add(coffee);
+      const steamM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+      const steam = [0, 1, 2].map((i) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.02, 0.06), steamM);
+        m.position.set(-3.6 + (i - 1) * 0.012, 1.05, -4.45);
+        m.visible = false;
+        lobby.add(m);
+        return m;
+      });
+      let pours = 0;
+      let pourT = -1; // seconds into a pour; -1 when there isn't one
+      const BOB_COFFEE = [
+        ['Ooh! Coffee! Is that for me?', "It's for you. That's fine! That's great!"],
+        ['Second cup! Look at you go!'],
+        ["Third! I've never seen anyone finish the pot!", 'Nobody has ever finished the pot!'],
+      ];
+      heroToys.push({
+        obj: potHit,
+        hit: { kind: 'note', label: 'Coffee', lines: [] },
+        act: () => {
+          if (pourT >= 0) return;
+          pourT = 0;
+          sfx.pour();
+          coffee.visible = true;
+          coffee.position.y = 0.92 + 0.02;
+          speak(BOB_COFFEE[Math.min(pours++, BOB_COFFEE.length - 1)], 'bob');
+        },
+      });
+      lobbyTicks.push((dt) => {
+        if (pourT < 0) return;
+        pourT += dt;
+        // the level rises over the pour, then it steams a while and you've had it
+        coffee.position.y = 0.92 + 0.02 + Math.min(1, pourT / 1.3) * 0.07;
+        const k = pourT < 1.3 ? 0 : Math.max(0, 1 - (pourT - 1.3) / 5);
+        steamM.opacity = 0.35 * k;
+        steam.forEach((m, i) => {
+          m.visible = k > 0;
+          m.position.y = 1.03 + (((pourT * 0.12 + i * 0.04) % 0.12) || 0);
+          m.rotation.y = pourT * 0.8 + i;
+        });
+        if (pourT > 6.3) {
+          pourT = -1;
+          coffee.visible = false;
+          steam.forEach((m) => (m.visible = false));
+        }
+      });
+    }
 
     // RIGHT & FRONT-RIGHT CORNER: L-Shaped Waiting Lounge!
     // Potted plant in the intersecting front-right corner

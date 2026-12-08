@@ -106,6 +106,8 @@ const EGG_LABELS: Record<EggId, string> = {
   baskets: 'Baskets',
   bob: 'Bob',
   spinner: 'Strategy guides',
+  'shop-bell': 'Bell',
+  snacks: 'Snacks',
 };
 type Panel = 'none' | 'wishlist' | 'read' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
 type Place = 'outside' | 'entering' | 'inside';
@@ -435,6 +437,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
   // easter eggs in the front of the store: a sound, a little in-world bit, and a line from SAM
   const pokes = useRef(new Map<EggId, number>());
+  // the shop bell's recent rings, so SAM can tell a ring from somebody leaning on it
+  const bellRings = useRef<number[]>([]);
+  // carrying a box (yours or a wishlisted one): the security towers by the door notice
+  useEffect(() => {
+    api.current?.setCarrying(!!held || !!wish);
+  }, [held, wish, api]);
   const stockroomKnocks = useRef(0);
   const [closedUp, setClosedUp] = useState(false);
   // store sound (the PA and the little sounds), shared by the top bar's button and Options
@@ -486,6 +494,34 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           ]);
           break;
         }
+        case 'shop-bell': {
+          sfx.bell();
+          const now = performance.now();
+          bellRings.current = [...bellRings.current.filter((at) => now - at < 8000), now];
+          const k = bellRings.current.length;
+          if (n === 1) say(["That's for customers. You're a member."]);
+          else if (k === 3) say(['I heard it.']);
+          else if (k === 5) {
+            api.current?.react('sigh');
+            say(["Every time that rings I think someone's here to rent something."]);
+          } else if (k === 7) {
+            api.current?.react('shake-annoyed');
+            say(['I will take the clapper out.', "I've done it before."]);
+          }
+          break;
+        }
+        case 'snacks':
+          sfx.crinkle();
+          api.current?.react('sigh');
+          say([
+            nth([
+              "Snacks are free. The register doesn't have a button for them.",
+              'Those came with the lease.',
+              'Take one. Nobody counts them. I counted them once.',
+              `That's ${n} snack${n === 1 ? '' : 's'}. I'm not writing it down.`,
+            ]),
+          ]);
+          break;
         case 'camera': {
           sfx.whirr();
           const mins = Math.max(1, Math.round((Date.now() - enteredAt.current) / 60000));

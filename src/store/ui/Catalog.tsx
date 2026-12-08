@@ -4,6 +4,7 @@ import { searchStock } from '../lib/picker';
 import { sfx } from '../engine/sfx';
 import { prefersReducedMotion } from '../engine/timeOfDay';
 import { CoverArt } from './BoxBack';
+import { ratingView } from '@/lib/steam-rating';
 
 /**
  * The customer kiosk, full screen: you lean in and the store falls away. A 1994 library catalog,
@@ -187,6 +188,7 @@ export function Catalog({
     </li>
   );
 
+  const reviews = screen.view === 'record' ? ratingView(screen.item.steamRating) : null;
   return (
     <div
       role="dialog"
@@ -278,10 +280,10 @@ export function Catalog({
                     {'█'.repeat(Math.round(screen.item.dust * 10))}
                     <span className="opacity-25">{'█'.repeat(10 - Math.round(screen.item.dust * 10))}</span>
                   </dd>
-                  {screen.item.metacritic != null && (
+                  {reviews && (
                     <>
-                      <dt className="opacity-60">CRITICS</dt>
-                      <dd>{screen.item.metacritic}/100</dd>
+                      <dt className="opacity-60">STEAM REVIEWS</dt>
+                      <dd aria-label={reviews.label}>{reviews.tone === 'few' ? `TOO FEW TO RATE (${reviews.big})` : reviews.short}</dd>
                     </>
                   )}
                 </dl>

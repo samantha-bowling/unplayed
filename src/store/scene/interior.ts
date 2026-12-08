@@ -95,7 +95,7 @@ export type InteriorHit =
   | null;
 
 /** Little things to poke at in the front of the store. */
-export type EggId = 'door' | 'open-sign' | 'window' | 'ficus' | 'corner-tv' | 'camera' | 'baskets' | 'bob' | 'spinner';
+export type EggId = 'door' | 'open-sign' | 'window' | 'ficus' | 'corner-tv' | 'camera' | 'baskets' | 'bob' | 'spinner' | 'shop-bell' | 'snacks';
 /** What a poke did, for SAM's line: e.g. the channel the corner TV landed on. */
 export type PokeResult = { channel?: string; off?: boolean } | void;
 
@@ -143,6 +143,8 @@ export interface InteriorStage extends Stage {
   setBargains(deals: Array<{ item: StoreItem; discountPercent: number }>): void;
   /** Restock the WISHLISTS rack and the COMING SOON wall in place. */
   setWishlist(list: StoreWishlist): void;
+  /** You're carrying a box (one of yours, or one off the wishlist rack): the security towers notice. */
+  setCarrying(on: boolean): void;
   /** Play an easter egg's in-world bit (a flicker, a sway, a channel change). */
   poke(egg: EggId): PokeResult;
   /** The high score tables the two cabinets show between plays (DUST DYNASTY's, and CLEAN SWEEP's when there is one). */
@@ -1072,6 +1074,31 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const toggle = box(0.025, 0.045, 0.02, lam(0xf6f3ea), 1.43, 1.265, -0.025);
   clickables.push({ obj: plate, hit: { kind: 'lights' } }, { obj: toggle, hit: { kind: 'lights' } });
   egg(doorGlass, 'door');
+  // ---- the shop bell: brass, on a sprung bracket off the inside of the door header. Click it and it rings
+  const brass = lam(0xc9a03c, { side: THREE.DoubleSide });
+  box(0.012, 0.012, 0.1, brass, 0.72, DOORWAY.top - 0.09, -0.06); // the bracket
+  const bellPivot = new THREE.Group();
+  bellPivot.position.set(0.72, DOORWAY.top - 0.09, -0.11);
+  scene.add(bellPivot);
+  // (add() puts things in the scene at local coordinates; moving them onto the pivot keeps those)
+  bellPivot.add(box(0.006, 0.03, 0.006, brass, 0, -0.015, 0));
+  bellPivot.add(add(new THREE.CylinderGeometry(0.013, 0.038, 0.055, 12, 1, true), brass, 0, -0.055, 0));
+  bellPivot.add(add(new THREE.SphereGeometry(0.008, 8, 6), lam(0x8a6a24), 0, -0.084, 0));
+  // a bigger, invisible target than the bell itself, so it's clickable from the floor
+  const bellHit = add(new THREE.BoxGeometry(0.16, 0.18, 0.16), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, -0.05, 0);
+  bellPivot.add(bellHit);
+  egg(bellHit, 'shop-bell');
+  const ringBell = () => {
+    if (reduce) return;
+    let t = 0;
+    anims.push((dt) => {
+      t += dt;
+      bellPivot.rotation.x = Math.sin(t * 16) * 0.5 * Math.exp(-t * 2.2);
+      if (t < 2) return true;
+      bellPivot.rotation.x = 0;
+      return false;
+    });
+  };
   egg(openSign, 'open-sign');
   windowPanes.forEach((p) => clickables.push({ obj: p, hit: { kind: 'egg', egg: 'window' } }));
 
@@ -1361,6 +1388,33 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // ---- security (Sam's models): an anti-theft pedestal either side of the doors, just inside and in line
   // with the door frame (the mat runs between them), broad faces turned to each other; nothing in here has a tag on it.
   [-1, 1].forEach((s) => dress(PROP_URL.eastower, s * 1.15, -0.45, 1.7, (s * -Math.PI) / 2, [0.28, 0.5]));
+  // ...except they still go off: walk between them carrying a box and the lamps on top flash
+  const easOff = lam(0x3a1212);
+  const easOn = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+  const easLamps = [-1, 1].map((s) => box(0.05, 0.035, 0.26, easOff, s * 1.15, 1.715, -0.45));
+  const GATE_Z = -0.45;
+  let carrying = false;
+  let gateZ = 0; // where you were last frame, to catch you crossing the line
+  let alarmT = 0;
+  let alarms = 0;
+  const ALARM_LINES = [
+    ['Beep beep.', "Nothing in here has a tag. They go off when they feel like it."],
+    ["You can't steal your own games.", 'People have tried. Mostly in the RPG aisle.'],
+    ["The towers think you're a flight risk.", "They're not wrong."],
+  ];
+  const soundAlarm = () => {
+    alarmT = 3;
+    sfx.alarm();
+    clerk.react('shake-annoyed');
+    say(ALARM_LINES[Math.min(alarms++, ALARM_LINES.length - 1)]);
+    let t = 0;
+    anims.push((dt) => {
+      t += dt;
+      const on = t < 1.1 && Math.floor(t * 6) % 2 === 0;
+      easLamps.forEach((l) => (l.material = on ? easOn : easOff));
+      return t < 1.1;
+    });
+  };
   // and a folding scissor gate stowed at the far end of each window, floor to the top of the glass (WIN.y1),
   // hinge side to the side wall, ready to be dragged across at closing (the right-hand model's hinges are on
   // its right, so the left one is mirrored). Scaled evenly, it's 0.505 wide and 0.194 deep per metre of height.
@@ -1707,12 +1761,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const SNACKS = { x: 3.92, z: -1.6, ry: 0 };
   SNACKS.ry = Math.atan2(CHECKOUT.x - SNACKS.x, CHECKOUT.z - SNACKS.z);
   const candyBox = box(0.12, 0.24, 0.3, [lam(0x2a2a2a), lam(0xffffff, { map: candyTex }), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a)], SNACKS.x, 1.23, SNACKS.z, SNACKS.ry + Math.PI / 2);
+  egg(candyBox, 'snacks');
   // Its texture was cut to 128px offline and it takes extra vertex wobble here, so the generator's
   // nonsense labels read as colour only.
   loadProp(PROP_URL.snacks, { place: { at: [SNACKS.x, SNACKS.z], height: 0.5, rotateY: SNACKS.ry, y: 1.11 }, snapRes: 160, tint: 0xb0a79c }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
     candyBox.visible = false;
+    egg(model, 'snacks');
     scene.add(model);
   });
   // the UNPLAYED neon behind SAM: bare magenta tube held off the wall on standoffs (engine/neon)
@@ -1869,12 +1925,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const m = box(0.24, 0.34, 0.05, [side, side, side, side, side, face], SP + 0.3 - i * 0.3, 1.1, -0.78);
     if (item) clickables.push({ obj: m, hit: { kind: 'item', item } });
   });
-  // the picks are the old Hidden Gems: critics loved them, nobody here opened them
+  // the picks are the Hidden Gems: players loved them (Steam reviews), nobody here opened them
   const card = canvasTexture(56, 24, (g) => {
     px(g, '#f6f3ea', 0, 0, 56, 24);
     g.fillStyle = '#1b1c22';
     g.font = '6px monospace';
-    g.fillText('"critics loved', 2, 8);
+    g.fillText('"players loved', 2, 8);
     g.fillText(' these. you', 2, 15);
     g.fillText(' didnt open em" -S', 2, 22);
   });
@@ -2817,6 +2873,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     react: (clip: ClerkClip) => clerk.react(clip),
     setBargains,
     setWishlist,
+    setCarrying(on: boolean) {
+      carrying = on;
+    },
     setView: (v: ViewName) => {
       if (backroom.active) leaveBacklog();
       setView(v);
@@ -2868,6 +2927,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       if (id === 'baskets' && obj) wobble(obj, 'hop', 0.6);
       if (id === 'camera' && obj) wobble(obj, 'pan', 1.6);
       if (id === 'spinner' && guideRack?.carousel) spinRack(guideRack.carousel);
+      if (id === 'shop-bell') ringBell();
+      if (id === 'snacks' && obj) wobble(obj, 'hop', 0.4);
       if (id === 'corner-tv') {
         channel = (channel + 1) % CHANNELS.length;
         osd = 2.2;
@@ -3024,6 +3085,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       }
       const k = moved ? 1 : 1 - Math.pow(0.01, dt);
       pos.lerp(tPos, k);
+      // the security towers: carrying a box across the line between them
+      if (alarmT > 0) alarmT -= dt;
+      if (carrying && !closed && alarmT <= 0 && Math.abs(pos.x) < 1.05 && (gateZ - GATE_Z) * (pos.z - GATE_Z) < 0) soundAlarm();
+      gateZ = pos.z;
       lookAt.lerp(tLook, k);
       camera.position.copy(pos);
       dir.subVectors(tLook, pos);
