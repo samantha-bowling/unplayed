@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { floorLine, floorMoney } from './floor-totals';
+import { floorLine, floorMoney, tickAt } from './floor-totals';
 
 describe('floorMoney', () => {
   it('spells out up to six figures, then rounds to K and M', () => {
@@ -22,5 +22,15 @@ describe('floorLine', () => {
   it('shows nothing rather than zeros', () => {
     expect(floorLine({ members: 0, sealed: 0, valueCents: 0 })).toBeNull();
     expect(floorLine({ members: 3, sealed: 0, valueCents: 0 })).toBeNull();
+  });
+});
+
+describe('tickAt', () => {
+  it('starts at zero, slows into the real number and lands on it exactly', () => {
+    expect(tickAt(1000, 0, 1400)).toBe(0);
+    expect(tickAt(1000, 700, 1400)).toBeGreaterThan(500);
+    expect(tickAt(1000, 1399, 1400)).toBeLessThan(1000);
+    expect(tickAt(1000, 1400, 1400)).toBe(1000);
+    expect(tickAt(1000, 5000, 1400)).toBe(1000);
   });
 });
