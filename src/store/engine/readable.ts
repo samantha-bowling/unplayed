@@ -1,0 +1,16 @@
+/**
+ * Paper you can pick up and read: the restroom's cleaning log, the hallway corkboard. The scene draws it
+ * small on a texture; clicking it hands the same drawing to the HUD, which redraws it at a few times the
+ * size (crisp text, not a scaled-up texture) in the middle of the screen.
+ */
+export type ReadableDraw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
+
+export interface Readable {
+  title: string;
+  /** The drawing's own size in canvas units (the texture's size). */
+  w: number;
+  h: number;
+  draw: ReadableDraw;
+  /** Paper colour behind it, for drawings with see-through gaps (the corkboard's notes). */
+  backing?: string;
+}

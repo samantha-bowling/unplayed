@@ -9,6 +9,7 @@ import type { FortuneStep } from './backlogToys';
 import { sfx } from '../engine/sfx';
 import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_PALLET, buildBacklog, type BacklogStage, type LobbySeat, type ReceptionEvent } from './backlog';
 import type { LibraryStats } from '../lib/libraryStats';
+import { speak } from '../engine/speech';
 import { buildHall, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, type HallHit, type HallStage } from './hall';
 
 /**
@@ -180,73 +181,9 @@ export function createBackroom(deps: BackroomDeps) {
   let bobPokes = 0;
   let roomLine = 0;
 
-  // ---- speech bubbles: paper slips over their heads, the speaker's colour round the edge
-  type Bubble = {
-    s: THREE.Sprite;
-    who: THREE.Object3D;
-    h: number;
-    life: number;
-    age: number;
-  };
-  const bubbles: Bubble[] = [];
-  const say = (who: Speaker, text: string) => {
-    const here = place === 'hall' ? hall?.scene : stage?.scene;
-    if (!here) return;
-    const holder = who === 'sam' ? sam : bob?.holder;
-    if (!holder) return;
-    bubbles.filter((b) => b.who === holder).forEach((b) => (b.age = b.life)); // one each
-    const words = text.split(' ');
-    const lines: string[] = [''];
-    words.forEach((w) => {
-      const l = lines[lines.length - 1];
-      if (l && (l + ' ' + w).length > 24) lines.push(w);
-      else lines[lines.length - 1] = l ? l + ' ' + w : w;
-    });
-    const color = who === 'sam' ? '#ef5dff' : '#5b8cff';
-    const H = 28 + lines.length * 26;
-    const tex = canvasTexture(320, H, (g, w, h) => {
-      g.clearRect(0, 0, w, h);
-      g.fillStyle = '#0b0c0b';
-      g.fillRect(4, 4, w - 4, h - 4);
-      g.fillStyle = color;
-      g.fillRect(0, 0, w - 4, h - 4);
-      g.fillStyle = '#f4efd8';
-      g.fillRect(4, 4, w - 12, h - 12);
-      g.fillStyle = color;
-      g.font = 'bold 13px monospace';
-      g.fillText(who.toUpperCase(), 12, 20);
-      g.fillStyle = '#1b1c22';
-      g.font = 'bold 20px monospace';
-      lines.forEach((l, i) => g.fillText(l, 12, 42 + i * 24));
-    });
-    tex.magFilter = THREE.LinearFilter;
-    const s = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: tex,
-        transparent: true,
-        depthWrite: false,
-        fog: false,
-        sizeAttenuation: false,
-      }),
-    );
-    // a fixed size on screen, so it reads from across the room
-    s.scale.set(0.3, (0.3 * H) / 320, 1);
-    s.layers.set(HI_RES_LAYER);
-    here.add(s);
-    bubbles.push({
-      s,
-      who: holder,
-      h: who === 'sam' ? 2.0 : 2.15,
-      life: 1.8 + text.length * 0.05,
-      age: 0,
-    });
-  };
-  const clearBubbles = () =>
-    bubbles.splice(0).forEach((b) => {
-      b.s.removeFromParent();
-      b.s.material.map?.dispose();
-      b.s.material.dispose();
-    });
+  // ---- speech: Bob and SAM talk through the HUD's bubble, bottom left (portrait and name), like SAM on the
+  // sales floor. (They used to talk in paper slips over their heads; small, and lost behind the furniture.)
+  const say = (who: Speaker, text: string) => speak([text], who);
 
   // ---- Bob: loaded on the first trip back here, kept between visits
   let bobYaw = 0;
@@ -576,21 +513,6 @@ export function createBackroom(deps: BackroomDeps) {
     bob.holder.rotation.y = bobYaw;
     bob.update(dt, t);
   };
-  /** Bubbles ride along over their speakers' heads, then fade. */
-  const tickBubbles = (dt: number) => {
-    for (let i = bubbles.length - 1; i >= 0; i--) {
-      const b = bubbles[i];
-      b.age += dt;
-      b.s.position.set(b.who.position.x, b.h + Math.min(0.08, b.age * 0.3), b.who.position.z);
-      b.s.material.opacity = Math.min(1, (b.life - b.age) * 3);
-      if (b.age >= b.life) {
-        b.s.removeFromParent();
-        b.s.material.map?.dispose();
-        b.s.material.dispose();
-        bubbles.splice(i, 1);
-      }
-    }
-  };
 
   const enterHall = (at: { x: number; z: number; yaw: number }) => {
     hall ??= buildHall({ inventory, reduce: deps.reduce, stats: deps.stats });
@@ -661,7 +583,6 @@ export function createBackroom(deps: BackroomDeps) {
   const leaveBacklogRoom = () => {
     if (!stage) return;
     if (visit) endVisit();
-    clearBubbles();
     bob?.holder.removeFromParent(); // keep Bob (and his textures) for next time
     stage.dispose();
     stage = null;
@@ -870,7 +791,6 @@ export function createBackroom(deps: BackroomDeps) {
           bobNext = 5;
         }
         tickBob(dt, t);
-        tickBubbles(dt);
         return;
       }
       if (!stage) return;
@@ -939,7 +859,6 @@ export function createBackroom(deps: BackroomDeps) {
       tickDesk(dt);
       tickBob(dt, t);
       updateVisit(dt);
-      tickBubbles(dt);
     },
     dispose() {
       leaveAll();
