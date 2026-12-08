@@ -17,6 +17,13 @@ export const FEATURE_FLAGS = {
   STORE_MODE: false,
 
   /**
+   * Member link previews (src/lib/share-card.ts): SHARE and COPY LINK hand out
+   * card.unplayed.wtf/u/<id>, which chat apps preview with the member's card. Turn on once the
+   * share address answers (runbook docs/runbooks/member-cards-2026-12.md, step 6).
+   */
+  SHARE_CARDS: false,
+
+  /**
    * Extended cache staleness times (in milliseconds).
    * These values are used when USE_DIRECT_RPC is true to reduce API calls.
    */

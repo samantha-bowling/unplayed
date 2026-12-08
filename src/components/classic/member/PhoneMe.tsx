@@ -4,6 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { useCardSnapshot, useMyMembership } from '@/hooks/use-card-snapshot';
+import { useCardImage } from '@/hooks/use-card-image';
+import { memberShareUrl } from '@/lib/member-link';
 import { useProfile } from '@/hooks/use-profile';
 import { useUserMetrics } from '@/hooks/use-user-metrics';
 import { useCleanScoreBreakdowns } from '@/hooks/use-clean-score-breakdowns';
@@ -68,6 +70,7 @@ export default function PhoneMe() {
   const { updateProfileAsync, isUpdating } = useProfile();
   const { nudge: firstVisit } = useStoreVisit();
   useCardSnapshot(firstVisit ? null : membership, profile?.profile_theme, profile?.public_card);
+  useCardImage(user?.id, profile?.public_card, profile ? profile.profile_visibility !== 'private' : null);
   const { data: metrics } = useUserMetrics();
   const { data: clean } = useCleanScoreBreakdowns();
   const { refreshUserMetrics, isRefreshing } = useMetricsRefresh();
@@ -95,7 +98,7 @@ export default function PhoneMe() {
   }
 
   const isPublic = profile.profile_visibility !== 'private';
-  const url = `${window.location.origin}/u/${user.id}`;
+  const url = memberShareUrl(user.id);
   const since = profile.created_at ? new Date(profile.created_at).getFullYear() : null;
   const syncing = imp.userId === user.id && imp.phase === 'running';
   const cleanScore = Math.round(metrics?.cleanScore ?? clean?.totalCleanScore ?? 0);
