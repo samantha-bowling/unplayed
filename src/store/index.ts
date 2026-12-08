@@ -4,10 +4,11 @@ import { FEATURE_FLAGS } from '@/lib/feature-flags';
 /**
  * Unplayed, the store: the player's library as a walk-in retro rental store.
  *
- * Routing (App.tsx): on desktop, "/" is the store, signed in or not (signed out, the storefront is the
- * front door: Become a member, or look around with sample stock); phones and crawlers always get the
- * classic site. The storefront and Options have a way to the classic site, the classic header a
- * "The store" link, and the choice sticks per browser (useHomeView). All of it waits on isStoreEnabled().
+ * Routing (App.tsx): signed in on desktop, "/" is the store; signed out, everyone gets the classic front
+ * page, whose hero is a loop of the storefront with LOOK AROUND (desktop) → /store?in=1, straight inside
+ * with sample stock. Phones always get the classic site. The storefront and Options have a way to the
+ * classic site, the classic header a "The store" link, and a member's choice sticks per browser
+ * (useHomeView). All of it waits on isStoreEnabled().
  *
  * three.js only loads with this chunk, so the rest of the app doesn't pay for it.
  * Dev preview without routing: /store-preview.html (see src/store/preview/main.tsx).
