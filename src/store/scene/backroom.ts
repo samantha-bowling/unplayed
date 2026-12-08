@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { walkStep, type WalkInput } from '../engine/walk';
 import { HI_RES_LAYER } from '../engine/pixelRenderer';
-import { speak } from '../engine/speech';
+import { canvasTexture } from '../engine/textures';
 import { createNavGrid } from '../engine/nav';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
@@ -9,6 +9,7 @@ import type { FortuneStep } from './backlogToys';
 import { sfx } from '../engine/sfx';
 import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_PALLET, buildBacklog, type BacklogStage, type LobbySeat, type ReceptionEvent } from './backlog';
 import type { LibraryStats } from '../lib/libraryStats';
+import { speak } from '../engine/speech';
 import { buildHall, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, type HallHit, type HallStage } from './hall';
 
 /**
