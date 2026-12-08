@@ -606,14 +606,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   };
   // Side walls fill up as the store gets deeper: posters spaced evenly along a stretch of wall, one per
   // ~1.45 m, two at least, six at most. Left: past New Arrivals + COMING SOON to the arcade corner. Right:
-  // from the first-location photo (z −4.3) to the WISHLISTS rack (centre −D + 1.5, 1.26 long).
+  // from the first-location photo (z −4.3) to the WISHLISTS clipboard (the rack is centred on −D + 1.5, 1.26 long; its clipboard hangs just in front).
   const spread = (a: number, b: number, w: number, n: number) => {
     const gap = (Math.abs(b - a) - n * w) / (n + 1);
     return Array.from({ length: n }, (_, i) => a + Math.sign(b - a) * (gap * (i + 1) + w * (i + 0.5)));
   };
   const wallCount = (a: number, b: number) => Math.min(6, Math.max(2, Math.floor(Math.abs(b - a) / 1.45)));
   const LEFT_RUN: [number, number] = [-5.85, -D + 1.1];
-  const RIGHT_RUN: [number, number] = [-4.73, -D + 2.18];
+  const RIGHT_RUN: [number, number] = [-4.73, -D + 2.55];
   const LEFT_POSTERS = spread(...LEFT_RUN, 0.8, wallCount(...LEFT_RUN));
   const RIGHT_POSTERS = spread(...RIGHT_RUN, 0.8, wallCount(...RIGHT_RUN));
   const mostPlayed = take(opts.posters.filter((i) => i.playtimeMinutes > 0), RIGHT_POSTERS.length);
@@ -2097,7 +2097,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       if (row.length) inStock(box(0.16, 0.22, 0.01, lam(0x8a8794), OH.x + 0.03, y + 0.11, OH.z - 0.555 + row.length * 0.056 - 0.02));
     });
 
-    // THE LIST: a clipboard on the end of the unit with the whole wishlist (opens the full list)
+    // THE LIST: a clipboard with the whole wishlist (opens the full list)
     const shown = out.length + soon.length;
     const clip = canvasTexture(60, 84, (g, cw) => {
       px(g, '#8a6a44', 0, 0, cw, 84);
@@ -2113,7 +2113,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       g.font = '6px monospace';
       [...out, ...soon].slice(0, 7).forEach((w, i) => g.fillText(w.title.toUpperCase().slice(0, 12), 7, 42 + i * 6.5));
     });
-    const board = inStock(box(0.2, 0.28, 0.012, [wishDark, wishDark, wishDark, wishDark, lam(0xffffff, { map: clip }), wishDark], OH.x, 1.2, OH.z + 0.626));
+    // on a nail on the wall beside the rack, facing the room, so you see it with the shelves
+    const board = inStock(box(0.012, 0.28, 0.2, [wishDark, lam(0xffffff, { map: clip }), wishDark, wishDark, wishDark, wishDark], W / 2 - 0.125, 1.3, OH.z + 0.86));
     board.name = 'tag';
     if (shown) clickables.push({ obj: board, hit: { kind: 'wishlist' } });
     else
