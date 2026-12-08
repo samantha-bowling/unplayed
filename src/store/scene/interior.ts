@@ -29,7 +29,7 @@ import { phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
 import { createTrailerPlayer, trailerCount, trailersFor } from '../engine/trailers';
-import { createBackroom } from './backroom';
+import { createBackroom, type BackArea } from './backroom';
 import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
 import { gradeCardTexture } from '../engine/gradeCard';
 import { sfx } from '../engine/sfx';
@@ -120,6 +120,8 @@ export interface InteriorOptions {
   onView?: (view: ViewName | 'ask') => void;
   /** A quick cut to black and back (going through the stockroom door); the swap happens mid-blink. */
   onBlink?: () => void;
+  /** Moved between the sales floor, the back hall and the Backlog (the jump bar follows). */
+  onArea?: (area: 'floor' | BackArea) => void;
   /** A new member's Steam library, still on the pallet: the shipping label's name. */
   delivery?: { shipTo: string };
 }
@@ -147,6 +149,8 @@ export interface InteriorStage extends Stage {
   setCarrying(on: boolean): void;
   /** Play an easter egg's in-world bit (a flicker, a sway, a channel change). */
   poke(egg: EggId): PokeResult;
+  /** Back of house: blink to one of the area's stops (BACK_STOPS). */
+  jumpBack(stop: string): void;
   /** The high score tables the two cabinets show between plays (DUST DYNASTY's, and CLEAN SWEEP's when there is one). */
   setHighScores(tables: AttractTables): void;
   /** Clean score and dust factors, as they load (the back of house reads them when you go back). */
@@ -2617,6 +2621,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const walk: WalkInput = { keys, stick: { x: 0, y: 0 } }; // a controller's left stick lands in walk.stick
   const stats: LibraryStats = { clean: null, dust: null };
   const backroom = createBackroom({
+    onArea: (a) => opts.onArea?.(a),
     inventory,
     stats,
     sam,
@@ -2674,6 +2679,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       if (!alive) return;
       keys.clear();
       backroom.leave();
+      opts.onArea?.('floor');
       // out past the gondola's end, looking up the right-hand aisle toward the counter
       tPos.set(4.7, EYE, -D + 1.0);
       tLook.set(5.0, 1.4, -D + 5);
@@ -2696,6 +2702,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       if (!alive) return;
       keys.clear();
       backroom.leave();
+      opts.onArea?.('floor');
       const v = VIEWS.entrance;
       tPos.set(...v.p);
       tLook.set(...v.t);
@@ -2919,6 +2926,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         tLook.copy(leanFrom.t);
         leanFrom = null;
       }
+    },
+    jumpBack(stop: string) {
+      backroom.jump(stop);
     },
     poke(id: EggId): PokeResult {
       if (id === 'bob') return backroom.pokeBob();

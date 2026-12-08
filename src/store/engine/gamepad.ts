@@ -19,6 +19,8 @@ export const PAD = {
   RT: 7,
   SELECT: 8,
   START: 9,
+  /** Clicking the left stick in. */
+  LS: 10,
   UP: 12,
   DOWN: 13,
   LEFT: 14,

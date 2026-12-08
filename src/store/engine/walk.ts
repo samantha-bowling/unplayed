@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 
+/** How much faster you go holding Shift. */
+export const JOG = 1.6;
+/** The key the controller's jog goes in as (left stick clicked in, until you let go of the stick). */
+export const PAD_JOG = 'PadJog';
+
 /** What's pushing you around: held keys (WASD / arrows) plus a controller's left stick (-1..1, y down = back). */
 export interface WalkInput {
   keys: Set<string>;
@@ -25,6 +30,9 @@ export function walkStep(input: WalkInput, fwd: THREE.Vector3, right: THREE.Vect
     f = -stick.y * k;
     r = stick.x * k;
   }
+  // hold Shift to jog (or click the controller's left stick: PAD_JOG): a big library makes long aisles, and the
+  // Backlog's rooms are bigger still
+  const pace = keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has(PAD_JOG) ? JOG : 1;
   out.set(0, 0, 0);
-  return out.addScaledVector(fwd, f * sp).addScaledVector(right, r * sp);
+  return out.addScaledVector(fwd, f * sp * pace).addScaledVector(right, r * sp * pace);
 }

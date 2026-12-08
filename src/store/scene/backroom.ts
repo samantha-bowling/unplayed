@@ -7,13 +7,13 @@ import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
 import type { FortuneStep } from './backlogToys';
 import { sfx } from '../engine/sfx';
-import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_PALLET, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
+import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_PALLET, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
 import type { LibraryStats } from '../lib/libraryStats';
 import { speak } from '../engine/speech';
 import { handOver } from '../engine/readable';
 import { buildMembership } from '../lib/membership';
 import { memberFile } from './memberFile';
-import { buildHall, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, type HallHit, type HallStage } from './hall';
+import { buildHall, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, HALL_STOPS, type HallHit, type HallStage } from './hall';
 
 /**
  * Behind EMPLOYEES ONLY: first a perfectly normal back of house (the hall and the stockroom, see
@@ -47,7 +47,27 @@ export interface BackroomDeps {
   returnSam: () => void;
   /** Clean score and dust factors when signed in; filled in as they load. */
   stats: LibraryStats;
+  /** You've moved between the hall and the Backlog (the jump bar shows that area's stops). */
+  onArea?: (area: BackArea) => void;
 }
+
+/** Where you are back here, for the jump bar. */
+export type BackArea = 'hall' | 'backlog';
+/** The jump bar's stops, per area. 'floor' and 'hall' (from the Backlog) go through a door; the rest are blinks. */
+export const BACK_STOPS: Record<BackArea, Array<[string, string]>> = {
+  hall: [
+    ['hall', 'Hall'],
+    ['break', 'Break room'],
+    ['restroom', 'Restroom'],
+    ['stockroom', 'Stockroom'],
+    ['floor', 'Sales floor'],
+  ],
+  backlog: [
+    ['lobby', 'Lobby'],
+    ['rotunda', 'Rotunda'],
+    ['hall', 'Back to the hall'],
+  ],
+};
 
 export type BackroomHit = { kind: 'backlog-exit' } | { kind: 'bob' } | { kind: 'fortune'; act?: () => FortuneStep | void } | { kind: 'item'; item: StoreItem } | { kind: 'telescope' } | { kind: 'front-exit' } | Exclude<HallHit, null> | null;
 
@@ -673,6 +693,7 @@ export function createBackroom(deps: BackroomDeps) {
   const enterHall = (at: { x: number; z: number; yaw: number }) => {
     hall ??= buildHall({ inventory, reduce: deps.reduce, stats: deps.stats });
     place = 'hall';
+    deps.onArea?.('hall');
     // Bob's on his break at the table (whatever room you last saw him in)
     endBeat();
     hall.addBob(ensureBob().holder);
@@ -700,6 +721,7 @@ export function createBackroom(deps: BackroomDeps) {
     });
     nav = navFor(stage);
     place = 'backlog';
+    deps.onArea?.('backlog');
     // the hatch in the Rotunda floor and the planetarium's stairs: a blink, and you're at the other end
     stage.onStairs = (down) => {
       if (swapping || !stage) return;
@@ -801,7 +823,49 @@ export function createBackroom(deps: BackroomDeps) {
     swapping = false;
   };
 
+  /** The jump bar: a blink to one of this area's stops (or out through the door, for the sales floor and the hall). */
+  const jump = (stop: string) => {
+    if (swapping) return;
+    if (place === 'hall' && hall) {
+      if (stop === 'floor') return deps.onLeave();
+      const at = HALL_STOPS[stop as keyof typeof HALL_STOPS];
+      if (!at) return;
+      swapping = true;
+      keys.clear();
+      deps.blink(() => {
+        swapping = false;
+        resetPizza();
+        pos.set(at.x, EYE, at.z);
+        yaw = at.yaw;
+        pitch = -0.03;
+        hall?.sense(pos.x, pos.z); // its door swings open, its lights come on
+      });
+      return;
+    }
+    if (place !== 'backlog' || !stage) return;
+    if (stop === 'hall') return fromBacklog();
+    if (stop !== 'lobby' && stop !== 'rotunda') return;
+    // the Archives door is buzz-locked until Bob checks you in: no skipping the queue
+    if (stop === 'rotunda' && !stage.isCheckedIn()) return bobSays(pick(['Take a number first! Then the whole place is yours!', "Ticket first! It's the red thing! I love the red thing!"]));
+    swapping = true;
+    keys.clear();
+    deps.blink(() => {
+      swapping = false;
+      if (!stage) return;
+      seat = null;
+      shrink = 1; // full size again (you may have jumped from beside an open secret door)
+      stage.setBelow(false);
+      const [x, z] = stop === 'lobby' ? BACKLOG_ENTRY : BACKLOG_ROTUNDA;
+      pos.set(x, EYE, z);
+      yaw = 0;
+      pitch = stop === 'lobby' ? -0.04 : 0.04;
+    });
+  };
+
   return {
+    jump,
+    /** Where you are back here: 'hall' or 'backlog' (null on the sales floor). */
+    area: (): BackArea | null => (place === 'hall' || place === 'backlog' ? place : null),
     camera,
     get scene() {
       return place === 'hall' ? (hall?.scene ?? null) : (stage?.scene ?? null);

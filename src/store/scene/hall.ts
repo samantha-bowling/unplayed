@@ -57,6 +57,13 @@ export const HALL_FROM_EXIT = { x: 0, z: -9.2, yaw: Math.PI };
 /** Where Bob spends his break: by the vending machine, on his phone (x, z, facing). */
 /** Bob on his break: sitting at the table, in the chair on the near side, facing the pizza box (x, z, facing). */
 export const HALL_BOB: [number, number, number] = [3.1, -2.35 + 0.68, Math.PI];
+/** The jump bar's stops back here: just inside each doorway (so its door swings open and its lights catch you), facing in. */
+export const HALL_STOPS = {
+  hall: HALL_ENTRY,
+  break: { x: BREAK.x0 + 0.6, z: (BREAK.door0 + BREAK.door1) / 2, yaw: Math.PI / 2 },
+  restroom: { x: LOO.x0 + 0.6, z: (LOO.door0 + LOO.door1) / 2, yaw: Math.PI / 2 },
+  stockroom: { x: STOCK.x1 - 0.6, z: (DOOR.z0 + DOOR.z1) / 2, yaw: -Math.PI / 2 },
+};
 /** Walk this close to the end wall and you're through the emergency exit. */
 export const HALL_EXIT_Z = -HALL.len + 0.45;
 
