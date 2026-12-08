@@ -14,6 +14,7 @@ import type { Readable } from '../engine/readable';
 import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
+import { airmailTex, envelopeBackTex, envelopeFrontTex, oneStampTex, sheetFor, stampSheetTex } from './mailroomArt';
 
 /**
  * The Backlog (Phase 2 Architecture):
@@ -2204,6 +2205,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       addOBB(wx, wz, hw, hd, ang + ry, bigOnly);
     };
     const L = (hex: number, extra: THREE.MeshLambertMaterialParameters = {}) => lam(fc(hex, f), extra);
+    // the mail room's walls are one giant sheet of stamps (Sam: mural B); the room's blue shows through the perforations
+    const stampSheet = def.id === 'free' ? stampSheetTex('#' + new THREE.Color(M.wall).getHexString()) : null;
+    /** The room's wall paint for a w x h patch: plain, or the stamp sheet sized to it. */
+    const wallPaint = (w: number, h: number) => (stampSheet ? L(0xffffff, { map: sheetFor(stampSheet, w, h) }) : L(M.wall));
     const glow = (hex: number) => new THREE.MeshBasicMaterial({ color: fc(hex, f * 0.5), fog: false });
     /**
      * One of Sam's models in place of a code-built stand-in: sized to w x h x d (or to height h,
@@ -2290,7 +2295,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const [wx, wz] = at((rA + rB) / 2);
         if (wainsHex === null) add(planeGeo(len, WEDGE_H), L(wallHex), wx, WEDGE_H / 2, wz, ry);
         else {
-          add(planeGeo(len, WEDGE_H - WAINSCOT), L(wallHex), wx, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, wz, ry);
+          add(planeGeo(len, WEDGE_H - WAINSCOT), wallHex === M.wall ? wallPaint(len, WEDGE_H - WAINSCOT) : L(wallHex), wx, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, wz, ry);
           add(planeGeo(len, WAINSCOT), L(wainsHex), wx, WAINSCOT / 2, wz, ry);
         }
       };
@@ -2298,7 +2303,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       seg(d1, rMid, M.wall, M.wains);
       seg(rMid, R_OUT, M.wall, M.wains);
       const [mx, mz] = at(R_RING);
-      add(planeGeo(d1 - d0, WEDGE_H - 2.15), L(M.wall), mx, 2.15 + (WEDGE_H - 2.15) / 2, mz, ry);
+      add(planeGeo(d1 - d0, WEDGE_H - 2.15), wallPaint(d1 - d0, WEDGE_H - 2.15), mx, 2.15 + (WEDGE_H - 2.15) / 2, mz, ry);
       // every side door is a TV set full of static (Sam): walk through and the channel changes.
       // The two that fold across the Rotunda say so under the name.
       const next = (ri + (sd < 0 ? 1 : N - 1)) % N;
@@ -3130,23 +3135,51 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       [-1, 1].forEach((sd) => [16.8, 18.65, 20.5, 22.35, 24.2].forEach((z) => cab(sd * (z * T8 - 0.22 / Math.cos(Math.PI / 8)), z, inward(sd))));
       // a pair of drop boxes by the way in
       // the drop boxes start the machine: post a letter and the whole room runs, then a game turns up on the pedestal
-      const dropBoxes = group(-2.9, 0, SHOP_Z + 0.55, 0);
-      dress('mailbox', dropBoxes, [1.43, 1.15, 0.5], [0, 0, 0], 0, [], { uniform: true });
-      add(boxGeo(1.5, 1.25, 0.6), new THREE.MeshBasicMaterial({ visible: false }), 0, 0.62, 0, 0, dropBoxes);
-      block(-2.9, SHOP_Z + 0.55, 0.74, 0.27);
-      pedGate.on = true;
-      // THE BUTTON (Sam's): big, green, by the way in. It starts the machine too.
-      const bigButton = group(2.6, 0, 13.65, -0.35);
+      // four drop boxes in a row against the front wall, two either side of the door, facing into the room
+      // (Sam). Her pair model is split into its two boxes (dropbox-a/-b) so each one stands square.
+      const dropBoxes = group(0, 0, 0, 0);
       {
-        const stand = box(1.2, 1.0, 1.1, L(0x7a7e88), 0, 0.5, 0, 0, bigButton);
-        dress('bigbutton', bigButton, [1.33, 1.0, 1.2], [0, 0, 0], 0, [stand], { uniform: true });
-        block(2.6, 13.65, 0.68, 0.62, -0.35);
+        const DZ = SHOP_Z + 0.12 + 0.27;
+        [-2.75, -1.95, 1.95, 2.75].forEach((x, k) => {
+          const stand = box(0.56, 1.15, 0.46, L(0x1f2c4a), x, 0.575, DZ, 0, dropBoxes);
+          dress(k % 2 ? 'dropbox-b' : 'dropbox-a', dropBoxes, [0.56, 1.15, 0.46], [x, 0, DZ], 0, [stand], { uniform: true });
+          add(boxGeo(0.62, 1.25, 0.5), new THREE.MeshBasicMaterial({ visible: false }), x, 0.62, DZ, 0, dropBoxes);
+        });
+        [-1, 1].forEach((sd) => block(sd * 2.35, DZ, 0.72, 0.25));
       }
-      // the mail worm (Sam's), by the drop boxes, keeping an eye on the door
+      pedGate.on = true;
+      // the mail worm (Sam's) has torn its way through the stamp sheet over the drop boxes, high on the front
+      // wall; a few stamps peel off round the hole
       {
-        const stand = box(1.2, 1.5, 0.6, L(0xff7ac8), -4.7, 0.75, 13.75, 0.55);
-        dress('mailworm', room, [1.79, 1.6, 0.67], [-4.7, 0, 13.75], 0.55, [stand], { uniform: true });
-        block(-4.7, 13.75, 0.85, 0.4, 0.55);
+        const WX = -3.75;
+        const WY = 2.35;
+        const WZ = SHOP_Z + 0.12;
+        const ragged = (cx: number, cy: number, rx: number, ry: number, n: number, jag: number) => {
+          const sh = new THREE.Shape();
+          for (let i = 0; i <= n; i++) {
+            const a = (i / n) * Math.PI * 2;
+            const k = 1 + (i % 2 ? -jag : jag * 0.4) + (rnd() - 0.5) * jag;
+            const x = cx + Math.cos(a) * rx * k;
+            const y = cy + Math.sin(a) * ry * k;
+            if (i === 0) sh.moveTo(x, y);
+            else sh.lineTo(x, y);
+          }
+          return new THREE.ShapeGeometry(sh);
+        };
+        add(ragged(WX, WY + 0.8, 1.15, 0.95, 26, 0.12), L(0xffffff), 0, 0, WZ + 0.004);
+        add(ragged(WX, WY + 0.8, 1.0, 0.82, 22, 0.1), L(0x2a1e14), 0, 0, WZ + 0.008);
+        const stand = box(1.6, 1.4, 0.6, L(0xff7ac8), WX, WY + 0.7, WZ + 0.32, 0);
+        dress('mailworm', room, [1.79, 1.6, 0.67], [WX, WY, WZ + 0.34], 0, [stand], { uniform: true });
+        ([
+          [WX + 1.25, WY + 1.55, 0.35, 0.5, 1],
+          [WX - 1.2, WY + 0.15, -0.5, -0.35, 4],
+          [WX + 0.9, WY - 0.2, 0.2, 0.7, 6],
+        ] as Array<[number, number, number, number, number]>).forEach(([x, y, rz, rx, k]) => {
+          const tex = oneStampTex(k);
+          const st = add(planeGeo(0.62, 0.77), L(0xffffff, { map: tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), x, y, WZ + 0.06 + Math.abs(rx) * 0.2);
+          // hinged at the top edge and peeling away from the wall
+          st.rotation.set(rx * 0.6, 0, rz);
+        });
       }
       // rolling mail carts (the return cart, painted for the post), loaded
       ([
@@ -3619,7 +3652,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       let pressT = 0;
       let given: StoreItem | undefined;
       const binBase = binSign.position.y;
-      let buttonT = -1;
       // the room's split-flap board (see flapBoard): FREE, NEVER OPENED / how many. It flaps to NOW SORTING
       // while a run goes, and then names what it sent you.
       const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
@@ -3638,14 +3670,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         sfx.whirr();
       };
       heroToys.push({ obj: dropBoxes, hit: { kind: 'note', label: 'Post a letter', lines: [] }, act: startRun });
-      heroToys.push({
-        obj: bigButton,
-        hit: { kind: 'note', label: 'The button', lines: [] },
-        act: () => {
-          buttonT = 0;
-          startRun();
-        },
-      });
       pedGate.start = startRun;
       // Bob's beat: round the front of the room with a sack of post over his shoulder
       {
@@ -3701,12 +3725,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           if (v > 0) pressT += d0 * (1 + v);
           ram.position.y = 0.45 - Math.max(0, Math.sin(pressT * 4)) * 0.3;
           tickFlaps(r);
-          if (buttonT >= 0) {
-            buttonT += d0;
-            // pressed in, and back up
-            bigButton.scale.y = 1 - Math.sin(Math.min(1, buttonT / 0.35) * Math.PI) * 0.18;
-            if (buttonT > 0.35) buttonT = -1;
-          }
           // the hopper shakes as the post lands in it; the eyes roll while the machine runs
           hopper.position.x = r >= 1.4 && r < 2.4 ? Math.sin((r - 1.4) * 40) * 0.05 * (2.4 - r) : 0;
           binSign.position.y = binBase + (r >= 8.6 && r < 9.0 ? Math.sin(((r - 8.6) / 0.4) * Math.PI) * 0.08 : 0);
@@ -4001,12 +4019,15 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const [OPEN_W, OPEN_H] = DOOR_SIZE[def.id];
     const sideW = wHalf - OPEN_W / 2;
     const shopHex = new THREE.Color(signStyle[0]).getHex();
-    const partFace = [L(M.wall), L(M.wall), L(M.wall), L(M.wall), L(M.wall), L(shopHex)];
+    const wallM = L(M.wall);
+    const shopM = L(shopHex);
+    // the room side (+z) takes the room's paint (the mail room's stamp sheet is sized per face)
+    const partFace = (w: number, h: number) => [wallM, wallM, wallM, wallM, stampSheet ? wallPaint(w, h) : wallM, shopM];
     [-1, 1].forEach((sd) => {
-      box(sideW, WEDGE_H, 0.24, partFace, sd * (OPEN_W / 2 + sideW / 2), WEDGE_H / 2, SHOP_Z);
+      box(sideW, WEDGE_H, 0.24, partFace(sideW, WEDGE_H), sd * (OPEN_W / 2 + sideW / 2), WEDGE_H / 2, SHOP_Z);
       block(sd * (OPEN_W / 2 + sideW / 2), SHOP_Z, sideW / 2, 0.14);
     });
-    box(OPEN_W, WEDGE_H - OPEN_H, 0.24, partFace, 0, OPEN_H + (WEDGE_H - OPEN_H) / 2, SHOP_Z);
+    box(OPEN_W, WEDGE_H - OPEN_H, 0.24, partFace(OPEN_W, WEDGE_H - OPEN_H), 0, OPEN_H + (WEDGE_H - OPEN_H) / 2, SHOP_Z);
     // and on the room's side, the way back
     const backTex = signTex(['BACK TO THE ROTUNDA'], signStyle[0], signStyle[1], 192, 24, 13);
     add(planeGeo(1.6, 0.2), new THREE.MeshBasicMaterial({ map: backTex, fog: false }), 0, OPEN_H + 0.38, SHOP_Z + 0.13, 0);
@@ -4091,9 +4112,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         });
       roomTicks.push({ room, tick: (_dt, t) => (inner.rotation.y = t * 0.45) });
     } else if (def.id === 'free') {
-      // Meow Wolf, mail room: the shop front is a giant brass letterbox. Its flap lifts as you come up to it
-      // and you walk in through the slot like a letter.
-      const brass = L(0xd8b050);
+      // Meow Wolf, mail room: the shop front is a giant letterbox and its flap is a letter (Sam: make the door
+      // look like a letter). Addressed and stamped on the Rotunda side, sealed on the room side; it lifts as you
+      // come up to it and you walk in through the slot like a letter. Airmail stripes round the slot.
+      const brass = L(0x1f3f8a);
       const T = 0.16;
       box(OPEN_W + 2 * T, T, 0.34, brass, 0, OPEN_H + T / 2, SHOP_Z);
       box(OPEN_W + 2 * T, 0.06, 0.34, brass, 0, 0.03, SHOP_Z);
@@ -4112,12 +4134,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       slot.lineTo(OPEN_W / 2, 0);
       slot.closePath();
       brassPlate.holes.push(slot);
-      add(new THREE.ShapeGeometry(brassPlate), L(0xc8a040, { side: THREE.DoubleSide }), 0, 0, SHOP_Z - 0.125);
-      const letters = signTex(['LETTERS'], '#c8a040', '#5a3a10', 192, 32, 24);
+      const stripes = airmailTex();
+      // ShapeGeometry's UVs are in metres: one stripe repeat every 0.35 m
+      stripes.repeat.set(1 / 0.35, 1 / 0.35);
+      add(new THREE.ShapeGeometry(brassPlate), L(0xffffff, { side: THREE.DoubleSide, map: stripes }), 0, 0, SHOP_Z - 0.125);
+      const letters = signTex(['LETTERS'], '#fbf6ea', '#1f3f8a', 192, 32, 24);
       add(planeGeo(1.8, 0.3), new THREE.MeshBasicMaterial({ map: letters, fog: false }), 0, OPEN_H + 0.55, SHOP_Z - 0.13, Math.PI);
       const flapPivot = group(0, OPEN_H, SHOP_Z + 0.16, 0);
-      box(OPEN_W - 0.04, OPEN_H - 0.04, 0.05, brass, 0, -(OPEN_H - 0.04) / 2, 0, 0, flapPivot);
-      add(planeGeo(1.2, 0.22), new THREE.MeshBasicMaterial({ map: signTex(['PUSH'], '#d8b050', '#5a3a10', 96, 18, 14), fog: false }), 0, -1.4, -0.03, Math.PI, flapPivot);
+      {
+        const paper = L(0xfbf6ea);
+        const front = envelopeFrontTex(def.name.toUpperCase(), roman(ri + 1));
+        box(OPEN_W - 0.04, OPEN_H - 0.04, 0.05, [paper, paper, paper, paper, L(0xffffff, { map: envelopeBackTex() }), L(0xffffff, { map: front })], 0, -(OPEN_H - 0.04) / 2, 0, 0, flapPivot);
+      }
       let flapT = 0;
       const ca = Math.cos(ang);
       const sa = Math.sin(ang);
