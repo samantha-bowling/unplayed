@@ -14,3 +14,17 @@ export interface Readable {
   /** Paper colour behind it, for drawings with see-through gaps (the corkboard's notes). */
   backing?: string;
 }
+
+type HandListener = (read: Readable) => void;
+const handListeners = new Set<HandListener>();
+
+/** Someone hands you paper to read (Bob's member file): the store UI opens it like a picked-up note. */
+export function handOver(read: Readable) {
+  handListeners.forEach((l) => l(read));
+}
+
+/** The store UI listens; returns the unsubscribe. */
+export function onHandOver(l: HandListener): () => void {
+  handListeners.add(l);
+  return () => handListeners.delete(l);
+}

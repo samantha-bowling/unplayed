@@ -10,6 +10,9 @@ import { sfx } from '../engine/sfx';
 import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_PALLET, buildBacklog, type BacklogStage, type LobbySeat, type ReceptionEvent } from './backlog';
 import type { LibraryStats } from '../lib/libraryStats';
 import { speak } from '../engine/speech';
+import { handOver } from '../engine/readable';
+import { buildMembership } from '../lib/membership';
+import { memberFile } from './memberFile';
 import { buildHall, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, type HallHit, type HallStage } from './hall';
 
 /**
@@ -196,6 +199,8 @@ export function createBackroom(deps: BackroomDeps) {
   let youRoom = 0;
   let greeted = true; // said his line since he last turned up
   let bobSeated = false; // at the reception desk, in the chair
+  // your Gaming DNA, for the member file Bob hands you with your ticket
+  const dna = buildMembership(inventory, {}).dna;
   const ensureBob = () => (bob ??= createClerk(undefined, { url: BOB_MODEL_URL, idle: 'neutral-idle', standIn: false }));
   // Bob only ever appears where you aren't looking: a newly placed Bob stays hidden until his model
   // has loaded and his spot is out of view (or, when you walk in on him, he's shown at once if ready)
@@ -255,8 +260,9 @@ export function createBackroom(deps: BackroomDeps) {
   // and he slides it open, the NOW SERVING sign over the window ticks up to yours (a beat a number) and he
   // buzzes the Archives door. The bell just opens the window. The seats are just seats. Once a session; after
   // that he waves you through.
-  type Desk = 'closed' | 'open' | 'serving' | 'done' | 'regular';
+  type Desk = 'arriving' | 'sitting' | 'closed' | 'open' | 'serving' | 'done' | 'regular';
   let desk: Desk = 'closed';
+  let deskT = 0;
   let queue = 4;
   let queueT = 0;
   let hasTicket = false;
@@ -302,13 +308,15 @@ export function createBackroom(deps: BackroomDeps) {
       sitBobDown(true);
       rec.setWindow(true);
     } else {
-      // he's in the chair, window shut, a ticket out of the dispenser
-      desk = 'closed';
-      bob.holder.visible = bob.loaded;
-      showWhenSafe = !bob.loaded;
-      sitBobDown(true);
+      // first visit of the session: you walk in, he comes in through his office door and sits down, the window
+      // slides open and a ticket pops out of the dispenser. Take it and he hands you your paperwork.
+      desk = 'arriving';
+      deskT = 0;
+      bob.holder.visible = false;
+      showWhenSafe = false;
       rec.setWindow(false);
-      rec.setTicket(true);
+      rec.setTicket(false);
+      rec.setPaperwork(null);
     }
   };
   const sitDown = (i: number) => {
@@ -340,6 +348,9 @@ export function createBackroom(deps: BackroomDeps) {
   const deskBell = () => {
     if (!stage || !bob) return;
     switch (desk) {
+      case 'arriving':
+      case 'sitting':
+        return bobSays(pick(['Coming! Coming.', 'One sec! Sitting down is a whole thing.']));
       case 'closed':
         desk = 'open';
         stage.reception.setWindow(true);
@@ -364,19 +375,74 @@ export function createBackroom(deps: BackroomDeps) {
     else if (e.type === 'ticket') {
       if (desk === 'regular') return deskBell(); // no ticket for regulars: he just buzzes you through
       if (hasTicket || desk === 'done') return;
+      if (desk === 'arriving' || desk === 'sitting') return bobSays('Hang on! Nearly at the desk.');
       hasTicket = true;
       stage?.reception.setTicket(false);
       sfx.rustle();
       if (desk === 'closed') stage?.reception.setWindow(true);
       desk = 'serving';
       queueT = -0.5; // a beat for the window to slide open
-      bobSays('Seven. Hang on.');
+      // the paperwork, like any front desk: it comes under the glass, and stays on the ledge to read again
+      const file = memberFile(dna, YOUR_NUMBER);
+      stage?.reception.setPaperwork(file);
+      handOver(file);
+      bobSays(pick(["Seven! Fill these out while you wait. It's mostly about you.", 'Seven! Paperwork. My favourite part.', "Seven! Here's your file. Pen's attached. Pen's not attached."]));
     }
   }
   /** The reception routine, a step at a time. */
   const tickDesk = (dt: number) => {
     if (!stage || !bob) return;
-    if (desk === 'serving') {
+    const rec = stage.reception;
+    deskT += dt;
+    if (desk === 'arriving') {
+      // his office door opens, he walks in to stand in front of the chair, then sits back into it
+      if (deskT > 0.6 && !bob.holder.visible) {
+        if (!bob.loaded) {
+          // his model isn't in yet: skip straight to him sitting there
+          if (deskT > 3) {
+            sitBobDown(true);
+            bob.holder.visible = false;
+            showWhenSafe = true;
+            desk = 'sitting';
+            deskT = 3;
+          }
+          return;
+        }
+        rec.setDoor(true);
+        bob.setMode('walk');
+        bobSeated = false;
+        bob.holder.position.set(rec.door[0], 0, rec.door[1]);
+        bob.holder.visible = true;
+        bobAt.set(rec.door[0], rec.door[1]);
+      }
+      if (!bob.holder.visible) return;
+      const [tx, tz] = rec.standAt;
+      const dx = tx - bob.holder.position.x;
+      const dz = tz - bob.holder.position.z;
+      const d = Math.hypot(dx, dz);
+      const step = Math.max(0.6, bob.walkSpeed) * dt;
+      if (d > step) {
+        bob.holder.position.x += (dx / d) * step;
+        bob.holder.position.z += (dz / d) * step;
+        bobYaw = bobTurn = Math.atan2(dx, dz);
+        bob.holder.rotation.y = bobYaw;
+        bobAt.set(bob.holder.position.x, bob.holder.position.z);
+      } else {
+        rec.setDoor(false);
+        sitBobDown(false);
+        desk = 'sitting';
+        deskT = 0;
+      }
+    } else if (desk === 'sitting') {
+      // settled: the window slides open and a ticket pops out
+      if (deskT > 2.6 && deskT - dt <= 2.6) rec.setWindow(true);
+      if (deskT > 3.2) {
+        desk = 'open';
+        rec.setTicket(true);
+        sfx.blip();
+        bobSays(pick(['Welcome! Take a number.', "Hi! Take a number. There's paperwork. Good paperwork."]));
+      }
+    } else if (desk === 'serving') {
       // the sign ticks up to you, a beat per number
       queueT += dt;
       if (queue === 4 && queueT > 0.9) serve(5);

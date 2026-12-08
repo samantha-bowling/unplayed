@@ -3,6 +3,7 @@ import { loadProp } from '../engine/props';
 import { canvasTexture, px } from '../engine/textures';
 import { sfx } from '../engine/sfx';
 import { speak as speakHud } from '../engine/speech';
+import type { Readable } from '../engine/readable';
 import { buildMembership } from '../lib/membership';
 import { galaxy, wormSegments } from '../lib/libraryStats';
 import type { Inventory, StoreItem } from '../data/inventory';
@@ -16,7 +17,7 @@ import type { Inventory, StoreItem } from '../data/inventory';
 
 /** What a click on Madame Poussière did: a quarter went in, the printed card was pulled, or she's mid-reading. */
 export type FortuneStep = 'coin' | 'pull' | 'busy';
-export type ToyHit = { kind: 'note'; label: string; lines: string[] } | { kind: 'fortune'; act?: () => FortuneStep | void } | { kind: 'item'; item: StoreItem } | { kind: 'telescope' } | { kind: 'front-exit' };
+export type ToyHit = { kind: 'note'; label: string; lines: string[]; read?: Readable } | { kind: 'fortune'; act?: () => FortuneStep | void } | { kind: 'item'; item: StoreItem } | { kind: 'telescope' } | { kind: 'front-exit' };
 export interface Toy {
   obj: THREE.Object3D;
   hit: ToyHit;
@@ -397,35 +398,22 @@ export function addBacklogToys(o: ToyOptions) {
     );
     void marquee;
     mesh(new THREE.BoxGeometry(0.8, 0.15, 0.04), lam(0x1b1c22), holder, 0, 2.1, 0.17);
-    // the dials: drawn fresh while they spin
-    let shown = dna.dimensions.map(() => 0);
-    const DW = 150;
-    const DH = 96;
-    const dialCanvas = canvasTexture(DW, DH, () => {});
-    const drawDials = () => {
-      const g = (dialCanvas.image as HTMLCanvasElement).getContext('2d')!;
-      px(g, '#2a1218', 0, 0, DW, DH);
-      dna.dimensions.slice(0, 6).forEach((d, i) => {
-        const cx = 25 + (i % 3) * 50;
-        const cy = 26 + Math.floor(i / 3) * 44;
-        g.fillStyle = '#0b0c0b';
-        g.beginPath();
-        g.arc(cx, cy, 16, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = '#ffd866';
-        g.beginPath();
-        g.moveTo(cx, cy);
-        g.arc(cx, cy, 14, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * shown[i]) / 100);
-        g.fill();
-        g.fillStyle = '#f2eedd';
-        g.font = 'bold 7px monospace';
-        g.textAlign = 'center';
-        g.fillText(d.label.toUpperCase().slice(0, 9), cx, cy + 25);
-      });
-      dialCanvas.needsUpdate = true;
-    };
-    drawDials();
-    mesh(new THREE.PlaneGeometry(0.5, 0.32), lam(0xffffff, { map: dialCanvas }), holder, 0, 0.46, 0.53);
+    // her front panel: a brass plate (the trait dials moved to Bob's member file, where they're about you)
+    const plate = canvasTexture(150, 96, (g, w, h) => {
+      px(g, '#2a1218', 0, 0, w, h);
+      px(g, '#9c7424', 8, 14, w - 16, h - 28);
+      px(g, '#d9a73e', 10, 16, w - 20, h - 32);
+      px(g, '#e9c66a', 10, 16, w - 20, 3);
+      g.fillStyle = '#4a2c0c';
+      g.textAlign = 'center';
+      g.font = 'bold 13px serif';
+      g.fillText('ONE QUARTER', w / 2, 38);
+      g.fillText('ONE FUTURE', w / 2, 55);
+      g.font = 'bold 10px serif';
+      g.fillText('· NO REFUNDS ·', w / 2, 71);
+      [[14, 20], [w - 18, 20], [14, h - 24], [w - 18, h - 24]].forEach(([x, y]) => px(g, '#6a4a1a', x, y, 4, 4));
+    });
+    mesh(new THREE.PlaneGeometry(0.5, 0.32), lam(0xffffff, { map: plate }), holder, 0, 0.46, 0.53);
     // the card it prints, in the slot
     const card = mesh(
       new THREE.PlaneGeometry(0.16, 0.1),
@@ -476,7 +464,7 @@ export function addBacklogToys(o: ToyOptions) {
     };
     const sealed = o.inventory.counted.filter((i) => !i.played).length;
     const pickLine = (ls: string[]) => ls[Math.floor(Math.random() * ls.length)];
-    // the reading: coin, lights, dials, two lines from her, the card prints, then it's yours to pull
+    // the reading: coin, lights, two lines from her, the card prints, then it's yours to pull
     type Phase = 'idle' | 'reading' | 'ready';
     let phase: Phase = 'idle';
     let spin = 0; // seconds since the coin
@@ -484,7 +472,6 @@ export function addBacklogToys(o: ToyOptions) {
     let held = false; // she has the camera
     let script: Array<[number, string]> = [];
     const pace = o.reduce ? 0.45 : 1; // reduced motion: the same reading, quicker
-    const target = dna.dimensions.map((d) => d.score);
     ticks.push((dt, t) => {
       if (phase === 'idle') {
         // Gentle idle mystic pulse so Madame Poussière beckons through the dusty rooms
@@ -497,9 +484,6 @@ export function addBacklogToys(o: ToyOptions) {
       const step = Math.floor(t * (phase === 'reading' ? 14 : 4));
       bulbs.forEach((b, i) => (b.material as THREE.MeshBasicMaterial).color.setHex((i + step) % 3 === 0 ? bulbOn : bulbOff));
       if (phase === 'reading') {
-        const k = Math.min(1, Math.max(0, (spin - 0.4) / 1.8));
-        shown = target.map((v, i) => v * Math.min(1, Math.max(0, k * 1.4 - i * 0.08)));
-        drawDials();
         glow.intensity = Math.min(2.4, 0.8 + spin * 0.6) * (1 + Math.sin(spin * 9) * 0.15);
         (ball.material as THREE.MeshBasicMaterial).color.setHex(spin > 0.4 ? 0xa3f7bf : 0x3a6a5a);
         while (said < script.length && spin >= script[said][0]) speak(script[said++][1]);
@@ -542,7 +526,6 @@ export function addBacklogToys(o: ToyOptions) {
         said = 0;
         held = true;
         card.visible = false;
-        shown = dna.dimensions.map(() => 0);
         script = [
           [0.7, pickLine(['Ahh. A seeker.', 'A quarter. How generous.', 'You again. The spirits remember.'])],
           [2.5, sealed ? pickLine([`${sealed} sealed boxes. The dust is thick tonight.`, `I see ${sealed} games... still in their plastic.`, `${sealed} unopened. The spirits are not angry. Just tired.`]) : 'Nothing sealed? The spirits are... confused.'],

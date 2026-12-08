@@ -9,6 +9,7 @@ import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { addBacklogToys, type Toy } from './backlogToys';
+import type { Readable } from '../engine/readable';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 
@@ -107,6 +108,8 @@ export interface Reception {
   setServing(n: number): void;
   /** A ticket hanging out of the dispenser (there's one to take). */
   setTicket(out: boolean): void;
+  /** Your member file on its clipboard at the right end of the ledge (click it to read it again); null takes it away. */
+  setPaperwork(read: Readable | null): void;
   /** Set by the backroom: the bell, the ticket, a seat. */
   on?: (e: ReceptionEvent) => void;
 }
@@ -417,6 +420,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const PANE_OPEN = 0.95;
   let drawServing: ((n: number) => void) | null = null;
   const lobbyTicks: Array<(dt: number, t: number) => void> = [];
+  let paperwork: ((read: Readable | null) => void) | null = null;
   let ticketTongue: THREE.Object3D | null = null;
   const reception: Reception = {
     door: [3.35, -BACKLOG_LOBBY_D - 1.45],
@@ -441,6 +445,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     setTicket: (out) => {
       if (ticketTongue) ticketTongue.visible = out;
     },
+    setPaperwork: (read) => paperwork?.(read),
   };
   const checkIn = () => {
     if (checkedIn) return false;
@@ -878,8 +883,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       heroToys.push({ obj: dispHit, hit: { kind: 'note', label: 'Take a number', lines: [] }, act: () => reception.on?.({ type: 'ticket' }) });
 
       // the bell and the rest of the ledge: ring for Bob
-      const recHit = new THREE.Mesh(boxGeo(winW - 0.4, 0.28, 0.42), new THREE.MeshBasicMaterial({ visible: false }));
-      recHit.position.set(winXc + 0.2, 1.04, fz + 0.14);
+      // (stops short of the right end, where your paperwork sits once Bob's handed it over)
+      const recHit = new THREE.Mesh(boxGeo(winW - 1.0, 0.28, 0.42), new THREE.MeshBasicMaterial({ visible: false }));
+      recHit.position.set(winXc - 0.1, 1.04, fz + 0.14);
       lobby.add(recHit);
       heroToys.push({
         obj: recHit,
@@ -889,6 +895,37 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           reception.on?.({ type: 'bell' });
         },
       });
+
+      // MEMBER FILE: Bob's paperwork on a clipboard, at the right end of the ledge once he's handed it over
+      const clip = new THREE.Group();
+      clip.position.set(winX1 - 0.32, 0.975, fz + 0.16);
+      clip.rotation.y = -0.18;
+      clip.visible = false;
+      lobby.add(clip);
+      const board = new THREE.Mesh(boxGeo(0.23, 0.012, 0.31), lam(0x8a6a42));
+      board.position.y = 0.006;
+      clip.add(board);
+      const clamp = new THREE.Mesh(boxGeo(0.09, 0.02, 0.03), lam(0xb9bfc7));
+      clamp.position.set(0, 0.016, -0.135);
+      clip.add(clamp);
+      let sheetMat: THREE.MeshLambertMaterial | null = null;
+      const sheet = new THREE.Mesh(planeGeo(0.2, 0.27), new THREE.MeshLambertMaterial({ color: 0xf6f2e4 }));
+      sheet.rotation.x = -Math.PI / 2;
+      sheet.position.set(0, 0.0135, 0.01);
+      clip.add(sheet);
+      const clipToy: Toy = { obj: clip, hit: { kind: 'note', label: 'Member file', lines: [] } };
+      paperwork = (read) => {
+        clip.visible = !!read;
+        const at = heroToys.indexOf(clipToy);
+        if (at >= 0) heroToys.splice(at, 1);
+        if (!read) return;
+        sheetMat?.map?.dispose();
+        sheetMat?.dispose();
+        sheetMat = lam(0xffffff, { map: canvasTexture(read.w, read.h, read.draw) });
+        sheet.material = sheetMat;
+        clipToy.hit = { kind: 'note', label: 'Member file', lines: [], read };
+        heroToys.push(clipToy);
+      };
 
       // the waiting area's seats: sit down, and the queue moves
       reception.seats.forEach((st, i) => {
@@ -1283,11 +1320,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.fillText(info.label, w / 2, 32);
       });
       if (info.kind === 'door' && info.yi >= 0) {
-        // how many games wait in there, in gold Roman numerals, straight over its door
-        const numTex = canvasTexture(512, 72, (g, w, h) => {
+        // the room's number, I to VI round the Rotunda, in gold Roman numerals straight over its door
+        // (how many games wait inside is on the banners either side)
+        const numTex = canvasTexture(256, 104, (g, w, h) => {
           g.clearRect(0, 0, w, h);
-          const t = whyItems[info.yi].length ? roman(whyItems[info.yi].length) : 'NIHIL';
-          let size = 56;
+          const t = roman(info.yi + 1);
+          let size = 92;
           g.font = `bold ${size}px serif`;
           while (g.measureText(t).width > w - 20 && size > 24) g.font = `bold ${(size -= 2)}px serif`;
           g.textAlign = 'center';
@@ -1301,35 +1339,91 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           g.fillStyle = 'rgba(255, 236, 170, 0.6)';
           g.fillText(t, w / 2 - 1, h / 2);
         });
-        const num = fAdd(planeGeo(4.4, 0.62), new THREE.MeshBasicMaterial({ map: numTex, transparent: true, fog: false }), 0, archTop(0) + 1.0, APOTHEM_IN - 0.04, Math.PI);
+        const num = fAdd(planeGeo(2.6, 1.06), new THREE.MeshBasicMaterial({ map: numTex, transparent: true, fog: false }), 0, archTop(0) + 1.3, APOTHEM_IN - 0.04, Math.PI);
         num.renderOrder = 1;
       } else if (info.kind !== 'exit') fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
-      // tall hanging banners on the faces with rooms behind them
+      // heraldic banners either side of each grand door: velvet in the room's colour on a gilt rod, the room's
+      // numeral and emblem, its name, how many games wait inside, a point and a tassel
       if (info.kind === 'door' && info.yi >= 0) {
-        const col = PALETTE[(info.yi * 3) % PALETTE.length];
-        const banTex = canvasTexture(48, 144, (g, w, h) => {
-          px(g, col, 0, 0, w, h);
-          px(g, '#16171f', 4, 4, w - 8, h - 30);
-          g.fillStyle = col;
-          g.font = 'bold 13px monospace';
+        const col = new THREE.Color(PALETTE[(info.yi * 3) % PALETTE.length]);
+        const deep = col.clone().lerp(new THREE.Color(0x120c18), 0.45).getStyle();
+        const dark = col.clone().lerp(new THREE.Color(0x120c18), 0.72).getStyle();
+        const room = WHY_ROOMS[info.yi];
+        const emblem: Record<string, string> = { tried: '1×', free: '$0', mood: '☾', big: '★', friends: '♥', bin: '%' };
+        const BW = 120;
+        const BH = 320;
+        const banTex = canvasTexture(BW, BH, (g, w, h) => {
+          g.clearRect(0, 0, w, h);
+          const vel = g.createLinearGradient(0, 0, w, 0);
+          vel.addColorStop(0, dark);
+          vel.addColorStop(0.45, deep);
+          vel.addColorStop(1, dark);
+          // the cloth, cut to a point at the foot
+          const tip = h - 34;
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.lineTo(w, 0);
+          g.lineTo(w, tip);
+          g.lineTo(w / 2, h);
+          g.lineTo(0, tip);
+          g.closePath();
+          g.fillStyle = vel;
+          g.fill();
+          // gold border, inset, following the point
+          g.strokeStyle = '#d9a73e';
+          g.lineWidth = 5;
+          g.beginPath();
+          g.moveTo(8, 6);
+          g.lineTo(w - 8, 6);
+          g.lineTo(w - 8, tip - 3);
+          g.lineTo(w / 2, h - 12);
+          g.lineTo(8, tip - 3);
+          g.closePath();
+          g.stroke();
           g.textAlign = 'center';
-          const words = info.label.toUpperCase().split(' ');
-          g.font = 'bold 8px monospace';
-          words.forEach((t, i) => g.fillText(t, w / 2, 26 + i * 12));
-          g.font = 'bold 9px monospace';
-          g.fillText(`${whyItems[info.yi].length}`, w / 2, 98);
-          g.font = 'bold 7px monospace';
-          g.fillText('WAITING', w / 2, 108);
-          // a swallowtail at the bottom
-          g.clearRect(w / 2 - 6, h - 14, 12, 14);
+          g.textBaseline = 'alphabetic';
+          const gold = (t: string, font: string, y: number) => {
+            g.font = font;
+            g.fillStyle = '#4a2c0c';
+            g.fillText(t, w / 2 + 1, y + 2);
+            g.fillStyle = '#f3cf72';
+            g.fillText(t, w / 2, y);
+          };
+          gold(roman(info.yi + 1), 'bold 40px serif', 58);
+          px(g, '#d9a73e', w / 2 - 22, 70, 44, 3);
+          gold(emblem[room?.id ?? ''] ?? '✦', 'bold 34px serif', 118);
+          // the name, in serif capitals, as many lines as it takes
+          const lines = info.label.toUpperCase().split(' ').reduce<string[]>((ls, wd) => {
+            const last = ls[ls.length - 1];
+            if (last && `${last} ${wd}`.length <= 8) ls[ls.length - 1] = `${last} ${wd}`;
+            else ls.push(wd);
+            return ls;
+          }, []);
+          lines.slice(0, 5).forEach((l, i) => gold(l, 'bold 19px serif', 154 + i * 22));
+          const n = whyItems[info.yi].length;
+          g.font = 'bold 11px monospace';
+          g.fillStyle = '#f3cf72';
+          g.fillText(n ? `${n} WAITING` : 'NONE WAITING', w / 2, tip - 22);
         });
+        const goldM = lam(0xd9a73e);
         [-1, 1].forEach((sd) => {
-          // the banner's top level with the top of the door's gold arch, hanging just beside it
-          const bTop = archTop(0) + 0.28;
-          const bx = sd * (doorW / 2 + 0.28 + 0.95);
-          const b = fAdd(planeGeo(1.2, 3.6), new THREE.MeshBasicMaterial({ map: banTex, transparent: true, side: THREE.DoubleSide }), bx, bTop - 1.8, APOTHEM_IN - 0.08, Math.PI);
+          const BWm = 1.8;
+          const BHm = 4.8;
+          const bTop = archTop(0) + 2.05;
+          const bx = sd * (doorW / 2 + 0.43 + BWm / 2);
+          const b = fAdd(planeGeo(BWm, BHm), new THREE.MeshBasicMaterial({ map: banTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), bx, bTop - BHm / 2, APOTHEM_IN - 0.12, Math.PI);
           b.renderOrder = 1;
-          fAdd(boxGeo(1.5, 0.08, 0.08), gold, bx, bTop + 0.02, APOTHEM_IN - 0.1);
+          // the gilt rod and its finials, on two brackets into the wall
+          const rod = fAdd(new THREE.CylinderGeometry(0.035, 0.035, BWm + 0.36, 8), goldM, bx, bTop + 0.04, APOTHEM_IN - 0.14);
+          rod.rotation.z = Math.PI / 2;
+          [-1, 1].forEach((e) => {
+            fAdd(new THREE.SphereGeometry(0.075, 8, 6), goldM, bx + e * (BWm / 2 + 0.2), bTop + 0.04, APOTHEM_IN - 0.14);
+            fAdd(boxGeo(0.05, 0.05, 0.14), goldM, bx + e * (BWm / 2 - 0.1), bTop + 0.04, APOTHEM_IN - 0.07);
+          });
+          // the tassel under the point
+          fAdd(boxGeo(0.02, 0.14, 0.02), goldM, bx, bTop - BHm - 0.05, APOTHEM_IN - 0.12);
+          const tassel = fAdd(new THREE.ConeGeometry(0.07, 0.22, 8), goldM, bx, bTop - BHm - 0.22, APOTHEM_IN - 0.12);
+          tassel.rotation.x = Math.PI;
         });
       }
 
