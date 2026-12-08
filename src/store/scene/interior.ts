@@ -35,6 +35,7 @@ import { gradeCardTexture } from '../engine/gradeCard';
 import { sfx } from '../engine/sfx';
 import { assetUrl } from '../engine/assets';
 import type { DustGrade } from '../lib/dustGrade';
+import { releaseTag, WISH_COLOR, wishAsItem, type StoreWishlist, type Wish } from '../data/wishlist';
 import type { AttractTables } from '../lib/arcade';
 import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { loadProp } from '../engine/props';
@@ -55,6 +56,8 @@ export type ViewName = 'entrance' | 'counter' | 'aisles' | 'back';
 
 export type InteriorHit =
   | { kind: 'item'; item: StoreItem }
+  | { kind: 'wish'; wish: Wish }
+  | { kind: 'wishlist' }
   | { kind: 'counter' }
   | { kind: 'stockroom' }
   | { kind: 'clerk' }
@@ -104,6 +107,8 @@ export interface InteriorOptions {
   arrivals: StoreItem[];
   /** Owned games on sale, biggest discount first. Can be updated later with setBargains. */
   bargains?: Array<{ item: StoreItem; discountPercent: number }>;
+  /** The member's Steam wishlist (WISHLISTS rack, COMING SOON wall). Can be updated later with setWishlist. */
+  wishlist?: StoreWishlist;
   /** Started, then not touched in 6+ months, oldest first: pinned behind the counter. */
   overdue?: StoreItem[];
   /** Played under an hour: the Open Box table. */
@@ -135,6 +140,8 @@ export interface InteriorStage extends Stage {
   /** Play one of SAM's reaction clips (no-op on the stand-in). */
   react(clip: ClerkClip): void;
   setBargains(deals: Array<{ item: StoreItem; discountPercent: number }>): void;
+  /** Restock the WISHLISTS rack and the COMING SOON wall in place. */
+  setWishlist(list: StoreWishlist): void;
   /** Play an easter egg's in-world bit (a flicker, a sway, a channel change). */
   poke(egg: EggId): PokeResult;
   /** The high score tables the two cabinets show between plays (DUST DYNASTY's, and CLEAN SWEEP's when there is one). */
@@ -1949,6 +1956,179 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     binSign.position.y = deals.length ? 1.48 : 1.38;
   };
   setBargains(opts.bargains ?? []);
+
+  // ---- the member's Steam wishlist (get-wishlist): COMING SOON on the left wall, WISHLISTS on the right.
+  // The fixtures are built once; what's on them restocks in place when the list arrives (setWishlist).
+  const wishDark = lam(0x2a2730);
+  const wishStock = new THREE.Group();
+  scene.add(wishStock);
+  const inStock = <T extends THREE.Object3D>(o: T) => (wishStock.add(o), o);
+  const wishFace = (w: Wish, side: number) => {
+    const m: THREE.Material[] = [wishDark, wishDark, wishDark, wishDark, wishDark, wishDark];
+    m[side] = lam(0xffffff, { map: coverTexture(wishAsItem(w), WISH_COLOR) });
+    return m;
+  };
+  // a label made for this restock (its texture is freed with it), not one of the room's own signs
+  const stockSign = (text: string, w: number, h: number, bg: string, fg: string, x: number, y: number, z: number, ry: number, size: number) => {
+    const s = inStock(sign(text, w, h, bg, fg, x, y, z, ry, size));
+    s.name = 'tag';
+    return s;
+  };
+  const clickWish = (obj: THREE.Object3D, wish: Wish) => clickables.push({ obj, hit: { kind: 'wish', wish } });
+
+  // COMING SOON: a slim pegboard continuing New Arrivals down the left wall, soonest first, nine face out
+  const CS = { z0: NA.z - 1.1, z1: NA.z - 2.5 };
+  const csx = -W / 2 + 0.2;
+  const csz = (CS.z0 + CS.z1) / 2;
+  const cslen = CS.z0 - CS.z1;
+  box(0.1, 2.0, cslen, lam(0xffffff, { map: repeatOf(peg, cslen / 0.5, 2.0 / 0.5) }), csx - 0.05, 1.0, csz);
+  box(0.12, 2.0, 0.04, wishDark, csx - 0.04, 1.0, CS.z0);
+  block(csx - 0.05, csz, 0.2, cslen);
+  sign('COMING SOON', 1.35, 0.36, '#9b8cff', '#0b0c0b', csx + 0.005, 2.35, csz, Math.PI / 2, 26);
+
+  // WISHLISTS: back of the right wall by the ficus, four shelves. Newest adds face out, then the deepest
+  // sales face out, then the rest spine out, newest first. The clipboard on the end has the whole list.
+  const OH = { x: W / 2 - 0.26, z: -D + 1.5 };
+  const lamM = lam(0xffffff, { map: laminateTexture('#3a3644') });
+  box(0.04, 1.9, 1.2, lamM, W / 2 - 0.12, 0.95, OH.z);
+  [-0.6, 0.6].forEach((dz) => box(0.32, 1.9, 0.04, lamM, OH.x, 0.95, OH.z + dz));
+  box(0.32, 0.04, 1.24, lamM, OH.x, 1.9, OH.z);
+  block(OH.x, OH.z, 0.36, 1.26);
+  sign('WISHLISTS', 1.2, 0.26, '#ef5dff', '#0b0c0b', OH.x - 0.17, 2.12, OH.z, -Math.PI / 2, 22);
+  const BOARDS = [1.4, 0.96, 0.52, 0.08];
+  BOARDS.forEach((y) => box(0.3, 0.03, 1.16, wishDark, OH.x, y - 0.015, OH.z));
+  const SPINE_COLS = ['#2e2a36', '#3d2c4a', '#1f3a3d', '#4a2d2d', '#2d3a4a', '#3a3a2a', '#24323a', '#402a3a'];
+  const SPINES_PER_SHELF = 19;
+
+  const clearWishes = () => {
+    wishStock.children.slice().forEach((c) => {
+      wishStock.remove(c);
+      const i = clickables.findIndex((k) => k.obj === c);
+      if (i >= 0) clickables.splice(i, 1);
+      c.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach((mat) => {
+          // cover textures are shared through the cover cache; labels and spines were made for this restock
+          if (o.name === 'tag') (mat as THREE.MeshBasicMaterial).map?.dispose();
+          if (mat !== wishDark) mat.dispose();
+        });
+      });
+    });
+  };
+
+  const setWishlist = (list: StoreWishlist) => {
+    clearWishes();
+    const { out, soon } = list;
+
+    // COMING SOON: 3 x 3, a date tag under each (red when it's out inside a week)
+    soon.slice(0, 9).forEach((w, k) => {
+      const r = Math.floor(k / 3);
+      const c = k % 3;
+      const z = CS.z0 - 0.27 - c * 0.43;
+      const y = 1.55 - r * 0.52;
+      clickWish(inStock(box(0.05, 0.34, 0.25, wishFace(w, 0), csx + 0.03, y, z)), w);
+      const tag = releaseTag(w);
+      stockSign(tag.text, 0.34, 0.07, tag.urgent ? '#d7392f' : '#9b8cff', tag.urgent ? '#ffd866' : '#0b0c0b', csx + 0.06, y - 0.22, z, Math.PI / 2, 12);
+    });
+    if (!soon.length) {
+      const card = stockSign(list.available ? 'NOTHING ANNOUNCED' : 'YOUR WISHLIST, SOON', 0.9, 0.12, '#f6f3ea', '#0b0c0b', csx + 0.01, 1.3, csz, Math.PI / 2, 14);
+      clickables.push({
+        obj: card,
+        hit: {
+          kind: 'note',
+          label: 'Coming soon',
+          lines: list.available
+            ? ['Nothing on your wishlist is still waiting to come out.']
+            : ['Games you wishlisted on Steam that aren’t out yet go up here.', 'Members only. And your wishlist has to be public.'],
+        },
+      });
+    }
+
+    // WISHLISTS rack
+    const onSale = out.filter((w) => w.price.discountPercent > 0);
+    stockSign(
+      list.available ? `${list.total - soon.length} TITLES · ${onSale.length} ON SALE` : 'MEMBERS ONLY',
+      1.2, 0.1, '#0b0c0b', '#ef5dff', OH.x - 0.17, 1.955, OH.z, -Math.PI / 2, 12,
+    );
+    const newest = out.slice(0, 4);
+    const deals = onSale.filter((w) => !newest.includes(w)).sort((p, q) => q.price.discountPercent - p.price.discountPercent).slice(0, 4);
+    // no sales on: the second shelf takes the next four newest
+    const second = deals.length ? deals : out.slice(4, 8);
+    const rest = out.filter((w) => !newest.includes(w) && !second.includes(w));
+    const talker = (text: string, y: number) => stockSign(text, 0.62, 0.06, '#f6f3ea', '#0b0c0b', W / 2 - 0.145, y + 0.385, OH.z - 0.27, -Math.PI / 2, 11);
+    const faceRow = (row: Wish[], y: number) =>
+      row.forEach((w, i) => {
+        const dz = (i - 1.5) * 0.29;
+        clickWish(inStock(box(0.05, 0.34, 0.25, wishFace(w, 1), OH.x - 0.02, y + 0.172, OH.z + dz)), w);
+        // the price sticker on the case: red with the discount when it's on sale
+        const sale = w.price.discountPercent > 0;
+        const price = w.price.status === 'free' ? 'FREE' : w.price.finalCents == null ? '—' : `$${(w.price.finalCents / 100).toFixed(2)}`;
+        if (sale) stockSign(`-${w.price.discountPercent}% ${price}`, 0.17, 0.045, '#d7392f', '#f6f3ea', OH.x - 0.048, y + 0.3, OH.z + dz + 0.035, -Math.PI / 2, 11);
+        else stockSign(price, 0.1, 0.04, '#ffd866', '#0b0c0b', OH.x - 0.048, y + 0.3, OH.z + dz + 0.06, -Math.PI / 2, 11);
+      });
+    if (newest.length) talker('NEW ON YOUR LIST', BOARDS[0]);
+    if (second.length) talker(deals.length ? 'ON SALE NOW' : 'ALSO NEW', BOARDS[1]);
+    if (rest.length) talker('THE REST · NEWEST FIRST', BOARDS[2]);
+    faceRow(newest, BOARDS[0]);
+    faceRow(second, BOARDS[1]);
+    const spineTex = (w: Wish, i: number) =>
+      canvasTexture(14, 96, (g, sw, sh) => {
+        px(g, SPINE_COLS[i % SPINE_COLS.length], 0, 0, sw, sh);
+        px(g, '#f2eedd', 0, 0, sw, 6);
+        if (w.price.discountPercent > 0) px(g, '#d7392f', 3, 9, 8, 8);
+        g.save();
+        g.translate(sw / 2 + 3, sh - 4);
+        g.rotate(-Math.PI / 2);
+        g.fillStyle = '#f2eedd';
+        g.font = 'bold 9px monospace';
+        g.fillText(w.title.toUpperCase().slice(0, 13), 0, 0);
+        g.restore();
+      });
+    // two shelves of spines; past that, the clipboard has them
+    [rest.slice(0, SPINES_PER_SHELF), rest.slice(SPINES_PER_SHELF, SPINES_PER_SHELF * 2)].forEach((row, s) => {
+      const y = BOARDS[2 + s];
+      row.forEach((w, i) => {
+        const z = OH.z - 0.555 + i * 0.056;
+        const spine = inStock(box(0.25, 0.34, 0.05, [wishDark, lam(0xffffff, { map: spineTex(w, i + s * 7) }), wishDark, wishDark, wishDark, wishDark], OH.x, y + 0.17, z));
+        spine.name = 'tag';
+        clickWish(spine, w);
+      });
+      if (row.length) inStock(box(0.16, 0.22, 0.01, lam(0x8a8794), OH.x + 0.03, y + 0.11, OH.z - 0.555 + row.length * 0.056 - 0.02));
+    });
+
+    // THE LIST: a clipboard on the end of the unit with the whole wishlist (opens the full list)
+    const shown = out.length + soon.length;
+    const clip = canvasTexture(60, 84, (g, cw) => {
+      px(g, '#8a6a44', 0, 0, cw, 84);
+      px(g, '#f6f3ea', 4, 10, cw - 8, 70);
+      px(g, '#9a9aa2', 18, 2, cw - 36, 10);
+      g.fillStyle = '#0b0c0b';
+      g.textAlign = 'center';
+      g.font = 'bold 9px monospace';
+      g.fillText('THE LIST', cw / 2, 22);
+      g.font = 'bold 7px monospace';
+      g.fillText(list.available ? `${list.total} TITLES` : 'MEMBERS', cw / 2, 31);
+      g.textAlign = 'left';
+      g.font = '6px monospace';
+      [...out, ...soon].slice(0, 7).forEach((w, i) => g.fillText(w.title.toUpperCase().slice(0, 12), 7, 42 + i * 6.5));
+    });
+    const board = inStock(box(0.2, 0.28, 0.012, [wishDark, wishDark, wishDark, wishDark, lam(0xffffff, { map: clip }), wishDark], OH.x, 1.2, OH.z + 0.626));
+    board.name = 'tag';
+    if (shown) clickables.push({ obj: board, hit: { kind: 'wishlist' } });
+    else
+      clickables.push({
+        obj: board,
+        hit: {
+          kind: 'note',
+          label: 'The list',
+          lines: list.available
+            ? ['Your Steam wishlist is empty. Or private.', 'Set it to public on Steam and this rack fills itself.']
+            : ['Members get their Steam wishlist stocked here.', 'What’s out on the rack, what isn’t on the wall across the way.'],
+        },
+      });
+  };
+  setWishlist(opts.wishlist ?? { out: [], soon: [], total: 0, available: false });
   // the returns drop by the door: Sam's box (it says RETURN on it), the code-built one stands in until it loads
   const dropParts = [
     box(0.8, 0.95, 0.45, lam(0x5a5f6b), -1.9, 0.48, -0.4),
@@ -2630,6 +2810,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     colorFor,
     react: (clip: ClerkClip) => clerk.react(clip),
     setBargains,
+    setWishlist,
     setView: (v: ViewName) => {
       if (backroom.active) leaveBacklog();
       setView(v);

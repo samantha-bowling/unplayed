@@ -1,0 +1,1854 @@
+{
+"wishlist": {
+"response": {
+"items": [
+{
+"appid": 219890,
+"priority": 0,
+"date_added": 1360387097
+},
+{
+"appid": 431730,
+"priority": 0,
+"date_added": 1747706980
+},
+{
+"appid": 1145360,
+"priority": 0,
+"date_added": 1736721259
+},
+{
+"appid": 1932210,
+"priority": 0,
+"date_added": 1737417537
+},
+{
+"appid": 3080520,
+"priority": 0,
+"date_added": 1791493304
+},
+{
+"appid": 4114100,
+"priority": 0,
+"date_added": 1792337229
+},
+{
+"appid": 4206270,
+"priority": 0,
+"date_added": 1776915506
+},
+{
+"appid": 4462980,
+"priority": 0,
+"date_added": 1783519433
+},
+{
+"appid": 5277960,
+"priority": 0,
+"date_added": 1790741359
+},
+{
+"appid": 999999999,
+"priority": 0,
+"date_added": 1
+}
+]
+}
+},
+"store_items": [
+{
+"item_type": 0,
+"id": 219890,
+"success": 1,
+"name": "Antichamber",
+"appid": 219890,
+"type": 0,
+"release": {
+"steam_release_date": 1359655200
+},
+"best_purchase_option": {
+"packageid": 19223,
+"purchase_option_name": "Antichamber",
+"final_price_in_cents": "1999",
+"formatted_final_price": "$19.99",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 1,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false
+},
+"purchase_options": [
+{
+"packageid": 19223,
+"purchase_option_name": "Antichamber",
+"final_price_in_cents": "1999",
+"formatted_final_price": "$19.99",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 1,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false
+}
+],
+"assets": {
+"asset_url_format": "steam/apps/219890/${FILENAME}?t=1525832559",
+"header": "header.jpg",
+"library_capsule": "portrait.png"
+}
+},
+{
+"item_type": 0,
+"id": 431730,
+"success": 1,
+"name": "Aseprite",
+"appid": 431730,
+"type": 6,
+"release": {
+"steam_release_date": 1456144739
+},
+"best_purchase_option": {
+"packageid": 89719,
+"purchase_option_name": "Aseprite",
+"final_price_in_cents": "1999",
+"formatted_final_price": "$19.99",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 0,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false
+},
+"purchase_options": [
+{
+"packageid": 89719,
+"purchase_option_name": "Aseprite",
+"final_price_in_cents": "1999",
+"formatted_final_price": "$19.99",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 0,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false
+}
+],
+"assets": {
+"asset_url_format": "steam/apps/431730/${FILENAME}?t=1749680273",
+"header": "header.jpg",
+"library_capsule": "library_600x900.jpg"
+}
+},
+{
+"item_type": 0,
+"id": 1145360,
+"success": 1,
+"name": "Hades",
+"appid": 1145360,
+"type": 0,
+"release": {
+"steam_release_date": 1600353507,
+"original_steam_release_date": 1575997560
+},
+"best_purchase_option": {
+"packageid": 415372,
+"purchase_option_name": "Hades",
+"final_price_in_cents": "2499",
+"formatted_final_price": "$24.99",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 1,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false
+},
+"purchase_options": [
+{
+"packageid": 415372,
+"purchase_option_name": "Hades",
+"final_price_in_cents": "2499",
+"formatted_final_price": "$24.99",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 1,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false
+},
+{
+"bundleid": 61368,
+"purchase_option_name": "Hades + Hades II",
+"final_price_in_cents": "6746",
+"formatted_final_price": "$67.46",
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "7496",
+"formatted_price_before_bundle_discount": "$74.96",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 10
+}
+],
+"assets": {
+"asset_url_format": "steam/apps/1145360/${FILENAME}?t=1758127023",
+"header": "header.jpg",
+"library_capsule": "library_600x900.jpg"
+}
+},
+{
+"item_type": 0,
+"id": 1932210,
+"success": 1,
+"name": "Takara Cards",
+"appid": 1932210,
+"type": 0,
+"release": {
+"steam_release_date": 1737104950,
+"original_steam_release_date": 1680028844
+},
+"best_purchase_option": {
+"bundleid": 49385,
+"purchase_option_name": "Takara Cards - Garbage",
+"final_price_in_cents": "331",
+"original_price_in_cents": "2008",
+"formatted_final_price": "$3.31",
+"formatted_original_price": "$20.08",
+"discount_pct": 84,
+"bundle_discount_pct": 33,
+"price_before_bundle_discount": "2998",
+"formatted_price_before_bundle_discount": "$29.98",
+"active_discounts": [
+{
+"discount_amount": "1380",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 89
+},
+"purchase_options": [
+{
+"bundleid": 49385,
+"purchase_option_name": "Takara Cards - Garbage",
+"final_price_in_cents": "331",
+"original_price_in_cents": "2008",
+"formatted_final_price": "$3.31",
+"formatted_original_price": "$20.08",
+"discount_pct": 84,
+"bundle_discount_pct": 33,
+"price_before_bundle_discount": "2998",
+"formatted_price_before_bundle_discount": "$29.98",
+"active_discounts": [
+{
+"discount_amount": "1380",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 89
+},
+{
+"packageid": 696111,
+"purchase_option_name": "Takara Cards",
+"final_price_in_cents": "374",
+"original_price_in_cents": "1499",
+"formatted_final_price": "$3.74",
+"formatted_original_price": "$14.99",
+"discount_pct": 75,
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 1,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false
+},
+{
+"bundleid": 101845,
+"purchase_option_name": "Quiet Bloom - Takara Cards",
+"final_price_in_cents": "714",
+"original_price_in_cents": "1888",
+"formatted_final_price": "$7.14",
+"formatted_original_price": "$18.88",
+"discount_pct": 62,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2098",
+"formatted_price_before_bundle_discount": "$20.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "180",
+"discount_description": "#discount_desc_preset_launch",
+"discount_end_date": 1797444056
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 66
+},
+{
+"bundleid": 101883,
+"purchase_option_name": "Fearwoods - Takara Cards",
+"final_price_in_cents": "651",
+"original_price_in_cents": "1798",
+"formatted_final_price": "$6.51",
+"formatted_original_price": "$17.98",
+"discount_pct": 64,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "1998",
+"formatted_price_before_bundle_discount": "$19.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "150",
+"discount_description": "#discount_desc_preset_launch",
+"discount_end_date": 1797271233
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 67
+},
+{
+"bundleid": 96715,
+"purchase_option_name": "Island Sort - Takara Cards",
+"final_price_in_cents": "687",
+"original_price_in_cents": "1888",
+"formatted_final_price": "$6.87",
+"formatted_original_price": "$18.88",
+"discount_pct": 64,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2098",
+"formatted_price_before_bundle_discount": "$20.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "210",
+"discount_description": "#discount_desc_preset_launch",
+"discount_end_date": 1797012016
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 67
+},
+{
+"bundleid": 96499,
+"purchase_option_name": "Tidy Mall Together - Takara Cards",
+"final_price_in_cents": "687",
+"original_price_in_cents": "1888",
+"formatted_final_price": "$6.87",
+"formatted_original_price": "$18.88",
+"discount_pct": 64,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2098",
+"formatted_price_before_bundle_discount": "$20.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "210",
+"discount_description": "#discount_desc_preset_launch",
+"discount_end_date": 1797012002
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 67
+},
+{
+"bundleid": 99866,
+"purchase_option_name": "Nebularena - Takara Cards",
+"final_price_in_cents": "1416",
+"original_price_in_cents": "2428",
+"formatted_final_price": "$14.16",
+"formatted_original_price": "$24.28",
+"discount_pct": 42,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2698",
+"formatted_price_before_bundle_discount": "$26.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 48
+},
+{
+"bundleid": 39283,
+"purchase_option_name": "Takara Cards - Thyria",
+"final_price_in_cents": "363",
+"original_price_in_cents": "2323",
+"formatted_final_price": "$3.63",
+"formatted_original_price": "$23.23",
+"discount_pct": 84,
+"bundle_discount_pct": 25,
+"price_before_bundle_discount": "3098",
+"formatted_price_before_bundle_discount": "$30.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1488",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 88
+},
+{
+"bundleid": 10788,
+"purchase_option_name": "Post Mortem Pixels Collection",
+"final_price_in_cents": "384",
+"original_price_in_cents": "1605",
+"formatted_final_price": "$3.84",
+"formatted_original_price": "$16.05",
+"discount_pct": 76,
+"bundle_discount_pct": 33,
+"price_before_bundle_discount": "2397",
+"formatted_price_before_bundle_discount": "$23.97",
+"active_discounts": [
+{
+"discount_amount": "324",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "375",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 3,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 84
+},
+{
+"bundleid": 49610,
+"purchase_option_name": "Mini Theif - Takara Cards",
+"final_price_in_cents": "385",
+"original_price_in_cents": "1698",
+"formatted_final_price": "$3.85",
+"formatted_original_price": "$16.98",
+"discount_pct": 77,
+"bundle_discount_pct": 15,
+"price_before_bundle_discount": "1998",
+"formatted_price_before_bundle_discount": "$19.98",
+"active_discounts": [
+{
+"discount_amount": "420",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 81
+},
+{
+"bundleid": 49391,
+"purchase_option_name": "Takara Cards - Recon Control",
+"final_price_in_cents": "394",
+"original_price_in_cents": "2123",
+"formatted_final_price": "$3.94",
+"formatted_original_price": "$21.23",
+"discount_pct": 81,
+"bundle_discount_pct": 15,
+"price_before_bundle_discount": "2498",
+"formatted_price_before_bundle_discount": "$24.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "910",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 84
+},
+{
+"bundleid": 55991,
+"purchase_option_name": "Next Jump Shump Tactics - Takara Cards",
+"final_price_in_cents": "404",
+"original_price_in_cents": "1708",
+"formatted_final_price": "$4.04",
+"formatted_original_price": "$17.08",
+"discount_pct": 76,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "1898",
+"formatted_price_before_bundle_discount": "$18.98",
+"active_discounts": [
+{
+"discount_amount": "324",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 79
+},
+{
+"bundleid": 49382,
+"purchase_option_name": "Takara Cards - Auto Sale Life",
+"final_price_in_cents": "458",
+"original_price_in_cents": "1998",
+"formatted_final_price": "$4.58",
+"formatted_original_price": "$19.98",
+"discount_pct": 77,
+"bundle_discount_pct": 20,
+"price_before_bundle_discount": "2498",
+"formatted_price_before_bundle_discount": "$24.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "800",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 82
+},
+{
+"bundleid": 66347,
+"purchase_option_name": "Tatari - Takara Cards",
+"final_price_in_cents": "467",
+"original_price_in_cents": "1873",
+"formatted_final_price": "$4.67",
+"formatted_original_price": "$18.73",
+"discount_pct": 75,
+"bundle_discount_pct": 25,
+"price_before_bundle_discount": "2498",
+"formatted_price_before_bundle_discount": "$24.98",
+"active_discounts": [
+{
+"discount_amount": "750",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 81
+},
+{
+"bundleid": 49384,
+"purchase_option_name": "Takara Cards - Few Nighrs More",
+"final_price_in_cents": "504",
+"original_price_in_cents": "2248",
+"formatted_final_price": "$5.04",
+"formatted_original_price": "$22.48",
+"discount_pct": 78,
+"bundle_discount_pct": 25,
+"price_before_bundle_discount": "2998",
+"formatted_price_before_bundle_discount": "$29.98",
+"active_discounts": [
+{
+"discount_amount": "1200",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 83
+},
+{
+"bundleid": 49394,
+"purchase_option_name": "Takara Cards - Taora Survival",
+"final_price_in_cents": "555",
+"original_price_in_cents": "2463",
+"formatted_final_price": "$5.55",
+"formatted_original_price": "$24.63",
+"discount_pct": 77,
+"bundle_discount_pct": 15,
+"price_before_bundle_discount": "2898",
+"formatted_price_before_bundle_discount": "$28.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1120",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 81
+},
+{
+"bundleid": 53941,
+"purchase_option_name": "Gunbot Diplomacy - Takara Cards",
+"final_price_in_cents": "561",
+"original_price_in_cents": "1798",
+"formatted_final_price": "$5.61",
+"formatted_original_price": "$17.98",
+"discount_pct": 69,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "1998",
+"formatted_price_before_bundle_discount": "$19.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "250",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 72
+},
+{
+"bundleid": 85622,
+"purchase_option_name": "Mall Tidy Up Together - Takara Cards",
+"final_price_in_cents": "561",
+"original_price_in_cents": "1798",
+"formatted_final_price": "$5.61",
+"formatted_original_price": "$17.98",
+"discount_pct": 69,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "1998",
+"formatted_price_before_bundle_discount": "$19.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "250",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797012000
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 72
+},
+{
+"bundleid": 49389,
+"purchase_option_name": "Takara Cards - Oxygen",
+"final_price_in_cents": "572",
+"original_price_in_cents": "2548",
+"formatted_final_price": "$5.72",
+"formatted_original_price": "$25.48",
+"discount_pct": 78,
+"bundle_discount_pct": 15,
+"price_before_bundle_discount": "2998",
+"formatted_price_before_bundle_discount": "$29.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1200",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 81
+},
+{
+"bundleid": 83059,
+"purchase_option_name": "TV Archive Tidy Up Together - Takara Cards",
+"final_price_in_cents": "606",
+"original_price_in_cents": "1798",
+"formatted_final_price": "$6.06",
+"formatted_original_price": "$17.98",
+"discount_pct": 66,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "1998",
+"formatted_price_before_bundle_discount": "$19.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "200",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797012000
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 70
+},
+{
+"bundleid": 49388,
+"purchase_option_name": "Takara Cards - Outpath",
+"final_price_in_cents": "636",
+"original_price_in_cents": "2548",
+"formatted_final_price": "$6.36",
+"formatted_original_price": "$25.48",
+"discount_pct": 75,
+"bundle_discount_pct": 15,
+"price_before_bundle_discount": "2998",
+"formatted_price_before_bundle_discount": "$29.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 79
+},
+{
+"bundleid": 57558,
+"purchase_option_name": "Luck & Loot - Takara Cards",
+"final_price_in_cents": "696",
+"original_price_in_cents": "2068",
+"formatted_final_price": "$6.96",
+"formatted_original_price": "$20.68",
+"discount_pct": 66,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2298",
+"formatted_price_before_bundle_discount": "$22.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "400",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 70
+},
+{
+"bundleid": 49396,
+"purchase_option_name": "Takara Cards - United Penguin Kingdom",
+"final_price_in_cents": "700",
+"original_price_in_cents": "2548",
+"formatted_final_price": "$7.00",
+"formatted_original_price": "$25.48",
+"discount_pct": 73,
+"bundle_discount_pct": 15,
+"price_before_bundle_discount": "2998",
+"formatted_price_before_bundle_discount": "$29.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1050",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 77
+},
+{
+"bundleid": 72817,
+"purchase_option_name": "All Hail the Orb - Takara Cards",
+"final_price_in_cents": "714",
+"original_price_in_cents": "1978",
+"formatted_final_price": "$7.14",
+"formatted_original_price": "$19.78",
+"discount_pct": 64,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2198",
+"formatted_price_before_bundle_discount": "$21.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "280",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 68
+},
+{
+"bundleid": 49393,
+"purchase_option_name": "Takara Cards - Rungore",
+"final_price_in_cents": "718",
+"original_price_in_cents": "2398",
+"formatted_final_price": "$7.18",
+"formatted_original_price": "$23.98",
+"discount_pct": 70,
+"bundle_discount_pct": 20,
+"price_before_bundle_discount": "2998",
+"formatted_price_before_bundle_discount": "$29.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "975",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 76
+},
+{
+"bundleid": 49386,
+"purchase_option_name": "Takara Cards - Gladiator Guild Manager",
+"final_price_in_cents": "738",
+"original_price_in_cents": "2548",
+"formatted_final_price": "$7.38",
+"formatted_original_price": "$25.48",
+"discount_pct": 71,
+"bundle_discount_pct": 15,
+"price_before_bundle_discount": "2998",
+"formatted_price_before_bundle_discount": "$29.98",
+"active_discounts": [
+{
+"discount_amount": "1005",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 75
+},
+{
+"bundleid": 52792,
+"purchase_option_name": "Takara Cards - Kitchen Wars",
+"final_price_in_cents": "786",
+"original_price_in_cents": "1798",
+"formatted_final_price": "$7.86",
+"formatted_original_price": "$17.98",
+"discount_pct": 56,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "1998",
+"formatted_price_before_bundle_discount": "$19.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 61
+},
+{
+"bundleid": 64433,
+"purchase_option_name": "Sunset Sprout - Takara Cards",
+"final_price_in_cents": "786",
+"original_price_in_cents": "2248",
+"formatted_final_price": "$7.86",
+"formatted_original_price": "$22.48",
+"discount_pct": 65,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2498",
+"formatted_price_before_bundle_discount": "$24.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "500",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 69
+},
+{
+"bundleid": 86946,
+"purchase_option_name": "Paver Tidy Up Together - Takara Cards",
+"final_price_in_cents": "786",
+"original_price_in_cents": "1798",
+"formatted_final_price": "$7.86",
+"formatted_original_price": "$17.98",
+"discount_pct": 56,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "1998",
+"formatted_price_before_bundle_discount": "$19.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 61
+},
+{
+"bundleid": 79912,
+"purchase_option_name": "Daice - Takara Cards",
+"final_price_in_cents": "795",
+"original_price_in_cents": "2698",
+"formatted_final_price": "$7.95",
+"formatted_original_price": "$26.98",
+"discount_pct": 71,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2998",
+"formatted_price_before_bundle_discount": "$29.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "990",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 73
+},
+{
+"bundleid": 34873,
+"purchase_option_name": "Cards, Dragons, Vampires",
+"final_price_in_cents": "803",
+"original_price_in_cents": "2847",
+"formatted_final_price": "$8.03",
+"formatted_original_price": "$28.47",
+"discount_pct": 72,
+"bundle_discount_pct": 25,
+"price_before_bundle_discount": "3797",
+"formatted_price_before_bundle_discount": "$37.97",
+"active_discounts": [
+{
+"discount_amount": "400",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1200",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 3,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 79
+},
+{
+"bundleid": 92709,
+"purchase_option_name": "Dearbnb - Takara Cards",
+"final_price_in_cents": "840",
+"original_price_in_cents": "2068",
+"formatted_final_price": "$8.40",
+"formatted_original_price": "$20.68",
+"discount_pct": 59,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2298",
+"formatted_price_before_bundle_discount": "$22.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "240",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 63
+},
+{
+"bundleid": 49387,
+"purchase_option_name": "Takara Cards - None Shall Intrude",
+"final_price_in_cents": "876",
+"original_price_in_cents": "2698",
+"formatted_final_price": "$8.76",
+"formatted_original_price": "$26.98",
+"discount_pct": 68,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2998",
+"formatted_price_before_bundle_discount": "$29.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "900",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 71
+},
+{
+"bundleid": 86506,
+"purchase_option_name": "Pibcremental - Takara Cards",
+"final_price_in_cents": "876",
+"original_price_in_cents": "1888",
+"formatted_final_price": "$8.76",
+"formatted_original_price": "$18.88",
+"discount_pct": 54,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2098",
+"formatted_price_before_bundle_discount": "$20.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 58
+},
+{
+"bundleid": 98422,
+"purchase_option_name": "Void Step - Takara Cards",
+"final_price_in_cents": "876",
+"original_price_in_cents": "1888",
+"formatted_final_price": "$8.76",
+"formatted_original_price": "$18.88",
+"discount_pct": 54,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2098",
+"formatted_price_before_bundle_discount": "$20.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 58
+},
+{
+"bundleid": 35696,
+"purchase_option_name": "Play Them Cards",
+"final_price_in_cents": "897",
+"original_price_in_cents": "3372",
+"formatted_final_price": "$8.97",
+"formatted_original_price": "$33.72",
+"discount_pct": 73,
+"bundle_discount_pct": 25,
+"price_before_bundle_discount": "4497",
+"formatted_price_before_bundle_discount": "$44.97",
+"active_discounts": [
+{
+"discount_amount": "1200",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "975",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 3,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 80
+},
+{
+"bundleid": 70508,
+"purchase_option_name": "Island Market Simulator - Takara Cards",
+"final_price_in_cents": "921",
+"original_price_in_cents": "2518",
+"formatted_final_price": "$9.21",
+"formatted_original_price": "$25.18",
+"discount_pct": 63,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2798",
+"formatted_price_before_bundle_discount": "$27.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "650",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797271200
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 67
+},
+{
+"bundleid": 49383,
+"purchase_option_name": "Takara Cards - Few Nighrs More - None Shall Intrude",
+"final_price_in_cents": "953",
+"original_price_in_cents": "3372",
+"formatted_final_price": "$9.53",
+"formatted_original_price": "$33.72",
+"discount_pct": 72,
+"bundle_discount_pct": 25,
+"price_before_bundle_discount": "4497",
+"formatted_price_before_bundle_discount": "$44.97",
+"active_discounts": [
+{
+"discount_amount": "1200",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "900",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 3,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 79
+},
+{
+"bundleid": 55469,
+"purchase_option_name": "Takara Cards - Bygone Dreams",
+"final_price_in_cents": "1236",
+"original_price_in_cents": "3148",
+"formatted_final_price": "$12.36",
+"formatted_original_price": "$31.48",
+"discount_pct": 61,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "3498",
+"formatted_price_before_bundle_discount": "$34.98",
+"active_discounts": [
+{
+"discount_amount": "1000",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+},
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 65
+},
+{
+"bundleid": 49395,
+"purchase_option_name": "Takara Cards - Tobacco Shop Simulator",
+"final_price_in_cents": "1258",
+"original_price_in_cents": "2158",
+"formatted_final_price": "$12.58",
+"formatted_original_price": "$21.58",
+"discount_pct": 42,
+"bundle_discount_pct": 20,
+"price_before_bundle_discount": "2698",
+"formatted_price_before_bundle_discount": "$26.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 53
+},
+{
+"bundleid": 49392,
+"purchase_option_name": "Takara Cards - Retail Company Simulator",
+"final_price_in_cents": "1337",
+"original_price_in_cents": "2293",
+"formatted_final_price": "$13.37",
+"formatted_original_price": "$22.93",
+"discount_pct": 42,
+"bundle_discount_pct": 15,
+"price_before_bundle_discount": "2698",
+"formatted_price_before_bundle_discount": "$26.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 50
+},
+{
+"bundleid": 57742,
+"purchase_option_name": "Sporting Goods Shop - Takara Cards",
+"final_price_in_cents": "1416",
+"original_price_in_cents": "2428",
+"formatted_final_price": "$14.16",
+"formatted_original_price": "$24.28",
+"discount_pct": 42,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2698",
+"formatted_price_before_bundle_discount": "$26.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 48
+},
+{
+"bundleid": 80437,
+"purchase_option_name": "Mall Together - Takara Cards",
+"final_price_in_cents": "1416",
+"original_price_in_cents": "2428",
+"formatted_final_price": "$14.16",
+"formatted_original_price": "$24.28",
+"discount_pct": 42,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2698",
+"formatted_price_before_bundle_discount": "$26.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 48
+},
+{
+"bundleid": 86919,
+"purchase_option_name": "Medieval Juice Crafter - Takara Cards",
+"final_price_in_cents": "1416",
+"original_price_in_cents": "2428",
+"formatted_final_price": "$14.16",
+"formatted_original_price": "$24.28",
+"discount_pct": 42,
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2698",
+"formatted_price_before_bundle_discount": "$26.98",
+"active_discounts": [
+{
+"discount_amount": "1125",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797530400
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 48
+}
+],
+"assets": {
+"asset_url_format": "steam/apps/1932210/${FILENAME}?t=1796208994",
+"header": "header.jpg",
+"library_capsule": "8b41891a4d2b5817ef0ccc968ecca841e1053425/library_600x900.jpg"
+}
+},
+{
+"item_type": 0,
+"id": 3080520,
+"success": 1,
+"name": "Farsight",
+"appid": 3080520,
+"type": 0,
+"release": {
+"is_coming_soon": true,
+"custom_release_date_message": "To be announced",
+"coming_soon_display": "text_tba"
+},
+"assets": {
+"asset_url_format": "steam/apps/3080520/${FILENAME}?t=1791474039",
+"header": "53d57ad82044632b0157cb442f9e40f2f97546d0/header.jpg",
+"library_capsule": "689a7366501afcd3c8544b427d6ed9663e1678c1/library_capsule.jpg"
+}
+},
+{
+"item_type": 0,
+"id": 4114100,
+"success": 1,
+"name": "Inkblood",
+"appid": 4114100,
+"type": 0,
+"release": {
+"steam_release_date": 1830240000,
+"is_coming_soon": true,
+"coming_soon_display": "date_year"
+},
+"assets": {
+"asset_url_format": "steam/apps/4114100/${FILENAME}?t=1795787087",
+"header": "6dccf38e665b1c608a8133b3281082056fc61818/header.jpg",
+"library_capsule": "6ed9c1fa97bde3bc619129d449b5fd8ad1964d85/library_capsule.jpg"
+}
+},
+{
+"item_type": 0,
+"id": 4206270,
+"success": 1,
+"name": "Wireworks",
+"appid": 4206270,
+"type": 0,
+"release": {
+"steam_release_date": 1773071937
+},
+"best_purchase_option": {
+"bundleid": 79502,
+"purchase_option_name": "Wireworks + Fishlike",
+"final_price_in_cents": "673",
+"original_price_in_cents": "898",
+"formatted_final_price": "$6.73",
+"formatted_original_price": "$8.98",
+"discount_pct": 25,
+"bundle_discount_pct": 25,
+"price_before_bundle_discount": "1198",
+"formatted_price_before_bundle_discount": "$11.98",
+"active_discounts": [
+{
+"discount_amount": "300",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797012000
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 44
+},
+"purchase_options": [
+{
+"bundleid": 79502,
+"purchase_option_name": "Wireworks + Fishlike",
+"final_price_in_cents": "673",
+"original_price_in_cents": "898",
+"formatted_final_price": "$6.73",
+"formatted_original_price": "$8.98",
+"discount_pct": 25,
+"bundle_discount_pct": 25,
+"price_before_bundle_discount": "1198",
+"formatted_price_before_bundle_discount": "$11.98",
+"active_discounts": [
+{
+"discount_amount": "300",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797012000
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 44
+},
+{
+"packageid": 1472958,
+"purchase_option_name": "Wireworks",
+"final_price_in_cents": "699",
+"formatted_final_price": "$6.99",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 1,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false
+},
+{
+"bundleid": 68301,
+"purchase_option_name": "Modular Roguelikes",
+"final_price_in_cents": "2068",
+"formatted_final_price": "$20.68",
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2298",
+"formatted_price_before_bundle_discount": "$22.98",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 10
+},
+{
+"bundleid": 79503,
+"purchase_option_name": "Wireworks & Jewels",
+"final_price_in_cents": "673",
+"original_price_in_cents": "898",
+"formatted_final_price": "$6.73",
+"formatted_original_price": "$8.98",
+"discount_pct": 25,
+"bundle_discount_pct": 25,
+"price_before_bundle_discount": "1198",
+"formatted_price_before_bundle_discount": "$11.98",
+"active_discounts": [
+{
+"discount_amount": "300",
+"discount_description": "#discount_desc_preset_special",
+"discount_end_date": 1797012000
+}
+],
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 44
+},
+{
+"bundleid": 72369,
+"purchase_option_name": "Spin & Survive",
+"final_price_in_cents": "1528",
+"formatted_final_price": "$15.28",
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "1698",
+"formatted_price_before_bundle_discount": "$16.98",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 10
+},
+{
+"bundleid": 85152,
+"purchase_option_name": "Coin Tavern + Wireworks",
+"final_price_in_cents": "1528",
+"formatted_final_price": "$15.28",
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "1698",
+"formatted_price_before_bundle_discount": "$16.98",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 10
+},
+{
+"bundleid": 97979,
+"purchase_option_name": "Wireworks x Comrade, Secrets Escape!",
+"final_price_in_cents": "1528",
+"formatted_final_price": "$15.28",
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "1698",
+"formatted_price_before_bundle_discount": "$16.98",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 10
+},
+{
+"bundleid": 91960,
+"purchase_option_name": "Signal and Supply",
+"final_price_in_cents": "1978",
+"formatted_final_price": "$19.78",
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2198",
+"formatted_price_before_bundle_discount": "$21.98",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 10
+},
+{
+"bundleid": 69615,
+"purchase_option_name": "Pluto + Wireworks",
+"final_price_in_cents": "2248",
+"formatted_final_price": "$22.48",
+"bundle_discount_pct": 10,
+"price_before_bundle_discount": "2498",
+"formatted_price_before_bundle_discount": "$24.98",
+"user_can_purchase_as_gift": true,
+"hide_discount_pct_for_compliance": false,
+"included_game_count": 2,
+"must_purchase_as_set": false,
+"package_group": "default",
+"price_cannot_be_displayed_as_discount": false,
+"combined_discount_pct": 10
+}
+],
+"assets": {
+"asset_url_format": "steam/apps/4206270/${FILENAME}?t=1793985552",
+"header": "8f4e269ec3307a1d21fdf3891aad91cb94a4b89a/header.jpg",
+"library_capsule": "f3e8adec7179f64e12f03f9cd2da97607f5ec12d/library_capsule.jpg"
+}
+},
+{
+"item_type": 0,
+"id": 4462980,
+"success": 1,
+"name": "Problem Space",
+"appid": 4462980,
+"type": 0,
+"release": {
+"is_coming_soon": true,
+"custom_release_date_message": "Coming soon",
+"coming_soon_display": "text_comingsoon"
+},
+"assets": {
+"asset_url_format": "steam/apps/4462980/${FILENAME}?t=1796095206",
+"header": "8bf9464e315bb80b6eb791951a8f669029aa2299/header.jpg",
+"library_capsule": "864a2d404b8a4dd1370e6efb60175540d006c608/library_capsule.jpg"
+}
+},
+{
+"item_type": 0,
+"id": 5277960,
+"success": 1,
+"name": "The Arcane Open",
+"appid": 5277960,
+"type": 0,
+"release": {
+"steam_release_date": 1814338800,
+"is_coming_soon": true,
+"coming_soon_display": "date_quarter"
+},
+"assets": {
+"asset_url_format": "steam/apps/5277960/${FILENAME}?t=1795567740",
+"header": "c8dbab7799866f1472482f8469f0a493fc20b5f1/header.jpg",
+"library_capsule": "1a08ce84250199d7ded1903c69602e48b1479c0a/library_capsule.jpg"
+}
+}
+]
+}

@@ -27,6 +27,8 @@ import { DeliveryProblem, MembershipApplication, UnpackingHud } from './ui/NewMe
 import { useLibraryImport } from './data/useLibraryImport';
 import AuthModal from '@/components/AuthModal';
 import { BoxBack } from './ui/BoxBack';
+import { WishBack, WishlistPanel } from './ui/WishBack';
+import { useStoreWishlist, type GetWishlistResponse, type StoreWishlist, type Wish } from './data/useStoreWishlist';
 import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
 import { Catalog } from './ui/Catalog';
 import { prefersReducedMotion } from './engine/timeOfDay';
@@ -62,6 +64,7 @@ export interface StoreExperienceProps {
   fixture?: {
     rows: UserGame[];
     sales?: GetSalesResponse;
+    wishlist?: GetWishlistResponse;
     arcade?: { dust?: Board; clean?: Board; cleanParts?: CleanParts; join?: ArcadeData['join'] };
     /** Walk through a new member's first visit: no Steam yet, Steam but nothing imported, or a private library. */
     newMember?: 'new' | 'linked' | 'private';
@@ -101,7 +104,7 @@ const EGG_LABELS: Record<EggId, string> = {
   bob: 'Bob',
   spinner: 'Strategy guides',
 };
-type Panel = 'none' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
+type Panel = 'none' | 'wishlist' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -146,6 +149,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     [inventory, user?.id, profile, fixture?.member],
   );
   const sales = useStoreSales(inventory, isDemo, fixture?.sales);
+  const wishlist = useStoreWishlist(isDemo, fixture?.wishlist);
   // the Dust page's two tables (signed in only): the back of house's cleaning log and dust jars
   const cleanQ = useCleanScoreBreakdowns();
   const dustQ = useDustBreakdowns();
@@ -209,6 +213,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const canGame = useMemo(() => webglAvailable(), []);
   const [mode, setMode] = useState<'game' | 'lite'>(() => forcedMode ?? defaultMode());
   const [held, setHeld] = useState<Held | null>(null);
+  // a wishlisted box in hand (not yours, so it has its own box back)
+  const [wish, setWish] = useState<Wish | null>(null);
   // pick a game up and the TV puts its trailer on next
   useEffect(() => {
     if (held) api.current?.showOnTv(held.item);
@@ -487,6 +493,29 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const onHit = useCallback(
     (hit: InteriorHit) => {
       if (!hit) return;
+      if (hit.kind !== 'wish') setWish(null);
+      if (hit.kind === 'wish') {
+        setPanel('none');
+        setHeld(null);
+        api.current?.spotlight(null);
+        setWish(hit.wish);
+        const w = hit.wish;
+        if (Math.random() < 0.5)
+          say([
+            w.comingSoon
+              ? pick(['Not out yet. You can look.', "That one's still a promise.", 'Display copy. The real one ships later.'])
+              : w.price.discountPercent > 0
+                ? pick([`${w.price.discountPercent}% off. Not that I'm saying anything.`, "On sale. I'm legally required to be thrilled."])
+                : pick(["Not ours. It's Steam's. We just shelve the wanting.", 'Wanted, not owned. Classic.', "You'd have to buy that one."]),
+          ]);
+        return;
+      }
+      if (hit.kind === 'wishlist') {
+        setHeld(null);
+        api.current?.spotlight(null);
+        setPanel('wishlist');
+        return;
+      }
       if (hit.kind === 'delivery') {
         setHeld(null);
         if (importer.phase === 'running') say([pick([`${(importer.shelved - importer.before).toLocaleString()} down. Keep your shirt on.`, "I'm going as fast as Steam goes."])]);
@@ -695,8 +724,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   }, [panel]);
 
   // Escape closes whatever is open; with nothing open (and the store open), it opens Options
-  const escState = useRef({ panel, held, closedUp, signInOpen });
-  escState.current = { panel, held, closedUp, signInOpen };
+  const escState = useRef({ panel, held, wish, closedUp, signInOpen });
+  escState.current = { panel, held, wish, closedUp, signInOpen };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -704,7 +733,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       // that Esc belongs to someone else's dialog (the sign-in one): not ours to act on
       const from = e.target as HTMLElement | null;
       if (now.signInOpen || (from?.closest?.('[role="dialog"]') && !from.closest('[data-store-panels]'))) return;
-      if (now.panel === 'none' && !now.held && !now.closedUp) {
+      if (now.panel === 'none' && !now.held && !now.wish && !now.closedUp) {
         setPanel('options');
         return;
       }
@@ -727,6 +756,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         if (h) api.current?.spotlight(null);
         return null;
       });
+      setWish(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -734,6 +764,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
   const hold = useCallback((item: StoreItem, via: Held['via']) => {
     setPanel('none');
+    setWish(null);
     setHeld({ item, via });
   }, []);
 
@@ -754,7 +785,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onHit={onHit}
           apiRef={api}
           inputBlocked={panel === 'ask' || panel === 'tv' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean' || panel === 'options' || panel === 'apply' || panel === 'delivery'}
-          overlay={panel === 'catalog' ? 'catalog' : panel !== 'none' || held ? 'panel' : 'none'}
+          overlay={panel === 'catalog' ? 'catalog' : panel !== 'none' || held || wish ? 'panel' : 'none'}
           highScores={highScores}
           libraryStats={libraryStats}
           closed={closedUp}
@@ -770,6 +801,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onOptions={() => setPanel('options')}
           onPanel={setPanel}
           sales={sales}
+          wishlist={wishlist}
           status={status}
           retry={stock.refetch}
         />
@@ -1034,6 +1066,19 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             onClose={() => setPanel('none')}
           />
         )}
+        {panel === 'wishlist' && (
+          <WishlistPanel
+            out={wishlist.out}
+            soon={wishlist.soon}
+            total={wishlist.total}
+            onChoose={(w) => {
+              setPanel('none');
+              setWish(w);
+            }}
+            onClose={() => setPanel('none')}
+          />
+        )}
+        {wish && <WishBack wish={wish} onClose={() => setWish(null)} />}
         {held && (
           <BoxBack
             sale={sales.byAppId.get(held.item.appId)}
@@ -1059,7 +1104,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
 /** What the cursor (or the controller's reticle) is over, for the label at the top of the screen. */
 const hitLabel = (h: InteriorHit): string | null =>
-  h?.kind === 'item' ? h.item.title : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'tv' ? 'Watch trailers' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+  h?.kind === 'item' ? h.item.title : h?.kind === 'wish' ? h.wish.title : h?.kind === 'wishlist' ? 'The list' : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'tv' ? 'Watch trailers' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
 
 const VIEWS: Array<[ViewName, string]> = [
   ['entrance', 'Entrance'],
@@ -1080,6 +1125,7 @@ function GameCanvas({
   overlay,
   onPanel,
   sales,
+  wishlist,
   status,
   retry,
   highScores,
@@ -1125,6 +1171,7 @@ function GameCanvas({
   overlay: 'none' | 'catalog' | 'panel';
   onPanel: (p: Panel) => void;
   sales: StoreSales;
+  wishlist: StoreWishlist;
   status: string;
   retry: () => void;
 }) {
@@ -1164,8 +1211,8 @@ function GameCanvas({
     };
   }, [place]);
   const deals = useMemo(() => sales.items.map((d) => ({ item: d.item, discountPercent: d.sale.discountPercent })), [sales]);
-  const latest = useRef({ onSay, onHit, inputBlocked, deals, highScores, onEntered });
-  latest.current = { onSay, onHit, inputBlocked, deals, highScores, onEntered };
+  const latest = useRef({ onSay, onHit, inputBlocked, deals, wishlist, highScores, onEntered });
+  latest.current = { onSay, onHit, inputBlocked, deals, wishlist, highScores, onEntered };
   const builtTotal = useRef<number | null>(null);
   useEffect(() => apiRef.current?.setHighScores(highScores), [highScores, apiRef]);
   useEffect(() => apiRef.current?.setStats(libraryStats), [libraryStats, apiRef]);
@@ -1218,6 +1265,7 @@ function GameCanvas({
       posters: posterPicks(inventory, 6),
       arrivals: newArrivals(inventory, 15),
       bargains: latest.current.deals,
+      wishlist: latest.current.wishlist,
       overdue: overdue(inventory),
       openBox: openBox(inventory),
       delivery: delivery ? { shipTo: delivery } : undefined,
@@ -1255,6 +1303,11 @@ function GameCanvas({
   useEffect(() => {
     apiRef.current?.setBargains(deals);
   }, [deals, apiRef]);
+
+  // the wishlist arrives after the store is built too: restock the rack and the wall in place
+  useEffect(() => {
+    apiRef.current?.setWishlist(wishlist);
+  }, [wishlist, apiRef]);
 
   // walking: keys go to the interior when nothing is typing
   useEffect(() => {
