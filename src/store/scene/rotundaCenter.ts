@@ -1057,6 +1057,19 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
   wallTex.wrapS = THREE.RepeatWrapping;
   texs.push(wallTex);
   chAdd(new THREE.CylinderGeometry(CH_R, CH_R, CEIL - CH_FLOOR, 48, 1, true), keepM(new THREE.MeshBasicMaterial({ map: wallTex, side: THREE.BackSide, fog: false })), 0, (CEIL + CH_FLOOR) / 2, 0);
+  // a faint glow off the painted walls (Sam): one see-through band just inside them, brightest along the floor
+  // like a cove light, fading up the wall, with a thin line under the ceiling. Unlit and additive, no lights,
+  // so it costs one draw and breathes slowly (update)
+  const glowTex = canvasTexture(4, 128, (g, w, h) => {
+    for (let y = 0; y < h; y++) {
+      const up = 1 - y / (h - 1); // 1 at the ceiling, 0 at the floor
+      const a = 0.85 * Math.pow(1 - up, 3) + 0.25 * Math.pow(up, 14) + 0.06;
+      px(g, `rgba(120, 140, 255, ${a.toFixed(3)})`, 0, y, w, 1);
+    }
+  });
+  texs.push(glowTex);
+  const wallGlowM = keepM(new THREE.MeshBasicMaterial({ map: glowTex, side: THREE.BackSide, transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  chAdd(new THREE.CylinderGeometry(CH_R - 0.04, CH_R - 0.04, CEIL - CH_FLOOR, 48, 1, true), wallGlowM, 0, (CEIL + CH_FLOOR) / 2, 0).renderOrder = 1;
   const ceilTex = starPaint(256, 256, false);
   texs.push(ceilTex);
   const ceil = chAdd(new THREE.RingGeometry(o.pitR, CH_R, 64, 1), keepM(new THREE.MeshBasicMaterial({ map: ceilTex, fog: false })), 0, CEIL, 0);
@@ -1221,6 +1234,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
         lidPivot.rotation.x = -lidT * lidT * (3 - 2 * lidT) * 1.95;
       }
       starUni.uT.value = t;
+      if (below) wallGlowM.opacity = 0.24 + Math.sin(t * 0.5) * 0.05;
       skies.forEach((s) => (s.obj.rotation.y = t * s.spin));
       if (t - shoot.t0 > shoot.next) {
         shoot.t0 = t;
