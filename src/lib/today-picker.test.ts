@@ -31,18 +31,19 @@ describe('pickPool', () => {
   it('applies the mood and the filters (OR inside a group, AND across groups)', () => {
     const lib = buildInventory([
       row('Cozy Solo', { game: { tags: ['Relaxing', 'Singleplayer'], genres: ['Casual'], release_date: '2021-03-01' } }),
-      row('Spooky Co-op', { game: { tags: ['Horror', 'Co-op'], genres: ['Action'], release_date: '2012-03-01', metacritic_score: 88 } }),
-      row('Story Solo', { game: { tags: ['Story Rich', 'Singleplayer'], genres: ['RPG'], release_date: '2008-03-01', metacritic_score: 91 } }),
+      row('Spooky Co-op', { game: { tags: ['Horror', 'Co-op'], genres: ['Action'], release_date: '2012-03-01', steam_review_score: 6, steam_review_percent: 74, steam_review_count: 900 } }),
+      row('Story Solo', { game: { tags: ['Story Rich', 'Singleplayer'], genres: ['RPG'], release_date: '2008-03-01', steam_review_score: 8, steam_review_percent: 93, steam_review_count: 20000 } }),
     ]);
     const names = (filters: object, mood: string | null = null) => pickPool(lib, { whole: false, mood, filters }).map((i) => i.title).sort();
     expect(names({}, 'cozy')).toEqual(['Cozy Solo']);
     expect(names({ players: ['Singleplayer', 'Co-op'] })).toEqual(['Cozy Solo', 'Spooky Co-op', 'Story Solo']);
-    expect(names({ players: ['Singleplayer'], critics: ['85'] })).toEqual(['Story Solo']);
+    expect(names({ players: ['Singleplayer'], reviews: ['8'] })).toEqual(['Story Solo']);
+    expect(names({ reviews: ['6'] })).toEqual(['Spooky Co-op', 'Story Solo']);
     expect(names({ era: ['2010s'] })).toEqual(['Spooky Co-op']);
-    expect(names({ critics: ['none'] })).toEqual(['Cozy Solo']);
+    expect(names({ reviews: ['none'] })).toEqual(['Cozy Solo']);
     const players = FILTER_GROUPS.find((g) => g.id === 'players')!;
-    // with CRITICS 85+ set, each PLAYERS option counts what's left after the other groups
-    expect(optionCounts(lib, { whole: false, mood: null, filters: { critics: ['85'], players: ['Multiplayer'] } }, players)).toEqual([1, 0, 1]);
+    // with REVIEWS Very Positive+ set, each PLAYERS option counts what's left after the other groups
+    expect(optionCounts(lib, { whole: false, mood: null, filters: { reviews: ['8'], players: ['Multiplayer'] } }, players)).toEqual([1, 0, 0]);
   });
 
   it('takes several moods as either-or, and none as ANY', () => {

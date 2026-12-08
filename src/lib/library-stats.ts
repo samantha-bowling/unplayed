@@ -1,3 +1,4 @@
+import { byRating, isPlayersPick } from '@/lib/steam-rating';
 import type { StoreItem } from '@/store/data/inventory';
 import { isFutureDate, parseDateOnly } from '@/utils/date-only';
 
@@ -126,7 +127,7 @@ export interface OverviewStats {
   playedPct: number;
   buckets: Record<PlaytimeBucket, number>;
   mostPlayed: StoreItem[];
-  /** Sealed games the critics scored 70+, best first. */
+  /** Sealed games players rated best on Steam (isPlayersPick), best first. */
   gems: StoreItem[];
   topGenres: Array<{ genre: string; count: number }>;
 }
@@ -151,8 +152,8 @@ export function overviewStats(items: StoreItem[], n = 5): OverviewStats {
       .sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)
       .slice(0, n),
     gems: items
-      .filter((i) => !i.played && (i.metacritic ?? 0) >= 70)
-      .sort((a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0) || a.title.localeCompare(b.title))
+      .filter((i) => !i.played && isPlayersPick(i.steamRating))
+      .sort((a, b) => byRating(a, b) || a.title.localeCompare(b.title))
       .slice(0, n),
     topGenres: genreStats(items)
       .slice(0, 8)

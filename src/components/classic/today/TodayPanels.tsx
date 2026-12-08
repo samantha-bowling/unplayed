@@ -4,6 +4,7 @@ import type { Inventory, StoreItem } from '@/store/data/inventory';
 import { hiddenGems } from '@/store/lib/picker';
 import { getHomeView, setHomeView } from '@/store';
 import { releaseYear } from '@/lib/today-picker';
+import { isPlayersPick, ratingView, ratingWord } from '@/lib/steam-rating';
 
 const steamPage = (appId: number) => `https://store.steampowered.com/app/${appId}`;
 
@@ -64,7 +65,7 @@ export function Art({ item, wide = false, className }: { item: Pick<StoreItem, '
   return <img src={urls[k]} alt="" loading="lazy" className={className} onError={() => setK((n) => n + 1)} />;
 }
 
-/** Staff Picks: unopened games the critics scored 70+, best first (the store's endcap uses the same list). */
+/** Staff Picks: unopened games players rated best on Steam, best first (the store's endcap uses the same list). */
 export function StaffPicks({ inv }: { inv: Inventory }) {
   const picks = useMemo(() => hiddenGems(inv, 6), [inv]);
   if (!picks.length) return null;
@@ -78,7 +79,11 @@ export function StaffPicks({ inv }: { inv: Inventory }) {
     >
       <span className="relative block aspect-[2/3] overflow-hidden border-[3px] border-black bg-[repeating-linear-gradient(135deg,#3B2433_0_10px,#452A3C_10px_20px)] shadow-[4px_4px_0_#000]">
         <Art item={i} className="h-full w-full object-cover" />
-        {i.metacritic ? <span className="absolute bottom-1.5 left-1.5 bg-unplayed-amber px-1.5 py-0.5 text-xs font-bold text-[#0B0C0B]">{i.metacritic}</span> : null}
+        {isPlayersPick(i.steamRating) ? (
+          <span className="absolute bottom-1.5 left-1.5 bg-[#7FD0FF] px-1.5 py-0.5 text-xs font-bold text-[#0B0C0B]" title={ratingView(i.steamRating)?.label}>
+            {i.steamRating.percent}%
+          </span>
+        ) : null}
       </span>
       <span className="text-[11px] font-bold leading-tight md:text-xs">{i.title.toUpperCase()}</span>
     </a>
@@ -88,7 +93,7 @@ export function StaffPicks({ inv }: { inv: Inventory }) {
       <h2 id="sp-h" className="classic-tab bg-unplayed-pink text-[10px] md:text-xs">
         STAFF PICKS
       </h2>
-      <p className="m-0 hidden text-[13px] text-[#A8B2A8] md:block">Critics loved these. Still sealed.</p>
+      <p className="m-0 hidden text-[13px] text-[#A8B2A8] md:block">Players loved these. Still sealed.</p>
       <div className="classic-swipe flex gap-2.5 pb-2 pl-0.5 pr-1 pt-0.5 md:grid md:grid-cols-5 md:gap-3 md:overflow-visible md:p-0">{picks.map(tile)}</div>
     </section>
   );
@@ -150,12 +155,13 @@ export function samLine(inv: Inventory, now = new Date()): string | null {
   const sealed = inv.counted.filter((i) => !i.played);
   if (!inv.counted.length) return null;
   const oldest = overdue(inv, 1)[0];
-  const gem = [...sealed].filter((i) => (i.metacritic ?? 0) >= 80).sort((a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0))[0];
+  // the most-reviewed of the players' picks: the biggest crowd saying "you should play this"
+  const gem = [...sealed].filter((i) => isPlayersPick(i.steamRating)).sort((a, b) => b.steamRating!.count - a.steamRating!.count)[0];
   const top = [...inv.counted].sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
   const lines = [
     sealed.length ? `${sealed.length.toLocaleString()} sealed. I'm not judging. I'm counting.` : `Every game opened. I don't know what to do with myself.`,
     oldest ? `${oldest.title} has been out since ${releaseYear(oldest.releaseDate)}. It's not getting any younger.` : null,
-    gem ? `${gem.title} scored ${gem.metacritic}. Still in the wrap. Just saying.` : null,
+    gem ? `${gem.steamRating!.count.toLocaleString('en-US')} people rated ${gem.title} ${ratingWord(gem.steamRating)}. You own it. Still in the wrap.` : null,
     top && top.playtimeMinutes >= 600 ? `${Math.round(top.playtimeMinutes / 60)} hours in ${top.title}. Ever think about seeing other games?` : null,
   ].filter((l): l is string => !!l);
   const day = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 86400000);

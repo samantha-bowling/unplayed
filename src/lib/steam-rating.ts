@@ -36,6 +36,31 @@ export function ratingFromRow(row: {
   return { score: row.steam_review_score, percent: row.steam_review_percent, count: row.steam_review_count };
 }
 
+/**
+ * Players' picks: Very Positive or better, 90%+ positive, 1,000+ reviews. Staff Picks and
+ * Hidden Gems use it in place of "Metacritic 70+" (which only 17% of owned games have).
+ * Set from the members' libraries on 2026-12-08: the median member has 66 sealed games
+ * that qualify (26% of their sealed), enough to fill both lists; 93%/2,000 left 13
+ * members short of five.
+ */
+export const PICK_MIN_PERCENT = 90;
+export const PICK_MIN_REVIEWS = 1000;
+export function isPlayersPick(r: SteamReviewSummary | null | undefined): r is SteamReviewSummary {
+  return !!r && r.score >= 8 && r.percent >= PICK_MIN_PERCENT && r.count >= PICK_MIN_REVIEWS;
+}
+
+/** Best rated first: percent positive, then more reviews. Unrated games last. */
+export function byRating(a: { steamRating?: SteamReviewSummary | null }, b: { steamRating?: SteamReviewSummary | null }): number {
+  const ra = a.steamRating, rb = b.steamRating;
+  if (!ra || !rb) return (rb ? 1 : 0) - (ra ? 1 : 0);
+  return rb.percent - ra.percent || rb.count - ra.count;
+}
+
+/** Steam's word for a score in sentence case ("Very Positive"), or null under 10 reviews. */
+export function ratingWord(r: SteamReviewSummary | null | undefined): string | null {
+  return r ? RATING_LABELS[r.score] ?? null : null;
+}
+
 /** How the stamp reads. Null for no summary or no reviews at all: show nothing. */
 export function ratingView(r: SteamReviewSummary | null | undefined): RatingView | null {
   if (!r || r.count <= 0) return null;

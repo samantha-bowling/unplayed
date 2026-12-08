@@ -1,3 +1,4 @@
+import { ratingFromRow, type SteamReviewSummary } from '@/lib/steam-rating';
 import { isPlayed, type UserGame } from '@/hooks/use-user-games';
 import { isNotAGame } from '@/lib/library-rules';
 
@@ -41,6 +42,12 @@ export interface StoreItem {
   /** Steam's current list price, in cents (games.price_cents). Not what the player paid. */
   priceCents: number | null;
   metacritic: number | null;
+  /**
+   * Steam's all-time player rating (games.steam_review_*), the score the site shows in place of
+   * Metacritic. null = Steam has none; undefined = not loaded with this row (fixtures, the
+   * front page's floor shelf): the stamp then looks it up per game.
+   */
+  steamRating?: SteamReviewSummary | null;
 }
 
 export interface Aisle {
@@ -195,6 +202,7 @@ export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
       acquiredAt: r.acquisition_date ?? null,
       priceCents: typeof g.price_cents === 'number' ? g.price_cents : null,
       metacritic: typeof g.metacritic_score === 'number' ? g.metacritic_score : null,
+      steamRating: 'steam_review_score' in g ? ratingFromRow(g as Parameters<typeof ratingFromRow>[0]) : undefined,
     };
   });
 

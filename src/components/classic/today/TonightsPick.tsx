@@ -236,7 +236,7 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
 
   const none = pool.length === 0;
   const rarity = pick ? rarityOf(pick) : null;
-  useSteamRating(pick?.appId); // start the lookup during the shuffle, so the stamp lands with the cover
+  useSteamRating(pick && pick.steamRating === undefined ? pick.appId : null); // floor shelf: start the lookup during the shuffle, so the stamp lands with the cover
   const open = phase === 'open' && pick && rarity;
 
   const shuffling = phase === 'shuffling' && !reducedMotion();
@@ -407,7 +407,7 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
       </span>
       <h2 className="m-0 font-vt text-[42px] font-normal leading-[0.9] text-white [text-shadow:4px_4px_0_#000] md:text-[64px]">{pick.title}</h2>
       <p className="m-0 max-w-[46ch] text-[#E8EDE8]">{visitor ? visitor.line(pick) : pickLine(pick)}</p>
-      <SteamRatingStamp appId={pick.appId} />
+      <SteamRatingStamp appId={pick.appId} rating={pick.steamRating} />
       {pick.tags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {pick.tags.slice(0, 5).map((t) => (
@@ -423,7 +423,6 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
             -{Math.round(pick.dustScore!)} DUST
           </span>
         )}
-        {pick.metacritic ? <span className="text-unplayed-mint">METACRITIC {pick.metacritic}</span> : null}
       </div>
       <div className="grid grid-cols-[2fr_1fr_1fr] gap-2 pt-1.5 md:flex md:flex-wrap md:gap-3.5">
         {visitor ? (
@@ -481,7 +480,7 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
       </span>
       <span className="min-w-[200px] flex-1 italic text-[#C9D1C9]">
         {last.review ? <>“{last.review.line}” </> : null}
-        <SteamRatingLine appId={last.appId} className="not-italic" />
+        <SteamRatingLine appId={last.appId} rating={lastItem?.steamRating} className="not-italic" />
       </span>
       {lastPlay}
       <a href={steamPage(last.appId)} target="_blank" rel="noopener noreferrer" className="text-[13px] font-bold text-unplayed-mint hover:text-unplayed-amber">
@@ -494,7 +493,10 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
   const groupValue = (id: FilterGroupId) => {
     const g = FILTER_GROUPS.find((x) => x.id === id)!;
     const v = filters[id] ?? [];
-    const lab = (x: string) => g.opts.find((o) => o[0] === x)?.[1] ?? x;
+    const lab = (x: string) => {
+      const o = g.opts.find((o) => o[0] === x);
+      return o ? o[2] ?? o[1] : x;
+    };
     return !v.length ? 'ANY' : v.length === 1 ? lab(v[0]) : `${lab(v[0])} +${v.length - 1}`;
   };
   const gridButton = (id: FilterGroupId | 'mood' | 'rules', cap: string, value: string, on: boolean, wide = false) => {
@@ -744,7 +746,7 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
                       {lastPlay}
                     </span>
                     {last.review && <span className="italic text-[#C9D1C9]">“{last.review.line}”</span>}
-                    <SteamRatingLine appId={last.appId} className="text-[13px]" />
+                    <SteamRatingLine appId={last.appId} rating={lastItem?.steamRating} className="text-[13px]" />
                     <a href={steamPage(last.appId)} target="_blank" rel="noopener noreferrer" className="flex min-h-[32px] items-center font-bold text-unplayed-mint">
                       STEAM PAGE ▸
                     </a>

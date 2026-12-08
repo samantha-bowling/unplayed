@@ -37,7 +37,10 @@ export type UserGameDetails = Pick<
   | 'tags'
   | 'price_cents'
   | 'metacritic_score'
->;
+> &
+  // Steam's player rating: always selected below; optional so rows built elsewhere
+  // (the front page's floor shelf, fixtures) can leave it out and look it up per game.
+  Partial<Pick<Tables<'games'>, 'steam_review_score' | 'steam_review_percent' | 'steam_review_count'>>;
 
 export type UserGame = Pick<
   Tables<'user_games'>,
@@ -73,7 +76,10 @@ const USER_GAMES_SELECT = `
     library_capsule,
     tags,
     price_cents,
-    metacritic_score
+    metacritic_score,
+    steam_review_score,
+    steam_review_percent,
+    steam_review_count
   )
 `;
 

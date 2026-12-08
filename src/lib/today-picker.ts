@@ -13,15 +13,16 @@ import { parseDateOnly } from '@/utils/date-only';
 /** The moods (src/lib/moods.ts), with ANY first. The same nine on desktop, on phones and at the store's counter. */
 export const MOODS: Array<{ id: MoodId | null; label: string }> = [{ id: null, label: 'ANY' }, ...MOOD_RULES.map((m) => ({ id: m.id, label: m.label }))];
 
-export type FilterGroupId = 'players' | 'vibe' | 'genre' | 'era' | 'critics';
+export type FilterGroupId = 'players' | 'vibe' | 'genre' | 'era' | 'reviews';
 export type FilterSel = Partial<Record<FilterGroupId, string[]>>;
 
 export interface FilterGroup {
   id: FilterGroupId;
   cap: string;
-  /** critics: one value at a time */
+  /** reviews: one value at a time */
   single?: boolean;
-  opts: Array<[value: string, label: string]>;
+  /** value, menu label, and an optional shorter label for the phone grid's button */
+  opts: Array<[value: string, label: string, short?: string]>;
   test: (item: StoreItem, value: string) => boolean;
 }
 
@@ -63,11 +64,18 @@ export const FILTER_GROUPS: FilterGroup[] = [
   },
   { id: 'era', cap: 'ERA', opts: [['2020s', '2020s'], ['2010s', '2010s'], ['2000s', '2000s'], ['1990s', '1990s']], test: (i, v) => eraOf(i) === v },
   {
-    id: 'critics',
-    cap: 'CRITICS',
+    // Steam's player rating (was CRITICS, Metacritic, until 2026-12-08). "Not rated yet" =
+    // no summary, or under 10 reviews (score 0).
+    id: 'reviews',
+    cap: 'REVIEWS',
     single: true,
-    opts: [['85', '85+'], ['75', '75+'], ['none', 'NO SCORE']],
-    test: (i, v) => (v === 'none' ? !i.metacritic : (i.metacritic ?? 0) >= Number(v)),
+    opts: [
+      ['9', 'OVERWHELMINGLY POSITIVE', 'OVERWHELMING'],
+      ['8', 'VERY POSITIVE & UP', 'VERY POS. +'],
+      ['6', 'MOSTLY POSITIVE & UP', 'MOSTLY POS. +'],
+      ['none', 'NOT RATED YET', 'NOT RATED'],
+    ],
+    test: (i, v) => (v === 'none' ? !i.steamRating?.score : (i.steamRating?.score ?? 0) >= Number(v)),
   },
 ];
 

@@ -11,6 +11,7 @@ import { safeStorage } from '@/lib/safe-storage';
 import { deck, factorBars, pileGames, readPile, savePile, shortlist, swipe, yearsOld, type PileDay, type PileSort } from '@/lib/pile';
 import SteamLoader from '@/components/SteamLoader';
 import { hours, steamPage } from '../parts';
+import { TONE_COLOR, ratingView } from '@/lib/steam-rating';
 
 /**
  * The Pile (board PhonePile): your sealed games as a deck of cards. Swipe right for TONIGHT, left
@@ -48,6 +49,7 @@ export default function ClassicPile() {
   const total = useMemo(() => pileGames(inv).length, [inv]);
   const tonight = useMemo(() => shortlist(inv, pile), [inv, pile]);
   const card = cards[0] ?? null;
+  const cardRating = ratingView(card?.steamRating);
   const byApp = useMemo(() => new Map((breakdowns ?? []).map((b) => [b.gameId, b])), [breakdowns]);
   const sorted = total - cards.length;
 
@@ -180,7 +182,15 @@ export default function ClassicPile() {
                       {age !== null && (
                         <span className="absolute left-2.5 top-2.5 bg-[#FF3C38] px-[7px] py-1.5 font-pixel text-[9px] text-[#0B0C0B] shadow-[3px_3px_0_#000]">{age} YRS</span>
                       )}
-                      {card.metacritic ? <span className="absolute right-2.5 top-2.5 bg-unplayed-amber px-[7px] py-[3px] text-[13px] font-bold text-[#0B0C0B] shadow-[3px_3px_0_#000]">{card.metacritic}</span> : null}
+                      {cardRating && cardRating.tone !== 'few' ? (
+                        <span
+                          className="absolute right-2.5 top-2.5 px-[7px] py-[3px] text-[13px] font-bold text-[#0B0C0B] shadow-[3px_3px_0_#000]"
+                          style={{ background: TONE_COLOR[cardRating.tone] }}
+                          title={cardRating.label}
+                        >
+                          {cardRating.big}
+                        </span>
+                      ) : null}
                       <span
                         aria-hidden="true"
                         className="absolute bottom-[18px] left-1/2 -translate-x-1/2 -rotate-[8deg] border-4 bg-black/60 px-2.5 py-2 font-pixel text-lg"
