@@ -1,5 +1,8 @@
 # Visiting stores (groundwork), December 2026
 
+> **Completed 2026-12-08.** Steps 1-4 ran in the Supabase SQL Editor; every result matched
+> (Sam's store: defaults, 91 games, 0 priced, Steam id hidden, anon can call).
+
 Board `VisitStore` (option A). Anyone can walk into a member's store while their page is public; the
 member decides what visitors see with four switches. Code: `src/lib/visit-store.ts` (reads the answer,
 tested in `visit-store.test.ts`), `src/hooks/use-visitor-store.ts`, the switches in
