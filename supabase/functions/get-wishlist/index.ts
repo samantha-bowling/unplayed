@@ -102,7 +102,8 @@ Deno.serve(async (req) => {
     const reply: Reply = {
       checked_at: new Date().toISOString(),
       currency: "USD",
-      total: wanted.length,
+      // games only: the software, soundtracks and DLC Steam dropped from what we looked up don't count
+      total: wanted.length - (shown.length - items.length),
       truncated: wanted.length > shown.length,
       items,
     };
