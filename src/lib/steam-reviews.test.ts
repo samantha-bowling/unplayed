@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { RATING_LABELS, reviewSummary } from '../../supabase/functions/shared/steam-reviews';
+
+// Shapes copied from real IStoreBrowseService/GetItems replies (include_reviews), 2026-12-07.
+describe('Steam review summaries from GetItems', () => {
+  it('reads the all-time summary Steam shows', () => {
+    const portal2 = {
+      id: 620, success: 1,
+      reviews: {
+        summary_filtered: { review_count: 393844, percent_positive: 98, review_score: 9, review_score_label: 'Overwhelmingly Positive' },
+        summary_language_specific: { review_count: 175423, percent_positive: 98, review_score: 9, review_score_label: 'Overwhelmingly Positive' },
+      },
+    };
+    expect(reviewSummary(portal2)).toEqual({ score: 9, percent: 98, count: 393844 });
+  });
+
+  it('keeps games with too few reviews for a rating word (score 0)', () => {
+    const tiny = { id: 2000070, success: 1, reviews: { summary_filtered: { review_count: 6, percent_positive: 100, review_score: 0, review_score_label: '6 user reviews' } } };
+    expect(reviewSummary(tiny)).toEqual({ score: 0, percent: 100, count: 6 });
+    const none = { id: 2000050, success: 1, reviews: { summary_filtered: { review_count: 0, percent_positive: 0, review_score: 0, review_score_label: 'No user reviews' } } };
+    expect(reviewSummary(none)).toEqual({ score: 0, percent: 0, count: 0 });
+  });
+
+  it('returns null when Steam sends no summary (unknown apps, odd replies)', () => {
+    expect(reviewSummary({ id: 367540, success: 15 })).toBeNull();
+    expect(reviewSummary({ id: 1, reviews: {} })).toBeNull();
+    expect(reviewSummary({ id: 1, reviews: { summary_filtered: { review_score: 'x', percent_positive: 50, review_count: 3 } } })).toBeNull();
+    expect(reviewSummary(null)).toBeNull();
+  });
+
+  it('keeps numbers inside what the database allows', () => {
+    const odd = { reviews: { summary_filtered: { review_score: 12, percent_positive: 140, review_count: -4 } } };
+    expect(reviewSummary(odd)).toEqual({ score: 9, percent: 100, count: 0 });
+  });
+
+  it("uses Steam's own words for every score", () => {
+    expect(Object.keys(RATING_LABELS).map(Number).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(RATING_LABELS[6]).toBe('Mostly Positive');
+  });
+});

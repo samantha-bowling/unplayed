@@ -23,10 +23,15 @@
 //   - neither (unlisted / not sold) -> unknown: list and today null
 //   Saved to game_prices (one row per app) and games.price_cents (list price), so
 //   library value, dust and the sales feed all read the same US list price.
+// Steam user reviews (all-time summary, see steam-reviews.ts):
+//   games.steam_review_score (0-9), steam_review_percent, steam_review_count; null =
+//   Steam gave no summary. steam_reviews_checked_at: when they were last fetched
+//   (also set for apps Steam doesn't know, so they aren't asked about again).
 // games.library_capsule_checked_at: when all of the above were last fetched.
 //   Re-checked every 30 days by the enrichment job's top-up.
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { type UsPrice, usPrice } from "./steam-price.ts";
+import { reviewSummary, type SteamReviewSummary } from "./steam-reviews.ts";
 
 export type { UsPrice };
 
@@ -42,7 +47,7 @@ const TAG_COUNT = 20;
  * and it isn't asked about again until the next re-check.
  */
 export type StoreItemData =
-  | { known: true; capsule: string | null; tags: string[] | null; price: UsPrice }
+  | { known: true; capsule: string | null; tags: string[] | null; price: UsPrice; reviews: SteamReviewSummary | null }
   | { known: false };
 
 export type CapsuleLookup =
@@ -101,7 +106,12 @@ export async function fetchLibraryCapsules(appIds: number[]): Promise<CapsuleLoo
   const input = {
     ids: ids.map((appid) => ({ appid })),
     context: { language: "english", country_code: "US" },
-    data_request: { include_assets: true, include_tag_count: TAG_COUNT, include_all_purchase_options: true },
+    data_request: {
+      include_assets: true,
+      include_tag_count: TAG_COUNT,
+      include_all_purchase_options: true,
+      include_reviews: true,
+    },
   };
   try {
     const names = await getTagNames();
@@ -130,6 +140,7 @@ export async function fetchLibraryCapsules(appIds: number[]): Promise<CapsuleLoo
         capsule: capsuleUrl(appId, item?.assets),
         tags: tagList(item?.tags, names),
         price: usPrice(item),
+        reviews: reviewSummary(item),
       });
     }
     return { ok: true, capsules };
@@ -192,8 +203,12 @@ export async function saveLibraryCapsules(
                   // List price in US cents (null = not sold / unknown). A change here
                   // rescores everyone's dust for the game (database trigger).
                   price_cents: data.price.initialCents,
+                  steam_review_score: data.reviews?.score ?? null,
+                  steam_review_percent: data.reviews?.percent ?? null,
+                  steam_review_count: data.reviews?.count ?? null,
+                  steam_reviews_checked_at: checkedAt,
                 }
-              : { library_capsule_checked_at: checkedAt },
+              : { library_capsule_checked_at: checkedAt, steam_reviews_checked_at: checkedAt },
           )
           .eq("id", id)
       ),
