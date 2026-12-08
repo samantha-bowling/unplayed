@@ -3154,7 +3154,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // the stamps stay on the sides)
       {
         const WX = -3.75;
-        const WY = 2.35;
+        // the worm and its hole sit 0.4 m lower than the mural's lines start (Sam), still clear of the drop boxes
+        const WY = 1.95;
         const WZ = SHOP_Z + 0.12;
         const ragged = (cx: number, cy: number, rx: number, ry: number, n: number, jag: number) => {
           const sh = new THREE.Shape();
@@ -3191,7 +3192,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         doorHole.lineTo(dw, 0);
         doorHole.closePath();
         wallShape.holes.push(doorHole);
-        const mural = postmarkWallTex(fw, WEDGE_H, WX, WY + 0.8, dw, dh);
+        const mural = postmarkWallTex(fw, WEDGE_H, WX, WY + 1.2, dw, dh);
         // ShapeGeometry's UVs are its x, y in metres: map x -fw/2..fw/2 and y 0..H onto the canvas
         mural.repeat.set(1 / fw, 1 / WEDGE_H);
         mural.offset.set(0.5, 0);
