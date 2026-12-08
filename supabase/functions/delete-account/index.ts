@@ -84,6 +84,11 @@ serve(async (req) => {
       );
     }
 
+    // Their link-preview picture (cards/<id>.jpg, see src/lib/share-card.ts) isn't a table row, so
+    // it goes separately. Best effort: no picture, or no bucket yet, is fine.
+    const { error: cardError } = await supabaseAdmin.storage.from('cards').remove([`${user.id.toLowerCase()}.jpg`]);
+    if (cardError) console.warn(`Card image not removed for ${user.id}: ${cardError.message}`);
+
     // Then close the sign-in account itself.
     const { error: deleteUserError } = await supabaseAdmin.auth.admin.deleteUser(user.id);
 
