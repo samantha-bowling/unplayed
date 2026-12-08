@@ -4,7 +4,6 @@ import { useProfile } from "@/hooks/use-profile";
 import { useFullScreenMode } from "@/context/FullScreenModeContext";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
-import RandomPicker from "../components/RandomPicker";
 import LibraryPreview from "../components/LibraryPreview";
 import ClassicToday from "@/components/classic/today/ClassicToday";
 import SignedOutFront from "@/components/classic/front/SignedOutFront";
@@ -34,7 +33,6 @@ const Index = () => {
       <FullScreenModeWrapper>
         <div className="min-h-screen flex items-center justify-center">
           {focusedComponent === "library" && <LibraryPreview zenModeFullScreen />}
-          {focusedComponent === "picker" && <RandomPicker fullScreen />}
         </div>
       </FullScreenModeWrapper>
     );

@@ -2,9 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import { toast } from 'sonner';
 import { queryKeys } from '@/hooks/use-query-keys';
-import { calculateSpendingMetricsDirect } from '@/hooks/useDirectRpcSpending';
 import { safePercent } from '@/utils/safe-percent';
 
 export interface UnifiedSpendingData {
@@ -108,36 +106,6 @@ export const useUnifiedSpendingDataV2 = (options: UseUnifiedSpendingDataV2Option
     retry: 2,
   });
 
-  // Unified refresh function that recalculates spending metrics using direct RPC
-  const refreshSpendingData = async () => {
-    try {
-      toast("Refreshing spending data", {
-        description: "Recalculating your spending metrics..."
-      });
-
-      // Use direct RPC call with automatic fallback to edge function
-      const result = await calculateSpendingMetricsDirect(user?.id || '');
-
-      if (!result.success) {
-        throw new Error(result.error || 'Failed to calculate spending metrics');
-      }
-
-      // Refetch the query to update the UI with new data
-      await refetch();
-      
-      toast("Spending data refreshed", {
-        description: "Your spending metrics have been updated successfully."
-      });
-
-      
-    } catch (error) {
-      console.error('Error refreshing spending data:', error);
-      toast.error("Error refreshing spending data", {
-        description: "There was a problem updating your spending metrics. Please try again later.",
-      });
-    }
-  };
-
   // Provide fallback data structure
   const defaultData: UnifiedSpendingData = {
     totalLibraryValue: 0,
@@ -160,7 +128,6 @@ export const useUnifiedSpendingDataV2 = (options: UseUnifiedSpendingDataV2Option
     data: data || defaultData,
     isLoading,
     error,
-    refreshSpendingData,
     refetch
   };
 };
