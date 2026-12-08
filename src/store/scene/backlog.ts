@@ -3108,35 +3108,54 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       [-1, 1].forEach((sd) => [16.8, 18.65, 20.5, 22.35, 24.2].forEach((z) => cab(sd * (z * T8 - 0.22 / Math.cos(Math.PI / 8)), z, inward(sd))));
       // a pair of drop boxes by the way in
       // the drop boxes start the machine: post a letter and the whole room runs, then a game turns up on the pedestal
-      // eight drop boxes, four either side of the door, each painted its own colour (Sam). Built here rather
-      // than from her model so the front reads: the pull-down chute and handle at the top, a white plate below.
+      // eight drop boxes, four either side of the door, each painted its own colour (Sam). Her model (one box of
+      // her pair) has its arch on the sides (Sam's photo of a real one: the arch is the side profile), and its +x
+      // face is the front (the top of it is set back for the chute), so it's turned a quarter to face the room.
+      // Its texture is dark navy, so each one's texture is repainted in its colour, keeping the shading.
       const dropBoxes = group(0, 0, 0, 0);
       {
-        const DZ = SHOP_Z + 0.12 + 0.27;
-        const legM = L(0x2a2a30);
-        const plateM = L(0xf6f2e8);
-        const handleM = L(0xd8d8de);
-        const roofGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.48, 14, 1, false, Math.PI / 2, Math.PI);
-        roofGeo.rotateX(Math.PI / 2);
+        const DZ = SHOP_Z + 0.12 + 0.31;
+        const paint = (wrap: THREE.Object3D, hex: number) =>
+          wrap.traverse((o) => {
+            const mesh = o as THREE.Mesh;
+            const src = mesh.isMesh ? (mesh.material as THREE.MeshLambertMaterial) : null;
+            const img = src?.map?.image as CanvasImageSource & { width: number; height: number } | undefined;
+            if (!src || !img) return;
+            const cv = document.createElement('canvas');
+            cv.width = img.width;
+            cv.height = img.height;
+            const g = cv.getContext('2d')!;
+            g.drawImage(img, 0, 0);
+            const d = g.getImageData(0, 0, cv.width, cv.height);
+            let mean = 0;
+            for (let i = 0; i < d.data.length; i += 4) mean += d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11;
+            mean = Math.max(1, mean / (d.data.length / 4));
+            const c = new THREE.Color(hex);
+            for (let i = 0; i < d.data.length; i += 4) {
+              const lum = (d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11) / mean;
+              const k = Math.min(1.2, Math.max(0.45, 0.95 + 0.3 * (lum - 1)));
+              d.data[i] = Math.min(255, c.r * 255 * k);
+              d.data[i + 1] = Math.min(255, c.g * 255 * k);
+              d.data[i + 2] = Math.min(255, c.b * 255 * k);
+            }
+            g.putImageData(d, 0, 0);
+            const tex = new THREE.CanvasTexture(cv);
+            tex.flipY = src.map!.flipY;
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.magFilter = src.map!.magFilter;
+            tex.minFilter = THREE.NearestFilter;
+            tex.generateMipmaps = false;
+            const m = src.clone();
+            m.map = tex;
+            mesh.material = m;
+          });
         const colours = [0xff8ac6, 0xffd23f, 0x6fe0c4, 0xb48cff, 0xff7a5a, 0x5ab8f0, 0xa8e05a, 0xffa040];
         [-3.9, -3.25, -2.6, -1.95, 1.95, 2.6, 3.25, 3.9].forEach((x, k) => {
-          const g = group(x, 0, DZ, 0);
-          dropBoxes.add(g);
-          const body = L(colours[k]);
-          const shade = L(new THREE.Color(colours[k]).multiplyScalar(0.78).getHex());
-          [-1, 1].forEach((sx) => [-1, 1].forEach((sz) => box(0.05, 0.2, 0.05, legM, sx * 0.22, 0.1, sz * 0.19, 0, g)));
-          box(0.54, 0.82, 0.48, body, 0, 0.61, 0, 0, g);
-          add(roofGeo, body, 0, 1.02, 0, 0, g);
-          // the chute: a slanted flap across the top of the front, its handle, and the slot under it
-          const chute = box(0.42, 0.17, 0.08, shade, 0, 0.9, 0.27, 0, g);
-          chute.rotation.x = -0.45;
-          box(0.24, 0.035, 0.04, handleM, 0, 0.95, 0.33, 0, g);
-          box(0.36, 0.025, 0.01, legM, 0, 0.8, 0.245, 0, g);
-          // the collection-times plate
-          box(0.2, 0.14, 0.01, plateM, 0, 0.5, 0.245, 0, g);
-          add(boxGeo(0.62, 1.35, 0.56), new THREE.MeshBasicMaterial({ visible: false }), 0, 0.66, 0, 0, g);
+          const stand = box(0.5, 1.15, 0.58, L(colours[k]), x, 0.575, DZ, 0, dropBoxes);
+          dress('dropbox', dropBoxes, [0.58, 1.15, 0.5], [x, 0, DZ], -Math.PI / 2, [stand], { uniform: true, onModel: (w) => paint(w, colours[k]) });
+          add(boxGeo(0.56, 1.25, 0.64), new THREE.MeshBasicMaterial({ visible: false }), x, 0.62, DZ, 0, dropBoxes);
         });
-        [-1, 1].forEach((sd) => block(sd * 2.925, DZ, 1.27, 0.27));
+        [-1, 1].forEach((sd) => block(sd * 2.925, DZ, 1.25, 0.3));
       }
       pedGate.on = true;
       // the mail worm (Sam's) has burst through the front wall over the drop boxes, and the postmark's
