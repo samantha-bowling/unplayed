@@ -1424,10 +1424,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
     }
     // Sam's grand door, split down the middle seam into two leaves hinged at the outer edges
+    const astragalM = new THREE.MeshLambertMaterial({ color: 0x3a2818 });
     if (doorSlots.length) {
       loadProp(`${import.meta.env.BASE_URL}models/props/granddoor.glb`, { place: { at: [0, 0], height: GRAND_DOOR_H, rotateY: Math.PI }, tint: 0xf0e6d6 }).then((model) => {
         if (!model || !alive) return;
         model.updateMatrixWorld(true);
+        // the seam is the model's own middle
+        const whole = new THREE.Box3().setFromObject(model);
+        const seam = (whole.min.x + whole.max.x) / 2;
         const halves: Array<{ geo: THREE.BufferGeometry; mat: THREE.Material | THREE.Material[] }>[] = [[], []];
         model.traverse((o) => {
           const mesh = o as THREE.Mesh;
@@ -1435,23 +1439,45 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const geo = (mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()).applyMatrix4(mesh.matrixWorld);
           const pos = geo.getAttribute('position') as THREE.BufferAttribute;
           const names = Object.keys(geo.attributes);
-          const keep: number[][] = [[], []];
+          const srcs = names.map((n) => geo.getAttribute(n) as THREE.BufferAttribute);
+          // each side's vertices, every attribute flattened; triangles that cross the seam are cut along it,
+          // so both leaves end in a clean straight edge instead of a ragged zigzag
+          const out: number[][][] = [names.map(() => []), names.map(() => [])];
+          const vert = (i: number) => srcs.map((a) => Array.from({ length: a.itemSize }, (_, c) => a.array[i * a.itemSize + c] as number));
+          const lerp = (a: number[][], b: number[][], t: number) => a.map((arr, k) => arr.map((v, c) => v + (b[k][c] - v) * t));
+          const emit = (side: number, poly: number[][][]) => {
+            for (let k = 1; k + 1 < poly.length; k++)
+              [poly[0], poly[k], poly[k + 1]].forEach((v) => v.forEach((arr, ai) => out[side][ai].push(...arr)));
+          };
           for (let t = 0; t < pos.count; t += 3) {
-            const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3;
-            keep[cx < 0 ? 0 : 1].push(t, t + 1, t + 2);
+            const tri = [vert(t), vert(t + 1), vert(t + 2)];
+            const d = tri.map((v) => v[0][0] - seam);
+            if (d.every((x) => x <= 1e-5)) emit(0, tri);
+            else if (d.every((x) => x >= -1e-5)) emit(1, tri);
+            else
+              [0, 1].forEach((side) => {
+                const inside = (x: number) => (side === 0 ? x <= 0 : x >= 0);
+                const poly: number[][][] = [];
+                for (let k = 0; k < 3; k++) {
+                  const a = tri[k];
+                  const b = tri[(k + 1) % 3];
+                  const da = d[k];
+                  const db = d[(k + 1) % 3];
+                  if (inside(da)) poly.push(a);
+                  if (inside(da) !== inside(db)) {
+                    const cut = lerp(a, b, da / (da - db));
+                    cut[0][0] = seam;
+                    poly.push(cut);
+                  }
+                }
+                if (poly.length >= 3) emit(side, poly);
+              });
           }
           [0, 1].forEach((side) => {
             const part = new THREE.BufferGeometry();
-            names.forEach((n) => {
-              const src = geo.getAttribute(n) as THREE.BufferAttribute;
-              const arr = new Float32Array(keep[side].length * src.itemSize);
-              keep[side].forEach((vi, k) => {
-                for (let c = 0; c < src.itemSize; c++) arr[k * src.itemSize + c] = src.array[vi * src.itemSize + c] as number;
-              });
-              part.setAttribute(n, new THREE.BufferAttribute(arr, src.itemSize));
-            });
+            names.forEach((n, ai) => part.setAttribute(n, new THREE.BufferAttribute(new Float32Array(out[side][ai]), srcs[ai].itemSize)));
             // hinge at the leaf's outer edge
-            part.translate(side === 0 ? GRAND_DOOR_HALF : -GRAND_DOOR_HALF, 0, 0);
+            part.translate(-seam + (side === 0 ? GRAND_DOOR_HALF : -GRAND_DOOR_HALF), 0, 0);
             customGeos.push(part);
             halves[side].push({ geo: part, mat: mesh.material });
           });
@@ -1470,6 +1496,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
               pivot.add(m);
             });
           });
+          // an astragal down the meeting edge, both faces, on the right leaf, so the seam reads as made
+          const depth = whole.max.z - whole.min.z;
+          const astragal = new THREE.Mesh(boxGeo(0.05, GRAND_DOOR_H - 0.06, depth + 0.02), astragalM);
+          astragal.position.set(-GRAND_DOOR_HALF, GRAND_DOOR_H / 2, (whole.min.z + whole.max.z) / 2);
+          right.add(astragal);
         });
       });
     }
@@ -1969,21 +2000,22 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       seg(rMid, R_OUT, M.back.wall, null);
       const [mx, mz] = at(R_RING);
       add(planeGeo(d1 - d0, WEDGE_H - 2.15), L(M.wall), mx, 2.15 + (WEDGE_H - 2.15) / 2, mz, ry);
-      // the door's frame and its sign: gold to the next room along, violet where it folds across the Rotunda
+      // every side door is a TV set full of static (Sam): walk through and the channel changes.
+      // The two that fold across the Rotunda say so under the name.
       const next = (ri + (sd < 0 ? 1 : N - 1)) % N;
       const fold = isFold(ri, next);
-      const frameM = fold ? lam(0x2a2a2e) : new THREE.MeshBasicMaterial({ color: 0xc9a227, fog: false });
+      const frameM = lam(0x2a2a2e);
       const inset = (r: number, y: number, h: number, w = 0.1) => {
         const [x, z] = at(r);
         return add(boxGeo(w, h, 0.1), frameM, x - Math.cos(a) * sd * 0.05, y, z + Math.sin(a) * sd * 0.05, ry);
       };
-      inset(d0, 1.075, 2.15, fold ? 0.18 : 0.1);
-      inset(d1, 1.075, 2.15, fold ? 0.18 : 0.1);
-      inset(R_RING, 2.2, fold ? 0.18 : 0.1, d1 - d0 + 0.2);
+      inset(d0, 1.075, 2.15, 0.18);
+      inset(d1, 1.075, 2.15, 0.18);
+      inset(R_RING, 2.2, 0.18, d1 - d0 + 0.2);
       // the room you're walking into, big enough to read from the centre aisle; no arrows (it's over the door)
       const signH = fold ? 0.5 : 0.38;
       const tex = canvasTexture(320, Math.round((320 * signH) / 2.1), (g, w, h) => {
-        px(g, fold ? '#16171c' : '#1b1410', 0, 0, w, h);
+        px(g, '#16171c', 0, 0, w, h);
         g.fillStyle = fold ? '#9fd8ff' : '#ffd27a';
         g.textAlign = 'center';
         g.textBaseline = 'middle';
@@ -2000,8 +2032,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
       const sgn = add(planeGeo(2.1, signH), new THREE.MeshBasicMaterial({ map: tex, fog: false }), mx - Math.cos(a) * sd * 0.07, 2.32 + signH / 2, mz + Math.sin(a) * sd * 0.07, ry);
       sgn.renderOrder = 1;
-      if (fold) {
-        // a doorway full of TV static: walk through it and the channel changes (the fold)
+      {
+        // a doorway full of TV static: walk through it and the channel changes
         const mat = new THREE.ShaderMaterial({
           uniforms: { t: { value: 0 } },
           side: THREE.DoubleSide,
@@ -2019,14 +2051,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             }`,
         });
         staticMats.push(mat);
-        add(planeGeo(d1 - d0, 2.15), mat, mx, 1.075, mz, ry);
+        // a hair into this room, so the two rooms' screens in one doorway don't fight
+        add(planeGeo(d1 - d0, 2.15), mat, mx - Math.cos(a) * sd * 0.015, 1.075, mz + Math.sin(a) * sd * 0.015, ry);
         // the set's plastic bezel and its little red power light
         const led = add(boxGeo(0.06, 0.06, 0.04), new THREE.MeshBasicMaterial({ color: 0xff3030, fog: false }), 0, 0.25, 0, ry);
         const [lx, lz] = at(d1 + 0.12);
         led.position.set(lx - Math.cos(a) * sd * 0.07, 0.3, lz + Math.sin(a) * sd * 0.07);
-      } else {
-        // the next room's light falls through onto this side
-        pool(mx - sd * Math.cos(Math.PI / 8) * 0.9, mz + Math.sin(Math.PI / 8) * 0.9, 1.1, roomLight[next], 0.45);
+        // the next room's light still spills through onto this side
+        if (!fold) pool(mx - sd * Math.cos(Math.PI / 8) * 0.9, mz + Math.sin(Math.PI / 8) * 0.9, 1.1, roomLight[next], 0.45);
       }
     };
     drawRadialWall(-1);

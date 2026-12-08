@@ -86,6 +86,8 @@ export function createBackroom(deps: BackroomDeps) {
   let bob: ClerkController | null = null;
   const pos = new THREE.Vector3();
   let yaw = 0;
+  /** The Backlog room you were last in (-1 outside them), so crossing a side door changes the channel. */
+  let lastRoom = -1;
   let pitch = 0;
   const raycaster = new THREE.Raycaster();
   raycaster.far = 9;
@@ -904,12 +906,14 @@ export function createBackroom(deps: BackroomDeps) {
         if (stuck || !blocked(nx, pos.z)) pos.x = nx;
         if (stuck || !blocked(pos.x, nz)) pos.z = nz;
         const yawDelta = stage.portal(pos);
-        if (yawDelta) {
+        const nowRoom = stage.roomOf(pos.x, pos.z);
+        // through the static (every side door, and the folds across the Rotunda): the channel changes
+        if (yawDelta || (nowRoom >= 0 && lastRoom >= 0 && nowRoom !== lastRoom)) {
           yaw += yawDelta;
-          // through the static: the channel changes
           if (!deps.reduce) vhsGlitch(450);
           sfx.channel();
         }
+        lastRoom = nowRoom;
         if (Math.hypot(pos.x - stage.exitPoint.x, pos.z - stage.exitPoint.y) < 1.0) deps.onExitFront();
         if (pos.z > -0.05) {
           // back out through the door you came in by: the emergency exit, into the hall

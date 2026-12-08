@@ -1142,7 +1142,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
   upBoard.position.y = 1.32;
   upSign.add(upBoard);
   toys.push({ obj: upSign, hit: { kind: 'note', label: 'Up to the Rotunda', lines: [] }, active: () => below, act: () => center.onStairs?.(false) });
-  // the coin-op viewer, aimed up the hole: look through it and the view goes up into the orrery
+  // the coin-op viewer, aimed up the hole at the orrery
   const VIEW: [number, number] = [1.9, 0.6];
   const viewer = new THREE.Group();
   viewer.position.set(VIEW[0], CH_FLOOR, VIEW[1]);
@@ -1171,27 +1171,8 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
   const vGlow = new THREE.PointLight(0x9fd8ff, 2.4, 3.6);
   vGlow.position.set(VIEW[0], CH_FLOOR + 2.2, VIEW[1]);
   chamber.add(vGlow);
-  let looking = false;
-  const lookEye = new THREE.Vector3();
-  const lookAt = new THREE.Vector3();
-  toys.push({
-    obj: viewer,
-    hit: { kind: 'note', label: 'Coin-op viewer', lines: [] },
-    active: () => below,
-    act: () => {
-      looking = !looking;
-      sfx.knock();
-    },
-    focus: () => {
-      if (!looking || !below) return null;
-      // world space: the group sits in the Rotunda
-      group.updateMatrixWorld();
-      lookEye.set(VIEW[0] * 0.9, CH_FLOOR + 1.45, VIEW[1] * 0.9).applyMatrix4(group.matrixWorld);
-      lookAt.set(0.15, OY + 1.2, 0.1).applyMatrix4(group.matrixWorld);
-      return { eye: lookEye, look: lookAt };
-    },
-    release: () => (looking = false),
-  });
+  // look through it and the Genre Galaxy opens (the store draws the view, like the old viewer did)
+  toys.push({ obj: viewer, hit: { kind: 'telescope' }, active: () => below });
   let disposed = false;
 
   Object.assign(center, {
@@ -1199,7 +1180,6 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
       below = b;
       chamber.visible = b;
       sky.visible = !b;
-      if (!b) looking = false;
       lidTarget = b ? 1 : lidT > 0 ? 1 : 0;
     },
     isBelow: () => below,
