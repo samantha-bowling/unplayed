@@ -225,4 +225,23 @@ export const sfx = {
   whirr: () => tone(300, 0.45, { type: 'sawtooth', gain: 0.03, slide: 1.6 }),
   /** Soft UI blip. */
   blip: () => tone(880, 0.06, { type: 'square', gain: 0.06 }),
+  /** A bass beat through a padded door. */
+  thump: () => {
+    tone(58, 0.2, { type: 'sine', gain: 0.35, slide: 0.6 });
+    noise(0.05, { gain: 0.08, freq: 180, q: 1 });
+  },
+  /** A barn door rolling on its rail. */
+  rumble: () => {
+    noise(1.0, { gain: 0.12, freq: 160, q: 0.7 });
+    tone(70, 1.0, { type: 'sawtooth', gain: 0.025 });
+  },
+  /** A roller shutter going up. */
+  shutter: () => {
+    for (let i = 0; i < 16; i++) noise(0.04, { at: i * 0.055, gain: 0.12, freq: 1800 + i * 60, q: 3 });
+  },
+  /** A roll-up garage door: the motor and the panels clattering up the track. */
+  garage: () => {
+    tone(110, 1.3, { type: 'sawtooth', gain: 0.022 });
+    for (let i = 0; i < 9; i++) noise(0.06, { at: 0.1 + i * 0.13, gain: 0.1, freq: 900, q: 2 });
+  },
 };

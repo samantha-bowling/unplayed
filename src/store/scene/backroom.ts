@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { walkStep, type WalkInput } from '../engine/walk';
-import { HI_RES_LAYER } from '../engine/pixelRenderer';
+import { HI_RES_LAYER, vhsGlitch } from '../engine/pixelRenderer';
 import { canvasTexture } from '../engine/textures';
 import { createNavGrid } from '../engine/nav';
 import type { Inventory, StoreItem } from '../data/inventory';
@@ -935,7 +935,12 @@ export function createBackroom(deps: BackroomDeps) {
         if (stuck || !blocked(nx, pos.z)) pos.x = nx;
         if (stuck || !blocked(pos.x, nz)) pos.z = nz;
         const yawDelta = stage.portal(pos);
-        if (yawDelta) yaw += yawDelta;
+        if (yawDelta) {
+          yaw += yawDelta;
+          // through the static: the channel changes
+          if (!deps.reduce) vhsGlitch(450);
+          sfx.channel();
+        }
         if (Math.hypot(pos.x - stage.exitPoint.x, pos.z - stage.exitPoint.y) < 1.0) deps.onExitFront();
         if (pos.z > -0.05) {
           // back out through the door you came in by: the emergency exit, into the hall

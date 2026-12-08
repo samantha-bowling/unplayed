@@ -262,7 +262,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const roomGenreColors: number[] = [];
   const aisleColorByGenre = new Map(opts.inventory.aisles.map((a) => [a.genre, a.color]));
   const motes: Array<{ pts: THREE.Points; base: Float32Array }> = [];
-  const swirls: THREE.Mesh[] = [];
+  const staticMats: THREE.ShaderMaterial[] = [];
   const spinners: THREE.Object3D[] = [];
   const flickers: Array<{ mat: THREE.MeshBasicMaterial; on: number; off: number; room: THREE.Group; phase: number; rate: number; harsh: boolean }> = [];
   const heroStands: Array<{ box: THREE.Object3D; room: THREE.Group; baseY: number; phase: number }> = [];
@@ -1005,7 +1005,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   rotunda.position.set(0, 0, CZ);
   scene.add(rotunda);
   /** One per year room: its grand double door (closed until you open it). */
-  const grandDoors: Array<{ yi: number; left: THREE.Group; right: THREE.Group | null; t: number; target: number }> = [];
+  const grandDoors: Array<{ yi: number; left: THREE.Group; right: THREE.Group | null; t: number; target: number; apply?: (e: number) => void }> = [];
   /** Light shafts falling through the stained glass (their glow breathes a little). */
   const shafts: Array<{ mat: THREE.MeshBasicMaterial; base: number; phase: number }> = [];
   /** The moving ocean overhead, and the sky, orrery and jellyfish in the middle. */
@@ -1113,7 +1113,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       ...[3, 4, 5].map((i) => ({ label: years[i], accent: '#ffd866', kind: 'door' as const, yi: i })),
     ];
     const faceAngles = [0, -Math.PI / 4, -Math.PI / 2, (-3 * Math.PI) / 4, Math.PI, (3 * Math.PI) / 4, Math.PI / 2, Math.PI / 4];
-    const doorSlots: Array<{ group: THREE.Group; left: THREE.Group; right: THREE.Group; standIns: THREE.Mesh[] }> = [];
     const columnSlots: Array<{ face: THREE.Group; x: number; z: number; standIn: THREE.Group }> = [];
 
     for (let fi = 0; fi < 8; fi++) {
@@ -1325,89 +1324,171 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           },
         });
       }
-      // the grand double door (closed; click it): stand-in leaves until Sam's door model lands
+      // each room's own door in the gold arch: its own look and its own way of opening (Sam's pick)
       else if (info.kind === 'door') {
+        const rid = WHY_ROOMS[info.yi].id;
         const group = new THREE.Group();
         group.position.set(0, 0, APOTHEM_IN + WT / 2);
         faceG.add(group);
-        const leaf = (sd: -1 | 1) => {
-          const pivot = new THREE.Group();
-          pivot.position.set(sd * GRAND_DOOR_HALF, 0, 0);
-          group.add(pivot);
-          return pivot;
-        };
-        const left = leaf(-1);
-        const right = leaf(1);
-        const wood = lam(0x4a2f1e);
-        const standIns = [left, right].map((p, i) => {
-          const m = new THREE.Mesh(boxGeo(GRAND_DOOR_HALF - 0.02, doorH, 0.16), wood);
-          m.position.set((i === 0 ? 1 : -1) * (GRAND_DOOR_HALF / 2), doorH / 2, 0);
-          p.add(m);
+        const SP = ARCH_SPRING; // the door below, a fixed panel in the arch above
+        const W2 = GRAND_DOOR_HALF;
+        const gAdd = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, parent: THREE.Object3D = group, ry = 0) => {
+          const m = new THREE.Mesh(geo, mat);
+          m.position.set(x, y, z);
+          m.rotation.y = ry;
+          parent.add(m);
           return m;
-        });
-        const door = { yi: info.yi, left, right, t: 0, target: 0 };
+        };
+        const gBox = (w: number, h: number, d: number, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, parent: THREE.Object3D = group) => gAdd(boxGeo(w, h, d), mat, x, y, z, parent);
+        const bright = (hex: number) => new THREE.MeshBasicMaterial({ color: hex, fog: false });
+        const word = (lines: string[], bg: string, fg: string, w: number, h: number, y: number, size = 20) => {
+          const tex = canvasTexture(256, Math.round((256 * h) / w), (g, cw, ch) => {
+            if (bg === 'clear') g.clearRect(0, 0, cw, ch);
+            else px(g, bg, 0, 0, cw, ch);
+            g.fillStyle = fg;
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.font = `bold ${size}px monospace`;
+            lines.forEach((l, i) => g.fillText(l, cw / 2, ch / 2 + (i - (lines.length - 1) / 2) * (size + 3)));
+          });
+          return gAdd(planeGeo(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: bg === 'clear', fog: false }), 0, y, -0.07, group, Math.PI);
+        };
+        // the fixed panel filling the arch over the door
+        const transom = (hex: number) => {
+          const s = new THREE.Shape();
+          s.moveTo(-W2, SP);
+          for (let i = 0; i <= 20; i++) {
+            const u = -1 + i / 10;
+            s.lineTo(u * W2, archTop(u) - 0.02);
+          }
+          s.lineTo(W2, SP);
+          const geo = new THREE.ShapeGeometry(s);
+          customGeos.push(geo);
+          gAdd(geo, lam(hex, { side: THREE.DoubleSide }), 0, 0, 0);
+          gBox(W2 * 2, 0.08, 0.2, lam(0x2a2620), 0, SP, 0);
+        };
+        // two leaves hinged at the outer edges (swing into the room), or one hinged at the left
+        const pivot = (sd: -1 | 1) => {
+          const p = new THREE.Group();
+          p.position.set(sd * W2, 0, 0);
+          group.add(p);
+          return p;
+        };
+        let left: THREE.Group = pivot(-1);
+        let right: THREE.Group | null = pivot(1);
+        let apply: ((e: number) => void) | undefined;
+        let sound = () => sfx.knock();
+        const leafW = W2 + 0.012; // the leaves overlap a hair at the seam, so a click dead centre lands
+        if (rid === 'tried') {
+          // laundromat swing doors: white, a porthole each, a push plate
+          transom(0x8fc4bc);
+          word(['OPEN 24 HRS'], 'clear', '#ff4a5a', 1.8, 0.4, SP + 0.6, 30);
+          [left, right].forEach((p, i) => {
+            const dx = i === 0 ? leafW / 2 : -leafW / 2;
+            gBox(leafW, SP - 0.02, 0.08, lam(0xeef2f2), dx, SP / 2, 0, p);
+            gAdd(new THREE.RingGeometry(0.26, 0.33, 24), lam(0xa8b4b8, { side: THREE.DoubleSide }), dx, 2.0, -0.045, p);
+            gAdd(new THREE.CircleGeometry(0.26, 24), new THREE.MeshLambertMaterial({ color: 0xcfe9ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide }), dx, 2.0, 0, p);
+            gBox(0.34, 0.06, 0.1, lam(0xb8c4c8), dx, 1.1, 0, p);
+          });
+          sound = () => {
+            sfx.bell();
+            sfx.knock();
+          };
+        } else if (rid === 'mood') {
+          // library doors: dark oak, leaded glass up top, brass push plates
+          transom(0x2a1e12);
+          for (let i = 0; i < 7; i++) gBox(0.03, 1.2, 0.03, bright(0xd8b050), -W2 + 0.35 + i * 0.32, SP + 0.55, -0.05);
+          word(['QUIET, PLEASE'], '#2a1f12', '#e8d4a0', 1.4, 0.22, SP + 0.35, 22);
+          [left, right].forEach((p, i) => {
+            const dx = i === 0 ? leafW / 2 : -leafW / 2;
+            gBox(leafW, SP - 0.02, 0.12, lam(0x5a3a22), dx, SP / 2, 0, p);
+            for (let a = 0; a < 3; a++)
+              for (let b = 0; b < 4; b++)
+                gBox(0.3, 0.3, 0.02, new THREE.MeshBasicMaterial({ color: (a + b) % 2 ? 0x7fd8a0 : 0xd8b050, transparent: true, opacity: 0.7, fog: false }), dx - 0.38 + a * 0.38, 1.9 + b * 0.34, -0.065, p);
+            gBox(0.12, 0.5, 0.02, bright(0xd8b050), dx + (i === 0 ? 0.45 : -0.45), 1.2, -0.07, p);
+          });
+          sound = () => {
+            sfx.whirr();
+            window.setTimeout(() => sfx.knock(), 700);
+          };
+        } else if (rid === 'friends') {
+          // a padded club door, one leaf, neon down its edge, a round window
+          transom(0x1a1020);
+          word(['PARTY'], 'clear', '#ff4fd8', 1.6, 0.4, SP + 0.6, 40);
+          right = null;
+          const lw = W2 * 2 - 0.02;
+          gBox(lw, SP - 0.02, 0.14, lam(0x3a1e4a), lw / 2, SP / 2, 0, left);
+          for (let a = 0; a < 6; a++) for (let b = 0; b < 8; b++) gBox(0.05, 0.05, 0.02, lam(0x24122e), 0.25 + a * 0.42, 0.3 + b * 0.38, -0.08, left);
+          gBox(0.04, SP - 0.1, 0.04, bright(0xff4fd8), lw - 0.03, SP / 2, -0.07, left);
+          gBox(lw, 0.04, 0.04, bright(0x4cc9f0), lw / 2, SP - 0.05, -0.07, left);
+          gAdd(new THREE.CircleGeometry(0.22, 20), bright(0x4cc9f0), lw / 2, 2.4, -0.08, left, Math.PI);
+          sound = () => [0, 0.28, 0.56, 0.84].forEach((at) => window.setTimeout(() => sfx.thump(), at * 1000));
+        } else if (rid === 'big') {
+          // a barn door on a rail, rolling aside on the room's side
+          transom(0x6a4a2a);
+          word(['TRAILHEAD ->'], '#7a5a32', '#fff3d0', 1.5, 0.3, SP + 0.45, 22);
+          gBox(W2 * 4.4, 0.08, 0.08, lam(0x2a2a2a), W2 * 1.2, SP + 0.12, WT / 2 + 0.12);
+          right = null;
+          const slab = new THREE.Group();
+          group.add(slab);
+          gBox(W2 * 2 + 0.1, SP, 0.08, lam(0x9a6a3a), 0, SP / 2, WT / 2 + 0.06, slab);
+          for (let i = 0; i < 10; i++) gBox(0.02, SP, 0.09, lam(0x6a4a2a), -W2 + 0.13 + i * 0.26, SP / 2, WT / 2 + 0.06, slab);
+          [-1, 1].forEach((sd) => {
+            const brace = gBox(0.14, 3.0, 0.1, lam(0x6a4a2a), 0, SP / 2, WT / 2 + 0.03, slab);
+            brace.rotation.z = sd * 0.62;
+          });
+          [-0.9, 0.9].forEach((x) => gAdd(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 10), lam(0x333333), x, SP + 0.08, WT / 2 + 0.12, slab).rotateX(Math.PI / 2));
+          left = slab;
+          apply = (e) => (slab.position.x = e * (W2 * 2 + 0.2));
+          sound = () => {
+            sfx.rumble();
+            window.setTimeout(() => sfx.knock(), 1100);
+          };
+        } else {
+          // a roller shutter (mail room) or a roll-up garage door (garage sale): rolls up into its coil
+          const garage = rid === 'bin';
+          transom(garage ? 0xc8b08a : 0x8a9094);
+          if (garage) {
+            const sign = word(['YARD SALE'], '#f5e6c8', '#c0392b', 1.4, 0.4, SP + 0.55, 30);
+            sign.rotation.z = -0.06;
+          } else word(['CLAIMS  -  WINDOW 3'], '#2a4a5a', '#eef4f8', 1.9, 0.3, SP + 0.5, 20);
+          const coil = gAdd(new THREE.CylinderGeometry(0.16, 0.16, W2 * 2, 12), lam(garage ? 0xd8d0bc : 0x9aa0a4), 0, SP - 0.12, -0.12);
+          coil.rotation.z = Math.PI / 2;
+          right = null;
+          const roll = new THREE.Group();
+          roll.position.y = SP - 0.12;
+          group.add(roll);
+          const step = garage ? 0.55 : 0.11;
+          for (let y = 0; y < SP - 0.1; y += step) {
+            gBox(W2 * 2 - 0.02, step - 0.015, 0.05, lam(garage ? 0xe8e2d0 : 0xb4b2a9), 0, -y - step / 2, -0.02, roll);
+            if (garage) gBox(W2 * 2 - 0.1, 0.02, 0.06, lam(0xb4b2a9), 0, -y - step + 0.01, -0.02, roll);
+          }
+          gBox(0.4, 0.05, 0.08, lam(0x5f5e5a), 0, -(SP - 0.2), -0.05, roll);
+          left = roll;
+          apply = (e) => roll.scale.set(1, Math.max(0.04, 1 - e * 0.96), 1);
+          sound = () => (garage ? sfx.garage() : sfx.shutter());
+        }
+        if (!apply) {
+          // swing doors: into the room (the library's a little less, to miss its first curved shelf)
+          const swing = rid === 'mood' ? 1.3 : 1.42;
+          const l = left;
+          const r = right;
+          apply = (e) => {
+            l.rotation.y = -e * swing;
+            if (r) r.rotation.y = e * swing;
+          };
+        }
+        const door = { yi: info.yi, left, right, t: 0, target: 0, apply };
         grandDoors.push(door);
-        doorSlots.push({ group, left, right, standIns });
         heroToys.push({
           obj: group,
-          hit: { kind: 'note', label: info.yi === -2 ? 'The Rotunda' : `${info.label}: the doors`, lines: [] },
+          hit: { kind: 'note', label: `${info.label}: the door`, lines: [] },
           act: () => {
             door.target = door.target ? 0 : 1;
-            sfx.whirr();
-            window.setTimeout(() => sfx.knock(), door.target ? 900 : 700);
+            sound();
           },
         });
       }
-    }
-    // Sam's grand door, split down the middle seam into two leaves hinged at the outer edges
-    if (doorSlots.length) {
-      loadProp(`${import.meta.env.BASE_URL}models/props/granddoor.glb`, { place: { at: [0, 0], height: GRAND_DOOR_H, rotateY: Math.PI }, tint: 0xf0e6d6 }).then((model) => {
-        if (!model || !alive) return;
-        model.updateMatrixWorld(true);
-        const halves: Array<{ geo: THREE.BufferGeometry; mat: THREE.Material | THREE.Material[] }>[] = [[], []];
-        model.traverse((o) => {
-          const mesh = o as THREE.Mesh;
-          if (!mesh.isMesh) return;
-          const geo = (mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()).applyMatrix4(mesh.matrixWorld);
-          const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-          const names = Object.keys(geo.attributes);
-          const keep: number[][] = [[], []];
-          for (let t = 0; t < pos.count; t += 3) {
-            const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3;
-            keep[cx < 0 ? 0 : 1].push(t, t + 1, t + 2);
-          }
-          [0, 1].forEach((side) => {
-            const part = new THREE.BufferGeometry();
-            names.forEach((n) => {
-              const src = geo.getAttribute(n) as THREE.BufferAttribute;
-              const arr = new Float32Array(keep[side].length * src.itemSize);
-              keep[side].forEach((vi, k) => {
-                for (let c = 0; c < src.itemSize; c++) arr[k * src.itemSize + c] = src.array[vi * src.itemSize + c] as number;
-              });
-              part.setAttribute(n, new THREE.BufferAttribute(arr, src.itemSize));
-            });
-            // hinge at the leaf's outer edge
-            part.translate(side === 0 ? GRAND_DOOR_HALF : -GRAND_DOOR_HALF, 0, 0);
-            customGeos.push(part);
-            halves[side].push({ geo: part, mat: mesh.material });
-          });
-          geo.dispose();
-        });
-        // fit the model's width to the doorway
-        const box = new THREE.Box3().setFromObject(model);
-        const sx = (GRAND_DOOR_HALF * 2) / Math.max(0.01, box.max.x - box.min.x);
-        doorSlots.forEach(({ left, right, standIns }) => {
-          standIns.forEach((m) => (m.visible = false));
-          [left, right].forEach((pivot, side) => {
-            halves[side].forEach(({ geo, mat }) => {
-              const m = new THREE.Mesh(geo, mat);
-              m.scale.x = sx;
-              m.position.x = (side === 0 ? GRAND_DOOR_HALF : -GRAND_DOOR_HALF) * (1 - sx);
-              pivot.add(m);
-            });
-          });
-        });
-      });
     }
 
     // Sam's marble column (fluted, gold capital and base) at each corner, up to the cornice
@@ -1664,6 +1745,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     thinky: 0x8ab4ff,
   };
   const roomLook: Array<{ light: number; fog: number }> = [];
+  const roomLight = WHY_ROOMS.map((r, i) => {
+    const m = r.id === 'mood' ? topMoodOf(whyItems[i]) : null;
+    return m ? (MOOD_LIGHT[m] ?? MOTIF[r.id].light) : MOTIF[r.id].light;
+  });
   const poolTex = canvasTexture(64, 64, (g, w, h) => {
     const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
     gr.addColorStop(0, 'rgba(255,255,255,0.85)');
@@ -1852,29 +1937,46 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // the door's frame and its sign: gold to the next room along, violet where it folds across the Rotunda
       const next = (ri + (sd < 0 ? 1 : N - 1)) % N;
       const fold = isFold(ri, next);
-      const frameM = new THREE.MeshBasicMaterial({ color: fold ? 0x9a6aff : 0xc9a227, fog: false });
+      const frameM = fold ? lam(0x2a2a2e) : new THREE.MeshBasicMaterial({ color: 0xc9a227, fog: false });
       const inset = (r: number, y: number, h: number, w = 0.1) => {
         const [x, z] = at(r);
         return add(boxGeo(w, h, 0.1), frameM, x - Math.cos(a) * sd * 0.05, y, z + Math.sin(a) * sd * 0.05, ry);
       };
-      inset(d0, 1.075, 2.15);
-      inset(d1, 1.075, 2.15);
-      inset(R_RING, 2.2, 0.1, d1 - d0 + 0.1);
+      inset(d0, 1.075, 2.15, fold ? 0.18 : 0.1);
+      inset(d1, 1.075, 2.15, fold ? 0.18 : 0.1);
+      inset(R_RING, 2.2, fold ? 0.18 : 0.1, d1 - d0 + 0.2);
       const label = sd < 0 ? `< ${WHY_ROOMS[next].name.toUpperCase()}` : `${WHY_ROOMS[next].name.toUpperCase()} >`;
       const lines = fold ? [label, 'ACROSS THE ROTUNDA'] : [label];
-      const tex = signTex(lines, fold ? '#1d1236' : '#1b1410', fold ? '#d9c8ff' : '#ffd27a', 224, fold ? 44 : 26, 12);
+      const tex = signTex(lines, fold ? '#16171c' : '#1b1410', fold ? '#9fd8ff' : '#ffd27a', 224, fold ? 44 : 26, 12);
       const sgn = add(planeGeo(1.7, fold ? 0.34 : 0.2), new THREE.MeshBasicMaterial({ map: tex, fog: false }), mx - Math.cos(a) * sd * 0.07, 2.52, mz + Math.sin(a) * sd * 0.07, ry);
       sgn.renderOrder = 1;
       if (fold) {
-        const swirl = add(
-          new THREE.RingGeometry(0.25, 0.85, 24, 1),
-          new THREE.MeshBasicMaterial({ color: 0xb89aff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, fog: false }),
-          mx + Math.cos(a) * sd * 0.02,
-          1.1,
-          mz - Math.sin(a) * sd * 0.02,
-          ry,
-        );
-        swirls.push(swirl);
+        // a doorway full of TV static: walk through it and the channel changes (the fold)
+        const mat = new THREE.ShaderMaterial({
+          uniforms: { t: { value: 0 } },
+          side: THREE.DoubleSide,
+          vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+          fragmentShader: `uniform float t; varying vec2 vUv;
+            float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+            void main(){
+              vec2 cell = floor(vUv * vec2(48.0, 64.0));
+              float n = h(cell + floor(t * 24.0) * vec2(7.13, 3.71));
+              float roll = smoothstep(0.0, 0.08, abs(fract(vUv.y - t * 0.35) - 0.5));
+              float scan = 0.78 + 0.22 * step(0.5, fract(vUv.y * 96.0));
+              vec3 col = vec3(n) * scan * (0.55 + 0.45 * roll);
+              col = mix(col, vec3(0.55, 0.62, 0.95) * n, 0.25);
+              gl_FragColor = vec4(pow(col, vec3(2.2)), 1.0);
+            }`,
+        });
+        staticMats.push(mat);
+        add(planeGeo(d1 - d0, 2.15), mat, mx, 1.075, mz, ry);
+        // the set's plastic bezel and its little red power light
+        const led = add(boxGeo(0.06, 0.06, 0.04), new THREE.MeshBasicMaterial({ color: 0xff3030, fog: false }), 0, 0.25, 0, ry);
+        const [lx, lz] = at(d1 + 0.12);
+        led.position.set(lx - Math.cos(a) * sd * 0.07, 0.3, lz + Math.sin(a) * sd * 0.07);
+      } else {
+        // the next room's light falls through onto this side
+        pool(mx - sd * Math.cos(Math.PI / 8) * 0.9, mz + Math.sin(Math.PI / 8) * 0.9, 1.1, roomLight[next], 0.45);
       }
     };
     drawRadialWall(-1);
@@ -3028,6 +3130,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
       for (const d of grandDoors) {
         if (d.t === d.target) continue;
+        if (d.apply) {
+          // shutters roll, barn doors slide: their own motion, a touch quicker than the heavy doors
+          d.t = d.target > d.t ? Math.min(1, d.t + dt * 0.9) : Math.max(0, d.t - dt * 0.9);
+          d.apply(d.t * d.t * (3 - 2 * d.t));
+          continue;
+        }
         if (!d.right) {
           // an ordinary door: quick, into the Rotunda
           d.t = d.target > d.t ? Math.min(1, d.t + dt * 2.2) : Math.max(0, d.t - dt * 2.2);
@@ -3075,9 +3183,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const pulse = Math.sin(t * 7.5) * Math.sin(t * 17.3) > 0.62 ? 0.68 : 1;
         wedgePool.intensity = 10 * pulse;
       }
-      swirls.forEach((m) => {
-        if (m.parent?.visible) m.rotateZ(0.01);
-      });
+      staticMats.forEach((m) => (m.uniforms.t.value = t));
       spinners.forEach((m) => {
         if (m.parent?.parent?.visible ?? m.parent?.visible) m.rotation.y += 0.004;
       });
