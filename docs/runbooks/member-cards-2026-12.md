@@ -109,17 +109,27 @@ Other members' pictures appear as they open their own Member file.
 
 ## 6. The share address (Vercel, free)
 
-1. vercel.com → sign up with GitHub (Hobby) → **Add New → Project → Import samantha-bowling/unplayed**.
-   Before deploying: **Root Directory: `share`**, Framework Preset: **Other**, leave build and output
-   settings empty (they come from `share/vercel.json`). Deploy. You get an address like
-   `unplayed-card.vercel.app`.
-2. Open `https://<that address>/u/<your id>`: you should land on your member page.
-3. In the project: **Settings → Domains → Add** `card.unplayed.wtf`. Vercel shows one CNAME record
-   (name `card`, value like `cname.vercel-dns.com` or a project-specific one); use exactly what it shows.
-   If it also asks for a TXT record to verify, add that too.
-4. In Lovable: **Workspace settings → Workspace domains → unplayed.wtf → Configure → DNS records**,
-   add the record(s) exactly as Vercel shows them. Nothing else changes.
-5. Back in Vercel, wait for the domain to show as valid and for the certificate (minutes).
+**Done 2026-12-08** (from Claude's workspace with the Vercel CLI, signed in as Sam): Vercel team
+`unplayed` (Hobby), project **unplayed-card** (`prj_OErdXMR6oWTmCLEZYLCyM8hmyddj`), linked to
+samantha-bowling/unplayed, Root Directory `share`, framework Other, production branch `main`.
+Ignored Build Step: `git diff --quiet HEAD^ HEAD -- . ../src/lib/share-card.ts` (only `share/` or
+`share-card.ts` changes deploy). Live at `https://unplayed-card.vercel.app`. Domain `card.unplayed.wtf`
+added (verified, no TXT needed). Preview deployments are behind Vercel Authentication (the default);
+production and the custom domain are public.
+
+To do it by hand instead: vercel.com → Add New → Project → import the repo, Root Directory `share`,
+Framework Preset Other, deploy; Settings → Domains → add `card.unplayed.wtf`.
+
+The one DNS record (Lovable: **Workspace settings → Workspace domains → unplayed.wtf → Configure →
+DNS records**):
+
+| Type | Name | Value |
+| --- | --- | --- |
+| CNAME | `card` | `e95d5fbb4cf98cfe.vercel-dns-017.com` |
+
+(Vercel's project-specific target; `cname.vercel-dns.com` also works.) Then wait for Vercel to show
+the domain as valid and issue the certificate (minutes).
+
 6. Check what chat apps will see:
 
 ```sh
