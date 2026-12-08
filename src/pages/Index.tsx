@@ -1,4 +1,5 @@
-import { Helmet } from "react-helmet-async";
+import PageMeta from '@/components/PageMeta';
+import { SHARE_IMAGE, SITE_DESCRIPTION, SITE_NAME, siteUrl } from '@/lib/site-meta';
 import { useAuth } from "@/context/AuthContext";
 import { useProfile } from "@/hooks/use-profile";
 import { useFullScreenMode } from "@/context/FullScreenModeContext";
@@ -43,9 +44,7 @@ const Index = () => {
   if (user) {
     return (
       <FullScreenModeWrapper>
-        <Helmet>
-          <title>Today · unplayed</title>
-        </Helmet>
+        <PageMeta title="Today" />
         <div className="flex min-h-screen flex-col">
           <Header />
           <ClassicToday userId={user.id} />
@@ -57,43 +56,26 @@ const Index = () => {
 
   return (
     <FullScreenModeWrapper>
-      <Helmet>
-        <title>unplayed – Conquer Your Steam Backlog</title>
-        <meta name="description" content="Discover how many Steam games you've never played. Track your backlog, dust scores, and what it's all worth at today's prices." />
-        <link rel="canonical" href="https://unplayed.wtf/" />
-        <meta property="og:url" content="https://unplayed.wtf/" />
-        <meta property="og:title" content="unplayed – Conquer Your Steam Backlog" />
-        <meta property="og:description" content="Discover how many Steam games you've never played. Track your backlog, dust scores, and what it's all worth at today's prices." />
-        <meta property="og:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/gKolm4BO26SZgtzHFVTH9PMyhqV2/social-images/social-1759980433279-Screenshot 2025-10-04 082507.png" />
-        <meta name="twitter:title" content="unplayed – Conquer Your Steam Backlog" />
-        <meta name="twitter:description" content="Discover how many Steam games you've never played. Track your backlog, dust scores, and what it's all worth at today's prices." />
+      <PageMeta path="/">
         <script type="application/ld+json">{JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "WebSite",
-          "name": "unplayed",
-          "url": "https://unplayed.lovable.app",
-          "description": "Steam backlog tracker and gaming library analytics tool. Discover your unplayed games, dust scores, and what they're worth at today's prices.",
-          "potentialAction": {
-            "@type": "SearchAction",
-            "target": "https://unplayed.lovable.app/leaderboard",
-            "query-input": "required"
-          }
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name: SITE_NAME,
+          url: siteUrl('/'),
+          description: SITE_DESCRIPTION,
         })}</script>
         <script type="application/ld+json">{JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "SoftwareApplication",
-          "name": "unplayed",
-          "applicationCategory": "GameApplication",
-          "operatingSystem": "Web",
-          "url": "https://unplayed.lovable.app",
-          "description": "Track your Steam backlog, analyze dust scores, and discover unplayed games in your library.",
-          "offers": {
-            "@type": "Offer",
-            "price": "0",
-            "priceCurrency": "USD"
-          }
+          '@context': 'https://schema.org',
+          '@type': 'WebApplication',
+          name: SITE_NAME,
+          applicationCategory: 'GameApplication',
+          operatingSystem: 'Web',
+          url: siteUrl('/'),
+          image: SHARE_IMAGE,
+          description: SITE_DESCRIPTION,
+          offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
         })}</script>
-      </Helmet>
+      </PageMeta>
       <div className="relative flex min-h-screen flex-col">
         <Header overlay />
         <SignedOutFront />
