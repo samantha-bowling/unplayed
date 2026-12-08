@@ -468,12 +468,12 @@ export function addBacklogToys(o: ToyOptions) {
       bulbs.push(mesh(new THREE.BoxGeometry(0.022, 0.022, 0.02), new THREE.MeshBasicMaterial({ color: bulbOff }), holder, bx, 2.1 + by, 0.2));
     }
     // her speech: a card-stock bubble over the cabinet
-    const BW = 240;
-    const BH = 72;
+    const BW = 300;
+    const BH = 90;
     const bubbleTex = canvasTexture(BW, BH, () => {});
     const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, transparent: true, depthTest: false, fog: false }));
-    bubble.scale.set(1.05, 0.315, 1);
-    bubble.position.set(0, 2.42, 0.25);
+    bubble.scale.set(1.3, 0.39, 1);
+    bubble.position.set(0, 2.45, 0.25);
     bubble.renderOrder = 10;
     bubble.visible = false;
     holder.add(bubble);
@@ -486,7 +486,7 @@ export function addBacklogToys(o: ToyOptions) {
       px(g, '#4a111c', BW / 2 - 6, BH - 8, 12, 4);
       px(g, '#4a111c', BW / 2 - 3, BH - 4, 6, 4);
       g.fillStyle = '#4a111c';
-      g.font = 'bold 13px monospace';
+      g.font = 'bold 15px monospace';
       g.textAlign = 'center';
       const words = line.split(' ');
       const lines: string[] = [''];
@@ -495,7 +495,7 @@ export function addBacklogToys(o: ToyOptions) {
         if (g.measureText(t).width > BW - 20 && lines[lines.length - 1]) lines.push(w);
         else lines[lines.length - 1] = t;
       });
-      lines.slice(0, 3).forEach((l, i, all) => g.fillText(l, BW / 2, (BH - 8) / 2 + 5 + (i - (all.length - 1) / 2) * 15));
+      lines.slice(0, 3).forEach((l, i, all) => g.fillText(l, BW / 2, (BH - 8) / 2 + 5 + (i - (all.length - 1) / 2) * 18));
       bubbleTex.needsUpdate = true;
       bubble.visible = true;
       sfx.whirr();
@@ -579,8 +579,9 @@ export function addBacklogToys(o: ToyOptions) {
         window.setTimeout(() => sfx.flicker(), 180);
         return 'coin';
       },
-      // framed to take in the bulbs and her words up top and the card slot at the bottom
-      focus: () => (held ? { eye: holder.localToWorld(new THREE.Vector3(0, 1.6, 2.3)), look: holder.localToWorld(new THREE.Vector3(0, 1.58, 0.1)) } : null),
+      // framed from a step further back, so her words sit clear of the screen's top bar and the dials and card
+      // slot clear of the bottom one, on a narrow window too
+      focus: () => (held ? { eye: holder.localToWorld(new THREE.Vector3(0, 1.55, 2.9)), look: holder.localToWorld(new THREE.Vector3(0, 1.5, 0.1)) } : null),
       release: () => {
         held = false;
       },

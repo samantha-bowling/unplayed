@@ -100,7 +100,7 @@ export interface Reception {
   /** The chair (his holder sits here, facing the window). */
   chair: [number, number];
   seats: LobbySeat[];
-  /** The NOW SERVING screen, for the look of the room: where it hangs. */
+  /** The hanging CRT (it plays NOW SHOWING), for the look of the room: where it hangs. */
   screen: [number, number, number];
   setDoor(open: boolean): void;
   setWindow(open: boolean): void;
@@ -272,14 +272,20 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   let alive = true;
   /** Sam's standard door, fitted to an ordinary doorway (DOOR_W x DOOR_H) on its hinge pivot; `dir` is the way the
    * leaf runs from the hinge (+1: +x, -1: -x). The stand-ins hide once it lands. */
+  // The model's hinges are on its own x = 0 side, its handle at the far end. A door hinged on its right
+  // (dir -1, swinging toward -x) gets the model mirrored, so the handle is away from the hinge there too.
   const standardDoor = (pivot: THREE.Group, dir: 1 | -1, standIns: THREE.Object3D[], tint = 0xeae4d6) =>
     loadProp(`${import.meta.env.BASE_URL}models/props/door-standard.glb`, {
-      fit: { min: [dir > 0 ? 0.005 : -(DOOR_W - 0.005), 0.012, -0.035], max: [dir > 0 ? DOOR_W - 0.005 : -0.005, DOOR_H - 0.005, 0.035] },
+      fit: { min: [0.005, 0.012, -0.035], max: [DOOR_W - 0.005, DOOR_H - 0.005, 0.035] },
       tint,
     }).then((m) => {
       if (!m || !alive) return;
       standIns.forEach((o) => (o.visible = false));
-      pivot.add(m);
+      if (dir > 0) return void pivot.add(m);
+      const flip = new THREE.Group();
+      flip.scale.x = -1;
+      flip.add(m);
+      pivot.add(flip);
     });
   const WAINSCOT = 0.95;
 
@@ -410,6 +416,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   let paneTarget = 0;
   const PANE_OPEN = 0.95;
   let drawServing: ((n: number) => void) | null = null;
+  const lobbyTicks: Array<(dt: number, t: number) => void> = [];
   let ticketTongue: THREE.Object3D | null = null;
   const reception: Reception = {
     door: [3.35, -BACKLOG_LOBBY_D - 1.45],
@@ -783,9 +790,33 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.fillText('CHECK IN HERE', w / 2, 36);
         g.fillStyle = '#2b2a26';
         g.font = 'bold 9px monospace';
-        g.fillText('RING BELL FOR BOB', w / 2, 54);
+        g.fillText('TAKE A NUMBER', w / 2, 54);
       });
       lAdd(planeGeo(0.46, 0.26), lam(0xffffff, { map: recSignTex }), winX1 - 0.52, 1.48, fz + 0.03, 0);
+
+      // NOW SERVING: a red LED number sign on the wall above the window, redrawn when the number moves
+      lAdd(boxGeo(0.94, 0.48, 0.07), lam(0x1b1c22), winXc, 2.38, fz + 0.035);
+      const servTex = canvasTexture(140, 72, () => {});
+      drawServing = (n: number) => {
+        const g = (servTex.image as HTMLCanvasElement).getContext('2d')!;
+        const w = 140;
+        const h = 72;
+        px(g, '#080606', 0, 0, w, h);
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = '#ffc24a';
+        g.font = 'bold 15px monospace';
+        g.fillText('NOW SERVING', w / 2, 13);
+        g.fillStyle = '#ff3b2f';
+        g.font = 'bold 44px monospace';
+        g.fillText(String(n).padStart(2, '0'), w / 2, 48);
+        // the LED grid: faint dark gaps between the dots
+        for (let y = 0; y < h; y += 3) px(g, 'rgba(8,6,6,0.25)', 0, y, w, 1);
+        for (let x = 0; x < w; x += 3) px(g, 'rgba(8,6,6,0.25)', x, 0, 1, h);
+        servTex.needsUpdate = true;
+      };
+      drawServing(4);
+      lAdd(planeGeo(0.86, 0.42), new THREE.MeshBasicMaterial({ map: servTex, fog: false }), winXc, 2.38, fz + 0.072, 0);
 
       // brass call bell on the ledge
       const bellGroup = new THREE.Group();
@@ -911,29 +942,62 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // on the far wall, between the Archives door and Bob's window
     lAdd(planeGeo(1.1, 0.96), lam(0xffffff, { map: dirTex }), (HALL_DOOR_X + DOOR_W / 2 + 1.2) / 2, 1.78, -BACKLOG_LOBBY_D + 0.015, 0);
 
-    // Real Hanging Corner CRT TV (using the exact store crt.glb ceiling mount + decal screen config!)
+    // The hanging CRT: the storefront's NOW SHOWING loop (the oldest sealed games, cover and title, a
+    // blip of static between), without the trailers: nothing streams out back
     {
       const tvTex = canvasTexture(128, 96, () => {});
-      // NOW SERVING: Bob's queue, redrawn when the number moves
-      drawServing = (n: number) => {
+      const showQueue = all.filter((i) => !i.played).sort((a, b) => (a.releaseDate ?? '9999').localeCompare(b.releaseDate ?? '9999'));
+      const showArt = new Map<number, CanvasImageSource | null>();
+      let showIndex = 0;
+      let showSince = 0;
+      let showStatic = true;
+      const drawShowing = () => {
         const g = (tvTex.image as HTMLCanvasElement).getContext('2d')!;
-        const w = 128;
-        const h = 96;
-        px(g, '#0c2330', 0, 0, w, h);
-        for (let y = 0; y < h; y += 3) px(g, 'rgba(90,200,250,0.08)', 0, y, w, 1);
-        g.fillStyle = '#5ac8fa';
-        g.font = 'bold 11px monospace';
-        g.textAlign = 'center';
-        g.fillText('NOW SERVING', w / 2, 24);
+        const item = showQueue[showIndex % Math.max(1, showQueue.length)];
+        if (showStatic || !item) {
+          for (let y = 0; y < 96; y += 2) for (let x = 0; x < 128; x += 2) px(g, Math.random() > 0.5 ? '#c8d0d8' : '#2a2e36', x, y, 2, 2);
+          tvTex.needsUpdate = true;
+          return;
+        }
+        if (!showArt.has(item.appId)) {
+          showArt.set(item.appId, null);
+          loadCover(item, 48, 72).then((img) => {
+            if (!img || !alive) return;
+            showArt.set(item.appId, img);
+            drawShowing();
+          });
+        }
+        px(g, '#0b0c14', 0, 0, 128, 96);
+        const art = showArt.get(item.appId);
+        if (art) g.drawImage(art, 42, 13, 44, 66);
+        else px(g, '#3a3644', 42, 13, 44, 66);
+        px(g, '#0b0c14', 0, 80, 128, 16);
         g.fillStyle = '#ffd866';
-        g.font = 'bold 28px monospace';
-        g.fillText(`#${String(n).padStart(3, '0')}`, w / 2, 56);
-        g.fillStyle = '#a3f7bf';
-        g.font = 'bold 8.5px monospace';
-        g.fillText('PLEASE BE SEATED', w / 2, 80);
+        g.font = 'bold 8px monospace';
+        g.textAlign = 'center';
+        const t = item.title.toUpperCase();
+        g.fillText(t.length > 22 ? t.slice(0, 21) + '…' : t, 64, 88);
+        g.fillStyle = '#9fc8d8';
+        g.font = '7px monospace';
+        g.fillText(item.releaseDate ? `SEALED SINCE ${item.releaseDate.slice(0, 4)}` : 'STILL SEALED', 64, 95);
+        g.textAlign = 'left';
+        g.fillStyle = '#ff3c38';
+        g.fillText('● NOW SHOWING', 4, 9);
         tvTex.needsUpdate = true;
       };
-      drawServing(4);
+      drawShowing();
+      lobbyTicks.push((_dt, t) => {
+        if (!showQueue.length) return;
+        if (showStatic && t - showSince > 0.35) {
+          showStatic = false;
+          drawShowing();
+        } else if (!showStatic && t - showSince > 7) {
+          showIndex++;
+          showSince = t;
+          showStatic = true;
+          drawShowing();
+        } else if (showStatic) drawShowing();
+      });
       loadProp(`${import.meta.env.BASE_URL}models/props/crt.glb`, {
         place: { at: [-3.55, -5.75], height: 0.88, y: ROOM.h - 0.88, rotateY: Math.PI / 4 },
         screens: [{ center: [0.035, 0.595, 0.495], size: [0.75, 0.58], texture: tvTex, decal: 0.14 }],
@@ -992,7 +1056,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     placeLobbyProp('lobbychair', 2.05, -3.72, 0.88, 0.14, 0, [1.65, 2.45, -4.12, -3.32]);
     // Spinning Magazine Rack & small wastebasket near the seating area
     placeLobbyProp('spinnerrack', 3.52, -4.55, 1.65, -0.3, 0, [3.12, 3.95, -4.95, -4.15]);
-    // A full-size trash can in the back-left corner, under the NOW SERVING screen (about counter height)
+    // A full-size trash can in the back-left corner, under the hanging CRT (about counter height)
     placeLobbyProp('smalltrashcan', -3.82, -5.98, 0.85, 0.6, 0, [-4.2, -3.44, -6.4, -5.6]);
   }
 
@@ -3017,6 +3081,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     },
     update(dt, t) {
       if (portalCooldown > 0) portalCooldown = Math.max(0, portalCooldown - dt);
+      lobbyTicks.forEach((tick) => tick(dt, t));
       if (hallDoorPivot && hallDoorT !== hallDoorTarget) {
         hallDoorT = Math.min(1, hallDoorT + dt * 2.2);
         const e = hallDoorT * hallDoorT * (3 - 2 * hallDoorT);
