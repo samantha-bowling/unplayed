@@ -124,7 +124,7 @@ export function OptionsMenu({ onClose, onClassic, muted, onMuted, arcade, signed
               <span className="font-bold">Mouse and keys</span>
               <span className="font-bold">Controller</span>
               <span>Walk</span><span>W A S D / arrows</span><span>Left stick</span>
-              <span>Jog</span><span>Hold Shift</span><span>—</span>
+              <span>Jog</span><span>Hold Shift</span><span>Click the left stick</span>
               <span>Look</span><span>Drag</span><span>Right stick</span>
               <span>Use</span><span>Click, or E (the middle of the screen)</span><span>A</span>
               <span>Back</span><span>Esc</span><span>B</span>

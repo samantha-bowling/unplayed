@@ -20,6 +20,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
 import { setNeonHum, setSfxMuted, sfx } from './engine/sfx';
 import { connectedPads, createPadReader, PAD } from './engine/gamepad';
+import { PAD_JOG } from './engine/walk';
 import { arcadeName, dustTally, toBoard, type AttractTables, type Board, type BoardRow, type CleanParts } from './lib/arcade';
 import { ArcadeCabinet, type ArcadeData } from './ui/ArcadeCabinet';
 import { OptionsMenu } from './ui/OptionsMenu';
@@ -1547,8 +1548,10 @@ function GameCanvas({
   const [padOn, setPadOn] = useState(false);
   const padCtx = useRef({ place, overlay, closed, view, area, padOn, signedIn, signInOpen, enter: () => {}, signIn: () => {}, closeSignIn: () => {} });
   padCtx.current = { place, overlay, closed, view, area, padOn, signedIn, signInOpen, enter: () => enter(), signIn: onSignIn, closeSignIn: onSignInClose };
-  // LB / RB through the back-of-house stops (not the doors out: a shoulder button shouldn't take you to another area)
+  // LB / RB through the back-of-house stops (not the doors out: a shoulder button shouldn't take you to another area).
+  // Back to the first stop (where you come in) whenever you change area, so the next press is the next room along
   const backStop = useRef(0);
+  const backArea = useRef<'floor' | BackArea>('floor');
   useEffect(() => {
     const reader = createPadReader();
     const centre = new THREE.Vector2(0, 0);
@@ -1557,6 +1560,7 @@ function GameCanvas({
     let raf = 0;
     let last = performance.now();
     let hoverAt = 0;
+    let jog: 'off' | 'armed' | 'on' = 'off';
     const panelFocus = (step: number) => {
       const root = document.querySelector('[data-store-panels]');
       if (!root) return;
@@ -1576,8 +1580,10 @@ function GameCanvas({
       const c = padCtx.current;
       const api = apiRef.current;
       if (!f) {
-        // last pad unplugged: stop polling until another one shows up
+        // last pad unplugged: stop polling until another one shows up (and don't leave it jogging)
         raf = 0;
+        jog = 'off';
+        api?.key(PAD_JOG, false);
         return api?.stick(0, 0);
       }
       raf = requestAnimationFrame(tick);
@@ -1615,6 +1621,20 @@ function GameCanvas({
       }
       if (c.place !== 'inside' || !api) return;
       api.stick(f.move.x, f.move.y);
+      // jog: click the left stick in (moving or not), and it lasts until you've walked and let go of the stick
+      const moving = Math.hypot(f.move.x, f.move.y) >= 0.2;
+      if (f.pressed(PAD.LS)) {
+        jog = 'armed';
+        api.key(PAD_JOG, true);
+      } else if (jog === 'armed' && moving) jog = 'on';
+      else if (jog === 'on' && !moving) {
+        jog = 'off';
+        api.key(PAD_JOG, false);
+      }
+      if (c.area !== backArea.current) {
+        backArea.current = c.area;
+        backStop.current = 0;
+      }
       if (f.look.x || f.look.y) api.look(curve(f.look.x) * 600 * dt, curve(f.look.y) * 480 * dt);
       if (f.rt || f.lt) api.zoom((f.rt - f.lt) * 1.6 * dt);
       if (f.pressed(PAD.A)) latest.current.onHit(hitNear(api, centre));
