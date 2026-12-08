@@ -15,12 +15,36 @@ export function floorMoney(cents: number): string {
   return `$${(dollars / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
 }
 
-/** The three figures on the front page, or null when there's nothing worth showing yet. */
-export function floorLine(t: FloorTotals): Array<[value: string, label: string, color: string]> | null {
+export interface FloorFigure {
+  /** the number to count up to */
+  to: number;
+  /** how any value on the way is written ($ amounts in cents) */
+  format: (n: number) => string;
+  label: string;
+  color: string;
+}
+
+const count = (n: number) => Math.round(n).toLocaleString('en-US');
+
+/** The three figures on the front page as numbers (so they can tick up), or null when there's nothing to show. */
+export function floorFigures(t: FloorTotals): FloorFigure[] | null {
   if (!t || !(t.members > 0) || !(t.sealed > 0)) return null;
   return [
-    [t.members.toLocaleString('en-US'), t.members === 1 ? 'MEMBER' : 'MEMBERS', 'text-unplayed-mint'],
-    [t.sealed.toLocaleString('en-US'), 'STILL IN THE WRAP', 'text-unplayed-pink'],
-    [floorMoney(t.valueCents), 'SITTING THERE', 'text-unplayed-amber'],
+    { to: t.members, format: count, label: t.members === 1 ? 'MEMBER' : 'MEMBERS', color: 'text-unplayed-mint' },
+    { to: t.sealed, format: count, label: 'STILL IN THE WRAP', color: 'text-unplayed-pink' },
+    { to: t.valueCents, format: floorMoney, label: 'SITTING THERE', color: 'text-unplayed-amber' },
   ];
+}
+
+/** The three figures, written out, or null when there's nothing worth showing yet. */
+export function floorLine(t: FloorTotals): Array<[value: string, label: string, color: string]> | null {
+  const f = floorFigures(t);
+  return f ? f.map((x) => [x.format(x.to), x.label, x.color]) : null;
+}
+
+/** Where a count-up is after `t` of `ms` (ease out, so it slows into the real number). */
+export function tickAt(to: number, t: number, ms: number): number {
+  if (t >= ms) return to;
+  const k = Math.max(0, t) / ms;
+  return to * (1 - Math.pow(1 - k, 3));
 }

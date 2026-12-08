@@ -72,6 +72,19 @@ export interface PropOptions {
 const loader = new GLTFLoader();
 
 /** Unlit, full-res CRT glass: scanlines, a soft edge vignette, hidden behind anything in the low-res scene. */
+/**
+ * The glass of `crt.glb` (the hanging corner TV and the lobby set), measured off the model's own texture: out
+ * to the thin black outline, rounded like the tube, and the projector set mid-glass so the rim, which curves
+ * back 9 cm, is inside it. One place, since two rooms hang the same set.
+ */
+export const CRT_GLASS = (texture: THREE.Texture): PropScreen => ({
+  center: [0.026, 0.601, 0.45],
+  size: [0.806, 0.684],
+  texture,
+  decal: 0.12,
+  corner: 0.06,
+});
+
 export function crtScreenMaterial(map: THREE.Texture, scanlines = true, corner: [number, number] = [0, 0]) {
   map.magFilter = THREE.NearestFilter;
   map.minFilter = THREE.NearestFilter;

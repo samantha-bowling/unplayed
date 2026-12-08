@@ -1,0 +1,27 @@
+<!doctype html>
+<!--
+  The share image: what a pasted unplayed.wtf link shows in chats and social posts.
+  1200x630. The storefront still from the front page, plus the front-page headline.
+  Re-render after changing the headline or the storefront loop (see docs/brand-assets.md).
+-->
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
+<style>
+html,body{margin:0;background:#0B0C0B}
+#card{position:relative;width:1200px;height:630px;overflow:hidden;background:#0B0C0B}
+#card img{position:absolute;left:0;top:-92px;width:1200px;height:820px}
+.fade{position:absolute;left:0;right:0;bottom:0;height:300px;background:linear-gradient(to bottom,rgba(11,12,11,0),rgba(11,12,11,.78) 48%,#0B0C0B)}
+.row{position:absolute;left:56px;right:56px;bottom:44px;display:flex;align-items:flex-end;justify-content:space-between;gap:30px}
+h1{margin:0;max-width:760px;font-family:VT323,monospace;font-weight:400;font-size:76px;line-height:.9;color:#fff;text-shadow:4px 4px 0 #000}
+.w{padding-bottom:10px;white-space:nowrap;font-family:'Press Start 2P',monospace;font-size:18px;color:#A3F7BF;text-shadow:3px 3px 0 #000}
+.w span{color:#EF5DFF}
+</style></head><body>
+<div id="card">
+  <img src="../../public/front/storefront-wide.jpg" alt="">
+  <div class="fade"></div>
+  <div class="row">
+    <h1>Your PC games are gathering dust.</h1>
+    <div class="w">unplayed<span>.wtf</span></div>
+  </div>
+</div>
+</body></html>

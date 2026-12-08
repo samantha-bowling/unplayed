@@ -810,7 +810,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       )}
 
       {/* top bar */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
+      <div data-hud className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
         <div className="pointer-events-auto flex items-center gap-2">
           {onClassic && (
             <button onClick={onClassic} className="border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
@@ -822,25 +822,25 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
               ◀ Leave
             </button>
           )}
-          {isDemo && <span className="border-2 border-black bg-unplayed-amber px-2 py-0.5 font-mono text-[10px] uppercase text-black">Demo stock</span>}
+          {isDemo && <span className="border border-dashed border-unplayed-amber bg-black/60 px-1.5 py-0.5 font-mono text-[10px] uppercase text-unplayed-amber">Demo stock</span>}
+          {canGame && !forcedMode && (
+            <div role="group" aria-label="Store mode" className="pointer-events-auto flex border-2 border-black font-vt text-lg uppercase leading-none shadow-[3px_3px_0_#000]">
+              {(['game', 'lite'] as const).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => {
+                    setMode(m);
+                    setPanel('none');
+                  }}
+                  aria-pressed={mode === m}
+                  className={`px-2 py-0.5 ${mode === m ? 'bg-unplayed-mint text-black' : 'bg-[#1b1c22] text-[#f6f3ea] hover:bg-black'}`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        {canGame && !forcedMode && (
-          <div role="group" aria-label="Store mode" className="pointer-events-auto flex border-2 border-black font-vt text-lg uppercase leading-none shadow-[3px_3px_0_#000]">
-            {(['game', 'lite'] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => {
-                  setMode(m);
-                  setPanel('none');
-                }}
-                aria-pressed={mode === m}
-                className={`px-2 py-0.5 ${mode === m ? 'bg-unplayed-mint text-black' : 'bg-[#1b1c22] text-[#f6f3ea] hover:bg-black'}`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {importer.phase === 'running' && !importer.quiet && mode === 'game' && (
@@ -848,7 +848,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       )}
 
       {/* panels */}
-      <div data-store-panels className="pointer-events-none fixed inset-x-0 bottom-16 flex flex-col items-center gap-3 px-3 sm:items-end sm:pr-6">
+      {/* on phones the bottom bar wraps to two rows: panels (and SAM) sit above both */}
+      <div data-store-panels className="pointer-events-none fixed inset-x-0 bottom-32 flex flex-col items-center gap-3 px-3 sm:bottom-16 sm:items-end sm:pr-6">
         {panel === 'catalog' && (
           <Catalog
             inventory={inventory}
@@ -1095,7 +1096,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       <AuthModal open={signInOpen} onOpenChange={setSignInOpen} />
 
       {/* SAM */}
-      <div className="pointer-events-none fixed bottom-16 left-3 sm:left-6">
+      <div className="pointer-events-none fixed bottom-32 left-3 sm:bottom-16 sm:left-6">
         <SpeechBubble lines={speech.lines} nonce={speech.nonce} />
       </div>
     </div>
@@ -1182,10 +1183,26 @@ function GameCanvas({
   const [fade, setFade] = useState(false);
   const [blink, setBlink] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
+  // touch screens get no WASD line, so a short how-to shows for the first seconds inside
+  const [touchHint, setTouchHint] = useState(false);
+  useEffect(() => {
+    if (place !== 'inside' || typeof matchMedia === 'undefined' || !matchMedia('(pointer: coarse)').matches) return;
+    setTouchHint(true);
+    const id = window.setTimeout(() => setTouchHint(false), 10_000);
+    return () => window.clearTimeout(id);
+  }, [place]);
   const [view, setView] = useState<string>('entrance');
   // the store PA: CC0 muzak through a ceiling-speaker filter (engine/storeRadio)
   const radioRef = useRef<StoreRadio | null>(null);
   const [track, setTrack] = useState<RadioTrack | null>(null);
+  // the now-playing tag shows for a few seconds when a song starts, then folds into the ♪ button's tooltip
+  const [trackFresh, setTrackFresh] = useState(false);
+  useEffect(() => {
+    if (!track) return;
+    setTrackFresh(true);
+    const id = window.setTimeout(() => setTrackFresh(false), 6000);
+    return () => window.clearTimeout(id);
+  }, [track]);
   useEffect(() => {
     const r = createStoreRadio(STORE_TRACKS, setTrack);
     radioRef.current = r;
@@ -1556,8 +1573,9 @@ function GameCanvas({
       )}
       {padOn && <style>{'[data-store-panels] :is(button, a, input, [tabindex]):focus { outline: 3px solid #ffd866; outline-offset: 2px; }'}</style>}
 
-      <div className="pointer-events-auto absolute right-3 top-14 flex max-w-[60vw] items-center gap-2">
-        {track && !muted && (
+      {/* the top row's right end: lines up with ◀ Back / ◀ Leave on the left */}
+      <div data-hud className="pointer-events-auto absolute right-3 top-3 flex max-w-[60vw] items-center gap-2">
+        {track && !muted && trackFresh && (
           <span className="hidden truncate border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-[10px] uppercase text-[#f6f3ea] sm:block" title={`${track.title} by ${track.artist}. ${track.license}.`}>
             ♪ {track.title} · {track.artist}
           </span>
@@ -1576,12 +1594,18 @@ function GameCanvas({
           }}
           aria-pressed={!muted}
           aria-label={muted ? 'Turn store sound on' : 'Turn store sound off'}
-          className="border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber"
+          title={track && !muted ? `Now playing: ${track.title} by ${track.artist}` : muted ? 'Sound off' : 'Sound on'}
+          className={`border-2 border-black px-2 py-0.5 font-vt text-lg uppercase leading-none shadow-[3px_3px_0_#000] hover:bg-unplayed-amber ${muted ? 'bg-[#8a8794] text-black/70 line-through' : 'bg-[#f6f3ea] text-black'}`}
         >
-          {muted ? '♪ Off' : '♪ On'}
+          ♪ Sound
         </button>
       </div>
 
+      {touchHint && !hover && overlay === 'none' && (
+        <div className="pointer-events-none absolute left-1/2 top-16 -translate-x-1/2 whitespace-nowrap border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-[11px] uppercase text-[#f6f3ea] shadow-[3px_3px_0_#000]">
+          Drag to look · tap a box
+        </div>
+      )}
       {hover && (
         <div className="pointer-events-none absolute left-1/2 top-14 -translate-x-1/2 border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-mono text-xs uppercase text-black shadow-[3px_3px_0_#000]">
           {hover}
@@ -1589,7 +1613,7 @@ function GameCanvas({
       )}
 
       {place === 'outside' && (
-        <div className="absolute inset-x-0 bottom-8 flex flex-col items-center gap-2">
+        <div className="absolute inset-x-0 bottom-8 flex flex-col items-center gap-2 px-4">
           {status === 'error' ? (
             <>
               <p className="border-2 border-black bg-[#f6f3ea] px-2 py-1 font-mono text-xs text-black">Couldn't load your library.</p>
@@ -1608,19 +1632,19 @@ function GameCanvas({
           ) : (
             // the front door for visitors: sign up, or look around with sample stock first
             <>
-              <div className="flex gap-3">
-                <button onClick={onSignIn} className="border-2 border-black bg-unplayed-amber px-4 py-1 font-vt text-3xl uppercase leading-none text-black shadow-[4px_4px_0_#000] hover:bg-[#f6f3ea]">
+              <div className="flex w-full max-w-sm flex-col gap-3 sm:w-auto sm:max-w-none sm:flex-row">
+                <button onClick={onSignIn} className="border-2 border-black bg-unplayed-amber px-4 py-1 font-vt text-2xl sm:text-3xl uppercase leading-none text-black shadow-[4px_4px_0_#000] hover:bg-[#f6f3ea]">
                   ★ Become a member
                 </button>
                 <button
                   onClick={enter}
                   disabled={!ready}
-                  className="border-2 border-black bg-unplayed-mint px-4 py-1 font-vt text-3xl uppercase leading-none text-black shadow-[4px_4px_0_#000] hover:bg-unplayed-amber disabled:cursor-wait disabled:bg-[#f6f3ea]"
+                  className="border-2 border-black bg-unplayed-mint px-4 py-1 font-vt text-2xl sm:text-3xl uppercase leading-none text-black shadow-[4px_4px_0_#000] hover:bg-unplayed-amber disabled:cursor-wait disabled:bg-[#f6f3ea]"
                 >
                   {ready ? '▶ Look around' : 'Stocking shelves…'}
                 </button>
               </div>
-              <p className="border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-[11px] text-[#f6f3ea]">Sign in with Discord or Twitch · or look around first with sample stock</p>
+              <p className="border-2 border-black bg-[#1b1c22] px-2 py-0.5 text-center font-mono text-[11px] text-[#f6f3ea]">Sign in with Discord or Twitch · or look around first with sample stock</p>
             </>
           )}
           {padOn && status !== 'error' && (
@@ -1638,7 +1662,7 @@ function GameCanvas({
       )}
 
       {place === 'inside' && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
+        <div data-hud className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
           <div role="group" aria-label="Jump to" className="pointer-events-auto flex border-2 border-black font-vt text-lg uppercase leading-none shadow-[3px_3px_0_#000]">
             {VIEWS.map(([k, label]) => (
               <button
@@ -1651,7 +1675,7 @@ function GameCanvas({
               </button>
             ))}
           </div>
-          <p className="hidden font-mono text-[10px] uppercase text-white/60 md:block">
+          <p className="hidden border border-black/60 bg-[#1b1c22]/80 px-2 py-0.5 font-mono text-[11px] uppercase text-[#f6f3ea] md:block">
             {closed
               ? `Closed · walk around · flip the switch by the door or press ${padOn ? 'B' : 'Esc'} to reopen`
               : padOn

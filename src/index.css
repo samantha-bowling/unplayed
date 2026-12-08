@@ -685,3 +685,10 @@ body.fullscreen-mode {
     padding-bottom: calc(76px + env(safe-area-inset-bottom));
   }
 }
+
+/* The store's HUD on touch screens: thumb-sized buttons (40px tall at least). */
+@media (pointer: coarse) {
+  [data-hud] button {
+    min-height: 40px;
+  }
+}

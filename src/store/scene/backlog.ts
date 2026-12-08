@@ -3,7 +3,7 @@ import { disposeScene, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, coverTexture, px } from '../engine/textures';
 import { aisleSignTexture, carpetTexture, laminateTexture, pegboardTexture, repeatOf, wainscotTexture, wallPaintTexture } from '../engine/surfaces';
 import { loadCover } from '../engine/shelfArt';
-import { loadProp } from '../engine/props';
+import { CRT_GLASS, loadProp } from '../engine/props';
 import { sfx } from '../engine/sfx';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
@@ -1000,7 +1000,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
       loadProp(`${import.meta.env.BASE_URL}models/props/crt.glb`, {
         place: { at: [-3.55, -5.75], height: 0.88, y: ROOM.h - 0.88, rotateY: Math.PI / 4 },
-        screens: [{ center: [0.035, 0.595, 0.495], size: [0.75, 0.58], texture: tvTex, decal: 0.14 }],
+        screens: [CRT_GLASS(tvTex)],
         tint: 0xe6e0d4,
       }).then((m) => {
         if (!m || !alive) return;

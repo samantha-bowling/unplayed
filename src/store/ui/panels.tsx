@@ -169,7 +169,7 @@ export function Terminal({
           </div>
           <p className="mt-2 text-base opacity-70">&gt; {mood ? "FINE. I'LL LOOK." : "DOESN'T MATTER. I'LL PICK."}</p>
           <button autoFocus onClick={roll} className={`${crtButton} mt-3`} disabled={!inventory.shelved.length}>
-            &gt; PICK FOR ME
+            &gt; ROLL
           </button>
         </div>
       )}
