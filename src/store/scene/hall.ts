@@ -1056,10 +1056,16 @@ export function buildHall(opts: HallOptions): HallStage {
 
     // paper towels next to it
     prop('papertowel', 2.35, 1.1, LOO.z1 - 0.1, 0.32, 0.27, 0.2, Math.PI, box(0.3, 0.3, 0.18, lam(0xd8d2c0), 0, 0.15, 0));
-    // a little bin under the towels
-    const can = add(new THREE.CylinderGeometry(0.16, 0.14, 0.42, 10), lam(0x8a8f96), 2.35, 0.21, LOO.z1 - 0.22);
-    void can;
-    block(2.35, LOO.z1 - 0.22, 0.34, 0.34);
+    // a little bin under the towels: Sam's trash can (the break room's), smaller; the cylinder stands in until it loads
+    const canStand = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.42, 10), lam(0x8a8f96));
+    canStand.position.y = 0.21;
+    prop('trashcan', 2.35, 0, LOO.z1 - 0.22, 0.33, 0.52, 0.28, Math.PI, canStand);
+    block(2.35, LOO.z1 - 0.22, 0.36, 0.32);
+    // a bank of staff lockers on the far wall, straight ahead as you come in (Sam's)
+    const LOCKERS = { x: LOO.x1 - 0.21, z: -6.4, w: 0.86, h: 1.8, d: 0.37 };
+    const lockers = prop('lockers', LOCKERS.x, 0, LOCKERS.z, LOCKERS.w, LOCKERS.h, LOCKERS.d, -Math.PI / 2, box(LOCKERS.w, LOCKERS.h, LOCKERS.d, lam(0x6f7f8a), 0, LOCKERS.h / 2, 0));
+    click(lockers, note('Staff lockers', "(intercom) Staff lockers. In the restroom. Don't ask.", "(intercom) Bob's is the one that won't shut."));
+    block(LOCKERS.x, LOCKERS.z, LOCKERS.d + 0.04, LOCKERS.w + 0.04);
 
     // the stall, in the back corner: partitions up off the floor, the door hanging open
     const stall = { x0: LOO.x1 - 1.15, x1: LOO.x1, z0: LOO.z0, z1: -7.35 };
