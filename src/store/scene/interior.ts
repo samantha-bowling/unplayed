@@ -1869,12 +1869,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const m = box(0.24, 0.34, 0.05, [side, side, side, side, side, face], SP + 0.3 - i * 0.3, 1.1, -0.78);
     if (item) clickables.push({ obj: m, hit: { kind: 'item', item } });
   });
-  // the picks are the old Hidden Gems: critics loved them, nobody here opened them
+  // the picks are the Hidden Gems: players loved them (Steam reviews), nobody here opened them
   const card = canvasTexture(56, 24, (g) => {
     px(g, '#f6f3ea', 0, 0, 56, 24);
     g.fillStyle = '#1b1c22';
     g.font = '6px monospace';
-    g.fillText('"critics loved', 2, 8);
+    g.fillText('"players loved', 2, 8);
     g.fillText(' these. you', 2, 15);
     g.fillText(' didnt open em" -S', 2, 22);
   });
