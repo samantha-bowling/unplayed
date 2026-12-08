@@ -179,7 +179,7 @@ interface Slot {
 type Cell = { item: StoreItem; primary: boolean } | null;
 const MAX_FACINGS = 3;
 /** Shelves from most to least visible: eye level first, the floor shelf last. */
-const SHELF_PRIORITY = [3, 2, 1, 0];
+const SHELF_PRIORITY = [3, 4, 2, 5, 1, 0];
 /** The games you've sunk time into get extra facings, like a store's bestsellers. */
 const facingsFor = (item: StoreItem) => (item.playtimeMinutes >= 1000 ? 3 : item.playtimeMinutes >= 200 ? 2 : 1);
 
@@ -248,12 +248,7 @@ const EYE = 1.6;
 const GONDOLA_X = [-4.1, -1.5, 1.1, 3.7];
 const Z0 = -5.2;
 const MAX_LEN = 7.2;
-// Low island gondolas, like a 90s rental store: tall stuff on the walls, islands you can see over (eye 1.6 m).
-// Four shelves; a bigger library makes longer aisles (and a deeper store), not taller ones.
-const SHELVES = 4;
-const SHELF_Y0 = 0.2;
-const SHELF_GAP = 0.33;
-const GONDOLA_H = SHELF_Y0 + (SHELVES - 1) * SHELF_GAP + 0.26; // 1.45: the top shelf's boxes and a lip
+const SHELVES = 6;
 const FACE_STEP = 0.2;
 const SPINE_STEP = 0.045;
 const SAM_HOME = new THREE.Vector3(4.9, 0, -2.7);
@@ -653,17 +648,17 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     const layouts = sides.map(([aisle]) => sideLayout(aisle.items.length));
     const L = Math.max(...layouts.map((l) => l.len));
     const zc = Z0 - L / 2;
-    box(0.5, GONDOLA_H, L, lam(0xffffff, { map: repeatOf(peg, L / 0.5, GONDOLA_H / 0.5) }), x, GONDOLA_H / 2, zc);
+    box(0.5, 2.1, L, lam(0xffffff, { map: repeatOf(peg, L / 0.5, 2.1 / 0.5) }), x, 1.05, zc);
     const shelfM = lam(0xffffff, { map: repeatOf(shelfLam, 1, L / 0.6) });
     const railM = lam(0xffffff, { map: repeatOf(rail, L / 0.4, 1) });
     for (let s = 0; s < SHELVES; s++) {
-      const y = SHELF_Y0 + s * SHELF_GAP;
+      const y = 0.2 + s * 0.33;
       box(0.9, 0.03, L, shelfM, x, y, zc);
       box(0.006, 0.045, L, railM, x + 0.452, y - 0.005, zc);
       box(0.006, 0.045, L, railM, x - 0.452, y - 0.005, zc);
     }
-    box(0.92, GONDOLA_H + 0.05, 0.06, capM, x, (GONDOLA_H + 0.05) / 2 - 0.005, Z0 + 0.03);
-    box(0.92, GONDOLA_H + 0.05, 0.06, capM, x, (GONDOLA_H + 0.05) / 2 - 0.005, Z0 - L - 0.03);
+    box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 + 0.03);
+    box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - L - 0.03);
     // aisle colour on both end caps: a kick band and a top band per side, so each gondola says what it holds
     sides.forEach(([aisle, s]) => {
       const cm = lam(aisle.color);
@@ -671,14 +666,13 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       const cx = b ? x + s * 0.23 : x;
       [Z0 + 0.065, Z0 - L - 0.065].forEach((z) => {
         box(half, 0.14, 0.012, cm, cx, 0.09, z);
-        box(half, 0.06, 0.012, cm, cx, GONDOLA_H, z);
+        box(half, 0.06, 0.012, cm, cx, 2.1, z);
       });
     });
     block(x, zc, 0.95, L + 0.1);
     // end-cap display facing the door: each aisle's three most-played games, face out
     const ledgeM = lam(0xffffff, { map: shelfLam });
-    const LEDGES = [GONDOLA_H - 0.37, GONDOLA_H - 0.72, GONDOLA_H - 1.07]; // top first
-    LEDGES.forEach((y) => box(0.88, 0.025, 0.16, ledgeM, x, y, Z0 + 0.14));
+    [0.5, 1.0, 1.5].forEach((y) => box(0.88, 0.025, 0.16, ledgeM, x, y, Z0 + 0.14));
     block(x, Z0 + 0.14, 0.95, 0.22);
     sides.forEach(([aisle, s]) => {
       const ranked = aisle.items.filter((i) => i.played).sort((p, q) => q.playtimeMinutes - p.playtimeMinutes);
@@ -687,7 +681,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       top.forEach((item, r) => {
         const side = lam(aisle.color);
         const face = lam(0xffffff, { map: coverTexture(item, aisle.color) });
-        const m = box(0.17, 0.24, 0.04, [side, side, side, side, face, side], cx, LEDGES[r] + 0.135, Z0 + 0.12);
+        const m = box(0.17, 0.24, 0.04, [side, side, side, side, face, side], cx, 1.5 - r * 0.5 + 0.135, Z0 + 0.12);
         m.rotation.x = -0.1;
         clickables.push({ obj: m, hit: { kind: 'item', item } });
       });
@@ -716,7 +710,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         }
       });
       const cx = b ? x + s * 0.22 : x;
-      add(new THREE.PlaneGeometry(0.36, 0.48), lam(0xffffff, { map: tex }), cx, GONDOLA_H - 0.36, Z0 - L - 0.064, Math.PI);
+      add(new THREE.PlaneGeometry(0.36, 0.48), lam(0xffffff, { map: tex }), cx, 1.35, Z0 - L - 0.064, Math.PI);
     });
     // nothing on top of the gondolas: overstock lives in the stockroom (Sam)
 
@@ -729,7 +723,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       plan.forEach((cell, c) => {
         const shelf = c % SHELVES;
         const colIdx = Math.floor(c / SHELVES);
-        const by = SHELF_Y0 + shelf * SHELF_GAP + 0.135;
+        const by = 0.2 + shelf * 0.33 + 0.135;
         if (!cell) {
           // blank stock: a few plain spines, or now and then a bare gap
           const cz = Z0 - 0.1 - colIdx * lay.step;
@@ -2122,7 +2116,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     seg.position.set(0, i === 2 ? 0.06 : 0, -i * 0.1);
     worm.add(seg);
   });
-  worm.position.set(GONDOLA_X[0] - 0.05, GONDOLA_H + 0.07, -5.6);
+  worm.position.set(GONDOLA_X[0] - 0.05, 2.17, -5.6);
   if (pairs.length) scene.add(worm);
 
   // ---- SAM
