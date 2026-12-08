@@ -5,9 +5,9 @@ import { canvasTexture } from '../engine/textures';
 import { createNavGrid } from '../engine/nav';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
-import type { FortuneStep } from './backlogToys';
+import type { FortuneStep, ToyHit } from './backlogToys';
 import { sfx } from '../engine/sfx';
-import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_PALLET, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
+import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_LIBRARY, BACKLOG_PALLET, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
 import type { LibraryStats } from '../lib/libraryStats';
 import { speak } from '../engine/speech';
 import { handOver } from '../engine/readable';
@@ -65,11 +65,21 @@ export const BACK_STOPS: Record<BackArea, Array<[string, string]>> = {
   backlog: [
     ['lobby', 'Lobby'],
     ['rotunda', 'Rotunda'],
+    ['library', 'Library'],
     ['hall', 'Back to the hall'],
   ],
 };
 
-export type BackroomHit = { kind: 'backlog-exit' } | { kind: 'bob' } | { kind: 'fortune'; act?: () => FortuneStep | void } | { kind: 'item'; item: StoreItem } | { kind: 'telescope' } | { kind: 'front-exit' } | Exclude<HallHit, null> | null;
+export type BackroomHit =
+  | { kind: 'backlog-exit' }
+  | { kind: 'bob' }
+  | { kind: 'fortune'; act?: () => FortuneStep | void }
+  | { kind: 'item'; item: StoreItem }
+  | { kind: 'telescope' }
+  | { kind: 'front-exit' }
+  | Extract<ToyHit, { kind: 'lib-book' | 'lib-sam' | 'lib-directory' }>
+  | Exclude<HallHit, null>
+  | null;
 
 type Speaker = 'sam' | 'bob';
 type Beat = [Speaker, string, ClerkClip];
@@ -844,9 +854,9 @@ export function createBackroom(deps: BackroomDeps) {
     }
     if (place !== 'backlog' || !stage) return;
     if (stop === 'hall') return fromBacklog();
-    if (stop !== 'lobby' && stop !== 'rotunda') return;
+    if (stop !== 'lobby' && stop !== 'rotunda' && stop !== 'library') return;
     // the Archives door is buzz-locked until Bob checks you in: no skipping the queue
-    if (stop === 'rotunda' && !stage.isCheckedIn()) return bobSays(pick(['Take a number first! Then the whole place is yours!', "Ticket first! It's the red thing! I love the red thing!"]));
+    if (stop !== 'lobby' && !stage.isCheckedIn()) return bobSays(pick(['Take a number first! Then the whole place is yours!', "Ticket first! It's the red thing! I love the red thing!"]));
     swapping = true;
     keys.clear();
     deps.blink(() => {
@@ -855,7 +865,7 @@ export function createBackroom(deps: BackroomDeps) {
       seat = null;
       shrink = 1; // full size again (you may have jumped from beside an open secret door)
       stage.setBelow(false);
-      const [x, z] = stop === 'lobby' ? BACKLOG_ENTRY : BACKLOG_ROTUNDA;
+      const [x, z] = stop === 'lobby' ? BACKLOG_ENTRY : stop === 'library' && stage.library ? BACKLOG_LIBRARY : BACKLOG_ROTUNDA;
       pos.set(x, EYE, z);
       yaw = 0;
       pitch = stop === 'lobby' ? -0.04 : 0.04;
@@ -864,6 +874,8 @@ export function createBackroom(deps: BackroomDeps) {
 
   return {
     jump,
+    /** The Great Unplayed Library's controls (SAM's prompts, the card, the directory), while you're in the Backlog. */
+    library: () => (place === 'backlog' ? (stage?.library?.controls ?? null) : null),
     /** Where you are back here: 'hall' or 'backlog' (null on the sales floor). */
     area: (): BackArea | null => (place === 'hall' || place === 'backlog' ? place : null),
     camera,
@@ -899,6 +911,12 @@ export function createBackroom(deps: BackroomDeps) {
         let o: THREE.Object3D | null = h.object;
         while (o && !toyObjs.includes(o) && o !== bob?.holder) o = o.parent;
         const toy = o ? live.find((t) => t.obj === o) : undefined;
+        // a toy that knows exactly what was hit (a book on a shelf), or nothing there: look further
+        if (toy?.hitAt) {
+          const dyn = toy.hitAt(h);
+          if (dyn) return dyn as BackroomHit;
+          continue;
+        }
         // a toy that does something (Madame Poussière) does it on click, not on hover
         if (toy) return (toy.hit.kind === 'note' || toy.hit.kind === 'fortune') && toy.act ? { ...toy.hit, act: toy.act } : toy.hit;
         return { kind: 'bob' };
@@ -908,12 +926,23 @@ export function createBackroom(deps: BackroomDeps) {
       if (far.length) {
         raycaster.far = Math.max(...far.map((t) => t.reach ?? 0));
         const objs = far.map((t) => t.obj);
-        const h = raycaster.intersectObjects(objs, true)[0];
+        const hits = raycaster.intersectObjects(objs, true);
         raycaster.far = 9;
+        // a far toy that knows exactly what was hit (a book up on the gallery)
+        for (const fh of hits) {
+          let fo: THREE.Object3D | null = fh.object;
+          while (fo && !objs.includes(fo)) fo = fo.parent;
+          const ft = fo ? far.find((t) => t.obj === fo) : undefined;
+          if (!ft?.hitAt) break;
+          if (fh.distance > (ft.reach ?? 0)) break;
+          const dyn = ft.hitAt(fh);
+          if (dyn) return dyn as BackroomHit;
+        }
+        const h = hits[0];
         let o: THREE.Object3D | null = h?.object ?? null;
         while (o && !objs.includes(o)) o = o.parent;
         const toy = o ? far.find((t) => t.obj === o) : undefined;
-        if (toy && h && h.distance <= (toy.reach ?? 0)) return toy.hit.kind === 'note' && toy.act ? { ...toy.hit, act: toy.act } : toy.hit;
+        if (toy && !toy.hitAt && h && h.distance <= (toy.reach ?? 0)) return toy.hit.kind === 'note' && toy.act ? { ...toy.hit, act: toy.act } : toy.hit;
       }
       return null;
     },
@@ -1033,6 +1062,15 @@ export function createBackroom(deps: BackroomDeps) {
       }
       const sp = 2.4 * dt * (0.45 + 0.55 * shrink);
       const move = walkStep(walk, fwd, right, sp);
+      // a scripted move (the library walking you to a shelf, up its stairs, up a ladder) has the controls until
+      // it's done; a step breaks off a walk (not a climb)
+      const driven = stage.drive(dt, move.lengthSq() > 0);
+      if (driven) {
+        pos.set(driven.x, driven.y, driven.z);
+        yaw = driven.yaw;
+        pitch = driven.pitch;
+        move.set(0, 0, 0);
+      }
       // a toy that wants your attention (Madame Poussière reading): the view eases over to it;
       // any step breaks away and gives you the view back
       const holder = stage.toys.find((ty) => ty.focus?.());

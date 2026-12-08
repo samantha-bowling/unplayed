@@ -38,6 +38,7 @@ import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
 import { Catalog } from './ui/Catalog';
 import { prefersReducedMotion } from './engine/timeOfDay';
 import { SpeechBubble } from './ui/SpeechBubble';
+import { LibraryCard, LibraryDirectory, LibraryTalk } from './ui/LibraryDesk';
 import { GalaxyView } from './ui/GalaxyView';
 import { padTarget } from './engine/padTarget';
 import { PizzaChart } from './ui/PizzaChart';
@@ -115,7 +116,7 @@ const EGG_LABELS: Record<EggId, string> = {
   'shop-bell': 'Bell',
   snacks: 'Snacks',
 };
-type Panel = 'none' | 'wishlist' | 'read' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
+type Panel = 'none' | 'libtalk' | 'libcard' | 'libdir' | 'wishlist' | 'read' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -239,6 +240,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     if (held) api.current?.showOnTv(held.item);
   }, [held]);
   const [panel, setPanel] = useState<Panel>('none');
+  /** The Great Unplayed Library: the book whose card is open, and whether you're standing at it. */
+  const [libCard, setLibCard] = useState<{ pos: number; here: boolean } | null>(null);
   const [speech, setSpeech] = useState<{ lines: string[]; nonce: number; who: Speaker }>({ lines: [], nonce: 0, who: 'sam' });
   const api = useRef<InteriorStage | null>(null);
   const pizzaSeen = useRef(false);
@@ -804,6 +807,20 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             say(['(intercom, faintly) Oh no. Not Madame Poussière.', '(intercom, faintly) She charged Bob fifty cents once.']);
           }
         }
+      } else if (hit.kind === 'lib-sam' || hit.kind === 'lib-book' || hit.kind === 'lib-directory') {
+        // the Great Unplayed Library: SAM at the desk, a spine off the shelf, the directory board
+        const lib = api.current?.library();
+        if (!lib?.ready) return;
+        setHeld(null);
+        if (hit.kind === 'lib-sam') {
+          lib.talking(true);
+          lib.onWalkAway = () => setPanel((p) => (p === 'libtalk' ? 'none' : p));
+          setPanel('libtalk');
+        } else if (hit.kind === 'lib-book') {
+          lib.glow(hit.pos);
+          setLibCard({ pos: hit.pos, here: false });
+          setPanel('libcard');
+        } else setPanel('libdir');
       } else if (hit.kind === 'telescope') {
         setHeld(null);
         sfx.knock();
@@ -931,6 +948,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         }
         if (p === 'pizza') api.current?.pizza(false);
         if (p === 'arcade-dust' || p === 'arcade-clean') api.current?.lean(null);
+        if (p === 'libtalk') api.current?.library()?.talking(false);
+        if (p === 'libcard') api.current?.library()?.glow(null);
         return p === 'catalog' ? p : 'none';
       });
       setHeld((h) => {
@@ -1178,6 +1197,43 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             onClose={() => setPanel('none')}
           />
         )}
+        {panel === 'libcard' && libCard && api.current?.library() && (
+          <LibraryCard
+            lib={api.current.library()!}
+            pos={libCard.pos}
+            here={libCard.here}
+            onClose={() => {
+              api.current?.library()?.glow(null);
+              setPanel('none');
+            }}
+            onWalk={() => {
+              setPanel('none');
+              api.current?.library()?.walkTo(libCard.pos, () => {
+                setLibCard({ pos: libCard.pos, here: true });
+                setPanel('libcard');
+              });
+            }}
+            onFetch={() => {
+              setPanel('none');
+              api.current?.library()?.fetch(libCard.pos, () => {
+                setLibCard({ pos: libCard.pos, here: true });
+                setPanel('libcard');
+              });
+            }}
+          />
+        )}
+        {panel === 'libdir' && api.current?.library() && (
+          <LibraryDirectory
+            lib={api.current.library()!}
+            onClose={() => setPanel('none')}
+            onGo={(pos, name) => {
+              setPanel('none');
+              const lib = api.current?.library();
+              lib?.glow(pos);
+              lib?.walkTo(pos, () => say([`The start of ${name}. Everything after this, A to Z.`]));
+            }}
+          />
+        )}
         {panel === 'galaxy' && (
           <GalaxyView
             inventory={inventory}
@@ -1324,7 +1380,23 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
       {/* SAM */}
       <div className="pointer-events-none fixed bottom-32 left-3 sm:bottom-16 sm:left-6">
-        <SpeechBubble lines={speech.lines} nonce={speech.nonce} who={speech.who} />
+        {panel === 'libtalk' && api.current?.library() ? (
+          <LibraryTalk
+            lib={api.current.library()!}
+            onClose={() => {
+              api.current?.library()?.talking(false);
+              setPanel((p) => (p === 'libtalk' ? 'none' : p));
+            }}
+            onCard={(pos, here) => {
+              api.current?.library()?.talking(false);
+              setLibCard({ pos, here });
+              setPanel('libcard');
+            }}
+            onDirectory={() => setPanel('libdir')}
+          />
+        ) : (
+          <SpeechBubble lines={speech.lines} nonce={speech.nonce} who={speech.who} />
+        )}
       </div>
     </div>
   );
@@ -1332,7 +1404,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
 /** What the cursor (or the controller's reticle) is over, for the label at the top of the screen. */
 const hitLabel = (h: InteriorHit, guestName?: string): string | null =>
-  h?.kind === 'item' ? h.item.title : h?.kind === 'wish' ? h.wish.title : h?.kind === 'wishlist' ? 'The list' : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? (guestName ? `${possessive(guestName)} card` : 'Your membership card') : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'tv' ? 'Watch trailers' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+  h?.kind === 'item' ? h.item.title : h?.kind === 'wish' ? h.wish.title : h?.kind === 'wishlist' ? 'The list' : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? (guestName ? `${possessive(guestName)} card` : 'Your membership card') : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'tv' ? 'Watch trailers' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : h?.kind === 'lib-book' ? h.label : h?.kind === 'lib-sam' ? 'SAM' : h?.kind === 'lib-directory' ? 'Directory' : null;
 
 /** The middle of the screen (the reticle), in the pointer's -1..1 coordinates. */
 const CENTRE = new THREE.Vector2(0, 0);
