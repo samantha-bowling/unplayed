@@ -72,15 +72,18 @@ function Floor() {
   if (!line) return null;
   return (
     <Panel tab="LIVE FROM THE FLOOR" color="bg-unplayed-amber">
-      <div className="grid grid-cols-3 gap-3">
-        {line.map(([value, label, color]) => (
-          <div key={label} className="flex flex-col gap-1">
-            <b className={`font-vt text-[30px] font-normal leading-none md:text-[44px] ${color}`}>{value}</b>
-            <span className="text-[10px] font-bold leading-tight text-[#A8B2A8] md:text-xs">{label}</span>
-          </div>
-        ))}
+      {/* full width on a computer: the three numbers in a row, the note at the end */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-10">
+        <div className="grid grid-cols-3 gap-3 md:flex md:gap-16">
+          {line.map(([value, label, color]) => (
+            <div key={label} className="flex flex-col gap-1">
+              <b className={`font-vt text-[30px] font-normal leading-none md:text-[52px] ${color}`}>{value}</b>
+              <span className="text-[10px] font-bold leading-tight text-[#A8B2A8] md:text-xs">{label}</span>
+            </div>
+          ))}
+        </div>
+        <p className="m-0 text-xs text-[#A8B2A8] md:max-w-[34ch] md:pb-1 md:text-right md:text-[13px]">Every member's shelf, added up. At today's prices.</p>
       </div>
-      <p className="m-0 text-xs text-[#A8B2A8]">Every member's shelf, added up. At today's prices.</p>
     </Panel>
   );
 }
@@ -307,7 +310,7 @@ function DustiestShelves() {
           </li>
         ))}
       </ol>
-      <Link to="/leaderboard" className="flex min-h-[32px] items-center text-[13px] font-bold text-unplayed-mint hover:text-unplayed-amber">
+      <Link to="/leaderboard" className="mt-auto flex min-h-[32px] items-center text-[13px] font-bold text-unplayed-mint hover:text-unplayed-amber">
         FULL LEADERBOARD ▸
       </Link>
     </Panel>
@@ -321,11 +324,10 @@ export default function SignedOutFront() {
         <StorefrontHero />
         <div id="more" className="mx-auto flex max-w-[1240px] scroll-mt-6 flex-col gap-8 px-4 pb-16 pt-10 md:gap-11 md:px-8 md:pb-[72px] md:pt-12">
           <FrontPick />
-          <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-2 md:gap-10">
-            <div className="flex flex-col gap-8 md:gap-10">
-              <Floor />
-              <DustiestShelves />
-            </div>
+          <Floor />
+          {/* two panels of about the same height, stretched to match */}
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-2 md:gap-10">
+            <DustiestShelves />
             <WhatYouGet />
           </div>
           <div className="md:hidden">
