@@ -56,6 +56,9 @@ export interface ToyOptions {
   fortunePlacement?: { parent: THREE.Group; x: number; z: number; ry: number; blockRect: Rect };
   /** Optional circular non-Euclidean ring path for the Inchworm through the 6 year wedges. */
   ring?: { cx: number; cz: number; r: number; sectorAngles: number[] };
+  /** 0..1, how far into a secret door (x, z) is: the inchworm shrinks and lifts to `squeezeY` to fit it. */
+  squeeze?: (x: number, z: number) => number;
+  squeezeY?: number;
   /** Optional explicit Planetarium threshold (center x, far wall z). */
   planetariumAt?: { backZ: number; doorX: number };
   /** No planetarium past the last year (the Backlog ends somewhere else). */
@@ -183,7 +186,10 @@ export function addBacklogToys(o: ToyOptions) {
             const segArc = headArc - along[i] / r;
             const [wx, wz, theta] = arcToWorld(segArc);
             const hop = Math.max(0, Math.sin(tNow * 3.2 - i * 0.65)) * 0.08;
-            p.m.position.set(wx, p.r + hop, wz);
+            const k = o.squeeze?.(wx, wz) ?? 0;
+            const sk = 1 - 0.65 * k * k * (3 - 2 * k);
+            p.m.scale.setScalar(sk);
+            p.m.position.set(wx, (p.r + hop) * (1 - k) + (o.squeezeY ?? p.r) * k, wz);
             if (i === 0) head.rotation.y = theta + Math.PI / 2;
             // mid-fold the body is in two places: the footprint keeps to the head's side
             if (i > 0 && Math.hypot(wx - parts[0].m.position.x, wz - parts[0].m.position.z) > L + 1) return;
