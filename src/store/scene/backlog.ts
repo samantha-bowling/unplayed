@@ -5,6 +5,7 @@ import { aisleSignTexture, carpetTexture, laminateTexture, pegboardTexture, repe
 import { loadCover } from '../engine/shelfArt';
 import { CRT_GLASS, loadProp } from '../engine/props';
 import { sfx } from '../engine/sfx';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
@@ -35,7 +36,7 @@ export interface BacklogOptions {
 /** [x0, x1, z0, z1] on the floor. */
 type Rect = [number, number, number, number];
 /** Oriented bounding box on the floor (cx, cz, halfW, halfD, rotY). */
-type OBB = { cx: number; cz: number; hw: number; hd: number; cos: number; sin: number };
+type OBB = { cx: number; cz: number; hw: number; hd: number; cos: number; sin: number; bigOnly?: boolean };
 
 export const BACKLOG_ROOM = { w: 9, d: 11, h: 2.7 };
 const ROOM = BACKLOG_ROOM;
@@ -127,6 +128,19 @@ export const BACKLOG_BOB_SPOTS: Array<[number, number]> = [
   ...YEAR_ANGLES.map((a): [number, number] => [Math.sin(a) * (APOTHEM_IN + 2.2), CZ + Math.cos(a) * (APOTHEM_IN + 2.2)]),
 ];
 
+/**
+ * Bob's beat in a room that has a machine (Sam: "he always beats you there"): the loop he walks (world x, z),
+ * what he carries, where the machine is, and its run clock so he can react to it.
+ */
+export interface BobBeat {
+  path: Array<[number, number]>;
+  prop: THREE.Object3D;
+  machine: [number, number];
+  run(): number;
+  /** What he says when you find him: what this room is (Sam: say it somewhere; Bob says it). */
+  greet: string[];
+}
+
 export interface BacklogStage extends Stage {
   year: string;
   years: string[];
@@ -141,6 +155,10 @@ export interface BacklogStage extends Stage {
   portal(pos: THREE.Vector3): number;
   /** Which year room index (0..N-1) the player is in, or -1 if in Lobby / Entry / Rotunda / Planetarium. */
   roomOf(x: number, z: number): number;
+  /** Bob's beat in room `ri`, if that room has one. */
+  bobBeat(ri: number): BobBeat | null;
+  /** How big you should be here: small next to an open secret door, 1 everywhere else. */
+  shrinkFor(x: number, z: number): number;
   /** Check in with Bob at reception: buzzes open the Rotunda Hall door (returns true on first check-in). */
   checkIn(): boolean;
   /** Whether the player has checked in with Bob at reception yet. */
@@ -259,8 +277,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
 
   const obstacles: Rect[] = [];
   const obbs: OBB[] = [];
-  const addOBB = (cx: number, cz: number, hw: number, hd: number, ry: number) => {
-    obbs.push({ cx, cz, hw, hd, cos: Math.cos(ry), sin: Math.sin(ry) });
+  const addOBB = (cx: number, cz: number, hw: number, hd: number, ry: number, bigOnly = false) => {
+    obbs.push({ cx, cz, hw, hd, cos: Math.cos(ry), sin: Math.sin(ry), bigOnly });
   };
   const exits: THREE.Object3D[] = [];
   const rooms: THREE.Group[] = [];
@@ -269,6 +287,27 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const aisleColorByGenre = new Map(opts.inventory.aisles.map((a) => [a.genre, a.color]));
   const motes: Array<{ pts: THREE.Points; base: Float32Array }> = [];
   const staticMats: THREE.ShaderMaterial[] = [];
+  /** TV static (every side door is a set full of it), animated by the stage's clock. */
+  const makeStatic = () => {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { t: { value: 0 } },
+      side: THREE.DoubleSide,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float t; varying vec2 vUv;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        void main(){
+          vec2 cell = floor(vUv * vec2(48.0, 64.0));
+          float n = h(cell + floor(t * 24.0) * vec2(7.13, 3.71));
+          float roll = smoothstep(0.0, 0.08, abs(fract(vUv.y - t * 0.35) - 0.5));
+          float scan = 0.78 + 0.22 * step(0.5, fract(vUv.y * 96.0));
+          vec3 col = vec3(n) * scan * (0.55 + 0.45 * roll);
+          col = mix(col, vec3(0.55, 0.62, 0.95) * n, 0.25);
+          gl_FragColor = vec4(pow(col, vec3(2.2)), 1.0);
+        }`,
+    });
+    staticMats.push(mat);
+    return mat;
+  };
   const spinners: THREE.Object3D[] = [];
   const flickers: Array<{ mat: THREE.MeshBasicMaterial; on: number; off: number; room: THREE.Group; phase: number; rate: number; harsh: boolean }> = [];
   const heroStands: Array<{ box: THREE.Object3D; room: THREE.Group; baseY: number; phase: number }> = [];
@@ -1954,6 +1993,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   let playerZ = 0;
   /** Per-room animation (the centrepiece machines), run only while the room is in view. */
   const roomTicks: Array<{ room: THREE.Object3D; tick: (dt: number, t: number) => void }> = [];
+  const beats: Array<BobBeat | undefined> = [];
   /** Each door's opening (width, height), sized like the real thing (Sam): a garage door is wide and low, a club door is one leaf. */
   const DOOR_SIZE: Record<WhyRoomId, [number, number]> = {
     tried: [2.5, 2.6], // laundromat: a round hole into a drum you walk through
@@ -2097,6 +2137,35 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const WR_PAL_HEX = WR_PAL.map((c) => parseInt(c.slice(1), 16));
   const PALETTE_HEX = WR_PAL.map((c) => parseInt(c.slice(1), 16));
   const isFold = (a: number, b: number) => (a === 2 && b === 3) || (a === 3 && b === 2) || (a === 5 && b === 0) || (a === 0 && b === 5);
+  /**
+   * Secret doors (Sam): the side door between two finished rooms blends into each room, disguised as one of
+   * its things, with a hole too small to walk through. Open it and you shrink to fit; walk away and you
+   * grow back. The inchworm opens it as it crawls through. One entry per doorway, shared by its two faces.
+   */
+  const SECRET_PAIRS: Array<[WhyRoomId, WhyRoomId]> = [['tried', 'free']];
+  type SecretDoor = { a: number; b: number; seam: number; x: number; z: number; t: number; target: number; until: number; swing: Array<(k: number) => void> };
+  const secretDoors: SecretDoor[] = [];
+  /** You're this small near an open one. */
+  const SMALL = 0.2;
+  /** The hole's half-width along the wall, at the ring. */
+  const HOLE_HALF = 0.18;
+  let clock = 0;
+  const secretDoor = (a: number, b: number): SecretDoor | null => {
+    const ids = [WHY_ROOMS[a]?.id, WHY_ROOMS[b]?.id];
+    if (!SECRET_PAIRS.some(([p, q]) => (ids[0] === p && ids[1] === q) || (ids[0] === q && ids[1] === p)) || isFold(a, b)) return null;
+    let d = secretDoors.find((sd) => (sd.a === a && sd.b === b) || (sd.a === b && sd.b === a));
+    if (!d) {
+      const seam = wrapAngle(YEAR_ANGLES[a] + wrapAngle(YEAR_ANGLES[b] - YEAR_ANGLES[a]) / 2);
+      d = { a, b, seam, x: Math.sin(seam) * R_RING, z: CZ + Math.cos(seam) * R_RING, t: 0, target: 0, until: 0, swing: [] };
+      secretDoors.push(d);
+    }
+    return d;
+  };
+  const openSecret = (d: SecretDoor) => {
+    if (d.target === 0) sfx.drawer();
+    d.target = 1;
+    d.until = clock + 8;
+  };
   const REAL_COVERS = 80; // per room: the rest are plain spines, so a huge library stays light
 
   const buildWhyRoom = (ri: number) => {
@@ -2130,9 +2199,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     };
     const box = (w: number, h: number, d: number, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0, parent: THREE.Object3D = room) =>
       add(boxGeo(w, h, d), mat, x, y, z, ry, parent);
-    const block = (lx: number, lz: number, hw: number, hd: number, ry = 0) => {
+    const block = (lx: number, lz: number, hw: number, hd: number, ry = 0, bigOnly = false) => {
       const [wx, wz] = toWorld(lx, lz);
-      addOBB(wx, wz, hw, hd, ang + ry);
+      addOBB(wx, wz, hw, hd, ang + ry, bigOnly);
     };
     const L = (hex: number, extra: THREE.MeshLambertMaterialParameters = {}) => lam(fc(hex, f), extra);
     const glow = (hex: number) => new THREE.MeshBasicMaterial({ color: fc(hex, f * 0.5), fog: false });
@@ -2234,14 +2303,17 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // The two that fold across the Rotunda say so under the name.
       const next = (ri + (sd < 0 ? 1 : N - 1)) % N;
       const fold = isFold(ri, next);
+      const secret = secretDoor(ri, next);
       const frameM = lam(0x2a2a2e);
       const inset = (r: number, y: number, h: number, w = 0.1) => {
         const [x, z] = at(r);
         return add(boxGeo(w, h, 0.1), frameM, x - Math.cos(a) * sd * 0.05, y, z + Math.sin(a) * sd * 0.05, ry);
       };
-      inset(d0, 1.075, 2.15, 0.18);
-      inset(d1, 1.075, 2.15, 0.18);
-      inset(R_RING, 2.2, 0.18, d1 - d0 + 0.2);
+      if (!secret) {
+        inset(d0, 1.075, 2.15, 0.18);
+        inset(d1, 1.075, 2.15, 0.18);
+        inset(R_RING, 2.2, 0.18, d1 - d0 + 0.2);
+      }
       // the room you're walking into, big enough to read from the centre aisle; no arrows (it's over the door)
       const signH = fold ? 0.5 : 0.38;
       const tex = canvasTexture(320, Math.round((320 * signH) / 2.1), (g, w, h) => {
@@ -2262,29 +2334,121 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
       const sgn = add(planeGeo(2.1, signH), new THREE.MeshBasicMaterial({ map: tex, fog: false }), mx - Math.cos(a) * sd * 0.07, 2.32 + signH / 2, mz + Math.sin(a) * sd * 0.07, ry);
       sgn.renderOrder = 1;
+      // a secret door has no sign: it's secret
+      sgn.visible = !secret;
+      if (secret) {
+        // the disguise, a hair further into this room than the static; local +z is into the room, x along the wall
+        const W = d1 - d0;
+        const H = 2.15;
+        const face = new THREE.Group();
+        face.position.set(mx - Math.cos(a) * sd * 0.035, 0, mz + Math.sin(a) * sd * 0.035);
+        face.rotation.y = ry;
+        room.add(face);
+        const holed = (hole: THREE.Path, h = H) => {
+          const sh = new THREE.Shape();
+          sh.moveTo(-W / 2, 0);
+          sh.lineTo(W / 2, 0);
+          sh.lineTo(W / 2, h);
+          sh.lineTo(-W / 2, h);
+          sh.lineTo(-W / 2, 0);
+          sh.holes.push(hole);
+          return new THREE.ShapeGeometry(sh, 24);
+        };
+        const swing = (pivot: THREE.Object3D, max: number) => secret.swing.push((k) => (pivot.rotation.y = -k * k * (3 - 2 * k) * max));
+        if (def.id === 'tried') {
+          // one more of the room's own washers in the line of machines (Sam: use the existing asset so it
+          // blends in), with a washer-dryer stack and a washer either side to close the gap. Its drum is full of
+          // static; open its door and you shrink, crawl through the drum and out the other side.
+          const MW_ = 0.68;
+          const MH_ = 0.82;
+          const MD_ = 0.62;
+          const PY = MH_ * 0.477; // the porthole's centre, from the model's door ring
+          const PR = 0.21;
+          const hole = new THREE.Path();
+          hole.absarc(0, PY, PR, 0, Math.PI * 2, true);
+          // the wall behind, the room's own colours, with the drum's far end cut through it
+          add(holed(hole, WAINSCOT), L(M.wains), 0, 0, 0, 0, face);
+          add(planeGeo(W, H - WAINSCOT), L(M.wall), 0, WAINSCOT + (H - WAINSCOT) / 2, 0, 0, face);
+          const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
+          const machine = (u: number, stack: boolean, bigOnly: boolean) => {
+            const h = stack ? 1.66 : MH_;
+            const stand = [box(MW_, h, MD_, L(0xf2f0ea), u, h / 2, MD_ / 2, 0, face)];
+            dress(stack ? 'washerdryer' : 'commercialwasher', face, [MW_, h, MD_], [u, 0, MD_ / 2], 0, stand);
+            const [cx, cz] = onFace(u, MD_ / 2);
+            block(cx, cz, MW_ / 2, MD_ / 2, ry, bigOnly);
+          };
+          machine(0, false, true);
+          machine(0.74, true, false);
+          machine(-0.74, false, false);
+          // the drum, right through the machine to the wall: you crawl down it
+          const tunnel = add(new THREE.CylinderGeometry(PR, PR, MD_ + 0.04, 18, 1, true), L(0xb8bcc2, { side: THREE.BackSide }), 0, PY, MD_ / 2, 0, face);
+          tunnel.rotation.x = Math.PI / 2;
+          // static where the wash should be (the tell, if you look)
+          add(new THREE.CircleGeometry(PR - 0.01, 24), makeStatic(), 0, PY, MD_ - 0.02, 0, face);
+          // its door: chrome rim, smoky glass, hinged on the left
+          const pivot = new THREE.Group();
+          pivot.position.set(-PR - 0.02, PY, MD_ + 0.02);
+          face.add(pivot);
+          add(new THREE.TorusGeometry(PR + 0.01, 0.03, 8, 28), L(0xdfe3e8), PR + 0.02, 0, 0, 0, pivot);
+          add(new THREE.CircleGeometry(PR, 28), new THREE.MeshLambertMaterial({ color: 0x9ab8c8, transparent: true, opacity: 0.4, depthWrite: false }), PR + 0.02, 0, 0, 0, pivot);
+          // and a sock caught in it
+          const sock = box(0.06, 0.15, 0.02, L(0xe89ab8), PR + 0.1, -PR + 0.01, 0.015, 0, pivot);
+          sock.rotation.z = 0.5;
+          swing(pivot, 1.9);
+          heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'A washer door', lines: [] }, act: () => openSecret(secret) });
+        } else if (def.id === 'free') {
+          // a stretch of P.O. boxes like the back wall's, one big box at the bottom whose door is the way through
+          const BW = 0.72;
+          const BH = 0.62;
+          const hole = new THREE.Path();
+          hole.moveTo(-BW / 2, 0.0);
+          hole.lineTo(-BW / 2, BH);
+          hole.lineTo(BW / 2, BH);
+          hole.lineTo(BW / 2, 0.0);
+          hole.lineTo(-BW / 2, 0.0);
+          add(holed(hole), L(0x2a1e14), 0, 0, 0, 0, face);
+          const brass = L(0xd8b050);
+          for (let x = -W / 2 + 0.2; x <= W / 2 - 0.15; x += 0.34)
+            for (let y = 0.2; y <= H - 0.15; y += 0.26) {
+              if (Math.abs(x) < BW / 2 + 0.15 && y < BH + 0.12) continue;
+              box(0.3, 0.22, 0.02, brass, x, y, 0.02, 0, face);
+            }
+          const pivot = new THREE.Group();
+          pivot.position.set(-BW / 2, BH / 2, 0.03);
+          face.add(pivot);
+          box(BW, BH, 0.03, L(0xe0bc5c), BW / 2, 0, 0, 0, pivot);
+          add(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 14), L(0x8a6a2a), BW / 2, 0.1, 0.03, 0, pivot).rotation.set(Math.PI / 2, 0, 0);
+          box(0.22, 0.05, 0.01, L(0x5a4428), BW / 2, -0.15, 0.02, 0, pivot);
+          // the tell: a letter poking out over the top of the door
+          const letter = box(0.26, 0.16, 0.01, L(0xffc0dc), BW / 2 + 0.1, BH / 2 + 0.04, -0.01, 0, pivot);
+          letter.rotation.z = 0.15;
+          swing(pivot, 1.75);
+          heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'A big P.O. box', lines: [] }, act: () => openSecret(secret) });
+        } else {
+          // any other room: its wall, with a mouse-sized door at the bottom
+          const hole = new THREE.Path();
+          hole.moveTo(-0.32, 0);
+          hole.lineTo(-0.32, 0.45);
+          hole.absarc(0, 0.45, 0.32, Math.PI, 0, true);
+          hole.lineTo(0.32, 0);
+          hole.lineTo(-0.32, 0);
+          add(holed(hole), L(M.wall), 0, 0, 0, 0, face);
+          const pivot = new THREE.Group();
+          pivot.position.set(-0.32, 0, 0.03);
+          face.add(pivot);
+          box(0.64, 0.76, 0.03, L(0x7a5a3a), 0.32, 0.38, 0, 0, pivot);
+          swing(pivot, 1.8);
+          heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'A very small door', lines: [] }, act: () => openSecret(secret) });
+        }
+      }
       {
         // a doorway full of TV static: walk through it and the channel changes
-        const mat = new THREE.ShaderMaterial({
-          uniforms: { t: { value: 0 } },
-          side: THREE.DoubleSide,
-          vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-          fragmentShader: `uniform float t; varying vec2 vUv;
-            float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-            void main(){
-              vec2 cell = floor(vUv * vec2(48.0, 64.0));
-              float n = h(cell + floor(t * 24.0) * vec2(7.13, 3.71));
-              float roll = smoothstep(0.0, 0.08, abs(fract(vUv.y - t * 0.35) - 0.5));
-              float scan = 0.78 + 0.22 * step(0.5, fract(vUv.y * 96.0));
-              vec3 col = vec3(n) * scan * (0.55 + 0.45 * roll);
-              col = mix(col, vec3(0.55, 0.62, 0.95) * n, 0.25);
-              gl_FragColor = vec4(pow(col, vec3(2.2)), 1.0);
-            }`,
-        });
-        staticMats.push(mat);
+        const mat = makeStatic();
         // a hair into this room, so the two rooms' screens in one doorway don't fight
         add(planeGeo(d1 - d0, 2.15), mat, mx - Math.cos(a) * sd * 0.015, 1.075, mz + Math.sin(a) * sd * 0.015, ry);
         // the set's plastic bezel and its little red power light
         const led = add(boxGeo(0.06, 0.06, 0.04), new THREE.MeshBasicMaterial({ color: 0xff3030, fog: false }), 0, 0.25, 0, ry);
+        led.visible = !secret;
         const [lx, lz] = at(d1 + 0.12);
         led.position.set(lx - Math.cos(a) * sd * 0.07, 0.3, lz + Math.sin(a) * sd * 0.07);
         // the next room's light still spills through onto this side
@@ -2428,6 +2592,112 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     let labelFn: (s: Slot, text: string) => void = (s, t) => labelOn(s.parent, t, s.x, s.y + 0.32, s.z + 0.1, 0);
     /** A room whose machine hands over the pedestal's game: the pedestal waits empty until `reveal` is called. */
     const pedGate: { on: boolean; start?: () => void; reveal?: (item: StoreItem) => void } = { on: false };
+    /** What this room is, for its split-flap board: name, the rule in a line, how many. */
+    const purposeRows = (): string[] => {
+      const n = items.length;
+      // the rule in plain words (Sam: the names alone are ambiguous). Same rules as backlogRooms / moods:
+      // friends = co-op/multiplayer/party/PvP in its top Steam tags; big = RPG/open world/grand strategy/4X in
+      // its top 5; under $10 = today's list price; the right mood = every other paid game never launched
+      const rule: Record<WhyRoomId, string> = {
+        tried: 'PLAYED UNDER 30 MINUTES',
+        free: 'FREE, NEVER OPENED',
+        friends: 'MULTIPLAYER, NEVER LAUNCHED',
+        big: 'RPGS, OPEN WORLDS, STRATEGY',
+        bin: "CHEAP AT TODAY'S PRICES",
+        mood: 'EVERYTHING ELSE UNLAUNCHED',
+      };
+      const count: Partial<Record<WhyRoomId, string>> = { tried: `${n} ${n === 1 ? 'LOAD' : 'LOADS'} IN THE WASH`, free: `${n} PIECES OF MAIL` };
+      return [def.name, rule[def.id], count[def.id] ?? `${n} NEVER LAUNCHED`];
+    };
+    /**
+     * A split-flap board hung over the way in, saying what the room is (Sam loved the mail room's, wanted one in
+     * every room). Blank until you first walk into the room; then it clatters over to the words, with the sound.
+     */
+    let board: { flapTo(rows: string[]): void } | null = null;
+    const flapBoard = (rows: string[], at: [number, number, number]) => {
+      const COLS = 28;
+      const ROWS = 3;
+      const CELL_W = 16;
+      const CELL_H = 22;
+      const cv = document.createElement('canvas');
+      cv.width = COLS * CELL_W + 8;
+      cv.height = ROWS * CELL_H + 8;
+      const g2 = cv.getContext('2d')!;
+      const tex = new THREE.CanvasTexture(cv);
+      tex.magFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      // centred on the board, like a station's
+      const pad = (t: string) => {
+        const c = t.toUpperCase().slice(0, COLS);
+        const left = Math.floor((COLS - c.length) / 2);
+        return (' '.repeat(left) + c).padEnd(COLS, ' ').split('');
+      };
+      const shown = Array.from({ length: ROWS }, () => pad(''));
+      let target = shown.map((r) => r.slice());
+      let settle: number[][] = shown.map((r) => r.map(() => 0));
+      let clockF = 0;
+      const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+      const draw = () => {
+        g2.fillStyle = '#121216';
+        g2.fillRect(0, 0, cv.width, cv.height);
+        g2.font = 'bold 17px monospace';
+        g2.textAlign = 'center';
+        g2.textBaseline = 'middle';
+        for (let r = 0; r < ROWS; r++)
+          for (let c = 0; c < COLS; c++) {
+            const x = 4 + c * CELL_W;
+            const y = 4 + r * CELL_H;
+            g2.fillStyle = '#26262e';
+            g2.fillRect(x + 1, y + 1, CELL_W - 2, CELL_H - 2);
+            g2.fillStyle = '#0c0c10';
+            g2.fillRect(x + 1, y + CELL_H / 2, CELL_W - 2, 1);
+            g2.fillStyle = r === 0 ? '#ffe14d' : '#f4f0e4';
+            g2.fillText(shown[r][c], x + CELL_W / 2, y + CELL_H / 2 + 1);
+          }
+        tex.needsUpdate = true;
+      };
+      draw();
+      const BW = 4.3;
+      const g = group(at[0], at[1], at[2], Math.PI);
+      box(BW + 0.14, BW * (cv.height / cv.width) + 0.14, 0.1, L(0x1c1c22), 0, 0, -0.06, 0, g);
+      add(planeGeo(BW, BW * (cv.height / cv.width)), new THREE.MeshBasicMaterial({ map: tex, fog: false }), 0, 0, 0, 0, g);
+      [-1.7, 1.7].forEach((x) => box(0.03, WEDGE_H - at[1] - 0.4, 0.03, L(0x3a3a3a), x, (WEDGE_H - at[1]) / 2 + 0.2, -0.06, 0, g));
+      const flapTo = (next: string[]) => {
+        target = next.map(pad);
+        // each cell spins a while, left to right, then lands
+        let last = 0;
+        settle = target.map((row, r) =>
+          row.map((_, c) => {
+            const s0 = clockF + 0.25 + c * 0.04 + r * 0.12 + rnd() * 0.25;
+            last = Math.max(last, s0);
+            return s0;
+          }),
+        );
+        if (seen) sfx.flaps(last - clockF);
+      };
+      let seen = false;
+      roomTicks.push({
+        room,
+        tick: (dt) => {
+          clockF += Math.min(dt, 0.1);
+          // the first time you're in the room (not just seeing it through a door), it turns over
+          if (!seen && roomOf(playerX, playerZ) === ri) {
+            seen = true;
+            flapTo(rows);
+          }
+          let moving = false;
+          for (let r = 0; r < ROWS; r++)
+            for (let c = 0; c < COLS; c++) {
+              if (shown[r][c] === target[r][c]) continue;
+              moving = true;
+              shown[r][c] = clockF >= settle[r][c] ? target[r][c] : CHARS[Math.floor(rnd() * CHARS.length)];
+            }
+          if (moving) draw();
+        },
+      });
+      board = { flapTo };
+      return board;
+    };
 
     if (def.id === 'tried') {
       // LAUNDROMAT: washers down both walls, and THE SPIN CYCLE (Sam: big, obnoxious, Rube Goldberg).
@@ -2454,12 +2724,52 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         [-2.6, 18.0],
         [2.6, 18.0],
       ].forEach(([x, z]) => {
-        box(1.4, 0.04, 0.7, L(0xdcd8cc), x, 0.76, z);
-        [-0.6, 0.6].forEach((dx) => box(0.04, 0.76, 0.6, L(0x9a9ea2), x + dx, 0.38, z));
-        block(x, z, 0.72, 0.37);
+        const stand = [box(1.4, 0.04, 0.7, L(0xdcd8cc), x, 0.76, z), ...[-0.6, 0.6].map((dx) => box(0.04, 0.76, 0.6, L(0x9a9ea2), x + dx, 0.38, z))];
+        dress('foldingtable', room, [1.5, 0.76, 0.7], [x, 0, z], 0, stand);
+        block(x, z, 0.76, 0.37);
         const basket = box(0.5, 0.26, 0.36, L(0x5aa0d8), x - 0.3, 0.92, z);
-        dress('laundrybasket', room, [0.4, 0.42, 0.38], [x - 0.3, 0.78, z], 0.4, [basket], { uniform: true });
+        dress('laundrybasket', room, [0.4, 0.42, 0.38], [x - 0.3, 0.76, z], 0.4, [basket], { uniform: true });
+        // a folded pile beside it
+        [0x5aa0d8, 0xe89ab8, 0xe8c84a].forEach((c, k) => box(0.34, 0.06, 0.26, L(c), x + 0.4, 0.79 + k * 0.06, z + 0.05, k * 0.2));
       });
+      // laundry carts left wherever, Sam's model
+      ([
+        [2.3, 22.1, 0.5],
+        [-5.0, 21.4, -0.3],
+        [5.0, 20.7, 1.9],
+      ] as Array<[number, number, number]>).forEach(([x, z, ry]) => {
+        const stand = box(0.86, 0.85, 0.68, L(0x9aa0a8), x, 0.42, z, ry);
+        dress('laundrycart', room, [0.86, 0.85, 0.68], [x, 0, z], ry, [stand], { uniform: true });
+        block(x, z, 0.45, 0.36, ry);
+        // somebody's wash, still in it
+        [0x6ab87a, 0xd8604a].forEach((c, k) => box(0.3, 0.1, 0.24, L(c), x + (k - 0.5) * 0.2, 0.82, z, ry + k));
+      });
+      // a row of plastic chairs facing the big machine, for the wait
+      [-1.95, -2.6, -3.25, -3.9].forEach((x, k) => {
+        const stand = box(0.46, 0.85, 0.5, L([0xe8604a, 0xe8c84a, 0x5aa0d8, 0x6ab87a][k]), x, 0.42, 14.0);
+        dress('chair', room, [0.48, 0.85, 0.6], [x, 0, 14.0], 0, [stand], { uniform: true, tint: [0xff9a8a, 0xffe08a, 0x9ac8ff, 0xa8e8b0][k] });
+      });
+      block(-2.92, 14.0, 1.32, 0.32);
+      // a spill by the big machine: the sign and the mop
+      dress('wetfloor', room, [0.34, 0.62, 0.28], [-2.4, 0, 22.5], 0.5, [], { uniform: true });
+      dress('mop', room, [0.62, 1.25, 0.64], [-3.1, 0, 23.1], -0.4, [], { uniform: true });
+      block(-2.75, 22.8, 0.75, 0.5);
+      {
+        const puddle = add(new THREE.CircleGeometry(0.7, 20), new THREE.MeshLambertMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.45, depthWrite: false }), -2.0, 0.008, 22.1);
+        puddle.rotation.x = -Math.PI / 2;
+        puddle.scale.set(1.3, 0.8, 1);
+      }
+      // LOST SOCKS: a bin of odd ones, spilling over (no sign: it's obvious)
+      {
+        const stand = box(0.48, 0.75, 0.4, L(0x8a9aa8), 4.0, 0.37, 13.9);
+        dress('smalltrashcan', room, [0.48, 0.75, 0.4], [4.0, 0, 13.9], 0, [stand], { uniform: true, tint: 0x9ad0ff });
+        for (let k = 0; k < 9; k++) {
+          const sk = box(0.09, 0.05, 0.24, L(clothes[k % clothes.length]), 4.0 + (rnd() - 0.5) * 0.36, 0.77 + rnd() * 0.08, 13.9 + (rnd() - 0.5) * 0.28, rnd() * 6);
+          sk.rotation.x = (rnd() - 0.5) * 0.8;
+        }
+        [0, 1, 2].forEach((k) => box(0.09, 0.04, 0.24, L(clothes[(k + 3) % clothes.length]), 3.3 + k * 0.25, 0.02, 14.15 + (k % 2) * 0.15, k * 1.3));
+        block(4.0, 13.9, 0.3, 0.26);
+      }
 
       // ---- the drum: Sam's washer, 4.6 m tall, at the back
       const MZ = 24.4;
@@ -2489,6 +2799,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const short = (t: string) => (t.length > 26 ? t.slice(0, 25) + '.' : t).toUpperCase();
       const avg = items.length ? Math.round(items.reduce((t, it) => t + Math.max(1, Math.min(29, it.playtimeMinutes)), 0) / items.length) : 0;
       const ticker = [
+        // what the room is (Sam: say it somewhere; the room's own display says it first)
+        'TRIED IT ONCE: PLAYED UNDER 30 MIN, NEVER WENT BACK',
         `${items.length} ${items.length === 1 ? 'LOAD' : 'LOADS'} IN THE WASH`,
         `AVERAGE CYCLE ${avg} OF 30 MIN`,
         ...(byMin.length ? [`LONGEST CYCLE: ${short(byMin[0].title)} ${byMin[0].playtimeMinutes} MIN`, `SHORTEST: ${short(byMin[byMin.length - 1].title)} ${byMin[byMin.length - 1].playtimeMinutes} MIN`] : []),
@@ -2620,19 +2932,168 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const i = Math.floor(u);
         return out.copy(railPts[i]).lerp(railPts[(i + 1) % SAMPLES], u - i);
       };
+
+      // ---- the ceiling joins in (Sam: option C): short clotheslines strung wherever the rail leaves room,
+      // socks pegged along them. They barely stir between loads and swing like mad while one runs.
+      const lines: Array<{ a: THREE.Vector3; b: THREE.Vector3 }> = [];
+      // the split-flap board hangs over the way in, wherever the rail leaves it room
+      const railNear = rail.getSpacedPoints(900);
+      const BY = 3.3;
+      const boardZ =
+        [16.4, 17.0, 15.8, 17.6, 18.2, 15.2].find((z) => {
+          const pts: THREE.Vector3[] = [];
+          for (let x = -2.3; x <= 2.3; x += 0.25) for (let y = BY - 0.5; y <= BY + 0.5; y += 0.25) pts.push(new THREE.Vector3(x, y, z));
+          // and its two hanging rods
+          for (const x of [-1.7, 1.7]) for (let y = BY + 0.5; y <= WEDGE_H; y += 0.2) pts.push(new THREE.Vector3(x, y, z));
+          return pts.every((p) => railNear.every((q) => q.distanceToSquared(p) > 0.45 * 0.45));
+        }) ?? 16.4;
+      flapBoard(purposeRows(), [0, BY, boardZ]);
+      {
+        const clear = (p: THREE.Vector3) =>
+          railNear.every((q) => q.distanceToSquared(p) > 0.55 * 0.55) && !(Math.abs(p.x) < MW / 2 + 0.4 && Math.abs(p.z - MZ) < MD / 2 + 0.4) && !(Math.abs(p.z - boardZ) < 0.6 && Math.abs(p.x) < 2.5);
+        const q = new THREE.Vector3();
+        for (let tries = 0; tries < 1500 && lines.length < 14; tries++) {
+          const z = 13.6 + rnd() * 12.6;
+          const hw = halfAt(z) - 0.35;
+          const len = 2 + rnd() * 2.6;
+          const ang = rnd() * Math.PI;
+          const cx = (rnd() * 2 - 1) * hw;
+          const a = new THREE.Vector3(cx - (Math.cos(ang) * len) / 2, 4.88, z - (Math.sin(ang) * len) / 2);
+          const b = new THREE.Vector3(cx + (Math.cos(ang) * len) / 2, 4.88, z + (Math.sin(ang) * len) / 2);
+          if (Math.abs(a.x) > halfAt(a.z) - 0.3 || Math.abs(b.x) > halfAt(b.z) - 0.3 || a.z < 13.4 || b.z > 26.8) continue;
+          let ok = true;
+          // the line sags a little and the socks hang 0.4 below it: keep all of that clear of the rail
+          for (let k = 0; k <= 12 && ok; k++) {
+            q.lerpVectors(a, b, k / 12);
+            q.y -= Math.sin((k / 12) * Math.PI) * 0.12;
+            ok = clear(q) && clear(q.clone().setY(q.y - 0.4));
+          }
+          if (!ok || lines.some((o) => o.a.clone().add(o.b).multiplyScalar(0.5).distanceTo(q.lerpVectors(a, b, 0.5)) < 1.6)) continue;
+          lines.push({ a, b });
+        }
+      }
+      const lineM = L(0xe8e2d0);
+      const socks: Array<{ x: number; y: number; z: number; yaw: number; ph: number }> = [];
+      lines.forEach(({ a, b }) => {
+        const n = 6;
+        for (let k = 0; k < n; k++) {
+          // a sagging line in short straight pieces
+          const u0 = k / n;
+          const u1 = (k + 1) / n;
+          const p0s = a.clone().lerp(b, u0).setY(4.88 - Math.sin(u0 * Math.PI) * 0.12);
+          const p1s = a.clone().lerp(b, u1).setY(4.88 - Math.sin(u1 * Math.PI) * 0.12);
+          const seg = add(boxGeo(0.015, 0.015, p0s.distanceTo(p1s)), lineM, (p0s.x + p1s.x) / 2, (p0s.y + p1s.y) / 2, (p0s.z + p1s.z) / 2);
+          seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), p1s.clone().sub(p0s).normalize());
+        }
+        const count = Math.floor(a.distanceTo(b) / 0.34);
+        for (let k = 1; k < count; k++) {
+          const u = k / count;
+          const p = a.clone().lerp(b, u);
+          socks.push({ x: p.x, y: 4.88 - Math.sin(u * Math.PI) * 0.12, z: p.z, yaw: Math.atan2(b.x - a.x, b.z - a.z), ph: rnd() * 6.28 });
+        }
+      });
+      // a sock: leg and foot in one, pegged at the top (the origin), hanging down
+      const sockGeo = (() => {
+        const leg = new THREE.BoxGeometry(0.09, 0.26, 0.04).translate(0, -0.15, 0);
+        const foot = new THREE.BoxGeometry(0.09, 0.08, 0.04).translate(0.05, -0.29, 0);
+        return mergeGeometries([leg, foot]) ?? leg;
+      })();
+      const sockInst = new THREE.InstancedMesh(sockGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), Math.max(1, socks.length));
+      socks.forEach((_, i) => sockInst.setColorAt(i, new THREE.Color(fc(clothes[i % clothes.length], f))));
+      sockInst.frustumCulled = false;
+      room.add(sockInst);
+      const pegInst = new THREE.InstancedMesh(boxGeo(0.025, 0.06, 0.03), L(0xc89a5a), Math.max(1, socks.length));
+      socks.forEach((sk, i) => {
+        tmpO.position.set(sk.x, sk.y + 0.01, sk.z);
+        tmpO.rotation.set(0, sk.yaw, 0);
+        tmpO.updateMatrix();
+        pegInst.setMatrixAt(i, tmpO.matrix);
+      });
+      room.add(pegInst);
+      const swingSocks = (amt: number, t: number) => {
+        socks.forEach((sk, i) => {
+          tmpO.position.set(sk.x, sk.y, sk.z);
+          // swing across the line, with a twist
+          tmpO.rotation.set(Math.sin(t * (2.2 + amt * 4) + sk.ph) * (0.06 + amt * 0.9), sk.yaw + Math.PI / 2 + Math.sin(t * 1.3 + sk.ph) * amt * 0.6, 0, 'YXZ');
+          tmpO.updateMatrix();
+          sockInst.setMatrixAt(i, tmpO.matrix);
+        });
+        sockInst.instanceMatrix.needsUpdate = true;
+      };
+
+      // ---- a load: click the big washer (or the empty pedestal). It shudders, the drum winds up, the rail
+      // races, the socks swing, and when it spins down the game it's washed turns up on the pedestal.
+      const washerHit = add(boxGeo(MW, MH, MD), new THREE.MeshBasicMaterial({ visible: false }), 0, MH / 2, MZ);
+      const RUN = 9.4;
+      const TOP = 2.4;
+      let runT = -1;
+      let railS = 0;
+      let drumA = 0;
+      let drumW = 0.5;
+      let given: StoreItem | undefined;
+      const startRun = () => {
+        if (runT >= 0) return;
+        runT = 0;
+        sfx.knock();
+        sfx.whirr();
+      };
+      heroToys.push({ obj: washerHit, hit: { kind: 'note', label: 'Start a load', lines: [] }, act: startRun });
+      pedGate.on = true;
+      pedGate.start = startRun;
+      const railSpeed = (r: number) => (r < 1.2 ? 0 : r < 2.6 ? ((r - 1.2) / 1.4) * TOP : r < 7.4 ? TOP : r < 8.6 ? ((8.6 - r) / 1.2) * TOP : 0);
+      // Bob's beat: a loop round the front of the room, a laundry basket balanced on his head
+      {
+        const prop = new THREE.Group();
+        dress('laundrybasket', prop, [0.56, 0.34, 0.42], [0, 1.84, 0], 0, [], { uniform: true });
+        [0x5aa0d8, 0xe89ab8, 0xe8c84a].forEach((c, k) => {
+          const sk = box(0.16, 0.07, 0.26, L(c), -0.12 + k * 0.12, 2.12, (k - 1) * 0.06, k * 0.7, prop);
+          sk.rotation.x = 0.4 - k * 0.3;
+        });
+        beats[ri] = {
+          path: ([[-3.0, 15.2], [3.0, 15.2], [4.6, 18.2], [2.0, 19.6], [-2.0, 19.6], [-4.6, 18.2]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
+          prop,
+          machine: toWorld(0, MZ),
+          run: () => runT,
+          greet: [
+            "The laundromat! Everything in here, you played once. Under half an hour. Then never again!",
+            `${items.length} ${items.length === 1 ? 'load' : 'loads'} in! A few minutes each, then left in the machine. Happens to the best of us!`,
+            'Start a load on the big one. Something always comes out!',
+          ],
+        };
+      }
       const p0 = new THREE.Vector3();
       const p1 = new THREE.Vector3();
-      const SPEED = 0.35;
       roomTicks.push({
         room,
         tick: (dt, t) => {
-          drum.rotation.z = t * 1.8;
+          const d0 = Math.min(dt, 0.1);
+          const r = runT;
+          if (r >= 0) {
+            runT += d0;
+            if (r < 1.2 && runT >= 1.2) sfx.rumble();
+            if (r < 8.6 && runT >= 8.6) sfx.thump();
+            if (r < 9.0 && runT >= 9.0) {
+              const others = items.filter((it) => it !== given);
+              given = given === undefined ? (pedestalPick(def.id, items, mood) ?? items[0]) : (others[Math.floor(rnd() * others.length)] ?? given);
+              if (given) pedGate.reveal?.(given);
+              sfx.land();
+            }
+            if (runT >= RUN) runT = -1;
+          }
+          const v = r >= 0 ? railSpeed(r) : 0;
+          const amt = v / TOP;
+          railS += v * d0;
+          // the drum idles round slowly; a load winds it right up
+          drumW += (0.5 + (r >= 0 && r < 8.6 ? Math.min(1, r / 2) * 8 : 0) - drumW) * Math.min(1, d0 * 1.2);
+          drumA += drumW * d0;
+          drum.rotation.z = drumA;
+          swingSocks(amt, t);
           for (const h of hangers) {
-            const s = h.s + t * SPEED;
+            const s = h.s + railS;
             at(s, p0);
             at(s + 0.05, p1);
             h.g.position.copy(p0);
-            h.g.rotation.set(0, Math.atan2(p1.x - p0.x, p1.z - p0.z) + Math.PI / 2, Math.sin(t * 2.6 + h.s * 3) * 0.05);
+            h.g.rotation.set(0, Math.atan2(p1.x - p0.x, p1.z - p0.z) + Math.PI / 2, Math.sin(t * 2.6 + h.s * 3) * (0.05 + amt * 0.25));
           }
         },
       });
@@ -2676,6 +3137,55 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       add(boxGeo(1.5, 1.25, 0.6), new THREE.MeshBasicMaterial({ visible: false }), 0, 0.62, 0, 0, dropBoxes);
       block(-2.9, SHOP_Z + 0.55, 0.74, 0.27);
       pedGate.on = true;
+      // THE BUTTON (Sam's): big, green, by the way in. It starts the machine too.
+      const bigButton = group(2.6, 0, 13.65, -0.35);
+      {
+        const stand = box(1.2, 1.0, 1.1, L(0x7a7e88), 0, 0.5, 0, 0, bigButton);
+        dress('bigbutton', bigButton, [1.33, 1.0, 1.2], [0, 0, 0], 0, [stand], { uniform: true });
+        block(2.6, 13.65, 0.68, 0.62, -0.35);
+      }
+      // the mail worm (Sam's), by the drop boxes, keeping an eye on the door
+      {
+        const stand = box(1.2, 1.5, 0.6, L(0xff7ac8), -4.7, 0.75, 13.75, 0.55);
+        dress('mailworm', room, [1.79, 1.6, 0.67], [-4.7, 0, 13.75], 0.55, [stand], { uniform: true });
+        block(-4.7, 13.75, 0.85, 0.4, 0.55);
+      }
+      // rolling mail carts (the return cart, painted for the post), loaded
+      ([
+        [5.2, 18.6, -1.4, 0xffb0d8],
+        [1.1, 17.9, 0.2, 0x9ae8ff],
+      ] as Array<[number, number, number, number]>).forEach(([x, z, ry, tint]) => {
+        const stand = box(0.8, 1.0, 0.43, L(tint), x, 0.5, z, ry);
+        dress('returncart', room, [0.8, 1.0, 0.43], [x, 0, z], ry, [stand], { uniform: true, tint });
+        block(x, z, 0.42, 0.24, ry);
+      });
+      // sorting tables, piled with bundles of letters (Sam's models)
+      ([
+        [-4.9, 17.6, 0.15],
+        [4.9, 19.7, -0.1],
+      ] as Array<[number, number, number]>).forEach(([x, z, ry]) => {
+        const g = group(x, 0, z, ry);
+        const stand = [box(1.5, 0.04, 0.7, L(0xdcd8cc), 0, 0.76, 0, 0, g)];
+        dress('foldingtable', g, [1.5, 0.76, 0.7], [0, 0, 0], 0, stand);
+        dress('bundleofletters', g, [0.6, 0.17, 0.38], [-0.35, 0.76, 0], 0.3, [], { uniform: true });
+        dress('bundleofletters', g, [0.6, 0.17, 0.38], [0.35, 0.76, 0.05], -0.5, [], { uniform: true });
+        dress('bundleofletters', g, [0.6, 0.17, 0.38], [0.3, 0.93, 0.0], 1.2, [], { uniform: true });
+        block(x, z, 0.78, 0.37, ry);
+      });
+      // parcels and mail sacks heaped in the back corners, in Pee-wee colours (no grey boxes)
+      ([
+        [-8.9, 25.9, 0xff9ad0],
+        [8.9, 25.9, 0x9ae8ff],
+      ] as Array<[number, number, number]>).forEach(([x, z, tint], k) => {
+        dress('box-stack', room, [1.44, 1.1, 1.44], [x, 0, z], k * 0.6, [], { uniform: true, tint });
+        dress('box', room, [0.69, 0.5, 0.67], [x + (x < 0 ? 1.2 : -1.2), 0, z + 0.4], 0.4, [], { uniform: true, tint: k ? 0xffe14d : 0xb48cff });
+        [0, 1, 2].forEach((j) => {
+          const sack = add(new THREE.SphereGeometry(0.3, 8, 6), L(0xb08a5a), x + (x < 0 ? 0.9 : -0.9) + j * 0.25, 0.26, z - 0.9 + j * 0.15);
+          sack.scale.set(1, 0.85, 0.8);
+        });
+        block(x, z, 0.8, 0.8);
+        block(x + (x < 0 ? 1.0 : -1.0), z - 0.4, 0.7, 0.9);
+      });
 
       // ---- the hopper the tubes drop into
       const HX = -4.4;
@@ -2824,52 +3334,103 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         tmpO.updateMatrix();
         filed.push(new THREE.Matrix4().copy(binSign.matrix).multiply(tmpO.matrix));
       }
-      // ---- the back wall: floor to ceiling post-office boxes, brass doors, a few hanging open with post in
-      // them, either side of the chute and the bin
+      // ---- the back wall: floor to ceiling post-office boxes, every door shut until you post a letter. Then
+      // they burst open in a wave from the chute outwards, flap while the machine runs, and fling their post
+      // across the room into the hopper and the bin; they slam shut in a wave as it winds down.
+      /** Called from the machine's tick with the run's clock (`r` < 0 between runs). */
+      let poTick: (r: number, t: number) => void = () => {};
       {
-        const doors: THREE.Matrix4[] = [];
-        const opened: THREE.Matrix4[] = [];
         const BWZ = APOTHEM_OUT - 0.06;
         const half = halfAt(APOTHEM_OUT) - 0.5;
         const DW = 0.3;
         const DH = 0.22;
+        const boxes: Array<{ x: number; y: number; open: number; shut: number; wide: number; phase: number; rate: number }> = [];
         for (let x = -half; x <= half; x += DW + 0.04)
           for (let y = 0.35; y <= WEDGE_H - 0.5; y += DH + 0.04) {
             if (Math.abs(x - CX) < 1.6 && y < 3.0) continue; // the chute and the bin
             if (x > 2.2 && x < 4.2 && y < 2.15) continue; // the parcel lockers
             if (Math.abs(x) < 1.85 && y > 2.95 && y < 3.65) continue; // RETURN TO SENDER
-            if (rnd() < 0.12) {
-              // hanging open on its hinge, an envelope inside
-              tmpO.position.set(x - DW / 2, y, BWZ - 0.02);
-              tmpO.rotation.set(0, Math.PI - 1.1, 0);
-              tmpO.scale.set(DW, DH, 0.015);
-              tmpO.position.x += Math.cos(1.1) * DW * 0.5;
-              tmpO.position.z -= Math.sin(1.1) * DW * 0.5;
-              tmpO.updateMatrix();
-              opened.push(tmpO.matrix.clone());
-              tmpO.scale.set(1, 1, 1);
-              tmpO.position.set(x, y, BWZ - 0.01);
+            const d = Math.hypot(x - CX, (y - 2.2) * 1.4);
+            boxes.push({ x, y, open: 1.5 + d * 0.11 + rnd() * 0.35, shut: 8.35 + (10 - Math.min(10, d)) * 0.03 + rnd() * 0.12, wide: 1.0 + rnd() * 0.9, phase: rnd() * 6.28, rate: 6 + rnd() * 6 });
+            // post waiting behind about a third of the doors
+            if (rnd() < 0.33) {
+              tmpO.position.set(x, y, BWZ + 0.015);
               tmpO.rotation.set(0, 0, (rnd() - 0.5) * 0.4);
               tmpO.updateMatrix();
               filed.push(tmpO.matrix.clone());
-            } else {
-              tmpO.position.set(x, y, BWZ);
-              tmpO.rotation.set(0, 0, 0);
-              tmpO.scale.set(DW, DH, 0.015);
-              tmpO.updateMatrix();
-              doors.push(tmpO.matrix.clone());
             }
-            tmpO.scale.set(1, 1, 1);
           }
-        const doorM = L(0xd8b050);
-        [...[[doors, doorM]], ...[[opened, doorM]]].forEach(([ms, mat]) => {
-          const list = ms as THREE.Matrix4[];
-          const inst = new THREE.InstancedMesh(boxGeo(1, 1, 1), mat as THREE.Material, list.length);
-          list.forEach((m, i) => inst.setMatrixAt(i, m));
-          room.add(inst);
-        });
+        const doorInst = new THREE.InstancedMesh(boxGeo(1, 1, 1), L(0xd8b050), boxes.length);
+        doorInst.frustumCulled = false;
+        room.add(doorInst);
+        const setDoor = (i: number, ang: number) => {
+          const b = boxes[i];
+          // hinged on the left edge; positive angles swing it out into the room
+          tmpO.position.set(b.x - DW / 2 + (Math.cos(ang) * DW) / 2, b.y, BWZ - (Math.sin(ang) * DW) / 2);
+          tmpO.rotation.set(0, ang, 0);
+          tmpO.scale.set(DW, DH, 0.015);
+          tmpO.updateMatrix();
+          doorInst.setMatrixAt(i, tmpO.matrix);
+        };
+        boxes.forEach((_, i) => setDoor(i, 0));
+        tmpO.scale.set(1, 1, 1);
         // the dark wall behind them shows in the gaps, like the boxes' insides
         add(planeGeo(half * 2 + 0.4, WEDGE_H - 0.5), L(0x2a1e14), 0, (WEDGE_H - 0.5) / 2 + 0.2, BWZ + 0.03, Math.PI);
+
+        // the post that flies: pastel envelopes thrown out of open boxes on looping arcs into the hopper or the bin
+        const FLY = 200;
+        const flyInst = new THREE.InstancedMesh(envGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), FLY);
+        const pastel = [0xf3ead2, 0xffc0dc, 0xb8f5e6, 0xfff09a, 0xd8c8ff].map((c) => new THREE.Color(fc(c, f)));
+        const hopperMouth = new THREE.Vector3(HX, 1.85, HZ);
+        const flights = Array.from({ length: FLY }, (_, k) => {
+          const from = boxes[Math.floor(rnd() * boxes.length)];
+          const toBin = rnd() < 0.35;
+          const loop = new THREE.Vector3((rnd() - 0.5) * 11, 2.0 + rnd() * 2.6, 13.5 + rnd() * 7);
+          const p0 = new THREE.Vector3(from.x, from.y, BWZ - 0.2);
+          const p1 = new THREE.Vector3(from.x + (rnd() - 0.5) * 3, from.y + 0.8 + rnd() * 1.6, BWZ - 2.5 - rnd() * 3);
+          const p3 = toBin ? new THREE.Vector3(BX + (rnd() - 0.5) * 1.0, 0.9, BZ + (rnd() - 0.5) * 0.6) : hopperMouth.clone();
+          flyInst.setColorAt(k, pastel[k % pastel.length]);
+          return {
+            curve: new THREE.CubicBezierCurve3(p0, p1, loop, p3),
+            toBin,
+            at: Math.max(from.open + 0.15, 1.9 + rnd() * 4.6),
+            dur: 1.5 + rnd() * 1.3,
+            spin: new THREE.Vector3((rnd() - 0.5) * 14, (rnd() - 0.5) * 10, (rnd() - 0.5) * 14),
+          };
+        });
+        const hide = new THREE.Matrix4().makeScale(0, 0, 0);
+        for (let k = 0; k < FLY; k++) flyInst.setMatrixAt(k, hide);
+        // it starts with every piece hidden, so its bounds would be empty: never cull it
+        flyInst.frustumCulled = false;
+        room.add(flyInst);
+        const fp = new THREE.Vector3();
+        let wasRunning = false;
+        poTick = (r, t) => {
+          if (r < 0 && !wasRunning) return;
+          wasRunning = r >= 0;
+          for (let i = 0; i < boxes.length; i++) {
+            const b = boxes[i];
+            const k = r < 0 ? 0 : Math.min(1, Math.max(0, (r - b.open) / 0.18)) * (1 - Math.min(1, Math.max(0, (r - b.shut) / 0.1)));
+            setDoor(i, k > 0 ? k * (b.wide + Math.sin(t * b.rate + b.phase) * 0.3) : 0);
+          }
+          doorInst.instanceMatrix.needsUpdate = true;
+          for (let k = 0; k < FLY; k++) {
+            const fl = flights[k];
+            const u = r < 0 ? -1 : (r - fl.at) / fl.dur;
+            if (u < 0 || u > 1) {
+              flyInst.setMatrixAt(k, hide);
+              continue;
+            }
+            fl.curve.getPoint(u, fp);
+            tmpO.position.copy(fp);
+            tmpO.rotation.set(fl.spin.x * u, fl.spin.y * u, fl.spin.z * u);
+            tmpO.scale.setScalar(2.4);
+            tmpO.updateMatrix();
+            flyInst.setMatrixAt(k, tmpO.matrix);
+          }
+          tmpO.scale.set(1, 1, 1);
+          flyInst.instanceMatrix.needsUpdate = true;
+        };
       }
       const envInst = new THREE.InstancedMesh(envGeo, envM, filed.length);
       filed.forEach((m, i) => envInst.setMatrixAt(i, m));
@@ -2887,6 +3448,106 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         add(new THREE.TubeGeometry(c, 240, 0.12, 8, false), tubeM, 0, 0, 0);
         for (let i = 0; i < 5; i++) caps.push({ m: add(new THREE.CylinderGeometry(0.08, 0.08, 0.3, 8), capM, 0, 0, 0), c, u: i / 5 + k * 0.1, v: 3.4 / c.getLength() });
       });
+
+      // ---- the ceiling joins in (Sam: option C): paper planes hang on wires wherever the belt and the tubes
+      // leave room, round a ceiling fan whose blades are giant airmail envelopes. They drift between runs;
+      // when the machine runs the fan winds up and the planes spin and swing on their wires.
+      /** Called from the machine's tick: run clock, belt speed (m/s), time, frame time. */
+      let ceilTick: (r: number, v: number, t: number, dt: number) => void = () => {};
+      {
+        const near: THREE.Vector3[] = [...beltPath.getSpacedPoints(700), ...helixPts, ...tubes.flatMap((c) => c.getSpacedPoints(160))];
+        const FAN = new THREE.Vector3(1.5, 4.66, 20.0);
+        const FAN_R = 1.35;
+        const clear = (p: THREE.Vector3) => near.every((q) => q.distanceToSquared(p) > 0.8 * 0.8) && Math.hypot(p.x - FAN.x, p.z - FAN.z) > FAN_R + 0.6 && Math.hypot(p.x - CX, p.z - CZ0) > CR + 0.6;
+        // a dart folded from one sheet: two wings meeting along the keel, nose at +z
+        const planeGeo3 = new THREE.BufferGeometry();
+        planeGeo3.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.32, -0.22, 0.02, -0.22, 0, -0.06, -0.2, 0, 0, 0.32, 0, -0.06, -0.2, 0.22, 0.02, -0.22], 3));
+        planeGeo3.computeVertexNormals();
+        const planes: Array<{ x: number; y: number; z: number; yaw: number; ph: number; spin: number; a: number }> = [];
+        for (let tries = 0; tries < 900 && planes.length < 40; tries++) {
+          const z = 13.4 + rnd() * 13;
+          const hw = halfAt(z) - 0.7;
+          const p = new THREE.Vector3((rnd() * 2 - 1) * hw, 4.15 + rnd() * 0.55, z);
+          if (!clear(p) || planes.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.9) || (Math.abs(p.z - 16.4) < 0.9 && Math.abs(p.x) < 2.6)) continue;
+          planes.push({ x: p.x, y: p.y, z: p.z, yaw: rnd() * 6.28, ph: rnd() * 6.28, spin: (rnd() < 0.5 ? -1 : 1) * (2 + rnd() * 3), a: 0 });
+        }
+        const planeInst = new THREE.InstancedMesh(planeGeo3, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6a6a6a, side: THREE.DoubleSide }), planes.length);
+        const wireInst = new THREE.InstancedMesh(boxGeo(1, 1, 1), L(0x3a3a3a), planes.length + 1);
+        const tints = [0xffffff, 0xffb0d0, 0xa8f0dc, 0xfff08a, 0xd0c0ff, 0xffc898].map((c) => new THREE.Color(c));
+        planes.forEach((pl, i) => {
+          planeInst.setColorAt(i, tints[i % tints.length]);
+          tmpO.position.set(pl.x, (WEDGE_H + pl.y) / 2, pl.z);
+          tmpO.rotation.set(0, 0, 0);
+          tmpO.scale.set(0.012, WEDGE_H - pl.y, 0.012);
+          tmpO.updateMatrix();
+          wireInst.setMatrixAt(i, tmpO.matrix);
+        });
+        // the fan's down-rod
+        tmpO.position.set(FAN.x, (WEDGE_H + FAN.y) / 2, FAN.z);
+        tmpO.scale.set(0.06, WEDGE_H - FAN.y, 0.06);
+        tmpO.updateMatrix();
+        wireInst.setMatrixAt(planes.length, tmpO.matrix);
+        tmpO.scale.set(1, 1, 1);
+        room.add(wireInst);
+        planeInst.frustumCulled = false;
+        room.add(planeInst);
+        // the fan: a hub and five envelope blades with airmail borders and a stamp
+        const airmail = canvasTexture(64, 40, (g, w, h) => {
+          px(g, '#f6eedc', 0, 0, w, h);
+          for (let i = -h; i < w + h; i += 8) {
+            g.fillStyle = (i / 8) % 2 === 0 ? '#d9343a' : '#2f5fb8';
+            g.beginPath();
+            g.moveTo(i, 0);
+            g.lineTo(i + 4, 0);
+            g.lineTo(i + 4 - 3, 3);
+            g.lineTo(i - 3, 3);
+            g.fill();
+            g.beginPath();
+            g.moveTo(i, h - 3);
+            g.lineTo(i + 4, h - 3);
+            g.lineTo(i + 4 - 3, h);
+            g.lineTo(i - 3, h);
+            g.fill();
+          }
+          px(g, '#ff7aa8', w - 15, 7, 9, 11);
+          px(g, '#ffe14d', w - 13, 9, 5, 7);
+          px(g, '#8a8494', 10, 20, 22, 2);
+          px(g, '#8a8494', 10, 25, 28, 2);
+          px(g, '#8a8494', 10, 30, 18, 2);
+        });
+        const fan = group(FAN.x, FAN.y, FAN.z, 0);
+        add(new THREE.CylinderGeometry(0.26, 0.2, 0.3, 12), L(0x7a4ad8), 0, 0, 0, 0, fan);
+        const bladeM = new THREE.MeshLambertMaterial({ map: airmail, side: THREE.DoubleSide });
+        for (let k = 0; k < 5; k++) {
+          const arm = new THREE.Group();
+          arm.rotation.y = (k / 5) * Math.PI * 2;
+          fan.add(arm);
+          const blade = add(new THREE.PlaneGeometry(1.05, 0.62), bladeM, 0, -0.05, 0, 0, arm);
+          blade.position.set(0, -0.06, 0.82);
+          blade.rotation.set(-Math.PI / 2 + 0.22, 0, 0);
+        }
+        let fanA = 0;
+        let fanW = 0.35;
+        ceilTick = (r, v, t, dt) => {
+          const run = r >= 0 ? Math.min(1, v / TOP + (r < 2.2 ? r / 2.2 : 0) * 0.3) : 0;
+          fanW += (0.35 + run * 9 - fanW) * Math.min(1, dt * 1.5);
+          fanA += fanW * dt;
+          fan.rotation.y = fanA;
+          for (let i = 0; i < planes.length; i++) {
+            const pl = planes[i];
+            // drift on the wire between runs; spin and swing hard while it runs
+            const swing = 0.08 + run * 0.5;
+            pl.a += run * pl.spin * dt;
+            tmpO.position.set(pl.x, pl.y, pl.z);
+            tmpO.rotation.set(Math.sin(t * 1.7 + pl.ph) * swing, pl.yaw + Math.sin(t * 0.4 + pl.ph) * 0.3 + pl.a, Math.sin(t * 2.3 + pl.ph) * swing * 1.4, 'YXZ');
+            tmpO.scale.setScalar(1.05);
+            tmpO.updateMatrix();
+            planeInst.setMatrixAt(i, tmpO.matrix);
+          }
+          tmpO.scale.set(1, 1, 1);
+          planeInst.instanceMatrix.needsUpdate = true;
+        };
+      }
 
       // ---- the post: every game a piece of mail standing on edge; plain envelopes between
       const SAMPLES = 1400;
@@ -2958,6 +3619,17 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       let pressT = 0;
       let given: StoreItem | undefined;
       const binBase = binSign.position.y;
+      let buttonT = -1;
+      // the room's split-flap board (see flapBoard): FREE, NEVER OPENED / how many. It flaps to NOW SORTING
+      // while a run goes, and then names what it sent you.
+      const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
+      const mailBoard = flapBoard(purposeRows(), [0, 3.5, 16.4]);
+      let lastRunFlap = -1;
+      const tickFlaps = (r: number) => {
+        if (r >= 0 && lastRunFlap < 0) mailBoard.flapTo([WHY_ROOMS[ri].name, 'NOW SORTING. STAND BY', `${items.length} PIECES OF MAIL`]);
+        if (r >= 9.0 && lastRunFlap < 9.0 && given) mailBoard.flapTo([WHY_ROOMS[ri].name, 'FREE, NEVER OPENED', `OUT: ${shortT(given.title)}`]);
+        lastRunFlap = r;
+      };
       const startRun = () => {
         if (runT >= 0) return;
         runT = 0;
@@ -2965,7 +3637,40 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         sfx.whirr();
       };
       heroToys.push({ obj: dropBoxes, hit: { kind: 'note', label: 'Post a letter', lines: [] }, act: startRun });
+      heroToys.push({
+        obj: bigButton,
+        hit: { kind: 'note', label: 'The button', lines: [] },
+        act: () => {
+          buttonT = 0;
+          startRun();
+        },
+      });
       pedGate.start = startRun;
+      // Bob's beat: round the front of the room with a sack of post over his shoulder
+      {
+        const prop = new THREE.Group();
+        const sack = add(new THREE.SphereGeometry(0.3, 10, 8), L(0xb08a5a), 0.05, 1.28, -0.26, 0, prop);
+        sack.scale.set(1, 1.35, 0.85);
+        add(new THREE.CylinderGeometry(0.09, 0.16, 0.14, 8), L(0x8a6a42), 0.05, 1.72, -0.26, 0, prop);
+        [0xf3ead2, 0xffc0dc, 0xb8f5e6].forEach((c, k) => {
+          const e = box(0.2, 0.14, 0.012, L(c), 0.02 + (k - 1) * 0.06, 1.84, -0.26 + (k - 1) * 0.03, 0, prop);
+          e.rotation.z = (k - 1) * 0.4;
+        });
+        // the strap across his chest
+        const strap = box(0.05, 0.62, 0.02, L(0x5a4428), -0.02, 1.28, 0.14, 0, prop);
+        strap.rotation.z = 0.55;
+        beats[ri] = {
+          path: ([[-3.4, 15.2], [0, 14.6], [3.4, 15.2], [3.6, 18.4], [0.8, 19.0], [-2.0, 18.8], [-3.2, 17.4]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
+          prop,
+          machine: toWorld(HX, HZ),
+          run: () => runT,
+          greet: [
+            "The mail room! Every game in here was free, and nobody's opened a single one!",
+            `${items.length} pieces of free mail. Never launched. Still sealed. I sort it anyway!`,
+            'Push the big button. Go on. It does a whole thing!',
+          ],
+        };
+      }
       const beltSpeed = (r: number) => (r < 2.2 ? 0 : r < 3.4 ? ((r - 2.2) / 1.2) * TOP : r < 7.4 ? TOP : r < 8.6 ? ((8.6 - r) / 1.2) * TOP : 0);
       roomTicks.push({
         room,
@@ -2991,9 +3696,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           capShift += (r >= 0 && r < 2.2 ? 9 : v > 0 ? 1 : 0) * d0;
           if (v > 0) pressT += d0 * (1 + v);
           ram.position.y = 0.45 - Math.max(0, Math.sin(pressT * 4)) * 0.3;
+          tickFlaps(r);
+          if (buttonT >= 0) {
+            buttonT += d0;
+            // pressed in, and back up
+            bigButton.scale.y = 1 - Math.sin(Math.min(1, buttonT / 0.35) * Math.PI) * 0.18;
+            if (buttonT > 0.35) buttonT = -1;
+          }
           // the hopper shakes as the post lands in it; the eyes roll while the machine runs
           hopper.position.x = r >= 1.4 && r < 2.4 ? Math.sin((r - 1.4) * 40) * 0.05 * (2.4 - r) : 0;
           binSign.position.y = binBase + (r >= 8.6 && r < 9.0 ? Math.sin(((r - 8.6) / 0.4) * Math.PI) * 0.08 : 0);
+          poTick(r, t);
+          ceilTick(r, v, t, d0);
           pupils.forEach((pp, i) => {
             if (r >= 1.4 && r < 8.6) {
               const a = t * (9 + i * 2);
@@ -3772,6 +4486,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         break;
       }
     }
+    // every room says what it is on its split-flap board (the laundromat and mail room hang their own)
+    if (!board) flapBoard(purposeRows(), [0, 3.45, 16.4]);
     // a room with nothing in it gets a plaque and no pedestal
     const pick = pedestalPick(def.id, items, mood);
     if (pick) {
@@ -3933,6 +4649,16 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     zOffset: -BACKLOG_LOBBY_D,
     lane: { x: 0, z0: CZ + APOTHEM_IN, z1: CZ - APOTHEM_OUT },
     ring: { cx: 0, cz: CZ, r: R_RING, sectorAngles: YEAR_ANGLES.slice(0, N) },
+    // at a secret door the inchworm shrinks to fit too, and threads through the hole
+    squeeze: (x: number, z: number) => {
+      let k = 0;
+      for (const d of secretDoors) {
+        const dd = Math.hypot(x - d.x, z - d.z);
+        k = Math.max(k, Math.min(1, Math.max(0, (1.3 - dd) / 0.7)));
+      }
+      return k;
+    },
+    squeezeY: 0.39,
     planetariumAt: { backZ: CZ - APOTHEM_OUT, doorX: 0 },
     noPlanetarium: true,
     reduce: opts.reduce,
@@ -3972,6 +4698,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // 2. Oriented prop obstacles (angled gondolas, pallets, Hero pedestals)
     for (let i = 0; i < obbs.length; i++) {
       const o = obbs[i];
+      // a secret door's machine: shrunk, you go in through its door
+      if (o.bigOnly && r < 0.1) continue;
       const dx = x - o.cx;
       const dz = z - o.cz;
       const lx = dx * o.cos - dz * o.sin;
@@ -4048,7 +4776,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const inRingDoor = dist > R_RING - RING_DOOR_HALF + r && dist < R_RING + RING_DOOR_HALF - r;
         // Entry Wedge (0) and Planetarium Wedge (±4) keep solid side walls from inside; Year Wedges have open ring doorways!
         const isYearRoom = sector !== 0 && Math.abs(sector) !== 4;
-        if (!(isYearRoom && inRingDoor)) return true;
+        const seamAng = sector * (Math.PI / 4) + Math.sign(localAng || 1) * (Math.PI / 8);
+        const secret = secretDoors.find((d) => Math.abs(wrapAngle(d.seam - seamAng)) < 0.02);
+        if (secret) {
+          // a secret door: only through its hole, only while it's open, and only if you're small enough
+          if (!(isYearRoom && secret.t > 0.6 && r < 0.1 && Math.abs(dist - R_RING) < HOLE_HALF - r)) return true;
+        } else if (!(isYearRoom && inRingDoor)) return true;
       }
     }
     return false;
@@ -4163,6 +4896,17 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     blocked,
     portal,
     roomOf,
+    bobBeat: (ri: number) => beats[ri] ?? null,
+    shrinkFor(x: number, z: number) {
+      for (const d of secretDoors) {
+        if (d.t > 0.6 && Math.hypot(x - d.x, z - d.z) < 2.2) {
+          // you're at it: it stays open while you are
+          d.until = Math.max(d.until, clock + 1.5);
+          return SMALL;
+        }
+      }
+      return 1;
+    },
     checkIn,
     isCheckedIn: () => checkedIn,
     reception,
@@ -4220,6 +4964,20 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         paneSlider.position.x = paneT * paneT * (3 - 2 * paneT) * PANE_OPEN;
       }
       toyBox.update(dt, t);
+      clock = t;
+      for (const d of secretDoors) {
+        // the inchworm lets itself through
+        if (toyBox.wormNear(d.x, d.z, 1.6)) {
+          if (d.target === 0) sfx.drawer();
+          d.target = 1;
+          d.until = Math.max(d.until, t + 1.2);
+        }
+        if (t > d.until) d.target = 0;
+        if (d.t !== d.target) {
+          d.t = d.target > d.t ? Math.min(1, d.t + dt * 2.2) : Math.max(0, d.t - dt * 1.6);
+          d.swing.forEach((f) => f(d.t));
+        }
+      }
       if (!opts.controlled) {
         const sway = Math.sin(t * 0.2) * 0.25;
         camera.lookAt(sway * 2.5, 1.35, -BACKLOG_LOBBY_D);
