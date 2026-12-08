@@ -214,7 +214,9 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   }, [arcade, inventory]);
 
   const canGame = useMemo(() => webglAvailable(), []);
-  const [mode, setMode] = useState<'game' | 'lite'>(() => forcedMode ?? defaultMode());
+  // a forced 'game' still needs WebGL: without it (acceleration off, some VMs) the 3D store can't start, so
+  // it's the lite store rather than an error page
+  const [mode, setMode] = useState<'game' | 'lite'>(() => (forcedMode === 'game' && !webglAvailable() ? 'lite' : (forcedMode ?? defaultMode())));
   const [held, setHeld] = useState<Held | null>(null);
   // a wishlisted box in hand (not yours, so it has its own box back)
   const [wish, setWish] = useState<Wish | null>(null);
