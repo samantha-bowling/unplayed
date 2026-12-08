@@ -315,7 +315,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // A small library gets a small store: the back wall sits BACK_ZONE behind the last shelf.
   const D = Math.min(MAX_DEPTH, Math.max(MIN_DEPTH, -Z0 + longest + 0.1 + BACK_ZONE));
   const VIEWS = viewsFor(D);
-  const CART = { z: -D + 1.45 }; // the reshelf cart, back by the ficus
+  // the reshelf cart, on the right wall just past the counter (where it always stood). The back-right spot by
+  // the ficus (z ≈ −D + 1.5, 1.3 m of wall) is kept clear for the WISHLISTS rack: it's the one place on that
+  // wall you can see from the back aisle without the gondolas in the way.
+  const CART = { z: -6.0 };
 
   const scene = new THREE.Scene();
   const BG = 0x1a1626;
@@ -582,7 +585,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const POSTER_SPOTS: PosterSpot[] = [
     ...[sideZ(0.15), sideZ(0.85)].map((z, i) => ({ at: [-W / 2 + 0.12, 1.95, z, Math.PI / 2] as [number, number, number, number], item: newest[i], plate: (it: StoreItem) => `NEW · ${yearOf(it)}`, tint: '#a3f7bf' })),
     ...BACK_POSTERS.map((x, i) => ({ at: [x, 2.3, -D + 0.12, 0] as [number, number, number, number], item: oldest[i], plate: (it: StoreItem) => `CLASSIC · ${yearOf(it)}`, tint: '#ffd866' })),
-    ...[sideZ(0.5), sideZ(0.95)].map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
+    // right wall: the most-played pair hangs toward the first-location photo (z −4.3), spaced evenly between
+    // it and the WISHLISTS rack in the smallest store, and stays put as the store grows
+    ...[-5.6, -6.95].map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
   ];
   const fallbackPosters = inventedPosters();
   POSTER_SPOTS.forEach(({ at: [x, y, z, ry], item, plate, tint }, i) => {
@@ -1282,7 +1287,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // (full brightness, no dither: dark leaves in a dim corner otherwise read as one green smudge)
   dress(PROP_URL.monstera, -4.6, -1.2, 1.1, 0.12, [1.4, 0.8], (m) => egg(m, 'ficus'), { tint: 0xffffff, dither: false });
   dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
-  // flush to the wall at the back, by the ficus, under the far most-played poster; its RETURNS sign is on
+  // flush to the right wall just past the counter, under the near most-played poster; its RETURNS sign is on
   // the end facing the counter, so leave a gap to read it
   dress(PROP_URL.returncart, W / 2 - 0.35, CART.z, 1.05, -Math.PI / 2, [0.5, 0.9]);
   dress(PROP_URL.baskets, 1.55, -0.38, 0.45, Math.PI / 2 + 0.15, [0.4, 0.5], (m) => egg(m, 'baskets')); // by the door, turned sideways between the tower and Staff Picks
