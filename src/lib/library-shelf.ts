@@ -128,7 +128,7 @@ export function shelfMoodCounts(items: StoreItem[], q: ShelfQuery, moodIds: stri
   return moodIds.map((m) => base.filter((i) => fitsMood(i, m)).length);
 }
 
-export const SHELF_GROUPS = FILTER_GROUPS.filter((g) => g.id !== 'critics');
+export const SHELF_GROUPS = FILTER_GROUPS.filter((g) => g.id !== 'reviews');
 
 export const shelfHours = (min: number) => (min >= 60 ? `${Math.round(min / 60).toLocaleString()} H` : min > 0 ? `${min} MIN` : '0 H');
 export const shelfMoney = (cents: number | null) => (cents == null ? null : cents === 0 ? 'FREE' : `$${(cents / 100).toFixed(2)}`);

@@ -1,5 +1,14 @@
 import { useSteamRating } from '@/hooks/use-steam-rating';
-import { TONE_COLOR, ratingView } from '@/lib/steam-rating';
+import { TONE_COLOR, ratingView, type SteamReviewSummary } from '@/lib/steam-rating';
+
+/**
+ * The rating that came with the library row when there is one (null = Steam has none),
+ * else one cached lookup per game (the front page's floor shelf, old fixtures).
+ */
+function useRating(appId: number, rating: SteamReviewSummary | null | undefined) {
+  const fetched = useSteamRating(rating === undefined ? appId : null);
+  return rating === undefined ? fetched : rating;
+}
 
 /**
  * Steam's all-time rating as a tilted rubber stamp (board PickRating, option B):
@@ -7,8 +16,8 @@ import { TONE_COLOR, ratingView } from '@/lib/steam-rating';
  * for Mixed, red for negative, grey when there are too few reviews for a word. Nothing
  * at all when Steam has no summary for the game.
  */
-export function SteamRatingStamp({ appId }: { appId: number }) {
-  const view = ratingView(useSteamRating(appId));
+export function SteamRatingStamp({ appId, rating }: { appId: number; rating?: SteamReviewSummary | null }) {
+  const view = ratingView(useRating(appId, rating));
   if (!view) return null;
   const color = TONE_COLOR[view.tone];
   return (
@@ -28,8 +37,8 @@ export function SteamRatingStamp({ appId }: { appId: number }) {
 }
 
 /** The same rating as one short line, for strips and drawers: "VERY POSITIVE · 94%". */
-export function SteamRatingLine({ appId, className = '' }: { appId: number; className?: string }) {
-  const view = ratingView(useSteamRating(appId));
+export function SteamRatingLine({ appId, rating, className = '' }: { appId: number; rating?: SteamReviewSummary | null; className?: string }) {
+  const view = ratingView(useRating(appId, rating));
   if (!view) return null;
   return (
     <span className={`font-bold ${className}`} style={{ color: TONE_COLOR[view.tone] }} title={view.label}>

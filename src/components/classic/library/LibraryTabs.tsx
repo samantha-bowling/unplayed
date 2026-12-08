@@ -233,11 +233,11 @@ export function OverviewTab({ inv }: { inv: Inventory }) {
         </Section>
         <Section title="HIDDEN GEMS">
           {o.gems.length ? (
-            o.gems.map((i) => <GameRow key={i.key} item={i} right={`${i.metacritic}`} rightColor="text-unplayed-mint" />)
+            o.gems.map((i) => <GameRow key={i.key} item={i} right={`${i.steamRating?.percent ?? ''}%`} rightColor="text-[#7FD0FF]" />)
           ) : (
-            <p className="m-0 text-xs text-[#A8B2A8]">No sealed games the critics scored 70+.</p>
+            <p className="m-0 text-xs text-[#A8B2A8]">No sealed games players rated 90% or more yet.</p>
           )}
-          <p className="m-0 text-[11px] text-[#7A837A]">Sealed games the critics scored 70 or more.</p>
+          <p className="m-0 text-[11px] text-[#7A837A]">Sealed games players rated Very Positive or better on Steam (90%+, 1,000+ reviews).</p>
         </Section>
       </div>
       {o.topGenres.length > 0 && (

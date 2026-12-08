@@ -174,8 +174,8 @@ function Drawer({ item, row, onClose }: { item: StoreItem; row: UserGame | undef
         <h3 className="m-0 font-vt text-[34px] font-normal leading-[0.9] text-white [text-shadow:3px_3px_0_#000] md:text-[48px]">{item.title}</h3>
         <div className="flex flex-wrap gap-x-[18px] gap-y-1 text-sm font-bold">
           {item.dustScore != null && !kind && <span className="text-unplayed-amber">DUST {Math.round(item.dustScore)}</span>}
-          {item.metacritic ? <span className="text-unplayed-mint">METACRITIC {item.metacritic}</span> : null}
-          <SteamRatingLine appId={item.appId} />
+          <SteamRatingLine appId={item.appId} rating={item.steamRating} />
+          {item.metacritic ? <span className="text-[#A8B2A8]">METACRITIC {item.metacritic}</span> : null}
           {year && <span className="text-[#E8EDE8]">RELEASED {year}</span>}
           {price && <span className="text-[#E8EDE8]">{price} TODAY</span>}
           <span className="text-[#A8B2A8]">{hours(item.playtimeMinutes)} PLAYED</span>

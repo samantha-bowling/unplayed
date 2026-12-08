@@ -110,7 +110,7 @@ function GameDrawer({ item, row }: { item: StoreItem; row: UserGame | undefined 
         <a href={steamPage(item.appId)} target="_blank" rel="noopener noreferrer" className="text-unplayed-mint hover:text-unplayed-amber">
           STEAM PAGE ▸
         </a>
-        <SteamRatingLine appId={item.appId} />
+        <SteamRatingLine appId={item.appId} rating={item.steamRating} />
         {price && <span className="text-[#A8B2A8]">{price} TODAY</span>}
         {item.played && <span className="text-[#A8B2A8]">{hours(item.playtimeMinutes)} PLAYED</span>}
       </div>

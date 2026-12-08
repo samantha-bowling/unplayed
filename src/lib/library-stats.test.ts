@@ -55,18 +55,21 @@ describe('library stats', () => {
   it('buckets playtime and lists most played and sealed gems', () => {
     const o = overviewStats(
       counted([
-        row('Never', { playtime_minutes: 0, game: { metacritic_score: 91 } }),
-        row('Peek', { playtime_minutes: 20 }),
+        row('Never', { playtime_minutes: 0, game: { metacritic_score: 60, steam_review_score: 8, steam_review_percent: 93, steam_review_count: 4000 } }),
+        row('Peek', { playtime_minutes: 20, game: { steam_review_score: 9, steam_review_percent: 97, steam_review_count: 90000 } }),
+        row('Critics Only', { playtime_minutes: 0, game: { metacritic_score: 95, steam_review_score: 7, steam_review_percent: 80, steam_review_count: 400 } }),
+        row('Too Few', { playtime_minutes: 0, game: { steam_review_score: 8, steam_review_percent: 99, steam_review_count: 700 } }),
         row('Casual', { playtime_minutes: 300 }),
         row('Caught', { playtime_minutes: 1200 }),
         row('Concerning', { playtime_minutes: 4800, game: { metacritic_score: 95 } }),
       ]),
     );
-    expect(o.buckets).toEqual({ never: 1, peek: 1, casual: 1, caught: 1, concerning: 1 });
+    expect(o.buckets).toEqual({ never: 3, peek: 1, casual: 1, caught: 1, concerning: 1 });
     expect(o.played).toBe(3);
-    expect(o.playedPct).toBe(60);
+    expect(o.playedPct).toBe(43);
     expect(o.hours).toBe(105);
     expect(o.mostPlayed.map((i) => i.title)).toEqual(['Concerning', 'Caught', 'Casual', 'Peek']);
-    expect(o.gems.map((i) => i.title)).toEqual(['Never']);
+    // players' picks only (Very Positive+, 90%+, 1,000+ reviews), sealed: Peek (20 min) is sealed too and rated higher
+    expect(o.gems.map((i) => i.title)).toEqual(['Peek', 'Never']);
   });
 });

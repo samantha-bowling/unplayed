@@ -1,3 +1,4 @@
+import { byRating, isPlayersPick } from '@/lib/steam-rating';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { moodIds } from './moods';
 import { LEGACY_MOODS, fitsMoodTags, type MoodId } from '@/lib/moods';
@@ -30,13 +31,14 @@ export function fitsMood(item: StoreItem, mood: string): boolean {
 export { moodIds };
 
 /**
- * Staff Picks, the old Hidden Gems: unopened games the critics scored 70 or more, best first.
+ * Staff Picks, the old Hidden Gems: unopened games players rated best on Steam (isPlayersPick:
+ * Very Positive+, 90%+, 1,000+ reviews), best first. Was Metacritic 70+ until 2026-12-08.
  * Topped up with ordinary picks when the library has fewer than n.
  */
 export function hiddenGems(inv: Inventory, n: number): StoreItem[] {
   const gems = inv.shelved
-    .filter((i) => !i.played && !i.extra && (i.metacritic ?? 0) >= 70)
-    .sort((a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0))
+    .filter((i) => !i.played && !i.extra && isPlayersPick(i.steamRating))
+    .sort(byRating)
     .slice(0, n);
   if (gems.length < n) gems.push(...staffPicks(inv, n - gems.length, Math.random, new Set(gems.map((g) => g.appId))));
   return gems;
