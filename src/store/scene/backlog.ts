@@ -2610,11 +2610,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       return [def.name, rule[def.id], count[def.id] ?? `${n} NEVER LAUNCHED`];
     };
     /**
-     * A split-flap board hung over the way in, saying what the room is (Sam loved the mail room's, wanted one in
+     * A split-flap board towards the back of the room, where you look as you come in, saying what the room is (Sam loved the mail room's, wanted one in
      * every room). Blank until you first walk into the room; then it clatters over to the words, with the sound.
      */
     let board: { flapTo(rows: string[]): void } | null = null;
-    const flapBoard = (rows: string[], at: [number, number, number]) => {
+    const flapBoard = (rows: string[], at: [number, number, number], opts: { width?: number; hang?: boolean } = {}) => {
       const COLS = 28;
       const ROWS = 3;
       const CELL_W = 16;
@@ -2657,11 +2657,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         tex.needsUpdate = true;
       };
       draw();
-      const BW = 4.3;
+      const BW = opts.width ?? 4.3;
       const g = group(at[0], at[1], at[2], Math.PI);
       box(BW + 0.14, BW * (cv.height / cv.width) + 0.14, 0.1, L(0x1c1c22), 0, 0, -0.06, 0, g);
       add(planeGeo(BW, BW * (cv.height / cv.width)), new THREE.MeshBasicMaterial({ map: tex, fog: false }), 0, 0, 0, 0, g);
-      [-1.7, 1.7].forEach((x) => box(0.03, WEDGE_H - at[1] - 0.4, 0.03, L(0x3a3a3a), x, (WEDGE_H - at[1]) / 2 + 0.2, -0.06, 0, g));
+      if (opts.hang !== false) [-1.7, 1.7].forEach((x) => box(0.03, WEDGE_H - at[1] - 0.4, 0.03, L(0x3a3a3a), x, (WEDGE_H - at[1]) / 2 + 0.2, -0.06, 0, g));
       const flapTo = (next: string[]) => {
         target = next.map(pad);
         // each cell spins a while, left to right, then lands
@@ -2784,7 +2784,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       block(0, MZ, MW / 2 + 0.05, MD / 2 + 0.05);
       // the porthole, from the model's own door ring (centre at 0.477 of its height, about 1.2 m across here);
       // the door recess goes a metre back, so the tumble sits inside it, behind glass at the ring
-      const portY = MH * 0.477;
+      // (Sam: the glass and the wash sat low in the ring; up 15 cm to centre them)
+      const portY = MH * 0.51;
       const portX = 0;
       const portR = 0.95;
       const drum = new THREE.Group();
@@ -2844,7 +2845,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         strip(r1 - r0, Math.sin(a) * rm - Math.cos(a) * sd * 0.05, Math.cos(a) * rm + Math.sin(a) * sd * 0.05, a - sd * (Math.PI / 2));
       });
       strip(2 * halfAt(APOTHEM_OUT) - 0.8, 0, APOTHEM_OUT - 0.05, Math.PI);
-      roomTicks.push({ room, tick: (_dt, t) => strips.forEach((tx) => (tx.offset.x = (t * 1.1) / mPerTile)) });
+      roomTicks.push({ room, tick: (_dt, t) => strips.forEach((tx) => (tx.offset.x = (t * 0.5) / mPerTile)) });
 
       // ---- the conveyor: a closed loop of rail, overhead except where it dives into the side bays
       const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -2936,21 +2937,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // ---- the ceiling joins in (Sam: option C): short clotheslines strung wherever the rail leaves room,
       // socks pegged along them. They barely stir between loads and swing like mad while one runs.
       const lines: Array<{ a: THREE.Vector3; b: THREE.Vector3 }> = [];
-      // the split-flap board hangs over the way in, wherever the rail leaves it room
+      // the split-flap board is the big washer's own display, over its door (Sam: at the back, where you look
+      // as you come in; over the way in it was easy to walk under and miss)
       const railNear = rail.getSpacedPoints(900);
-      const BY = 3.3;
-      const boardZ =
-        [16.4, 17.0, 15.8, 17.6, 18.2, 15.2].find((z) => {
-          const pts: THREE.Vector3[] = [];
-          for (let x = -2.3; x <= 2.3; x += 0.25) for (let y = BY - 0.5; y <= BY + 0.5; y += 0.25) pts.push(new THREE.Vector3(x, y, z));
-          // and its two hanging rods
-          for (const x of [-1.7, 1.7]) for (let y = BY + 0.5; y <= WEDGE_H; y += 0.2) pts.push(new THREE.Vector3(x, y, z));
-          return pts.every((p) => railNear.every((q) => q.distanceToSquared(p) > 0.45 * 0.45));
-        }) ?? 16.4;
-      flapBoard(purposeRows(), [0, BY, boardZ]);
+      flapBoard(purposeRows(), [0, portY + portR + 0.68, FZ - 0.07], { width: 3.1, hang: false });
       {
         const clear = (p: THREE.Vector3) =>
-          railNear.every((q) => q.distanceToSquared(p) > 0.55 * 0.55) && !(Math.abs(p.x) < MW / 2 + 0.4 && Math.abs(p.z - MZ) < MD / 2 + 0.4) && !(Math.abs(p.z - boardZ) < 0.6 && Math.abs(p.x) < 2.5);
+          railNear.every((q) => q.distanceToSquared(p) > 0.55 * 0.55) && !(Math.abs(p.x) < MW / 2 + 0.4 && Math.abs(p.z - MZ) < MD / 2 + 0.4);
         const q = new THREE.Vector3();
         for (let tries = 0; tries < 1500 && lines.length < 14; tries++) {
           const z = 13.6 + rnd() * 12.6;
@@ -2972,7 +2965,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           lines.push({ a, b });
         }
       }
-      const lineM = L(0xe8e2d0);
+      const lineM = L(0x4a4a52);
       const socks: Array<{ x: number; y: number; z: number; yaw: number; ph: number }> = [];
       lines.forEach(({ a, b }) => {
         const n = 6;
@@ -2982,7 +2975,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const u1 = (k + 1) / n;
           const p0s = a.clone().lerp(b, u0).setY(4.88 - Math.sin(u0 * Math.PI) * 0.12);
           const p1s = a.clone().lerp(b, u1).setY(4.88 - Math.sin(u1 * Math.PI) * 0.12);
-          const seg = add(boxGeo(0.015, 0.015, p0s.distanceTo(p1s)), lineM, (p0s.x + p1s.x) / 2, (p0s.y + p1s.y) / 2, (p0s.z + p1s.z) / 2);
+          const seg = add(boxGeo(0.03, 0.03, p0s.distanceTo(p1s)), lineM, (p0s.x + p1s.x) / 2, (p0s.y + p1s.y) / 2, (p0s.z + p1s.z) / 2);
           seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), p1s.clone().sub(p0s).normalize());
         }
         const count = Math.floor(a.distanceTo(b) / 0.34);
@@ -3002,7 +2995,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       socks.forEach((_, i) => sockInst.setColorAt(i, new THREE.Color(fc(clothes[i % clothes.length], f))));
       sockInst.frustumCulled = false;
       room.add(sockInst);
-      const pegInst = new THREE.InstancedMesh(boxGeo(0.025, 0.06, 0.03), L(0xc89a5a), Math.max(1, socks.length));
+      const pegInst = new THREE.InstancedMesh(boxGeo(0.035, 0.09, 0.045), L(0xd8a860), Math.max(1, socks.length));
       socks.forEach((sk, i) => {
         tmpO.position.set(sk.x, sk.y + 0.01, sk.z);
         tmpO.rotation.set(0, sk.yaw, 0);
@@ -3027,6 +3020,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const RUN = 9.4;
       const TOP = 2.4;
       let runT = -1;
+      // after the first load/run the room never quite stops (Sam): it ticks over at an idle speed
+      let everRun = false;
       let railS = 0;
       let drumA = 0;
       let drumW = 0.5;
@@ -3078,13 +3073,16 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
               if (given) pedGate.reveal?.(given);
               sfx.land();
             }
-            if (runT >= RUN) runT = -1;
+            if (runT >= RUN) {
+              runT = -1;
+              everRun = true;
+            }
           }
-          const v = r >= 0 ? railSpeed(r) : 0;
+          const v = Math.max(everRun ? 0.35 : 0, r >= 0 ? railSpeed(r) : 0);
           const amt = v / TOP;
           railS += v * d0;
           // the drum idles round slowly; a load winds it right up
-          drumW += (0.5 + (r >= 0 && r < 8.6 ? Math.min(1, r / 2) * 8 : 0) - drumW) * Math.min(1, d0 * 1.2);
+          drumW += ((everRun ? 1.6 : 0.5) + (r >= 0 && r < 8.6 ? Math.min(1, r / 2) * 8 : 0) - drumW) * Math.min(1, d0 * 1.2);
           drumA += drumW * d0;
           drum.rotation.z = drumA;
           swingSocks(amt, t);
@@ -3468,7 +3466,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const z = 13.4 + rnd() * 13;
           const hw = halfAt(z) - 0.7;
           const p = new THREE.Vector3((rnd() * 2 - 1) * hw, 4.15 + rnd() * 0.55, z);
-          if (!clear(p) || planes.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.9) || (Math.abs(p.z - 16.4) < 0.9 && Math.abs(p.x) < 2.6)) continue;
+          if (!clear(p) || planes.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.9) || (Math.abs(p.z - 21.6) < 0.9 && Math.abs(p.x) < 2.6)) continue;
           planes.push({ x: p.x, y: p.y, z: p.z, yaw: rnd() * 6.28, ph: rnd() * 6.28, spin: (rnd() < 0.5 ? -1 : 1) * (2 + rnd() * 3), a: 0 });
         }
         const planeInst = new THREE.InstancedMesh(planeGeo3, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6a6a6a, side: THREE.DoubleSide }), planes.length);
@@ -3529,7 +3527,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         let fanA = 0;
         let fanW = 0.35;
         ceilTick = (r, v, t, dt) => {
-          const run = r >= 0 ? Math.min(1, v / TOP + (r < 2.2 ? r / 2.2 : 0) * 0.3) : 0;
+          const run = Math.min(1, v / TOP + (r >= 0 && r < 2.2 ? r / 2.2 : 0) * 0.3);
           fanW += (0.35 + run * 9 - fanW) * Math.min(1, dt * 1.5);
           fanA += fanW * dt;
           fan.rotation.y = fanA;
@@ -3614,6 +3612,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const RUN = 9.4;
       const TOP = 2.6;
       let runT = -1;
+      // after the first load/run the room never quite stops (Sam): it ticks over at an idle speed
+      let everRun = false;
       let shift = 0;
       let capShift = 0;
       let pressT = 0;
@@ -3623,7 +3623,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // the room's split-flap board (see flapBoard): FREE, NEVER OPENED / how many. It flaps to NOW SORTING
       // while a run goes, and then names what it sent you.
       const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
-      const mailBoard = flapBoard(purposeRows(), [0, 3.5, 16.4]);
+      const mailBoard = flapBoard(purposeRows(), [0, 3.65, 21.6]);
       let lastRunFlap = -1;
       const tickFlaps = (r: number) => {
         if (r >= 0 && lastRunFlap < 0) mailBoard.flapTo([WHY_ROOMS[ri].name, 'NOW SORTING. STAND BY', `${items.length} PIECES OF MAIL`]);
@@ -3689,9 +3689,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
               if (given) pedGate.reveal?.(given);
               sfx.land();
             }
-            if (runT >= RUN) runT = -1;
+            if (runT >= RUN) {
+              runT = -1;
+              everRun = true;
+            }
           }
-          const v = r >= 0 ? beltSpeed(r) : 0;
+          const v = Math.max(everRun ? 0.5 : 0, r >= 0 ? beltSpeed(r) : 0);
           shift += v * d0;
           capShift += (r >= 0 && r < 2.2 ? 9 : v > 0 ? 1 : 0) * d0;
           if (v > 0) pressT += d0 * (1 + v);
@@ -4289,8 +4292,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     let ped = B(2.8, 22.6);
     switch (def.id) {
       case 'tried': {
-        // the back of the laundromat is the Spin Cycle's drum; a lamp, and the pedestal out front
-        box(0.35, 0.35, 0.35, glow(0xffd59a), -3.6, 1.8, 22.0);
+        // the back of the laundromat is the Spin Cycle's drum; warm light, and the pedestal out front
         sceneLight(-3.6, 22.0, 0xffb86b, 2.2);
         sceneLight(0, 21.6, 0xe8fff8, 2.6);
         ped = B(0, 21.0);
@@ -4487,7 +4489,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
     }
     // every room says what it is on its split-flap board (the laundromat and mail room hang their own)
-    if (!board) flapBoard(purposeRows(), [0, 3.45, 16.4]);
+    if (!board) flapBoard(purposeRows(), [0, 3.45, 21.0]);
     // a room with nothing in it gets a plaque and no pedestal
     const pick = pedestalPick(def.id, items, mood);
     if (pick) {
