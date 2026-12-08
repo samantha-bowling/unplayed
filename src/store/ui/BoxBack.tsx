@@ -5,6 +5,7 @@ import { formatPlaytime } from '../lib/checkout';
 import { formatPrice, type Sale } from '../data/useStoreSales';
 import { isDemoItem } from '../data/demo';
 import { REQUIREMENT_LINES, requirementsFor, type MinRequirements } from '../engine/requirements';
+import { paperPrimary, paperSecondary } from './buttons';
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
@@ -151,14 +152,14 @@ export function BoxBack({ item, color, onCheckout, onClose, onShowMe, sale, curr
         <div className="mt-auto flex gap-2 pt-3">
           <button
             onClick={() => onCheckout(item)}
-            className="flex-1 border-2 border-black bg-unplayed-mint px-2 py-1 font-vt text-xl uppercase leading-none hover:bg-unplayed-amber"
+            className={`flex-1 ${paperPrimary}`}
           >
             Check out
           </button>
           {onShowMe && (
             <button
               onClick={() => onShowMe(item)}
-              className="border-2 border-black bg-white px-2 py-1 font-vt text-xl uppercase leading-none hover:bg-unplayed-pink"
+              className={paperSecondary}
             >
               Show me
             </button>

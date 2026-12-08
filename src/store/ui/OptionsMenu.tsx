@@ -3,6 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getHomeView, setHomeView } from '../index';
 import { sfx } from '../engine/sfx';
 import type { ArcadeData } from './ArcadeCabinet';
+import { paperSecondary } from './buttons';
 
 interface Props {
   onClose: () => void;
@@ -151,7 +152,7 @@ export function OptionsMenu({ onClose, onClassic, muted, onMuted, arcade, signed
         </div>
         <div className="mt-2 flex items-center justify-between text-[10px] uppercase text-[#6b6578]">
           <span>Esc or Start to close</span>
-          <button onClick={onClose} className="border-2 border-black bg-white px-2 py-0.5 font-vt text-base text-black shadow-[2px_2px_0_#000]">
+          <button onClick={onClose} className={paperSecondary}>
             Back to the store
           </button>
         </div>

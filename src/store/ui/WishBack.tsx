@@ -1,4 +1,5 @@
 import { CoverArt, RequirementsPanel } from './BoxBack';
+import { paperBuy, paperPrimary, paperSecondary } from './buttons';
 import { formatPrice } from '../data/useStoreSales';
 import { releaseTag, steamStoreUrl, WISH_COLOR, wishAsItem, wishPrice, type Wish } from '../data/wishlist';
 
@@ -61,11 +62,11 @@ export function WishBack({ wish, onClose }: { wish: Wish; onClose: () => void })
             href={steamStoreUrl(wish.appId)}
             target="_blank"
             rel="noopener noreferrer"
-            className={`flex-1 border-2 border-black px-2 py-1 text-center font-vt text-xl uppercase leading-none hover:bg-unplayed-mint ${wish.comingSoon ? 'bg-[#9b8cff]' : 'bg-unplayed-amber'}`}
+            className={`flex-1 text-center ${wish.comingSoon ? `${paperPrimary} !bg-[#9b8cff] hover:!bg-unplayed-mint` : paperBuy}`}
           >
             {wish.comingSoon ? 'Steam page' : 'Buy on Steam'}
           </a>
-          <button onClick={onClose} className="border-2 border-black bg-white px-2 py-1 font-vt text-xl uppercase leading-none hover:bg-unplayed-pink">
+          <button onClick={onClose} className={paperSecondary}>
             Put it back
           </button>
         </div>
