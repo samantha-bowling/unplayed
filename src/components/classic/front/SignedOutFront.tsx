@@ -5,7 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { buildInventory, type StoreItem } from '@/store/data/inventory';
 import { demoLibrary } from '@/store/data/demo';
 import { pickPool, pickTonight, releaseYear, SHUFFLE_QUIPS } from '@/lib/today-picker';
-import { floorLine, type FloorTotals } from '@/lib/floor-totals';
+import { floorFigures, tickAt, type FloorFigure, type FloorTotals } from '@/lib/floor-totals';
 import StorefrontHero from './StorefrontHero';
 import TonightsPick, { type PickVisitor } from '../today/TonightsPick';
 import { MIN_SHELF, ownersLine, shelfAsLibrary, type ShelfRow } from '@/lib/floor-shelf';
@@ -67,24 +67,67 @@ function Floor() {
     staleTime: 10 * 60 * 1000,
     retry: 1,
   });
-  const line = data ? floorLine(data) : null;
-  // nothing to show yet (or the function isn't there): leave the panel out rather than show zeros
-  if (!line) return null;
+  const figures = data ? floorFigures(data) : null;
+  // nothing to show yet (or the function isn't there): leave the band out rather than show zeros
+  if (!figures) return null;
+  return <FloorBand figures={figures} />;
+}
+
+const TICK_MS = 1400;
+
+/**
+ * LIVE FROM THE FLOOR, out of the box: a band of three big numbers that tick up from zero the first time
+ * they scroll into view (straight to the real numbers with reduced motion), and a blinking LIVE light.
+ */
+function FloorBand({ figures }: { figures: FloorFigure[] }) {
+  const box = useRef<HTMLElement>(null);
+  const [t, setT] = useState(() => (reducedMotion() ? TICK_MS : 0));
+  useEffect(() => {
+    const el = box.current;
+    if (!el || t >= TICK_MS || typeof IntersectionObserver === 'undefined') {
+      if (typeof IntersectionObserver === 'undefined') setT(TICK_MS);
+      return;
+    }
+    let raf = 0;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return;
+        io.disconnect();
+        const start = performance.now();
+        const step = (now: number) => {
+          const dt = now - start;
+          setT(dt);
+          if (dt < TICK_MS) raf = requestAnimationFrame(step);
+        };
+        raf = requestAnimationFrame(step);
+      },
+      { threshold: 0.4 },
+    );
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
-    <Panel tab="LIVE FROM THE FLOOR" color="bg-unplayed-amber">
-      {/* full width on a computer: the three numbers in a row, the note at the end */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-10">
-        <div className="grid grid-cols-3 gap-3 md:flex md:gap-16">
-          {line.map(([value, label, color]) => (
-            <div key={label} className="flex flex-col gap-1">
-              <b className={`font-vt text-[30px] font-normal leading-none md:text-[52px] ${color}`}>{value}</b>
-              <span className="text-[10px] font-bold leading-tight text-[#A8B2A8] md:text-xs">{label}</span>
-            </div>
-          ))}
-        </div>
-        <p className="m-0 text-xs text-[#A8B2A8] md:max-w-[34ch] md:pb-1 md:text-right md:text-[13px]">Every member's shelf, added up. At today's prices.</p>
+    <section ref={box} aria-labelledby="floor-h" className="flex flex-col gap-5 border-y-2 border-dashed border-[#2E352F] py-8 md:gap-6 md:py-12">
+      <h2 id="floor-h" className="m-0 flex items-center gap-2.5 font-pixel text-[10px] font-normal text-unplayed-amber md:text-xs">
+        <span aria-hidden="true" className="h-2.5 w-2.5 animate-[cursor-blink_1.2s_step-end_infinite] bg-[#FF3C38] motion-reduce:animate-none" />
+        LIVE FROM THE FLOOR
+      </h2>
+      {/* screen readers get the real numbers once, not every tick */}
+      <p className="sr-only">{figures.map((f) => `${f.format(f.to)} ${f.label.toLowerCase()}`).join(', ')}.</p>
+      <div aria-hidden="true" className="flex flex-col gap-3 md:grid md:grid-cols-3 md:gap-10">
+        {figures.map((f) => (
+          <div key={f.label} className="flex items-baseline gap-3 md:flex-col md:gap-2">
+            <b className={`font-vt text-[56px] font-normal leading-[0.85] [text-shadow:4px_4px_0_#000] md:text-[104px] ${f.color}`}>{f.format(tickAt(f.to, t, TICK_MS))}</b>
+            <span className="text-xs font-bold text-[#A8B2A8] md:text-sm">{f.label}</span>
+          </div>
+        ))}
       </div>
-    </Panel>
+      <p className="m-0 text-xs text-[#A8B2A8] md:text-sm">Every member's shelf, added up. At today's prices.</p>
+    </section>
   );
 }
 
