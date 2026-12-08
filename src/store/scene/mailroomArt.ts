@@ -356,14 +356,15 @@ export function postmarkWallTex(w: number, h: number, wx: number, wy: number, do
     px(g, '#ffd9a0', 0, 0, cw, ch);
     // the cancellation: five wavy lines out of the hole, rising over the door and off the right edge
     g.strokeStyle = INK;
-    g.lineWidth = 4;
+    g.lineWidth = 5;
     for (let k = 0; k < 5; k++) {
       g.beginPath();
       for (let x = wx + 0.7; x <= w / 2 + 0.2; x += 0.05) {
-        // a band about a metre deep, under the belt and over the door's sign
+        // one big arch (Sam liked the first curve): out of the hole, up over the door, down to the right edge,
+        // kept under the belt and clear of the door's sign
         const u = (x - wx) / (w / 2 - wx);
-        const base = wy - 0.15 + Math.sin(u * Math.PI * 2) * 0.12 + k * 0.17;
-        const y = base + Math.sin(x * 4.2) * 0.07;
+        const base = wy - 0.85 + Math.sin(u * Math.PI) * 0.78 + k * 0.19;
+        const y = base + Math.sin(x * 4.2) * 0.08;
         if (x === wx + 0.7) g.moveTo(X(x), Y(y));
         else g.lineTo(X(x), Y(y));
       }
@@ -389,11 +390,11 @@ export function postmarkWallTex(w: number, h: number, wx: number, wy: number, do
       g.font = `bold ${sz}px monospace`;
       while (g.measureText(top).width > r * S * 1.1 && sz > 6) g.font = `bold ${(sz -= 1)}px monospace`;
       g.fillText(top, X(x), Y(y) - r * S * 0.3);
-      g.font = 'bold 11px monospace';
+      g.font = 'bold 9px monospace';
       g.fillText(mid, X(x), Y(y) + 3);
     };
-    mark(1.25, wy + 0.2, 0.5, 'BACKLOG', 'DEC 8');
-    mark(3.75, wy + 0.2, 0.44, 'FREEBIE', 'II');
+    mark(0.6, wy + 0.25, 0.47, 'BACKLOG', 'DEC 8');
+    mark(3.4, wy - 0.25, 0.42, 'FREEBIE', 'II');
     // painted envelopes flying off the line, and a dotted paper-plane trail
     const env = (x: number, y: number, s: number, a: number) => {
       g.save();
@@ -411,9 +412,9 @@ export function postmarkWallTex(w: number, h: number, wx: number, wy: number, do
       g.stroke();
       g.restore();
     };
-    env(2.3, wy - 1.05, 0.5, -0.25);
-    env(4.3, wy - 0.85, 0.42, 0.2);
-    env(-1.9, wy - 1.3, 0.4, 0.3);
+    env(2.2, wy - 1.15, 0.5, -0.25);
+    env(4.35, wy - 1.3, 0.42, 0.2);
+    env(-1.95, wy - 1.35, 0.4, 0.3);
     g.fillStyle = INK;
     for (let i = 0; i < 14; i++) {
       const x = -4.6 + i * 0.22;
