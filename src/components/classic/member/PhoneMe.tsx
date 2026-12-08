@@ -6,8 +6,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useCardSnapshot, useMyMembership } from '@/hooks/use-card-snapshot';
 import { useCardImage } from '@/hooks/use-card-image';
 import { memberShareUrl } from '@/lib/member-link';
-import { FEATURE_FLAGS } from '@/lib/feature-flags';
 import { StoreVisitorsPanel } from './StoreVisitorsPanel';
+import { isVisitEnabled } from '@/hooks/use-visitor-store';
 import { useProfile } from '@/hooks/use-profile';
 import { useUserMetrics } from '@/hooks/use-user-metrics';
 import { useCleanScoreBreakdowns } from '@/hooks/use-clean-score-breakdowns';
@@ -296,7 +296,7 @@ export default function PhoneMe() {
               <span className={`absolute top-0.5 h-[20px] w-[20px] border-2 border-black bg-[#E8EDE8] transition-[left] ${isPublic ? 'left-[22px]' : 'left-0.5'}`} />
             </span>
           </button>
-          {FEATURE_FLAGS.VISIT_STORES && <StoreVisitorsPanel compact />}
+          {isVisitEnabled() && <StoreVisitorsPanel compact />}
           <SettingRow to={`/u/${user.id}`} label="Card theme, tagline & stats" value="CUSTOMIZE ▸" />
           {isPublic && <SettingRow to={`/u/${user.id}?as=visitor`} label="View as visitor" />}
           {profile.steam_id ? (

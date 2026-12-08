@@ -25,8 +25,12 @@ export const REQUIREMENT_LINES: Array<[keyof MinRequirements, string]> = [
   ['storage', 'Storage'],
 ];
 
+/** Not a game the site keeps (a wishlisted game nobody here owns): the function doesn't ask Steam about those. */
+export const UNLISTED = 'unlisted';
+export type RequirementsAnswer = MinRequirements | null | typeof UNLISTED;
+
 // null: we couldn't find out (offline, Steam busy); not kept, so the next pick-up asks again
-const asked = new Map<number, Promise<MinRequirements | null>>();
+const asked = new Map<number, Promise<RequirementsAnswer>>();
 let local: Record<string, MinRequirements> | null = null;
 
 /** A hosted build's requirements, by app id (nothing else is asked for). */
@@ -34,14 +38,18 @@ export function setLocalRequirements(map: Record<string, MinRequirements>) {
   local = map;
 }
 
-/** {} when Steam lists none; null when we couldn't find out. */
-export function requirementsFor(appId: number): Promise<MinRequirements | null> {
+/** {} when Steam lists none; null when we couldn't find out; UNLISTED when it isn't a game we keep. */
+export function requirementsFor(appId: number): Promise<RequirementsAnswer> {
   if (local) return Promise.resolve(local[String(appId)] ?? null);
   let p = asked.get(appId);
   if (!p) {
     p = supabase.functions
       .invoke('steam-requirements', { body: { appId } })
-      .then(({ data, error }) => (error || !data || data.error || !data.requirements ? null : (data.requirements as MinRequirements)))
+      .then(({ data, error }): RequirementsAnswer => {
+        if (error || !data || data.error) return null;
+        if (data.unlisted) return UNLISTED;
+        return data.requirements ? (data.requirements as MinRequirements) : null;
+      })
       .catch(() => null)
       .then((r) => {
         if (r === null) asked.delete(appId);

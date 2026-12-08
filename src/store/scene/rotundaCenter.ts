@@ -1034,21 +1034,32 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
         px(g, `rgba(${230 + r() * 25},${230 + r() * 25},255,${a})`, Math.floor(r() * w), Math.floor(r() * h), r() < 0.05 ? 2 : 1, r() < 0.05 ? 2 : 1);
       }
       if (lines) {
-        // constellations, gold, and a faint grid like a projection dome's
-        g.strokeStyle = 'rgba(255, 216, 102, 0.35)';
-        g.lineWidth = 1;
-        for (let k = 0; k < 10; k++) {
-          let x = r() * w;
-          let y = r() * h * 0.8;
-          g.beginPath();
-          g.moveTo(x, y);
-          for (let j = 0; j < 4; j++) {
-            x += (r() - 0.5) * 60;
-            y += (r() - 0.5) * 30;
-            g.lineTo(x, y);
-            px(g, '#fff6d8', Math.floor(x) - 1, Math.floor(y) - 1, 2, 2);
+        // no constellations drawn on the walls (finding them is the viewer's job, Sam): a scatter of bright stars
+        // with a soft halo each, and a faint grid like a projection dome's
+        const SQUEEZE = ((CEIL - CH_FLOOR) / h) / ((2 * Math.PI * CH_R) / w);
+        for (let k = 0; k < 46; k++) {
+          const x = r() * w;
+          const y = 4 + r() * (h - 8);
+          const big = r() < 0.25;
+          const rad = big ? 5 : 3;
+          const tint = [`255, 246, 216`, `214, 230, 255`, `255, 226, 200`][k % 3];
+          // the wall stretches this texture ~1.7x wider than tall, so the stars are drawn narrow to land round
+          g.save();
+          g.translate(x, y);
+          g.scale(SQUEEZE, 1);
+          const halo = g.createRadialGradient(0, 0, 0, 0, 0, rad);
+          halo.addColorStop(0, `rgba(${tint}, 0.95)`);
+          halo.addColorStop(0.35, `rgba(${tint}, 0.35)`);
+          halo.addColorStop(1, `rgba(${tint}, 0)`);
+          g.fillStyle = halo;
+          g.fillRect(-rad, -rad, rad * 2, rad * 2);
+          if (big) {
+            g.fillStyle = `rgba(${tint}, 0.6)`;
+            g.fillRect(-4, -0.5, 8, 1);
+            g.fillRect(-0.5, -4, 1, 8);
           }
-          g.stroke();
+          g.restore();
+          px(g, '#ffffff', Math.floor(x), Math.floor(y), 1, 1);
         }
         for (let k = 1; k < 4; k++) px(g, 'rgba(127, 216, 255, 0.12)', 0, Math.floor((h * k) / 4), w, 1);
       }
@@ -1057,6 +1068,19 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
   wallTex.wrapS = THREE.RepeatWrapping;
   texs.push(wallTex);
   chAdd(new THREE.CylinderGeometry(CH_R, CH_R, CEIL - CH_FLOOR, 48, 1, true), keepM(new THREE.MeshBasicMaterial({ map: wallTex, side: THREE.BackSide, fog: false })), 0, (CEIL + CH_FLOOR) / 2, 0);
+  // a faint glow off the painted walls (Sam): one see-through band just inside them, brightest along the floor
+  // like a cove light, fading up the wall, with a thin line under the ceiling. Unlit and additive, no lights,
+  // so it costs one draw and breathes slowly (update)
+  const glowTex = canvasTexture(4, 128, (g, w, h) => {
+    for (let y = 0; y < h; y++) {
+      const up = 1 - y / (h - 1); // 1 at the ceiling, 0 at the floor
+      const a = 0.85 * Math.pow(1 - up, 3) + 0.25 * Math.pow(up, 14) + 0.06;
+      px(g, `rgba(120, 140, 255, ${a.toFixed(3)})`, 0, y, w, 1);
+    }
+  });
+  texs.push(glowTex);
+  const wallGlowM = keepM(new THREE.MeshBasicMaterial({ map: glowTex, side: THREE.BackSide, transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  chAdd(new THREE.CylinderGeometry(CH_R - 0.04, CH_R - 0.04, CEIL - CH_FLOOR, 48, 1, true), wallGlowM, 0, (CEIL + CH_FLOOR) / 2, 0).renderOrder = 1;
   const ceilTex = starPaint(256, 256, false);
   texs.push(ceilTex);
   const ceil = chAdd(new THREE.RingGeometry(o.pitR, CH_R, 64, 1), keepM(new THREE.MeshBasicMaterial({ map: ceilTex, fog: false })), 0, CEIL, 0);
@@ -1221,6 +1245,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
         lidPivot.rotation.x = -lidT * lidT * (3 - 2 * lidT) * 1.95;
       }
       starUni.uT.value = t;
+      if (below) wallGlowM.opacity = 0.24 + Math.sin(t * 0.5) * 0.05;
       skies.forEach((s) => (s.obj.rotation.y = t * s.spin));
       if (t - shoot.t0 > shoot.next) {
         shoot.t0 = t;

@@ -28,6 +28,7 @@ const DustPage = lazy(() => import("./pages/DustPage"));
 const SpendPage = lazy(() => import("./pages/SpendPage"));
 const LoginErrorPage = lazy(() => import("./pages/LoginErrorPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
+const VisitStorePage = lazy(() => import("./pages/VisitStorePage"));
 const AuthCallbackHandler = lazy(() => import("@/pages/AuthCallbackHandler"));
 const SteamAuthHandler = lazy(() => import("@/pages/SteamAuthHandler"));
 const ProtectedRoute = lazy(() => import("@/components/ProtectedRoute"));
@@ -76,6 +77,7 @@ const App = () => {
           {/* Profile routes - both long and short URLs */}
           <Route path="/profile/:userId" element={<ProfilePage />} />
           <Route path="/u/:userId" element={<ProfilePage />} />
+          <Route path="/u/:userId/store" element={<VisitStorePage />} />
 
         {/* 
           Admin routes with role protection

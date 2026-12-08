@@ -14,7 +14,7 @@ import type { Readable } from '../engine/readable';
 import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
-import { buildGreatLibrary, libraryBanners, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary } from './greatLibrary';
+import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary } from './greatLibrary';
 
 /**
  * The Backlog (Phase 2 Architecture):
@@ -1016,7 +1016,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         ['RECEPTION (BOB)', 'DESK'],
         ['MADAME POUSSIÈRE', 'LOBBY'],
         ['LIBRARY ROTUNDA', 'CENTER'],
-        // each room by the numeral over its door in the Rotunda (and on its banner), not its game count
+        // each room by the numeral over its door in the Rotunda, not its game count
         ...WHY_ROOMS.map((r, idx) => [r.name.toUpperCase(), roman(idx + 1)] as [string, string]),
         ['PLANETARIUM', 'BELOW'],
       ];
@@ -1489,7 +1489,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
       if (info.kind === 'door' && info.yi >= 0) {
         // the room's number, I to VI round the Rotunda, in gold Roman numerals straight over its door
-        // (how many games wait inside is on the banners either side)
+        // (no banners or counts either side: Sam, the room's own board says what's inside once you're in)
         const numTex = canvasTexture(256, 104, (g, w, h) => {
           g.clearRect(0, 0, w, h);
           const t = roman(info.yi + 1);
@@ -1510,107 +1510,23 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const num = fAdd(planeGeo(2.6, 1.06), new THREE.MeshBasicMaterial({ map: numTex, transparent: true, fog: false }), 0, archTop(0) + 1.3, APOTHEM_IN - 0.04, Math.PI);
         num.renderOrder = 1;
       } else if (info.kind !== 'exit' && info.yi !== -3) fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
-      // heraldic banners either side of each grand door: velvet in the room's colour on a gilt rod, the room's
-      // numeral and emblem, its name, how many games wait inside, a point and a tassel
-      if (info.kind === 'door' && info.yi >= 0) {
-        const col = new THREE.Color(PALETTE[(info.yi * 3) % PALETTE.length]);
-        const deep = col.clone().lerp(new THREE.Color(0x120c18), 0.45).getStyle();
-        const dark = col.clone().lerp(new THREE.Color(0x120c18), 0.72).getStyle();
-        const room = WHY_ROOMS[info.yi];
-        const emblem: Record<string, string> = { tried: '1×', free: '$0', mood: '☾', big: '★', friends: '♥', bin: '%' };
-        const BW = 120;
-        const BH = 320;
-        const banTex = canvasTexture(BW, BH, (g, w, h) => {
-          g.clearRect(0, 0, w, h);
-          const vel = g.createLinearGradient(0, 0, w, 0);
-          vel.addColorStop(0, dark);
-          vel.addColorStop(0.45, deep);
-          vel.addColorStop(1, dark);
-          // the cloth, cut to a point at the foot
-          const tip = h - 34;
-          g.beginPath();
-          g.moveTo(0, 0);
-          g.lineTo(w, 0);
-          g.lineTo(w, tip);
-          g.lineTo(w / 2, h);
-          g.lineTo(0, tip);
-          g.closePath();
-          g.fillStyle = vel;
-          g.fill();
-          // gold border, inset, following the point
-          g.strokeStyle = '#d9a73e';
-          g.lineWidth = 5;
-          g.beginPath();
-          g.moveTo(8, 6);
-          g.lineTo(w - 8, 6);
-          g.lineTo(w - 8, tip - 3);
-          g.lineTo(w / 2, h - 12);
-          g.lineTo(8, tip - 3);
-          g.closePath();
-          g.stroke();
-          g.textAlign = 'center';
-          g.textBaseline = 'alphabetic';
-          const gold = (t: string, font: string, y: number) => {
-            g.font = font;
-            g.fillStyle = '#4a2c0c';
-            g.fillText(t, w / 2 + 1, y + 2);
-            g.fillStyle = '#f3cf72';
-            g.fillText(t, w / 2, y);
-          };
-          gold(roman(info.yi + 1), 'bold 40px serif', 58);
-          px(g, '#d9a73e', w / 2 - 22, 70, 44, 3);
-          gold(emblem[room?.id ?? ''] ?? '✦', 'bold 34px serif', 118);
-          // the name, in serif capitals, as many lines as it takes
-          const lines = info.label.toUpperCase().split(' ').reduce<string[]>((ls, wd) => {
-            const last = ls[ls.length - 1];
-            if (last && `${last} ${wd}`.length <= 8) ls[ls.length - 1] = `${last} ${wd}`;
-            else ls.push(wd);
-            return ls;
-          }, []);
-          lines.slice(0, 5).forEach((l, i) => gold(l, 'bold 19px serif', 154 + i * 22));
-          const n = whyItems[info.yi].length;
-          g.font = 'bold 11px monospace';
-          g.fillStyle = '#f3cf72';
-          g.fillText(n ? `${n} WAITING` : 'NONE WAITING', w / 2, tip - 22);
-        });
-        const goldM = lam(0xd9a73e);
-        [-1, 1].forEach((sd) => {
-          const BWm = 1.8;
-          const BHm = 4.8;
-          const bTop = archTop(0) + 2.05;
-          const bx = sd * (doorW / 2 + 0.43 + BWm / 2);
-          const b = fAdd(planeGeo(BWm, BHm), new THREE.MeshBasicMaterial({ map: banTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), bx, bTop - BHm / 2, APOTHEM_IN - 0.12, Math.PI);
-          b.renderOrder = 1;
-          // the gilt rod and its finials, on two brackets into the wall
-          const rod = fAdd(new THREE.CylinderGeometry(0.035, 0.035, BWm + 0.36, 8), goldM, bx, bTop + 0.04, APOTHEM_IN - 0.14);
-          rod.rotation.z = Math.PI / 2;
-          [-1, 1].forEach((e) => {
-            fAdd(new THREE.SphereGeometry(0.075, 8, 6), goldM, bx + e * (BWm / 2 + 0.2), bTop + 0.04, APOTHEM_IN - 0.14);
-            fAdd(boxGeo(0.05, 0.05, 0.14), goldM, bx + e * (BWm / 2 - 0.1), bTop + 0.04, APOTHEM_IN - 0.07);
-          });
-          // the tassel under the point
-          fAdd(boxGeo(0.02, 0.14, 0.02), goldM, bx, bTop - BHm - 0.05, APOTHEM_IN - 0.12);
-          const tassel = fAdd(new THREE.ConeGeometry(0.07, 0.22, 8), goldM, bx, bTop - BHm - 0.22, APOTHEM_IN - 0.12);
-          tassel.rotation.x = Math.PI;
-        });
-      }
-      // the library's door: oxblood banners with its name (greatLibrary.ts draws them)
+      // the library's door: its name in gilt over the arch, like the rooms' numerals
       if (info.kind === 'door' && info.yi === -3) {
-        const banTex = libraryBanners(() => 0);
-        const goldM = lam(0xd9a73e);
-        [-1, 1].forEach((sd) => {
-          const BWm = 1.8;
-          const BHm = 4.8;
-          const bTop = archTop(0) + 2.05;
-          const bx = sd * (doorW / 2 + 0.43 + BWm / 2);
-          const b = fAdd(planeGeo(BWm, BHm), new THREE.MeshBasicMaterial({ map: banTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), bx, bTop - BHm / 2, APOTHEM_IN - 0.12, Math.PI);
-          b.renderOrder = 1;
-          const rod = fAdd(new THREE.CylinderGeometry(0.035, 0.035, BWm + 0.36, 8), goldM, bx, bTop + 0.04, APOTHEM_IN - 0.14);
-          rod.rotation.z = Math.PI / 2;
-          [-1, 1].forEach((e) => fAdd(new THREE.SphereGeometry(0.075, 8, 6), goldM, bx + e * (BWm / 2 + 0.2), bTop + 0.04, APOTHEM_IN - 0.14));
+        const nameTex = canvasTexture(512, 64, (g, w, h) => {
+          g.clearRect(0, 0, w, h);
+          g.font = 'bold 30px serif';
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.lineJoin = 'round';
+          g.lineWidth = 5;
+          g.strokeStyle = '#5a3c0e';
+          g.strokeText('THE GREAT UNPLAYED LIBRARY', w / 2, h / 2 + 2, w - 12);
+          g.fillStyle = '#d9a73e';
+          g.fillText('THE GREAT UNPLAYED LIBRARY', w / 2, h / 2 + 2, w - 12);
         });
+        const nm = fAdd(planeGeo(4.6, 0.58), new THREE.MeshBasicMaterial({ map: nameTex, transparent: true, fog: false }), 0, archTop(0) + 1.3, APOTHEM_IN - 0.04, Math.PI);
+        nm.renderOrder = 1;
       }
-
       // the exit: a fire door in a metal-lined opening, an EXIT sign over it; click it and you're out front
       if (info.kind === 'exit') {
         const liner = lam(0x5d646c);
@@ -1940,6 +1856,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const wt = zIn - APOTHEM_IN;
       [-1, 1].forEach((sd) => eAdd(boxGeo(DOOR_LINER, dh + DOOR_LINER, wt), jambM, sd * (dw / 2 + DOOR_LINER / 2), (dh + DOOR_LINER) / 2, APOTHEM_IN + wt / 2));
       eAdd(boxGeo(dw + 2 * DOOR_LINER, DOOR_LINER, wt), jambM, 0, dh + DOOR_LINER / 2, APOTHEM_IN + wt / 2);
+      // a stop bead on the hallway side (the door swings away from it, into the Rotunda): the model's leaf is
+      // 2-3 cm narrower than its box (hinges one side, lever the other), so without it the Rotunda shows
+      // down both edges and over the top. A low saddle closes the gap under the door the same way.
+      const STOP = 0.04;
+      const sz = zIn - 0.004;
+      [-1, 1].forEach((sd) => eAdd(boxGeo(STOP, dh, 0.02), jambM, sd * (dw / 2 - STOP / 2), dh / 2, sz));
+      eAdd(boxGeo(dw, STOP, 0.02), jambM, 0, dh - STOP / 2, sz);
+      eAdd(boxGeo(dw, 0.016, 0.06), jambM, 0, 0.008, zIn + 0.015);
 
       const signTex = canvasTexture(160, 32, (g, w, h) => {
         px(g, '#16171f', 0, 0, w, h);
@@ -2659,11 +2583,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       return [def.name, rule[def.id], count[def.id] ?? `${n} NEVER LAUNCHED`];
     };
     /**
-     * A split-flap board hung over the way in, saying what the room is (Sam loved the mail room's, wanted one in
+     * A split-flap board towards the back of the room, where you look as you come in, saying what the room is (Sam loved the mail room's, wanted one in
      * every room). Blank until you first walk into the room; then it clatters over to the words, with the sound.
      */
     let board: { flapTo(rows: string[]): void } | null = null;
-    const flapBoard = (rows: string[], at: [number, number, number]) => {
+    const flapBoard = (rows: string[], at: [number, number, number], opts: { width?: number; hang?: boolean } = {}) => {
       const COLS = 28;
       const ROWS = 3;
       const CELL_W = 16;
@@ -2706,11 +2630,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         tex.needsUpdate = true;
       };
       draw();
-      const BW = 4.3;
+      const BW = opts.width ?? 4.3;
       const g = group(at[0], at[1], at[2], Math.PI);
       box(BW + 0.14, BW * (cv.height / cv.width) + 0.14, 0.1, L(0x1c1c22), 0, 0, -0.06, 0, g);
       add(planeGeo(BW, BW * (cv.height / cv.width)), new THREE.MeshBasicMaterial({ map: tex, fog: false }), 0, 0, 0, 0, g);
-      [-1.7, 1.7].forEach((x) => box(0.03, WEDGE_H - at[1] - 0.4, 0.03, L(0x3a3a3a), x, (WEDGE_H - at[1]) / 2 + 0.2, -0.06, 0, g));
+      if (opts.hang !== false) [-1.7, 1.7].forEach((x) => box(0.03, WEDGE_H - at[1] - 0.4, 0.03, L(0x3a3a3a), x, (WEDGE_H - at[1]) / 2 + 0.2, -0.06, 0, g));
       const flapTo = (next: string[]) => {
         target = next.map(pad);
         // each cell spins a while, left to right, then lands
@@ -2833,7 +2757,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       block(0, MZ, MW / 2 + 0.05, MD / 2 + 0.05);
       // the porthole, from the model's own door ring (centre at 0.477 of its height, about 1.2 m across here);
       // the door recess goes a metre back, so the tumble sits inside it, behind glass at the ring
-      const portY = MH * 0.477;
+      // (Sam: the glass and the wash sat low in the ring; up 15 cm to centre them)
+      const portY = MH * 0.51;
       const portX = 0;
       const portR = 0.95;
       const drum = new THREE.Group();
@@ -2893,7 +2818,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         strip(r1 - r0, Math.sin(a) * rm - Math.cos(a) * sd * 0.05, Math.cos(a) * rm + Math.sin(a) * sd * 0.05, a - sd * (Math.PI / 2));
       });
       strip(2 * halfAt(APOTHEM_OUT) - 0.8, 0, APOTHEM_OUT - 0.05, Math.PI);
-      roomTicks.push({ room, tick: (_dt, t) => strips.forEach((tx) => (tx.offset.x = (t * 1.1) / mPerTile)) });
+      roomTicks.push({ room, tick: (_dt, t) => strips.forEach((tx) => (tx.offset.x = (t * 0.5) / mPerTile)) });
 
       // ---- the conveyor: a closed loop of rail, overhead except where it dives into the side bays
       const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -2985,21 +2910,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // ---- the ceiling joins in (Sam: option C): short clotheslines strung wherever the rail leaves room,
       // socks pegged along them. They barely stir between loads and swing like mad while one runs.
       const lines: Array<{ a: THREE.Vector3; b: THREE.Vector3 }> = [];
-      // the split-flap board hangs over the way in, wherever the rail leaves it room
+      // the split-flap board is the big washer's own display, over its door (Sam: at the back, where you look
+      // as you come in; over the way in it was easy to walk under and miss)
       const railNear = rail.getSpacedPoints(900);
-      const BY = 3.3;
-      const boardZ =
-        [16.4, 17.0, 15.8, 17.6, 18.2, 15.2].find((z) => {
-          const pts: THREE.Vector3[] = [];
-          for (let x = -2.3; x <= 2.3; x += 0.25) for (let y = BY - 0.5; y <= BY + 0.5; y += 0.25) pts.push(new THREE.Vector3(x, y, z));
-          // and its two hanging rods
-          for (const x of [-1.7, 1.7]) for (let y = BY + 0.5; y <= WEDGE_H; y += 0.2) pts.push(new THREE.Vector3(x, y, z));
-          return pts.every((p) => railNear.every((q) => q.distanceToSquared(p) > 0.45 * 0.45));
-        }) ?? 16.4;
-      flapBoard(purposeRows(), [0, BY, boardZ]);
+      flapBoard(purposeRows(), [0, portY + portR + 0.68, FZ - 0.07], { width: 3.1, hang: false });
       {
         const clear = (p: THREE.Vector3) =>
-          railNear.every((q) => q.distanceToSquared(p) > 0.55 * 0.55) && !(Math.abs(p.x) < MW / 2 + 0.4 && Math.abs(p.z - MZ) < MD / 2 + 0.4) && !(Math.abs(p.z - boardZ) < 0.6 && Math.abs(p.x) < 2.5);
+          railNear.every((q) => q.distanceToSquared(p) > 0.55 * 0.55) && !(Math.abs(p.x) < MW / 2 + 0.4 && Math.abs(p.z - MZ) < MD / 2 + 0.4);
         const q = new THREE.Vector3();
         for (let tries = 0; tries < 1500 && lines.length < 14; tries++) {
           const z = 13.6 + rnd() * 12.6;
@@ -3021,7 +2938,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           lines.push({ a, b });
         }
       }
-      const lineM = L(0xe8e2d0);
+      const lineM = L(0x4a4a52);
       const socks: Array<{ x: number; y: number; z: number; yaw: number; ph: number }> = [];
       lines.forEach(({ a, b }) => {
         const n = 6;
@@ -3031,7 +2948,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const u1 = (k + 1) / n;
           const p0s = a.clone().lerp(b, u0).setY(4.88 - Math.sin(u0 * Math.PI) * 0.12);
           const p1s = a.clone().lerp(b, u1).setY(4.88 - Math.sin(u1 * Math.PI) * 0.12);
-          const seg = add(boxGeo(0.015, 0.015, p0s.distanceTo(p1s)), lineM, (p0s.x + p1s.x) / 2, (p0s.y + p1s.y) / 2, (p0s.z + p1s.z) / 2);
+          const seg = add(boxGeo(0.03, 0.03, p0s.distanceTo(p1s)), lineM, (p0s.x + p1s.x) / 2, (p0s.y + p1s.y) / 2, (p0s.z + p1s.z) / 2);
           seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), p1s.clone().sub(p0s).normalize());
         }
         const count = Math.floor(a.distanceTo(b) / 0.34);
@@ -3051,7 +2968,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       socks.forEach((_, i) => sockInst.setColorAt(i, new THREE.Color(fc(clothes[i % clothes.length], f))));
       sockInst.frustumCulled = false;
       room.add(sockInst);
-      const pegInst = new THREE.InstancedMesh(boxGeo(0.025, 0.06, 0.03), L(0xc89a5a), Math.max(1, socks.length));
+      const pegInst = new THREE.InstancedMesh(boxGeo(0.035, 0.09, 0.045), L(0xd8a860), Math.max(1, socks.length));
       socks.forEach((sk, i) => {
         tmpO.position.set(sk.x, sk.y + 0.01, sk.z);
         tmpO.rotation.set(0, sk.yaw, 0);
@@ -3076,6 +2993,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const RUN = 9.4;
       const TOP = 2.4;
       let runT = -1;
+      // after the first load/run the room never quite stops (Sam): it ticks over at an idle speed
+      let everRun = false;
       let railS = 0;
       let drumA = 0;
       let drumW = 0.5;
@@ -3127,13 +3046,16 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
               if (given) pedGate.reveal?.(given);
               sfx.land();
             }
-            if (runT >= RUN) runT = -1;
+            if (runT >= RUN) {
+              runT = -1;
+              everRun = true;
+            }
           }
-          const v = r >= 0 ? railSpeed(r) : 0;
+          const v = Math.max(everRun ? 0.35 : 0, r >= 0 ? railSpeed(r) : 0);
           const amt = v / TOP;
           railS += v * d0;
           // the drum idles round slowly; a load winds it right up
-          drumW += (0.5 + (r >= 0 && r < 8.6 ? Math.min(1, r / 2) * 8 : 0) - drumW) * Math.min(1, d0 * 1.2);
+          drumW += ((everRun ? 1.6 : 0.5) + (r >= 0 && r < 8.6 ? Math.min(1, r / 2) * 8 : 0) - drumW) * Math.min(1, d0 * 1.2);
           drumA += drumW * d0;
           drum.rotation.z = drumA;
           swingSocks(amt, t);
@@ -3517,7 +3439,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const z = 13.4 + rnd() * 13;
           const hw = halfAt(z) - 0.7;
           const p = new THREE.Vector3((rnd() * 2 - 1) * hw, 4.15 + rnd() * 0.55, z);
-          if (!clear(p) || planes.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.9) || (Math.abs(p.z - 16.4) < 0.9 && Math.abs(p.x) < 2.6)) continue;
+          if (!clear(p) || planes.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.9) || (Math.abs(p.z - 21.6) < 0.9 && Math.abs(p.x) < 2.6)) continue;
           planes.push({ x: p.x, y: p.y, z: p.z, yaw: rnd() * 6.28, ph: rnd() * 6.28, spin: (rnd() < 0.5 ? -1 : 1) * (2 + rnd() * 3), a: 0 });
         }
         const planeInst = new THREE.InstancedMesh(planeGeo3, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6a6a6a, side: THREE.DoubleSide }), planes.length);
@@ -3578,7 +3500,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         let fanA = 0;
         let fanW = 0.35;
         ceilTick = (r, v, t, dt) => {
-          const run = r >= 0 ? Math.min(1, v / TOP + (r < 2.2 ? r / 2.2 : 0) * 0.3) : 0;
+          const run = Math.min(1, v / TOP + (r >= 0 && r < 2.2 ? r / 2.2 : 0) * 0.3);
           fanW += (0.35 + run * 9 - fanW) * Math.min(1, dt * 1.5);
           fanA += fanW * dt;
           fan.rotation.y = fanA;
@@ -3663,6 +3585,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const RUN = 9.4;
       const TOP = 2.6;
       let runT = -1;
+      // after the first load/run the room never quite stops (Sam): it ticks over at an idle speed
+      let everRun = false;
       let shift = 0;
       let capShift = 0;
       let pressT = 0;
@@ -3672,7 +3596,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // the room's split-flap board (see flapBoard): FREE, NEVER OPENED / how many. It flaps to NOW SORTING
       // while a run goes, and then names what it sent you.
       const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
-      const mailBoard = flapBoard(purposeRows(), [0, 3.5, 16.4]);
+      const mailBoard = flapBoard(purposeRows(), [0, 3.65, 21.6]);
       let lastRunFlap = -1;
       const tickFlaps = (r: number) => {
         if (r >= 0 && lastRunFlap < 0) mailBoard.flapTo([WHY_ROOMS[ri].name, 'NOW SORTING. STAND BY', `${items.length} PIECES OF MAIL`]);
@@ -3738,9 +3662,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
               if (given) pedGate.reveal?.(given);
               sfx.land();
             }
-            if (runT >= RUN) runT = -1;
+            if (runT >= RUN) {
+              runT = -1;
+              everRun = true;
+            }
           }
-          const v = r >= 0 ? beltSpeed(r) : 0;
+          const v = Math.max(everRun ? 0.5 : 0, r >= 0 ? beltSpeed(r) : 0);
           shift += v * d0;
           capShift += (r >= 0 && r < 2.2 ? 9 : v > 0 ? 1 : 0) * d0;
           if (v > 0) pressT += d0 * (1 + v);
@@ -4338,8 +4265,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     let ped = B(2.8, 22.6);
     switch (def.id) {
       case 'tried': {
-        // the back of the laundromat is the Spin Cycle's drum; a lamp, and the pedestal out front
-        box(0.35, 0.35, 0.35, glow(0xffd59a), -3.6, 1.8, 22.0);
+        // the back of the laundromat is the Spin Cycle's drum; warm light, and the pedestal out front
         sceneLight(-3.6, 22.0, 0xffb86b, 2.2);
         sceneLight(0, 21.6, 0xe8fff8, 2.6);
         ped = B(0, 21.0);
@@ -4536,7 +4462,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
     }
     // every room says what it is on its split-flap board (the laundromat and mail room hang their own)
-    if (!board) flapBoard(purposeRows(), [0, 3.45, 16.4]);
+    if (!board) flapBoard(purposeRows(), [0, 3.45, 21.0]);
     // a room with nothing in it gets a plaque and no pedestal
     const pick = pedestalPick(def.id, items, mood);
     if (pick) {

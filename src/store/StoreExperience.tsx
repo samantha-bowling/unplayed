@@ -14,7 +14,7 @@ import { checkout } from './lib/checkout';
 import { hiddenGems } from './lib/picker';
 import { useLeaderboardData } from '@/hooks/use-leaderboard-data';
 import { dustGrade } from './lib/dustGrade';
-import { buildMembership } from './lib/membership';
+import { buildMembership, type Membership } from './lib/membership';
 import { MembershipCard } from './ui/MembershipCard';
 import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
@@ -48,6 +48,7 @@ import { markStoreVisit } from '@/hooks/use-store-visit';
 import { useQueryClient } from '@tanstack/react-query';
 import type { LibraryStats } from './lib/libraryStats';
 import { StoreLite } from './ui/StoreLite';
+import { bothOwn, possessive, steamStorePage, visitWelcome, type StoreVisit } from './lib/visit';
 import { createStoreRadio, radioStartsMuted, STORE_TRACKS, type RadioTrack, type StoreRadio } from './engine/storeRadio';
 
 export interface StoreExperienceProps {
@@ -77,6 +78,8 @@ export interface StoreExperienceProps {
     /** Who's on the membership card (there's no profile in a preview): Steam name, avatar url, tagline. */
     member?: { name?: string; photoUrl?: string; tagline?: string };
   };
+  /** Someone else's store (/u/<id>/store): their shelf and card, nothing personal, nothing of yours changes. */
+  visit?: StoreVisit;
 }
 
 // a new member's first visit leaves a couple of notes for this browser (an unpacking left halfway, the card printed)
@@ -129,19 +132,23 @@ function defaultMode(): 'game' | 'lite' {
  * ask SAM, let the counter computer pick, check a game out (launches it in Steam).
  * Data comes only from useUserGames() via useStoreInventory().
  */
-export default function StoreExperience({ demo = false, mode: forcedMode, startInside = false, phase = 'auto', onExit, onClassic, fixture }: StoreExperienceProps) {
+export default function StoreExperience({ demo = false, mode: forcedMode, startInside = false, phase = 'auto', onExit, onClassic, fixture, visit }: StoreExperienceProps) {
   // dev previews (no sign-in) can walk through a new member's first visit: the shelves stay empty until the pretend import lands
   const sim = fixture?.newMember;
   const [simLinked, setSimLinked] = useState(sim === 'linked' || sim === 'private');
   const [simStocked, setSimStocked] = useState(!sim);
-  const stock = useStoreInventory({ demo, rows: fixture ? (simStocked ? fixture.rows : []) : undefined });
+  const stock = useStoreInventory({ demo, rows: fixture ? (simStocked ? fixture.rows : []) : visit?.rows });
+  // someone else's store: their shelf, and none of the signed-in player's own things (sales, wishlist, card, import)
+  const guest = !!visit;
   const { inventory, status, isDemo } = stock;
   const queryClient = useQueryClient();
   const { user, signInWithProvider } = useAuth();
   const { profile, updateProfileAsync } = useProfile();
   const membership = useMemo(
     () =>
-      inventory.owned
+      visit
+        ? visit.card
+        : inventory.owned
         ? buildMembership(inventory, {
             id: user?.id,
             // the photo-ID card: the Steam name and avatar first
@@ -154,15 +161,15 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             theme: profile?.profile_theme,
           })
         : null,
-    [inventory, user?.id, profile, fixture?.member],
+    [inventory, user?.id, profile, fixture?.member, visit],
   );
-  const sales = useStoreSales(inventory, isDemo, fixture?.sales);
-  const wishlist = useStoreWishlist(isDemo, fixture?.wishlist);
+  const sales = useStoreSales(inventory, isDemo, fixture?.sales, guest);
+  const wishlist = useStoreWishlist(isDemo, fixture?.wishlist, guest);
   // the Dust page's two tables (signed in only): the back of house's cleaning log and dust jars
   const cleanQ = useCleanScoreBreakdowns();
   const dustQ = useDustBreakdowns();
   const libraryStats = useMemo<LibraryStats>(() => {
-    if (isDemo || fixture) return { clean: null, dust: null };
+    if (isDemo || fixture || guest) return { clean: null, dust: null };
     const rows = dustQ.data ?? [];
     const avg = (f: (r: (typeof rows)[number]) => number) => rows.reduce((t, r) => t + f(r), 0) / rows.length;
     return {
@@ -171,7 +178,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         ? { qualityScore: avg((r) => r.qualityScore), priceScore: avg((r) => r.priceScore), ageScore: avg((r) => r.ageScore), genreScore: avg((r) => r.genreScore), playtimeFactor: avg((r) => r.playtimeFactor) }
         : null,
     };
-  }, [isDemo, fixture, cleanQ.data, dustQ.data]);
+  }, [isDemo, fixture, guest, cleanQ.data, dustQ.data]);
   // ---- the arcade: DUST DYNASTY (the dust leaderboard) and CLEAN SWEEP (the clean one), the same
   // tables as the classic Leaderboard page, plus your own numbers for each cabinet's bonus round
   const { data: dustRows, userEntry: dustOwn } = useLeaderboardData('dust');
@@ -180,7 +187,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   // dev previews have no sign-in: their join choice lives here for the visit
   const [previewJoin, setPreviewJoin] = useState<ArcadeData['join']>(fixture?.arcade?.join ?? 'none');
   const arcade = useMemo<ArcadeData>(() => {
-    const live = !isDemo && !fixture && !!user;
+    const live = !isDemo && !fixture && !guest && !!user;
     const tally = dustTally(inventory, live && dustQ.data?.length ? dustQ.data : null);
     const c = cleanQ.data;
     const cleanParts: CleanParts | null = fixture?.arcade?.cleanParts ?? (live && c ? { conversion: c.backlogConversionScore, recency: c.recencyScore, depth: c.sessionDepthScore, diversity: c.diversityScore, streakDays: c.cleanStreakDays } : null);
@@ -203,7 +210,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         await updateProfileAsync({ leaderboard_visibility: v, leaderboard_prompt_shown: true, ...(v === 'off' ? { leaderboard_opted_out_explicitly: true } : {}) });
       },
     };
-  }, [isDemo, fixture, user, inventory, dustQ.data, cleanQ.data, dustRows, dustOwn, cleanRows, cleanOwn, visibility, profile, updateProfileAsync, previewJoin]);
+  }, [isDemo, fixture, guest, user, inventory, dustQ.data, cleanQ.data, dustRows, dustOwn, cleanRows, cleanOwn, visibility, profile, updateProfileAsync, previewJoin]);
   // what the two cabinets show between plays: the top of each board (your own hours if the dust board is empty)
   const highScores = useMemo<AttractTables>(() => {
     const line = (r: BoardRow, dust: boolean) => ({ name: r.name, score: dust && r.score >= 10000 ? `${(r.score / 1000).toFixed(1)}K` : String(r.score) }); // no commas: the cabinet's screen is narrow
@@ -266,7 +273,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   // unpacks as the import lands (real counts); then SAM prints their card
   const steamLinked = sim ? simLinked : !!profile?.steam_id;
   const stage: 'apply' | 'delivery' | null =
-    sim || (!isDemo && !fixture && user && profile && (status === 'ready' || status === 'empty')) ? (!steamLinked ? 'apply' : !inventory.owned ? 'delivery' : null) : null;
+    sim || (!isDemo && !fixture && !guest && user && profile && (status === 'ready' || status === 'empty')) ? (!steamLinked ? 'apply' : !inventory.owned ? 'delivery' : null) : null;
   const memberName = sim ? 'New member' : profile?.profile_username || profile?.steam_name || (user?.user_metadata?.full_name as string | undefined) || 'New member';
   const simulate = useMemo(() => (sim ? { total: fixture!.rows.length, empty: sim === 'private' } : undefined), [sim, fixture]);
   const importer = useLibraryImport({ userId: user?.id, steamId: profile?.steam_id ?? undefined, simulate });
@@ -329,8 +336,9 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   // or the delivery came back empty, short, or not at all
   useEffect(() => {
     const p = importer.phase;
-    // the daily sync started on its own: the app's toast covers it, the store stays quiet
-    if (importer.quiet) return;
+    // the daily sync started on its own: the app's toast covers it, the store stays quiet (and in someone
+    // else's store, your own import is none of their shelves' business)
+    if (importer.quiet || guest) return;
     if (p === 'done') {
       if (sim) setSimStocked(true);
       // not inside the store (the storefront, or another page): the card waits for the next walk-in
@@ -373,6 +381,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
   // what the store says as you walk in, when it's a new member's visit (false: the usual welcome)
   const onEntered = useCallback((): boolean => {
+    if (visit) {
+      say(visitWelcome(visit.name, inventory));
+      return true;
+    }
     if (stage === 'apply') {
       say(['New face. Membership is free.', "The application's at the counter. I'll wait."]);
       window.setTimeout(() => api.current?.setView('counter'), prefersReducedMotion() ? 0 : 1400);
@@ -408,7 +420,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       return true;
     }
     return false;
-  }, [stage, say, noteKey, inventory.owned, printCard, importer.phase, user, isDemo, sim, queryClient]);
+  }, [visit, inventory, stage, say, noteKey, printCard, importer.phase, user, isDemo, sim, queryClient]);
   const colorFor = useMemo(() => {
     const m = new Map(inventory.aisles.map((a) => [a.genre, a.color]));
     return (genre: string) => m.get(genre) ?? 0xc9b79c;
@@ -416,6 +428,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
   const doCheckout = useCallback(
     (item: StoreItem) => {
+      if (visit) {
+        // their copy, not yours to launch: the Steam page instead
+        window.open(steamStorePage(item.appId), '_blank', 'noopener');
+        say([pick(["That's theirs. Here's where to get your own.", 'Look, but buy your own.'])]);
+        return;
+      }
       if (isDemo) {
         toast('Demo stock', { description: 'Become a member to check out your own games: Discord or Twitch, then link Steam.' });
         say(["That's a display copy. Become a member and I'll ring up your own stuff."]);
@@ -427,7 +445,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       setHeld(null);
       setPanel('none');
     },
-    [isDemo, say],
+    [visit, isDemo, say],
   );
 
   const showMe = useCallback(
@@ -453,6 +471,9 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   // store sound (the PA and the little sounds), shared by the top bar's button and Options
   const [muted, setMuted] = useState(radioStartsMuted);
   const [signInOpen, setSignInOpen] = useState(false);
+  // outside or in (the top bar's way out says THEIR PAGE on the sidewalk, LEAVE inside)
+  const [where, setWhere] = useState<Place>(startInside ? 'entering' : 'outside');
+  const both = useMemo(() => (visit ? bothOwn(visit.mine, inventory) : 0), [visit, inventory]);
   const enteredAt = useRef(Date.now());
   const poke = useCallback(
     (id: EggId) => {
@@ -463,10 +484,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       const shelved = inventory.counted;
       const sealed = shelved.filter((i) => !i.played).length;
       const nth = <T,>(xs: T[]) => xs[(n - 1) % xs.length];
+      // someone else's store: the jokes are about their shelf, not yours
+      const them = visit?.name;
       switch (id) {
         case 'door':
           sfx.bell();
-          say([nth([`Leaving? ${sealed} sealed games say bye.`, "That bell's older than your backlog. Barely.", 'The door works both ways. Theoretically.'])]);
+          say([nth(them ? [`Leaving? ${them}'s ${sealed} sealed games won't notice.`, "Door's that way. Their backlog isn't going anywhere.", 'Wipe your feet on the way out. Habit.'] : [`Leaving? ${sealed} sealed games say bye.`, "That bell's older than your backlog. Barely.", 'The door works both ways. Theoretically.'])]);
           break;
         case 'open-sign':
           sfx.buzz();
@@ -477,7 +500,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           break;
         case 'window':
           sfx.knock();
-          say([nth(["We're open. You're inside. It's fine.", "Don't tap the glass. The games get nervous.", 'Nothing out there you own.'])]);
+          say([nth(them ? ["You're inside someone else's backlog. Enjoy the view.", "Don't tap the glass. Their games get nervous too.", 'Nothing out there they own either.'] : ["We're open. You're inside. It's fine.", "Don't tap the glass. The games get nervous.", 'Nothing out there you own.'])]);
           break;
         case 'ficus':
           sfx.rustle();
@@ -485,14 +508,20 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           break;
         case 'baskets':
           sfx.basket();
-          say([nth(['Take a basket. Fill it with stuff you won\'t play.', `${shelved.length} games. That's ${Math.ceil(shelved.length / 8)} baskets, if you were wondering.`])]);
+          say([nth(them ? ["Baskets are for members. You can hold one. Emotionally.", `${shelved.length} of ${them}'s games. That's ${Math.ceil(shelved.length / 8)} baskets, if you were wondering.`] : ['Take a basket. Fill it with stuff you won\'t play.', `${shelved.length} games. That's ${Math.ceil(shelved.length / 8)} baskets, if you were wondering.`])]);
           break;
         case 'spinner': {
           sfx.whirr();
           const quit = openBox(inventory).length;
           say([
             nth([
-              quit ? `Strategy guides. For the ${quit} you quit inside an hour.` : "Strategy guides. You've never quit anything fast enough to need one.",
+              them
+                ? quit
+                  ? `Strategy guides. For the ${quit} ${them} quit inside an hour.`
+                  : `Strategy guides. ${them} never quit anything fast enough to need one.`
+                : quit
+                  ? `Strategy guides. For the ${quit} you quit inside an hour.`
+                  : "Strategy guides. You've never quit anything fast enough to need one.",
               "It spins. That's the whole feature.",
               "The guides are sealed too. Nobody reads the guide.",
             ]),
@@ -504,7 +533,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           const now = performance.now();
           bellRings.current = [...bellRings.current.filter((at) => now - at < 8000), now];
           const k = bellRings.current.length;
-          if (n === 1) say(["That's for customers. You're a member."]);
+          if (n === 1) say([them ? "That's for customers. You're... a customer. Fine. Hi." : "That's for customers. You're a member."]);
           else if (k === 3) say(['I heard it.']);
           else if (k === 5) {
             api.current?.react('sigh');
@@ -538,7 +567,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           const ch = res && res.channel;
           const lines: Record<string, string> = {
             'NOW SHOWING': 'Leave it on three.',
-            'DUST REPORT': 'Channel four is just about you now.',
+            'DUST REPORT': them ? `Channel four is just about ${them} now.` : 'Channel four is just about you now.',
             SPORTS: "You're losing.",
             WEATHER: 'Dusty, with a chance of you starting something.',
             'NO SIGNAL': 'Thirteen never comes in.',
@@ -548,7 +577,89 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         }
       }
     },
-    [inventory, say],
+    [inventory, say, visit],
+  );
+
+  // someone else's store: the personal things are off, and a few spots answer for them. True: handled here.
+  const visitHit = useCallback(
+    (hit: NonNullable<InteriorHit>): boolean => {
+      if (!visit) return false;
+      const name = visit.name;
+      switch (hit.kind) {
+        case 'counter':
+          setHeld(null);
+          api.current?.react('shake-no');
+          say([pick(["Store computer. It wants their password.", "That's logged in as them. Hands off."])]);
+          return true;
+        case 'pos':
+        case 'printer':
+          setHeld(null);
+          api.current?.react('whatever');
+          say([pick(["Printer's out of paper. For visitors.", "Receipts are for members. Their receipts are for them."])]);
+          return true;
+        case 'stockroom':
+          if (visit.show.backlog) return false;
+          setHeld(null);
+          sfx.knock();
+          api.current?.react('shake-no');
+          say(['Staff only today.', `${name} keeps the back rooms private.`]);
+          return true;
+        case 'card':
+          setHeld(null);
+          api.current?.react('acknowledge');
+          if (membership) {
+            setPanel('card');
+            say([pick([`That's ${name}'s card. Don't bend it.`, `Looking for ${name}? Not in. Never in. That's their card.`])]);
+          } else say([`${name} hasn't picked up their card yet.`, 'It happens. Laminators are slow.']);
+          return true;
+        case 'bargain':
+          setHeld(null);
+          api.current?.react('shake-annoyed');
+          say(["Bargain bin's roped off.", 'Inventory day. Every day, for visitors.']);
+          return true;
+        case 'clerk': {
+          api.current?.react(pick(['whatever', 'look-away', 'cocky', 'sigh', 'nod-sarcastic'] as const));
+          const sealed = inventory.counted.filter((i) => !i.played).length;
+          say([
+            pick([
+              `${name} owns ${inventory.total.toLocaleString()} games. ${sealed.toLocaleString()} still sealed. I'm not judging. Out loud.`,
+              "You don't work here and neither do they. We're both just standing in it.",
+              "Browsing someone else's backlog. Bold.",
+            ]),
+          ]);
+          return true;
+        }
+        case 'openbox':
+          setHeld(null);
+          setPanel('openbox');
+          api.current?.react('whatever');
+          say([`Open box. ${name} tried these for like four minutes.`]);
+          return true;
+        case 'tv':
+          setHeld(null);
+          setPanel('tv');
+          api.current?.lean('tv');
+          api.current?.watchTv(true);
+          if (!tvSeen.current) {
+            tvSeen.current = true;
+            say([`Trailers for the ones ${name} never opened. Oldest first.`]);
+          }
+          return true;
+        case 'pizza':
+          setHeld(null);
+          setPanel('pizza');
+          api.current?.pizza(true);
+          sfx.knock();
+          if (!pizzaSeen.current) {
+            pizzaSeen.current = true;
+            say(['(intercom) That pizza was delivered in 2019.', `(intercom) Slices are what ${name} hasn't opened. Don't eat any.`]);
+          }
+          return true;
+        default:
+          return false;
+      }
+    },
+    [visit, say, membership, inventory],
   );
 
   const onHit = useCallback(
@@ -574,9 +685,15 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       if (hit.kind === 'wishlist') {
         setHeld(null);
         api.current?.spotlight(null);
+        if (visit) {
+          api.current?.react('shake-no');
+          say([pick(["That rack's on hold for staff.", "Wishlists are for members. Their wish is that you don't touch it."])]);
+          return;
+        }
         setPanel('wishlist');
         return;
       }
+      if (visit && visitHit(hit)) return;
       if (hit.kind === 'delivery') {
         setHeld(null);
         if (importer.phase === 'running') say([pick([`${(importer.shelved - importer.before).toLocaleString()} down. Keep your shirt on.`, "I'm going as fast as Steam goes."])]);
@@ -661,7 +778,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         sfx.drawer(); // the coin going in
         say([
           hit.which === 'dust'
-            ? pick(["That one's rigged. Highest score wins, and the score is how much you haven't played.", 'Dust Dynasty. Bob says he holds the record. Bob is not on the board.', `It costs a quarter. You've got ${inventory.counted.filter((i) => !i.played).length} games you haven't opened. Go ahead.`])
+            ? pick(["That one's rigged. Highest score wins, and the score is how much you haven't played.", 'Dust Dynasty. Bob says he holds the record. Bob is not on the board.', visit ? `It costs a quarter. ${visit.name} has ${inventory.counted.filter((i) => !i.played).length} games they haven't opened. Go ahead.` : `It costs a quarter. You've got ${inventory.counted.filter((i) => !i.played).length} games you haven't opened. Go ahead.`])
             : pick(['Clean Sweep. Somebody plays their games. Weird.', "The clean one. Nobody plays it. That's kind of the joke.", 'High score is a clean shelf. Good luck.']),
         ]);
         window.setTimeout(() => setPanel(hit.which === 'dust' ? 'arcade-dust' : 'arcade-clean'), prefersReducedMotion() ? 0 : 650);
@@ -739,7 +856,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           const first = late[0];
           say([
             `${first.title}. Checked out ${new Date(first.lastPlayed!).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}. Still not back.`,
-            "No fees. We just think about you. Play one and its slip comes down.",
+            visit ? `No fees. We just think about ${visit.name}.` : "No fees. We just think about you. Play one and its slip comes down.",
           ]);
         }
       } else if (hit.kind === 'openbox') {
@@ -794,7 +911,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         ]);
       }
     },
-    [inventory, say, sales, poke, closedUp, stage, importer.phase, importer.shelved, importer.before, unpack],
+    [inventory, say, sales, poke, closedUp, stage, importer.phase, importer.shelved, importer.before, unpack, visit, visitHit],
   );
 
 
@@ -850,6 +967,34 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     setHeld({ item, via });
   }, []);
 
+  // a visit: SAM names one of their sealed games for you to tell them about (players' favourites first, no repeats)
+  const pickedForThem = useRef(new Set<number>());
+  const pickForThem = useCallback(() => {
+    if (!visit) return;
+    const pool = hiddenGems(inventory, 12).filter((i) => !i.played);
+    const fresh = pool.filter((i) => !pickedForThem.current.has(i.appId));
+    if (!fresh.length) pickedForThem.current.clear();
+    const choice = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length || pool.length))];
+    setPanel('none');
+    setWish(null);
+    if (!choice) {
+      say([`${visit.name} has played everything. I'm as surprised as you are.`]);
+      return;
+    }
+    pickedForThem.current.add(choice.appId);
+    api.current?.react(pick(['cocky', 'nod-sarcastic', 'acknowledge'] as const));
+    say([pick([`${choice.title}. Still sealed.`, `${choice.title}. Never opened.`, `${choice.title}. Been sitting there a while.`]), pick([`Tell ${visit.name} SAM said so.`, `Tell ${visit.name} I picked it. They'll listen. They won't.`, `If ${visit.name} asks, it was your idea.`])]);
+    setHeld({ item: choice, via: 'pick' });
+  }, [visit, inventory, say]);
+  const placard = useMemo(() => (visit ? { name: visit.name, number: visit.card?.number ?? null, since: visit.card?.since ?? null } : undefined), [visit]);
+  const onPlacard = useCallback(() => {
+    if (!visit) return;
+    if (membership) {
+      setPanel('card');
+      say([`${visit.name}. Member since ${visit.card?.since ?? 'a while'}.`, "Put it back when you're done."]);
+    } else say([`${visit.name} hasn't picked up their card yet.`]);
+  }, [visit, membership, say]);
+
   const closeHeld = () => {
     setHeld(null);
     api.current?.spotlight(null);
@@ -878,12 +1023,19 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onSignInClose={() => setSignInOpen(false)}
           delivery={stage === 'delivery' ? memberName : null}
           onEntered={onEntered}
+          visitName={visit?.name}
+          onPlace={setWhere}
+          placard={placard}
+          onPlacard={onPlacard}
+          visitorBacklog={visit ? visit.show.backlog : undefined}
+          onPickForThem={visit ? pickForThem : undefined}
           muted={muted}
           onMuted={setMuted}
           onOptions={() => setPanel('options')}
-          onPanel={setPanel}
+          onPanel={(p) => (visit && p === 'terminal' ? pickForThem() : setPanel(p))}
           sales={sales}
           wishlist={wishlist}
+          membership={membership}
           status={status}
           retry={stock.refetch}
         />
@@ -894,6 +1046,14 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       {/* top bar */}
       <div data-hud className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
         <div className="pointer-events-auto flex items-center gap-2">
+          {visit && (
+            <button onClick={visit.onLeave} className="border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
+              {where === 'outside' ? '◀ Their page' : `◀ Leave ${possessive(visit.name)} store`}
+            </button>
+          )}
+          {visit && both > 0 && where !== 'outside' && (
+            <span className="border-2 border-black bg-unplayed-mint px-1.5 py-1 font-pixel text-[8px] leading-none text-black shadow-[2px_2px_0_#000]">YOU BOTH OWN {both.toLocaleString()}</span>
+          )}
           {onClassic && (
             <button onClick={onClassic} className="border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
               {user ? '◀ Classic site' : '◀ Back'}
@@ -935,6 +1095,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         {panel === 'catalog' && (
           <Catalog
             inventory={inventory}
+            checkoutLabel={visit ? 'STEAM PAGE' : undefined}
             onCheckout={(item) => {
               api.current?.lean(null);
               doCheckout(item);
@@ -959,7 +1120,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             onMuted={setMuted}
             arcade={arcade}
             signedIn={!!user || !!fixture}
-            steam={steamLinked && !stage ? { lastSync: sim ? new Date().toISOString() : (profile?.last_sync ?? null), busy: importer.phase === 'running', onSync: sync } : undefined}
+            steam={steamLinked && !stage && !guest ? { lastSync: sim ? new Date().toISOString() : (profile?.last_sync ?? null), busy: importer.phase === 'running', onSync: sync } : undefined}
             onSignIn={() => {
               setPanel('none');
               setSignInOpen(true);
@@ -1079,7 +1240,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             onPick={(item) => {
               setPanel('none');
               setHeld({ item, via: 'shelf' });
-              say([`(intercom, faintly) ${item.title}. You found it in the sky?`, item.played ? '(intercom, faintly) You played that one. It still counts as a star.' : '(intercom, faintly) Still sealed. Even up there.']);
+              say([`(intercom, faintly) ${item.title}. You found it in the sky?`, item.played ? `(intercom, faintly) ${visit ? `${visit.name} played` : 'You played'} that one. It still counts as a star.` : '(intercom, faintly) Still sealed. Even up there.']);
             }}
           />
         )}
@@ -1209,6 +1370,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             onCheckout={doCheckout}
             onClose={closeHeld}
             onShowMe={mode === 'game' && held.via !== 'shelf' && !held.item.hidden ? showMe : undefined}
+            guest={visit ? { playtime: visit.show.playtime, worth: visit.show.worth, mine: visit.mine ? (visit.mine.get(held.item.appId) ?? null) : undefined } : undefined}
           />
         )}
       </div>
@@ -1240,8 +1402,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 }
 
 /** What the cursor (or the controller's reticle) is over, for the label at the top of the screen. */
-const hitLabel = (h: InteriorHit): string | null =>
-  h?.kind === 'item' ? h.item.title : h?.kind === 'wish' ? h.wish.title : h?.kind === 'wishlist' ? 'The list' : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? 'Your membership card' : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'tv' ? 'Watch trailers' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : h?.kind === 'lib-book' ? h.label : h?.kind === 'lib-sam' ? 'SAM' : h?.kind === 'lib-directory' ? 'Directory' : null;
+const hitLabel = (h: InteriorHit, guestName?: string): string | null =>
+  h?.kind === 'item' ? h.item.title : h?.kind === 'wish' ? h.wish.title : h?.kind === 'wishlist' ? 'The list' : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? (guestName ? `${possessive(guestName)} card` : 'Your membership card') : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'tv' ? 'Watch trailers' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : h?.kind === 'lib-book' ? h.label : h?.kind === 'lib-sam' ? 'SAM' : h?.kind === 'lib-directory' ? 'Directory' : null;
 
 /** The middle of the screen (the reticle), in the pointer's -1..1 coordinates. */
 const CENTRE = new THREE.Vector2(0, 0);
@@ -1269,6 +1431,7 @@ function GameCanvas({
   onPanel,
   sales,
   wishlist,
+  membership,
   status,
   retry,
   highScores,
@@ -1284,7 +1447,24 @@ function GameCanvas({
   onOptions,
   delivery,
   onEntered,
+  visitName,
+  onPlace,
+  placard,
+  onPlacard,
+  visitorBacklog,
+  onPickForThem,
 }: {
+  /** A visit: THIS LOCATION on the pillar outside, and what clicking it does. */
+  placard?: { name: string; number: string | null; since: string | null };
+  onPlacard?: () => void;
+  /** A visit: whether their Backlog rooms are open (the interior's visitor signs). */
+  visitorBacklog?: boolean;
+  /** A visit: PICK ONE FOR THEM, where PICK FOR ME would be. */
+  onPickForThem?: () => void;
+  /** Someone else's store: whose (the storefront's words, the card's label, no PICK FOR ME). */
+  visitName?: string;
+  /** Tells the top bar whether you're on the sidewalk or inside. */
+  onPlace?: (p: Place) => void;
   /** A new member's delivery inside the door (the name on the shipping label), until it's unpacked. */
   delivery: string | null;
   /** Walked in: a new member's visit has its own greeting (true when it said something). */
@@ -1315,6 +1495,8 @@ function GameCanvas({
   onPanel: (p: Panel) => void;
   sales: StoreSales;
   wishlist: StoreWishlist;
+  /** The member's card, for the stand on the counter. */
+  membership: Membership | null;
   status: string;
   retry: () => void;
 }) {
@@ -1322,6 +1504,7 @@ function GameCanvas({
   const rendererRef = useRef<PixelRenderer | null>(null);
   const exteriorRef = useRef<ExteriorStage | null>(null);
   const [place, setPlace] = useState<Place>(startInside ? 'entering' : 'outside');
+  useEffect(() => onPlace?.(place), [place, onPlace]);
   const [fade, setFade] = useState(false);
   const [blink, setBlink] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
@@ -1375,8 +1558,8 @@ function GameCanvas({
     };
   }, [place]);
   const deals = useMemo(() => sales.items.map((d) => ({ item: d.item, discountPercent: d.sale.discountPercent })), [sales]);
-  const latest = useRef({ onSay, onHit, inputBlocked, deals, wishlist, highScores, onEntered });
-  latest.current = { onSay, onHit, inputBlocked, deals, wishlist, highScores, onEntered };
+  const latest = useRef({ onSay, onHit, inputBlocked, deals, wishlist, membership, highScores, onEntered });
+  latest.current = { onSay, onHit, inputBlocked, deals, wishlist, membership, highScores, onEntered };
   const builtTotal = useRef<number | null>(null);
   useEffect(() => apiRef.current?.setHighScores(highScores), [highScores, apiRef]);
   useEffect(() => apiRef.current?.setStats(libraryStats), [libraryStats, apiRef]);
@@ -1388,7 +1571,7 @@ function GameCanvas({
     const r = new PixelRenderer(canvas);
     rendererRef.current = r;
     if (!startInside) {
-      const ext = buildExterior({ phase, onEntered: () => setFade(true) });
+      const ext = buildExterior({ phase, onEntered: () => setFade(true), placard });
       exteriorRef.current = ext;
       r.setStage(ext);
     }
@@ -1433,6 +1616,7 @@ function GameCanvas({
       overdue: overdue(inventory),
       openBox: openBox(inventory),
       delivery: delivery ? { shipTo: delivery } : undefined,
+      visitor: visitorBacklog === undefined ? undefined : { backlog: visitorBacklog },
       onSay: (l) => latest.current.onSay(l),
       onView: (v) => setView(v),
       onArea: (a) => setArea(a),
@@ -1443,6 +1627,7 @@ function GameCanvas({
     });
     exteriorRef.current = null;
     apiRef.current = interior;
+    interior.setMembership(latest.current.membership);
     setArea('floor'); // a rebuilt store starts you on the sales floor
     interior.setHighScores(latest.current.highScores);
     r.setStage(interior);
@@ -1474,6 +1659,11 @@ function GameCanvas({
   useEffect(() => {
     apiRef.current?.setWishlist(wishlist);
   }, [wishlist, apiRef]);
+
+  // the member's card on the counter: their own, drawn in place (no rebuild)
+  useEffect(() => {
+    apiRef.current?.setMembership(membership);
+  }, [membership, apiRef]);
 
   // walking: keys go to the interior when nothing is typing
   useEffect(() => {
@@ -1564,7 +1754,7 @@ function GameCanvas({
     if (!keyAim || place !== 'inside') return;
     const id = window.setInterval(() => {
       const api = apiRef.current;
-      if (api) setHover(hitLabel(hitNear(api, CENTRE)));
+      if (api) setHover(hitLabel(hitNear(api, CENTRE), visitName));
     }, 120);
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1587,8 +1777,11 @@ function GameCanvas({
     let label: string | null = null;
     if (place === 'inside' && apiRef.current) {
       const h = hitNear(apiRef.current, ndc(e));
-      label = hitLabel(h);
-    } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
+      label = hitLabel(h, visitName);
+    } else if (place === 'outside') {
+      const h = exteriorRef.current?.hit(ndc(e));
+      label = h === 'placard' && visitName ? `${possessive(visitName)} card` : h ? 'Go inside' : null;
+    }
     setHover(label);
   };
   const onPointerDown = (e: React.PointerEvent) => {
@@ -1601,7 +1794,9 @@ function GameCanvas({
     drag.current = null;
     if (!d || d.moved > 6) return;
     if (place === 'outside') {
-      if (exteriorRef.current?.hit(ndc(e))) enter();
+      const h = exteriorRef.current?.hit(ndc(e));
+      if (h === 'placard') onPlacard?.();
+      else if (h) enter();
     } else if (place === 'inside' && apiRef.current) {
       latest.current.onHit(hitNear(apiRef.current, ndc(e)));
     }
@@ -1618,8 +1813,8 @@ function GameCanvas({
   // panel open, the d-pad moves between its buttons and A presses one (the kiosk gets arrow keys).
   // On the storefront A goes in and Y signs up. The loop only runs while a pad is plugged in.
   const [padOn, setPadOn] = useState(false);
-  const padCtx = useRef({ place, overlay, closed, view, area, padOn, signedIn, signInOpen, enter: () => {}, signIn: () => {}, closeSignIn: () => {} });
-  padCtx.current = { place, overlay, closed, view, area, padOn, signedIn, signInOpen, enter: () => enter(), signIn: onSignIn, closeSignIn: onSignInClose };
+  const padCtx = useRef({ place, overlay, closed, view, area, padOn, signedIn, signInOpen, visitName, enter: () => {}, signIn: () => {}, closeSignIn: () => {} });
+  padCtx.current = { place, overlay, closed, view, area, padOn, signedIn, signInOpen, visitName, enter: () => enter(), signIn: onSignIn, closeSignIn: onSignInClose };
   // LB / RB through the back-of-house stops (not the doors out: a shoulder button shouldn't take you to another area).
   // Back to the first stop (where you come in) whenever you change area, so the next press is the next room along
   const backStop = useRef(0);
@@ -1729,7 +1924,7 @@ function GameCanvas({
       // the label for whatever the reticle is on
       if (c.padOn && now - hoverAt > 100) {
         hoverAt = now;
-        setHover(hitLabel(hitNear(api, centre)));
+        setHover(hitLabel(hitNear(api, centre), padCtx.current.visitName));
       }
     };
     const wake = () => {
@@ -1836,7 +2031,13 @@ function GameCanvas({
                 Try again
               </button>
             </>
-          ) : signedIn ? (
+          ) : signedIn || visitName ? (
+            <>
+            {visitName && !signedIn && (
+              <button onClick={onSignIn} className="border-2 border-black bg-unplayed-amber px-4 py-1 font-vt text-2xl uppercase leading-none text-black shadow-[4px_4px_0_#000] hover:bg-[#f6f3ea]">
+                ★ Become a member
+              </button>
+            )}
             <button
               onClick={enter}
               disabled={!ready}
@@ -1844,6 +2045,10 @@ function GameCanvas({
             >
               {ready ? '▶ Go inside' : 'Stocking shelves…'}
             </button>
+            {visitName && (
+              <p className="border-2 border-black bg-[#1b1c22] px-2 py-0.5 text-center font-mono text-[11px] uppercase text-[#f6f3ea]">{possessive(visitName)} store · their card's on the pillar by the door · nothing you do in here changes it</p>
+            )}
+            </>
           ) : (
             // the front door for visitors: sign up, or look around with sample stock first
             <>
@@ -1864,11 +2069,11 @@ function GameCanvas({
           )}
           {padOn && status !== 'error' && (
             <p className="border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-[11px] uppercase text-[#f6f3ea]">
-              Controller ready · A {signedIn ? 'go inside' : 'look around'}
+              Controller ready · A {signedIn || visitName ? 'go inside' : 'look around'}
               {!signedIn && ' · Y become a member'} · Start options
             </p>
           )}
-          {onClassic && signedIn && (
+          {onClassic && signedIn && !visitName && (
             <button onClick={onClassic} className="pointer-events-auto font-mono text-xs uppercase text-white/80 underline decoration-dotted underline-offset-4 hover:text-unplayed-mint">
               or use the classic site
             </button>
@@ -1908,8 +2113,8 @@ function GameCanvas({
             <button onClick={() => onPanel('ask')} className="border-2 border-black bg-unplayed-pink px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
               Ask SAM
             </button>
-            <button onClick={() => onPanel('terminal')} className="border-2 border-black bg-unplayed-mint px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
-              Pick for me
+            <button onClick={() => (onPickForThem ? onPickForThem() : onPanel('terminal'))} className="border-2 border-black bg-unplayed-mint px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
+              {onPickForThem ? 'Pick one for them' : 'Pick for me'}
             </button>
           </div>
         </div>
