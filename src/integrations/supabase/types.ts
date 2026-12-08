@@ -1036,11 +1036,11 @@ export type Database = {
           steam_avatar: string | null
           steam_id: string
           steam_name: string
-          store_visited_at: string | null
           store_show_backlog: boolean
           store_show_playtime: boolean
           store_show_wishlist: boolean
           store_show_worth: boolean
+          store_visited_at: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -1070,11 +1070,11 @@ export type Database = {
           steam_avatar?: string | null
           steam_id: string
           steam_name: string
-          store_visited_at?: string | null
           store_show_backlog?: boolean
           store_show_playtime?: boolean
           store_show_wishlist?: boolean
           store_show_worth?: boolean
+          store_visited_at?: string | null
           updated_at?: string
         }
         Update: {
@@ -1103,11 +1103,11 @@ export type Database = {
           steam_avatar?: string | null
           steam_id?: string
           steam_name?: string
-          store_visited_at?: string | null
           store_show_backlog?: boolean
           store_show_playtime?: boolean
           store_show_wishlist?: boolean
           store_show_worth?: boolean
+          store_visited_at?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -1279,10 +1279,6 @@ export type Database = {
         }
         Returns: Json
       }
-      get_visitor_store: {
-        Args: { p_member: string }
-        Returns: Json
-      }
       get_floor_shelf: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1357,6 +1353,7 @@ export type Database = {
         Returns: Json
       }
       get_user_library_stats: { Args: { p_user_id: string }; Returns: Json }
+      get_visitor_store: { Args: { p_member: string }; Returns: Json }
       has_role: {
         Args: {
           check_role: Database["public"]["Enums"]["app_role"]

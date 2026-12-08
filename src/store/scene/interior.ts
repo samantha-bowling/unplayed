@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { FortuneStep } from './backlogToys';
 import { walkStep, type WalkInput } from '../engine/walk';
-import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
+import { disposeScene, HI_RES_LAYER, hiResUniforms, type Stage } from '../engine/pixelRenderer';
+import { drawCard as drawCardArt, H as CARD_H, SIGNATURE_FONT, W as CARD_W } from '../ui/cardArt';
+import type { Membership } from '../lib/membership';
 import { canvasTexture, coverTexture, fittedLabelTexture, hex, labelTexture, px } from '../engine/textures';
 import {
   aisleSignTexture,
@@ -30,6 +32,7 @@ import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
 import { createTrailerPlayer, trailerCount, trailersFor } from '../engine/trailers';
 import { createBackroom, type BackArea } from './backroom';
+import type { LibraryControls } from './greatLibrary';
 import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
 import { gradeCardTexture } from '../engine/gradeCard';
 import { sfx } from '../engine/sfx';
@@ -86,6 +89,10 @@ export type InteriorHit =
   | { kind: 'telescope' }
   // ...and its planetarium's EXIT, which lets you out at the front of the store
   | { kind: 'front-exit' }
+  // the Great Unplayed Library: a spine (its shelf place), SAM at the desk, the directory board
+  | { kind: 'lib-book'; pos: number; label: string }
+  | { kind: 'lib-sam' }
+  | { kind: 'lib-directory' }
   // the break room's pizza box: open it and lean over it (the store shows the pie chart)
   | { kind: 'pizza' }
   /** A new member's first delivery: their Steam library on a pallet inside the door. */
@@ -124,6 +131,11 @@ export interface InteriorOptions {
   onArea?: (area: 'floor' | BackArea) => void;
   /** A new member's Steam library, still on the pallet: the shipping label's name. */
   delivery?: { shipTo: string };
+  /**
+   * Someone else's store (a visit): the bargain bin is roped off, the WISHLISTS rack is on hold, and with
+   * `backlog` off the EMPLOYEES ONLY door says STAFF ONLY TODAY.
+   */
+  visitor?: { backlog: boolean };
 }
 
 export interface InteriorStage extends Stage {
@@ -145,10 +157,14 @@ export interface InteriorStage extends Stage {
   setBargains(deals: Array<{ item: StoreItem; discountPercent: number }>): void;
   /** Restock the WISHLISTS rack and the COMING SOON wall in place. */
   setWishlist(list: StoreWishlist): void;
+  /** The member's card, shown in the stand on the counter (null: keep the blank one). */
+  setMembership(m: Membership | null): void;
   /** You're carrying a box (one of yours, or one off the wishlist rack): the security towers notice. */
   setCarrying(on: boolean): void;
   /** Play an easter egg's in-world bit (a flicker, a sway, a channel change). */
   poke(egg: EggId): PokeResult;
+  /** The Great Unplayed Library's controls while you're in the Backlog (null elsewhere). */
+  library(): LibraryControls | null;
   /** Back of house: blink to one of the area's stops (BACK_STOPS). */
   jumpBack(stop: string): void;
   /** The high score tables the two cabinets show between plays (DUST DYNASTY's, and CLEAN SWEEP's when there is one). */
@@ -1544,34 +1560,94 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     scene.add(model);
     egg(model, 'corner-tv');
   });
-  // a folded tent card on the counter: BECOME A MEMBER, with the card on it (opens your membership card)
-  const tentTex = canvasTexture(64, 44, (g, w, h) => {
-    px(g, '#f6f3ea', 0, 0, w, h);
-    px(g, '#1b1430', 0, 0, w, 12);
+  // ---- the member's own card on the counter, customer side, in a little clear stand (opens your membership
+  // card). Drawn by the same cardArt as the card view, at full screen resolution so its name and photo read
+  // (setMembership); until the membership's in, the stand holds a blank card in the house colours.
+  const cardCanvas = document.createElement('canvas');
+  cardCanvas.width = CARD_W;
+  cardCanvas.height = CARD_H;
+  const cardTex = new THREE.CanvasTexture(cardCanvas);
+  cardTex.colorSpace = THREE.SRGBColorSpace;
+  cardTex.anisotropy = 4;
+  {
+    const g = cardCanvas.getContext('2d')!;
+    g.fillStyle = '#1b1430';
+    g.fillRect(0, 0, CARD_W, CARD_H);
     g.fillStyle = '#a3f7bf';
-    g.font = 'bold 8px monospace';
-    g.textAlign = 'center';
-    g.fillText('MEMBERS', w / 2, 9);
-    // a little card
-    px(g, '#1b1430', 14, 16, 36, 22);
-    px(g, '#ef5dff', 40, 16, 4, 22);
-    px(g, '#ffd866', 45, 16, 3, 22);
-    px(g, '#a3f7bf', 18, 20, 16, 3);
-    px(g, '#f6f3ea', 18, 31, 20, 2);
-  });
-  const tentM = lam(0xffffff, { map: tentTex, side: THREE.DoubleSide });
-  const tent = new THREE.Group();
-  [-1, 1].forEach((sgn) => {
-    const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.14), tentM);
-    leaf.position.set(sgn * 0.022, 0.065, 0);
-    leaf.rotation.set(0, sgn > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
-    leaf.rotation.z = sgn * 0.32;
-    tent.add(leaf);
-  });
+    g.font = '52px VT323, monospace';
+    g.fillText('UNPLAYED', 34, 70);
+  }
+  const cardMat = new THREE.MeshBasicMaterial({ map: cardTex, toneMapped: false });
+  // drawn after the low-res pass: hidden wherever the scene is in front of it, and its rounded corners cut
+  const uCorner = { value: new THREE.Vector2(22 / (CARD_W / 2), 22 / (CARD_H / 2)) };
+  cardMat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, hiResUniforms, { uCorner });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vCardUv;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCardUv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vCardUv;\nuniform sampler2D uSceneDepth;\nuniform vec2 uScreen;\nuniform vec2 uCorner;')
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+if (gl_FragCoord.z > texture2D(uSceneDepth, gl_FragCoord.xy / uScreen).r + 0.00002) discard;
+vec2 k = (abs(vCardUv - 0.5) * 2.0 - (1.0 - uCorner)) / uCorner;
+if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
+      );
+  };
+  cardMat.customProgramCacheKey = () => 'counter-card';
+  const tent = new THREE.Group(); // the stand and its card (the counter's click target keeps the old name)
+  const CW = 0.15;
+  const CH = (CW * CARD_H) / CARD_W;
+  const memberCard = new THREE.Mesh(new THREE.PlaneGeometry(CW, CH), cardMat);
+  memberCard.position.set(0, 0.012 + CH / 2 * Math.cos(0.26), -Math.sin(0.26) * CH / 2);
+  memberCard.rotation.x = -0.26; // leaning back in the stand
+  memberCard.layers.set(HI_RES_LAYER);
+  tent.add(memberCard);
+  // a stand-in for the same card in the low-res pass, so it has depth there (and shows if the hi-res pass is off)
+  const cardBack = new THREE.Mesh(new THREE.PlaneGeometry(CW, CH), lam(0x1b1430, { side: THREE.DoubleSide }));
+  cardBack.position.copy(memberCard.position).add(new THREE.Vector3(0, 0.0012 * Math.sin(0.26), -0.0012 * Math.cos(0.26)));
+  cardBack.rotation.x = -0.26;
+  tent.add(cardBack);
+  // the clear acrylic stand: a foot and a lip the card rests in
+  const acrylic = lam(0xd8eef0, { transparent: true, opacity: 0.45 });
+  tent.add(box(CW + 0.02, 0.006, 0.06, acrylic, 0, 0.003, -0.012));
+  tent.add(box(CW + 0.02, 0.014, 0.004, acrylic, 0, 0.01, 0.012));
   tent.position.set(3.66, 1.11, -3.3); // customer side of the counter, just up from the POS
-  tent.rotation.y = 0.35;
+  tent.rotation.y = 0.35 - Math.PI / 2; // facing the customer
   scene.add(tent);
   clickables.push({ obj: tent, hit: { kind: 'card' } });
+  let cardPhotoUrl: string | null | undefined;
+  let cardPhoto: HTMLImageElement | null = null;
+  let cardMember: Membership | null = null;
+  const drawMemberCard = () => {
+    if (!cardMember || !alive) return;
+    drawCardArt(cardCanvas.getContext('2d')!, cardMember, 'front', cardPhoto);
+    cardTex.needsUpdate = true;
+  };
+  const setMembership = (m: Membership | null) => {
+    cardMember = m;
+    if (!m) return;
+    if (m.photoUrl !== cardPhotoUrl) {
+      cardPhotoUrl = m.photoUrl;
+      cardPhoto = null;
+      if (m.photoUrl) {
+        // Steam's image servers send CORS headers, so the avatar can go on the canvas (as in the card view)
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          if (cardPhotoUrl !== m.photoUrl) return;
+          cardPhoto = img;
+          drawMemberCard();
+        };
+        img.src = m.photoUrl;
+      }
+    }
+    drawMemberCard();
+    // the card's fonts: redraw once they're in (a canvas doesn't ask for them itself)
+    document.fonts?.ready.then(drawMemberCard);
+    document.fonts?.load(`30px ${SIGNATURE_FONT}`).then(drawMemberCard, () => undefined);
+  };
 
   // ---- a new member's delivery: their library, boxed on a pallet just inside the door. The cartons
   // come off as the import lands (setDelivery); the shelves fill in one go when it's done.
@@ -1897,16 +1973,22 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       boardTex.needsUpdate = true;
     });
   });
-  // security camera on the header above the front windows, in the right-hand corner, watching the POS.
-  // Sam's model: lens toward -x, wall plate facing +x (the cable hangs off the back). The plate goes flat-ish
-  // on the header (inner face z = 0, above the glass at WIN.y1); the body is swung ~20deg toward the register.
-  const CAM = { x: 4.25, y: WIN.y1 + 0.05, h: 0.27, plate: 0.17 * (0.27 / 0.36) }; // on the header just inside the right gate (x 4.52..5.88), not perched on it; plate: origin-to-plate distance at this scale
-  const POS_AT = { x: 3.95, z: -3.95 };
-  const camYaw = Math.atan2(POS_AT.z - -0.2, CAM.x - POS_AT.x); // model +x (plate) -> (cos, -sin), lens -> (-cos, sin)
+  // security camera up in the front right-hand corner, on a little corner bracket over the stowed security
+  // gate, looking out across the floor. Sam's model: lens toward -x, wall plate facing +x (the cable hangs off
+  // the back); its plate goes on the bracket's face, which faces into the room along the corner's bisector.
+  // The gate's top is at WIN.y1 (it fills x 4.52..5.88, z -0.08..-0.6), so the camera sits clear above it,
+  // a little smaller than it was on the header (Sam).
+  const CAM = { y: WIN.y1 + 0.06, h: 0.22 };
+  const camPlate = 0.17 * (CAM.h / 0.36); // origin-to-plate distance at this scale
+  const CORNER = { x: W / 2 - 0.1, z: 0 }; // the side wall's and the header's inner faces
+  const BRACKET = 0.2; // a square post set into the corner at 45deg: its face is BRACKET wide, BRACKET / 2 out
+  const camYaw = -Math.PI / 4; // model +x (plate) -> (cos, -sin): into the corner; lens -> out across the floor
   const plateN = { x: Math.cos(camYaw), z: -Math.sin(camYaw) };
-  const camAt: [number, number] = [CAM.x - plateN.x * (CAM.plate - 0.01), -0.01 - plateN.z * (CAM.plate - 0.01)];
-  const camBox = box(0.3, 0.22, 0.34, lam(0x2a2a2a), CAM.x, CAM.y + 0.22, -0.2);
-  const camLens = add(new THREE.PlaneGeometry(0.2, 0.15), glow(0x5f7a73), CAM.x, CAM.y + 0.22, -0.375, Math.PI);
+  const plateAt = { x: CORNER.x - plateN.x * (BRACKET / 2), z: CORNER.z - plateN.z * (BRACKET / 2) };
+  const camAt: [number, number] = [plateAt.x - plateN.x * (camPlate - 0.005), plateAt.z - plateN.z * (camPlate - 0.005)];
+  box(BRACKET, CAM.h + 0.06, BRACKET, lam(0x4a4f55), CORNER.x, CAM.y + (CAM.h + 0.06) / 2 - 0.02, CORNER.z, Math.PI / 4);
+  const camBox = box(0.22, 0.16, 0.25, lam(0x2a2a2a), camAt[0], CAM.y + 0.1, camAt[1], camYaw);
+  const camLens = add(new THREE.PlaneGeometry(0.14, 0.1), glow(0x5f7a73), camAt[0] - plateN.x * 0.13, CAM.y + 0.1, camAt[1] - plateN.z * 0.13, camYaw - Math.PI / 2);
   loadProp(PROP_URL.camera, { place: { at: camAt, height: CAM.h, y: CAM.y, rotateY: camYaw } }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
@@ -1952,6 +2034,20 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // sign on a post at the back of the bin, so it doesn't hide the boxes
   box(0.05, 0.75, 0.05, lam(0x3b3848), BIN.x, 0.95, BIN.z - 0.38);
   const binSign = sign('BARGAIN BIN', 1.1, 0.22, '#ffd866', '#d7392f', BIN.x, 1.38, BIN.z - 0.34, 0, 18);
+  // a visit: two brass posts and a red rope across the front, INVENTORY DAY hanging off it
+  if (opts.visitor) {
+    const brass = lam(0xc9a24a);
+    const ropeZ = BIN.z + 0.62;
+    [-0.72, 0.72].forEach((dx) => {
+      add(new THREE.CylinderGeometry(0.025, 0.025, 0.86, 10), brass, BIN.x + dx, 0.43, ropeZ);
+      add(new THREE.CylinderGeometry(0.1, 0.12, 0.03, 14), brass, BIN.x + dx, 0.015, ropeZ);
+      add(new THREE.SphereGeometry(0.04, 10, 8), brass, BIN.x + dx, 0.88, ropeZ);
+    });
+    const rope = add(new THREE.CylinderGeometry(0.018, 0.018, 1.44, 8), lam(0xb0242a), BIN.x, 0.8, ropeZ);
+    rope.rotation.z = Math.PI / 2;
+    sign('INVENTORY DAY', 0.5, 0.14, '#f6f3ea', '#b0242a', BIN.x, 0.68, ropeZ + 0.02, 0, 12);
+    block(BIN.x, ropeZ, 1.5, 0.12);
+  }
   const binColors = [lam(0x8a8794), lam(0x9a8f7a), lam(0x7d8a8a)];
   const binRnd = seeded(inventory.owned + 5);
   const clearBin = () => {
@@ -2195,6 +2291,12 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       });
   };
   setWishlist(opts.wishlist ?? { out: [], soon: [], total: 0, available: false });
+  // a visit: the rack's on hold (a tag across the front shelves), and the clipboard says so too
+  if (opts.visitor) {
+    sign('HOLD FOR STAFF', 0.9, 0.2, '#ffd866', '#0b0c0b', OH.x - 0.18, 1.18, OH.z, -Math.PI / 2, 16);
+    const hold = box(0.02, 0.5, 1.16, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), OH.x - 0.16, 1.0, OH.z);
+    clickables.push({ obj: hold, hit: { kind: 'wishlist' } });
+  }
   // the returns drop by the door: Sam's box (it says RETURN on it), the code-built one stands in until it loads
   const dropParts = [
     box(0.8, 0.95, 0.45, lam(0x5a5f6b), -1.9, 0.48, -0.4),
@@ -2303,6 +2405,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   stockDoor.attach(sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.15, 0, 16));
   // Sam's door model (its own EMPLOYEES ONLY sign printed on); the code slab stays as the click target
   const ourSign = stockDoor.children[0];
+  // a visit with the Backlog switched off: taped on below, and it stays put whichever door is showing
+  if (opts.visitor && !opts.visitor.backlog) stockDoor.attach(sign('STAFF ONLY TODAY', 0.7, 0.16, '#d7392f', '#f6f3ea', 4.3, 1.32, -D + 0.165, 0, 14));
   loadProp(`${import.meta.env.BASE_URL}models/props/door-employee.glb`, { fit: { min: [0, 0, -0.045], max: [1.0, 2.1, 0.045] } }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
@@ -2522,6 +2626,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
 
   type Ask = { slot: Slot; kind: 'near' | 'far'; path?: THREE.Vector3[]; seg: number; u: number; done: boolean; follow: boolean; wait?: number };
   let ask: Ask | null = null;
+  // how far you stood from the lit box once SAM was done steering (or you took over); null until then
+  let askReach: number | null = null;
 
   let samYaw = SAM_FACING;
   // ---- SAM's rounds: every minute or two she leaves the counter, does one small thing somewhere
@@ -2787,6 +2893,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     settleLook();
     zoomT = 1;
     light(slot);
+    askReach = null;
     opts.onView?.('ask');
     // Near = the aisle facing the counter, close to the front: SAM can just point.
     if (Math.abs(slot.aisleX - 2.4) < 0.01 && slot.pos.z > Z0 - 2.2) {
@@ -2810,9 +2917,20 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     return 'far';
   };
 
+  // the game SAM walked you to stops glowing once you're done with it: put back, or left behind
+  const dropAsk = () => {
+    if (!ask) return;
+    ask = null;
+    askReach = null;
+    clerk.pointAt(null);
+    unlight();
+  };
+
   const spotlight = (item: StoreItem | null) => {
     if (!item) {
-      if (!ask) unlight();
+      // putting a box back clears the glow, including one SAM led you to (it used to stay lit)
+      if (ask) dropAsk();
+      else unlight();
       return;
     }
     const slot = slots.get(item.appId);
@@ -2880,6 +2998,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     react: (clip: ClerkClip) => clerk.react(clip),
     setBargains,
     setWishlist,
+    setMembership,
     setCarrying(on: boolean) {
       carrying = on;
     },
@@ -2930,6 +3049,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     jumpBack(stop: string) {
       backroom.jump(stop);
     },
+    library: () => backroom.library(),
     poke(id: EggId): PokeResult {
       if (id === 'bob') return backroom.pokeBob();
       const obj = eggs.get(id);
@@ -3056,6 +3176,16 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
           settleLook();
         }
       }
+      // walked off (or took over mid-walk and went elsewhere): the lit box and its marker go out. Measured
+      // from where you stood once SAM stopped steering, so the near case (pointing from the counter) stays lit
+      if (ask && hl.visible) {
+        const settled = !ask.follow || (ask.done && !(ask.wait !== undefined && ask.wait > 0) && pos.distanceToSquared(tPos) < 0.04);
+        if (settled) {
+          const d = Math.hypot(pos.x - featuredPos.x, pos.z - featuredPos.z);
+          if (askReach === null) askReach = d;
+          else if (d > Math.max(askReach, 1.5) + LEAVE_LIT) dropAsk();
+        }
+      }
       if (hl.visible) {
         const pulse = 0.5 + 0.5 * Math.sin(t * 6);
         (hl.material as THREE.MeshBasicMaterial).opacity = 0.25 + pulse * 0.35;
@@ -3128,6 +3258,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     },
   };
 }
+
+/** How much further (m) than where you ended up you can wander from a game SAM walked you to before it stops glowing. */
+const LEAVE_LIT = 1.5;
 
 /** Invented posters for empty walls (no real game art). */
 function inventedPosters(): THREE.CanvasTexture[] {

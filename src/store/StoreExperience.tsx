@@ -14,7 +14,7 @@ import { checkout } from './lib/checkout';
 import { hiddenGems } from './lib/picker';
 import { useLeaderboardData } from '@/hooks/use-leaderboard-data';
 import { dustGrade } from './lib/dustGrade';
-import { buildMembership } from './lib/membership';
+import { buildMembership, type Membership } from './lib/membership';
 import { MembershipCard } from './ui/MembershipCard';
 import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
@@ -38,7 +38,9 @@ import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
 import { Catalog } from './ui/Catalog';
 import { prefersReducedMotion } from './engine/timeOfDay';
 import { SpeechBubble } from './ui/SpeechBubble';
+import { LibraryCard, LibraryDirectory, LibraryTalk } from './ui/LibraryDesk';
 import { GalaxyView } from './ui/GalaxyView';
+import { padTarget } from './engine/padTarget';
 import { PizzaChart } from './ui/PizzaChart';
 import { FortuneCard } from './ui/FortuneCard';
 import { useCleanScoreBreakdowns } from '@/hooks/use-clean-score-breakdowns';
@@ -114,7 +116,7 @@ const EGG_LABELS: Record<EggId, string> = {
   'shop-bell': 'Bell',
   snacks: 'Snacks',
 };
-type Panel = 'none' | 'wishlist' | 'read' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
+type Panel = 'none' | 'libtalk' | 'libcard' | 'libdir' | 'wishlist' | 'read' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -238,6 +240,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     if (held) api.current?.showOnTv(held.item);
   }, [held]);
   const [panel, setPanel] = useState<Panel>('none');
+  /** The Great Unplayed Library: the book whose card is open, and whether you're standing at it. */
+  const [libCard, setLibCard] = useState<{ pos: number; here: boolean } | null>(null);
   const [speech, setSpeech] = useState<{ lines: string[]; nonce: number; who: Speaker }>({ lines: [], nonce: 0, who: 'sam' });
   const api = useRef<InteriorStage | null>(null);
   const pizzaSeen = useRef(false);
@@ -481,10 +485,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       const shelved = inventory.counted;
       const sealed = shelved.filter((i) => !i.played).length;
       const nth = <T,>(xs: T[]) => xs[(n - 1) % xs.length];
+      // someone else's store: the jokes are about their shelf, not yours
+      const them = visit?.name;
       switch (id) {
         case 'door':
           sfx.bell();
-          say([nth([`Leaving? ${sealed} sealed games say bye.`, "That bell's older than your backlog. Barely.", 'The door works both ways. Theoretically.'])]);
+          say([nth(them ? [`Leaving? ${them}'s ${sealed} sealed games won't notice.`, "Door's that way. Their backlog isn't going anywhere.", 'Wipe your feet on the way out. Habit.'] : [`Leaving? ${sealed} sealed games say bye.`, "That bell's older than your backlog. Barely.", 'The door works both ways. Theoretically.'])]);
           break;
         case 'open-sign':
           sfx.buzz();
@@ -495,7 +501,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           break;
         case 'window':
           sfx.knock();
-          say([nth(["We're open. You're inside. It's fine.", "Don't tap the glass. The games get nervous.", 'Nothing out there you own.'])]);
+          say([nth(them ? ["You're inside someone else's backlog. Enjoy the view.", "Don't tap the glass. Their games get nervous too.", 'Nothing out there they own either.'] : ["We're open. You're inside. It's fine.", "Don't tap the glass. The games get nervous.", 'Nothing out there you own.'])]);
           break;
         case 'ficus':
           sfx.rustle();
@@ -503,14 +509,20 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           break;
         case 'baskets':
           sfx.basket();
-          say([nth(['Take a basket. Fill it with stuff you won\'t play.', `${shelved.length} games. That's ${Math.ceil(shelved.length / 8)} baskets, if you were wondering.`])]);
+          say([nth(them ? ["Baskets are for members. You can hold one. Emotionally.", `${shelved.length} of ${them}'s games. That's ${Math.ceil(shelved.length / 8)} baskets, if you were wondering.`] : ['Take a basket. Fill it with stuff you won\'t play.', `${shelved.length} games. That's ${Math.ceil(shelved.length / 8)} baskets, if you were wondering.`])]);
           break;
         case 'spinner': {
           sfx.whirr();
           const quit = openBox(inventory).length;
           say([
             nth([
-              quit ? `Strategy guides. For the ${quit} you quit inside an hour.` : "Strategy guides. You've never quit anything fast enough to need one.",
+              them
+                ? quit
+                  ? `Strategy guides. For the ${quit} ${them} quit inside an hour.`
+                  : `Strategy guides. ${them} never quit anything fast enough to need one.`
+                : quit
+                  ? `Strategy guides. For the ${quit} you quit inside an hour.`
+                  : "Strategy guides. You've never quit anything fast enough to need one.",
               "It spins. That's the whole feature.",
               "The guides are sealed too. Nobody reads the guide.",
             ]),
@@ -522,7 +534,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           const now = performance.now();
           bellRings.current = [...bellRings.current.filter((at) => now - at < 8000), now];
           const k = bellRings.current.length;
-          if (n === 1) say(["That's for customers. You're a member."]);
+          if (n === 1) say([them ? "That's for customers. You're... a customer. Fine. Hi." : "That's for customers. You're a member."]);
           else if (k === 3) say(['I heard it.']);
           else if (k === 5) {
             api.current?.react('sigh');
@@ -556,7 +568,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           const ch = res && res.channel;
           const lines: Record<string, string> = {
             'NOW SHOWING': 'Leave it on three.',
-            'DUST REPORT': 'Channel four is just about you now.',
+            'DUST REPORT': them ? `Channel four is just about ${them} now.` : 'Channel four is just about you now.',
             SPORTS: "You're losing.",
             WEATHER: 'Dusty, with a chance of you starting something.',
             'NO SIGNAL': 'Thirteen never comes in.',
@@ -566,7 +578,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         }
       }
     },
-    [inventory, say],
+    [inventory, say, visit],
   );
 
   // someone else's store: the personal things are off, and a few spots answer for them. True: handled here.
@@ -602,8 +614,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           } else say([`${name} hasn't picked up their card yet.`, 'It happens. Laminators are slow.']);
           return true;
         case 'bargain':
-          if (visit.show.worth) return false;
           setHeld(null);
+          api.current?.react('shake-annoyed');
           say(["Bargain bin's roped off.", 'Inventory day. Every day, for visitors.']);
           return true;
         case 'clerk': {
@@ -675,7 +687,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setHeld(null);
         api.current?.spotlight(null);
         if (visit) {
-          say([visit.show.wishlist ? "That rack's theirs to fill. Steam hasn't sent the list over." : "That rack's on hold for staff."]);
+          api.current?.react('shake-no');
+          say([pick(["That rack's on hold for staff.", "Wishlists are for members. Their wish is that you don't touch it."])]);
           return;
         }
         setPanel('wishlist');
@@ -766,7 +779,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         sfx.drawer(); // the coin going in
         say([
           hit.which === 'dust'
-            ? pick(["That one's rigged. Highest score wins, and the score is how much you haven't played.", 'Dust Dynasty. Bob says he holds the record. Bob is not on the board.', `It costs a quarter. You've got ${inventory.counted.filter((i) => !i.played).length} games you haven't opened. Go ahead.`])
+            ? pick(["That one's rigged. Highest score wins, and the score is how much you haven't played.", 'Dust Dynasty. Bob says he holds the record. Bob is not on the board.', visit ? `It costs a quarter. ${visit.name} has ${inventory.counted.filter((i) => !i.played).length} games they haven't opened. Go ahead.` : `It costs a quarter. You've got ${inventory.counted.filter((i) => !i.played).length} games you haven't opened. Go ahead.`])
             : pick(['Clean Sweep. Somebody plays their games. Weird.', "The clean one. Nobody plays it. That's kind of the joke.", 'High score is a clean shelf. Good luck.']),
         ]);
         window.setTimeout(() => setPanel(hit.which === 'dust' ? 'arcade-dust' : 'arcade-clean'), prefersReducedMotion() ? 0 : 650);
@@ -794,6 +807,20 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             say(['(intercom, faintly) Oh no. Not Madame Poussière.', '(intercom, faintly) She charged Bob fifty cents once.']);
           }
         }
+      } else if (hit.kind === 'lib-sam' || hit.kind === 'lib-book' || hit.kind === 'lib-directory') {
+        // the Great Unplayed Library: SAM at the desk, a spine off the shelf, the directory board
+        const lib = api.current?.library();
+        if (!lib?.ready) return;
+        setHeld(null);
+        if (hit.kind === 'lib-sam') {
+          lib.talking(true);
+          lib.onWalkAway = () => setPanel((p) => (p === 'libtalk' ? 'none' : p));
+          setPanel('libtalk');
+        } else if (hit.kind === 'lib-book') {
+          lib.glow(hit.pos);
+          setLibCard({ pos: hit.pos, here: false });
+          setPanel('libcard');
+        } else setPanel('libdir');
       } else if (hit.kind === 'telescope') {
         setHeld(null);
         sfx.knock();
@@ -830,7 +857,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           const first = late[0];
           say([
             `${first.title}. Checked out ${new Date(first.lastPlayed!).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}. Still not back.`,
-            "No fees. We just think about you. Play one and its slip comes down.",
+            visit ? `No fees. We just think about ${visit.name}.` : "No fees. We just think about you. Play one and its slip comes down.",
           ]);
         }
       } else if (hit.kind === 'openbox') {
@@ -921,6 +948,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         }
         if (p === 'pizza') api.current?.pizza(false);
         if (p === 'arcade-dust' || p === 'arcade-clean') api.current?.lean(null);
+        if (p === 'libtalk') api.current?.library()?.talking(false);
+        if (p === 'libcard') api.current?.library()?.glow(null);
         return p === 'catalog' ? p : 'none';
       });
       setHeld((h) => {
@@ -938,6 +967,34 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     setWish(null);
     setHeld({ item, via });
   }, []);
+
+  // a visit: SAM names one of their sealed games for you to tell them about (players' favourites first, no repeats)
+  const pickedForThem = useRef(new Set<number>());
+  const pickForThem = useCallback(() => {
+    if (!visit) return;
+    const pool = hiddenGems(inventory, 12).filter((i) => !i.played);
+    const fresh = pool.filter((i) => !pickedForThem.current.has(i.appId));
+    if (!fresh.length) pickedForThem.current.clear();
+    const choice = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length || pool.length))];
+    setPanel('none');
+    setWish(null);
+    if (!choice) {
+      say([`${visit.name} has played everything. I'm as surprised as you are.`]);
+      return;
+    }
+    pickedForThem.current.add(choice.appId);
+    api.current?.react(pick(['cocky', 'nod-sarcastic', 'acknowledge'] as const));
+    say([pick([`${choice.title}. Still sealed.`, `${choice.title}. Never opened.`, `${choice.title}. Been sitting there a while.`]), pick([`Tell ${visit.name} SAM said so.`, `Tell ${visit.name} I picked it. They'll listen. They won't.`, `If ${visit.name} asks, it was your idea.`])]);
+    setHeld({ item: choice, via: 'pick' });
+  }, [visit, inventory, say]);
+  const placard = useMemo(() => (visit ? { name: visit.name, number: visit.card?.number ?? null, since: visit.card?.since ?? null } : undefined), [visit]);
+  const onPlacard = useCallback(() => {
+    if (!visit) return;
+    if (membership) {
+      setPanel('card');
+      say([`${visit.name}. Member since ${visit.card?.since ?? 'a while'}.`, "Put it back when you're done."]);
+    } else say([`${visit.name} hasn't picked up their card yet.`]);
+  }, [visit, membership, say]);
 
   const closeHeld = () => {
     setHeld(null);
@@ -969,12 +1026,17 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onEntered={onEntered}
           visitName={visit?.name}
           onPlace={setWhere}
+          placard={placard}
+          onPlacard={onPlacard}
+          visitorBacklog={visit ? visit.show.backlog : undefined}
+          onPickForThem={visit ? pickForThem : undefined}
           muted={muted}
           onMuted={setMuted}
           onOptions={() => setPanel('options')}
-          onPanel={(p) => setPanel(visit && p === 'terminal' ? 'none' : p)}
+          onPanel={(p) => (visit && p === 'terminal' ? pickForThem() : setPanel(p))}
           sales={sales}
           wishlist={wishlist}
+          membership={membership}
           status={status}
           retry={stock.refetch}
         />
@@ -1135,6 +1197,43 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             onClose={() => setPanel('none')}
           />
         )}
+        {panel === 'libcard' && libCard && api.current?.library() && (
+          <LibraryCard
+            lib={api.current.library()!}
+            pos={libCard.pos}
+            here={libCard.here}
+            onClose={() => {
+              api.current?.library()?.glow(null);
+              setPanel('none');
+            }}
+            onWalk={() => {
+              setPanel('none');
+              api.current?.library()?.walkTo(libCard.pos, () => {
+                setLibCard({ pos: libCard.pos, here: true });
+                setPanel('libcard');
+              });
+            }}
+            onFetch={() => {
+              setPanel('none');
+              api.current?.library()?.fetch(libCard.pos, () => {
+                setLibCard({ pos: libCard.pos, here: true });
+                setPanel('libcard');
+              });
+            }}
+          />
+        )}
+        {panel === 'libdir' && api.current?.library() && (
+          <LibraryDirectory
+            lib={api.current.library()!}
+            onClose={() => setPanel('none')}
+            onGo={(pos, name) => {
+              setPanel('none');
+              const lib = api.current?.library();
+              lib?.glow(pos);
+              lib?.walkTo(pos, () => say([`The start of ${name}. Everything after this, A to Z.`]));
+            }}
+          />
+        )}
         {panel === 'galaxy' && (
           <GalaxyView
             inventory={inventory}
@@ -1142,7 +1241,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             onPick={(item) => {
               setPanel('none');
               setHeld({ item, via: 'shelf' });
-              say([`(intercom, faintly) ${item.title}. You found it in the sky?`, item.played ? '(intercom, faintly) You played that one. It still counts as a star.' : '(intercom, faintly) Still sealed. Even up there.']);
+              say([`(intercom, faintly) ${item.title}. You found it in the sky?`, item.played ? `(intercom, faintly) ${visit ? `${visit.name} played` : 'You played'} that one. It still counts as a star.` : '(intercom, faintly) Still sealed. Even up there.']);
             }}
           />
         )}
@@ -1281,7 +1380,23 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
       {/* SAM */}
       <div className="pointer-events-none fixed bottom-32 left-3 sm:bottom-16 sm:left-6">
-        <SpeechBubble lines={speech.lines} nonce={speech.nonce} who={speech.who} />
+        {panel === 'libtalk' && api.current?.library() ? (
+          <LibraryTalk
+            lib={api.current.library()!}
+            onClose={() => {
+              api.current?.library()?.talking(false);
+              setPanel((p) => (p === 'libtalk' ? 'none' : p));
+            }}
+            onCard={(pos, here) => {
+              api.current?.library()?.talking(false);
+              setLibCard({ pos, here });
+              setPanel('libcard');
+            }}
+            onDirectory={() => setPanel('libdir')}
+          />
+        ) : (
+          <SpeechBubble lines={speech.lines} nonce={speech.nonce} who={speech.who} />
+        )}
       </div>
     </div>
   );
@@ -1289,7 +1404,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
 /** What the cursor (or the controller's reticle) is over, for the label at the top of the screen. */
 const hitLabel = (h: InteriorHit, guestName?: string): string | null =>
-  h?.kind === 'item' ? h.item.title : h?.kind === 'wish' ? h.wish.title : h?.kind === 'wishlist' ? 'The list' : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? (guestName ? `${possessive(guestName)} card` : 'Your membership card') : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'tv' ? 'Watch trailers' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : null;
+  h?.kind === 'item' ? h.item.title : h?.kind === 'wish' ? h.wish.title : h?.kind === 'wishlist' ? 'The list' : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? (guestName ? `${possessive(guestName)} card` : 'Your membership card') : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'tv' ? 'Watch trailers' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : h?.kind === 'lib-book' ? h.label : h?.kind === 'lib-sam' ? 'SAM' : h?.kind === 'lib-directory' ? 'Directory' : null;
 
 /** The middle of the screen (the reticle), in the pointer's -1..1 coordinates. */
 const CENTRE = new THREE.Vector2(0, 0);
@@ -1317,6 +1432,7 @@ function GameCanvas({
   onPanel,
   sales,
   wishlist,
+  membership,
   status,
   retry,
   highScores,
@@ -1334,7 +1450,18 @@ function GameCanvas({
   onEntered,
   visitName,
   onPlace,
+  placard,
+  onPlacard,
+  visitorBacklog,
+  onPickForThem,
 }: {
+  /** A visit: THIS LOCATION on the pillar outside, and what clicking it does. */
+  placard?: { name: string; number: string | null; since: string | null };
+  onPlacard?: () => void;
+  /** A visit: whether their Backlog rooms are open (the interior's visitor signs). */
+  visitorBacklog?: boolean;
+  /** A visit: PICK ONE FOR THEM, where PICK FOR ME would be. */
+  onPickForThem?: () => void;
   /** Someone else's store: whose (the storefront's words, the card's label, no PICK FOR ME). */
   visitName?: string;
   /** Tells the top bar whether you're on the sidewalk or inside. */
@@ -1369,6 +1496,8 @@ function GameCanvas({
   onPanel: (p: Panel) => void;
   sales: StoreSales;
   wishlist: StoreWishlist;
+  /** The member's card, for the stand on the counter. */
+  membership: Membership | null;
   status: string;
   retry: () => void;
 }) {
@@ -1430,8 +1559,8 @@ function GameCanvas({
     };
   }, [place]);
   const deals = useMemo(() => sales.items.map((d) => ({ item: d.item, discountPercent: d.sale.discountPercent })), [sales]);
-  const latest = useRef({ onSay, onHit, inputBlocked, deals, wishlist, highScores, onEntered });
-  latest.current = { onSay, onHit, inputBlocked, deals, wishlist, highScores, onEntered };
+  const latest = useRef({ onSay, onHit, inputBlocked, deals, wishlist, membership, highScores, onEntered });
+  latest.current = { onSay, onHit, inputBlocked, deals, wishlist, membership, highScores, onEntered };
   const builtTotal = useRef<number | null>(null);
   useEffect(() => apiRef.current?.setHighScores(highScores), [highScores, apiRef]);
   useEffect(() => apiRef.current?.setStats(libraryStats), [libraryStats, apiRef]);
@@ -1443,7 +1572,7 @@ function GameCanvas({
     const r = new PixelRenderer(canvas);
     rendererRef.current = r;
     if (!startInside) {
-      const ext = buildExterior({ phase, onEntered: () => setFade(true) });
+      const ext = buildExterior({ phase, onEntered: () => setFade(true), placard });
       exteriorRef.current = ext;
       r.setStage(ext);
     }
@@ -1488,6 +1617,7 @@ function GameCanvas({
       overdue: overdue(inventory),
       openBox: openBox(inventory),
       delivery: delivery ? { shipTo: delivery } : undefined,
+      visitor: visitorBacklog === undefined ? undefined : { backlog: visitorBacklog },
       onSay: (l) => latest.current.onSay(l),
       onView: (v) => setView(v),
       onArea: (a) => setArea(a),
@@ -1498,6 +1628,7 @@ function GameCanvas({
     });
     exteriorRef.current = null;
     apiRef.current = interior;
+    interior.setMembership(latest.current.membership);
     setArea('floor'); // a rebuilt store starts you on the sales floor
     interior.setHighScores(latest.current.highScores);
     r.setStage(interior);
@@ -1529,6 +1660,11 @@ function GameCanvas({
   useEffect(() => {
     apiRef.current?.setWishlist(wishlist);
   }, [wishlist, apiRef]);
+
+  // the member's card on the counter: their own, drawn in place (no rebuild)
+  useEffect(() => {
+    apiRef.current?.setMembership(membership);
+  }, [membership, apiRef]);
 
   // walking: keys go to the interior when nothing is typing
   useEffect(() => {
@@ -1643,7 +1779,10 @@ function GameCanvas({
     if (place === 'inside' && apiRef.current) {
       const h = hitNear(apiRef.current, ndc(e));
       label = hitLabel(h, visitName);
-    } else if (place === 'outside' && exteriorRef.current?.hit(ndc(e))) label = 'Go inside';
+    } else if (place === 'outside') {
+      const h = exteriorRef.current?.hit(ndc(e));
+      label = h === 'placard' && visitName ? `${possessive(visitName)} card` : h ? 'Go inside' : null;
+    }
     setHover(label);
   };
   const onPointerDown = (e: React.PointerEvent) => {
@@ -1656,7 +1795,9 @@ function GameCanvas({
     drag.current = null;
     if (!d || d.moved > 6) return;
     if (place === 'outside') {
-      if (exteriorRef.current?.hit(ndc(e))) enter();
+      const h = exteriorRef.current?.hit(ndc(e));
+      if (h === 'placard') onPlacard?.();
+      else if (h) enter();
     } else if (place === 'inside' && apiRef.current) {
       latest.current.onHit(hitNear(apiRef.current, ndc(e)));
     }
@@ -1725,6 +1866,9 @@ function GameCanvas({
       if (f.pressed(PAD.START)) key('Escape'); // Options, or close whatever's open
       if (c.overlay !== 'none') {
         api?.stick(0, 0);
+        // a panel that drives itself (the coin-op viewer) gets the whole frame, B included
+        const own = padTarget();
+        if (own) return own(f, dt);
         if (c.overlay === 'catalog') {
           if (f.pressed(PAD.UP)) key('ArrowUp');
           if (f.pressed(PAD.DOWN)) key('ArrowDown');
@@ -1906,7 +2050,7 @@ function GameCanvas({
               {ready ? '▶ Go inside' : 'Stocking shelves…'}
             </button>
             {visitName && (
-              <p className="border-2 border-black bg-[#1b1c22] px-2 py-0.5 text-center font-mono text-[11px] uppercase text-[#f6f3ea]">{possessive(visitName)} store · look around, nothing you do changes it</p>
+              <p className="border-2 border-black bg-[#1b1c22] px-2 py-0.5 text-center font-mono text-[11px] uppercase text-[#f6f3ea]">{possessive(visitName)} store · their card's on the pillar by the door · nothing you do in here changes it</p>
             )}
             </>
           ) : (
@@ -1973,11 +2117,9 @@ function GameCanvas({
             <button onClick={() => onPanel('ask')} className="border-2 border-black bg-unplayed-pink px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
               Ask SAM
             </button>
-            {!visitName && (
-              <button onClick={() => onPanel('terminal')} className="border-2 border-black bg-unplayed-mint px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
-                Pick for me
-              </button>
-            )}
+            <button onClick={() => (onPickForThem ? onPickForThem() : onPanel('terminal'))} className="border-2 border-black bg-unplayed-mint px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
+              {onPickForThem ? 'Pick one for them' : 'Pick for me'}
+            </button>
           </div>
         </div>
       )}

@@ -1,7 +1,8 @@
 # Visiting stores (groundwork), December 2026
 
 > **Completed 2026-12-08.** Steps 1-4 ran in the Supabase SQL Editor; every result matched
-> (Sam's store: defaults, 91 games, 0 priced, Steam id hidden, anon can call).
+> (Sam's store: defaults, 91 games, 0 priced, Steam id hidden, anon can call). Later that day step 3
+> was re-run with per-game dust always sent (see "Changes" at the bottom); the SQL below is the current one.
 
 Board `VisitStore` (option A). Anyone can walk into a member's store while their page is public; the
 member decides what visitors see with four switches. Code: `src/lib/visit-store.ts` (reads the answer,
@@ -13,12 +14,13 @@ inside of a visited store ships in the next PR).
 |---|---|---|---|
 | Playtime on the boxes | `store_show_playtime` | on | only SEALED or PLAYED (30+ minutes); no last-played dates |
 | The Backlog rooms | `store_show_backlog` | on | the door says STAFF ONLY TODAY |
-| What your library is worth | `store_show_worth` | off | no prices (at today's prices) |
-| Your wishlist | `store_show_wishlist` | off | no WISHLISTS rack or wall (the Steam id isn't sent) |
+| Prices on the boxes | `store_show_worth` | off | no prices (at today's prices) on box backs |
+| (not offered) | `store_show_wishlist` | off | the Steam id isn't sent; the rack is always on hold in a visit |
 
 `get_visitor_store(member)` hands back the shelf with the switched-off parts already removed, so a
 visitor's browser never receives them. Hidden and removed games never leave the database. Per-game dust
-is sent only when playtime and worth are both on (the dust score is partly built from both).
+is always sent: the store's inspection grade, dusty shading and dustiest shelf need it, and a member's
+total dust is already public on the leaderboard and their page.
 
 Dry-run on a local Postgres with stub tables (2026-12-08): columns and grant applied twice without
 errors; defaults, private member, unknown id, switches off and on all returned what this page says.
@@ -85,7 +87,7 @@ as $$
           when coalesce(ug.playtime_minutes, 0) >= 30 then 30
           else 0 end,
         'last_played_date', case when u.store_show_playtime then ug.last_played_date end,
-        'dust_score', case when u.store_show_playtime and u.store_show_worth then ug.dust_score end,
+        'dust_score', ug.dust_score,
         'games', jsonb_build_object(
           'id', g.id,
           'name', g.name,
@@ -149,3 +151,14 @@ alter table public.users
 ```
 
 Turn `VISIT_STORES` off first if it's on: the switches panel and the walk-in links read these.
+
+## Changes
+
+- **2026-12-08, dust always sent.** The first version sent per-game dust only with playtime and worth
+  both on, so a member on the defaults showed an A on the inspection card (no dust at all). Sam re-ran
+  step 3 with `'dust_score', ug.dust_score` (the SQL above); Robert's store then showed his real grade.
+- **2026-12-08, wishlist not offered; worth is "Prices on the boxes".** Visitors seeing a member's
+  wishlist or on-sale tags would need get-wishlist / get-sales to answer for someone else (a redeploy).
+  The wishlist switch left the Member file; the column stays (harmless). The bargain bin is roped off
+  and the WISHLISTS rack is on hold in every visit.
+

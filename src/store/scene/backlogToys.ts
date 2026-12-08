@@ -17,7 +17,16 @@ import type { Inventory, StoreItem } from '../data/inventory';
 
 /** What a click on Madame Poussière did: a quarter went in, the printed card was pulled, or she's mid-reading. */
 export type FortuneStep = 'coin' | 'pull' | 'busy';
-export type ToyHit = { kind: 'note'; label: string; lines: string[]; read?: Readable } | { kind: 'fortune'; act?: () => FortuneStep | void } | { kind: 'item'; item: StoreItem } | { kind: 'telescope' } | { kind: 'front-exit' };
+export type ToyHit =
+  | { kind: 'note'; label: string; lines: string[]; read?: Readable }
+  | { kind: 'fortune'; act?: () => FortuneStep | void }
+  | { kind: 'item'; item: StoreItem }
+  | { kind: 'telescope' }
+  | { kind: 'front-exit' }
+  // the Great Unplayed Library (greatLibrary.ts): a spine (its shelf place), SAM at the desk, the directory
+  | { kind: 'lib-book'; pos: number; label: string }
+  | { kind: 'lib-sam' }
+  | { kind: 'lib-directory' };
 export interface Toy {
   obj: THREE.Object3D;
   hit: ToyHit;
@@ -31,6 +40,8 @@ export interface Toy {
   focus?: () => { eye: THREE.Vector3; look: THREE.Vector3 } | null;
   /** You walked off: stop holding the view (what it was doing carries on). */
   release?: () => void;
+  /** What exactly was hit, from the intersection (a book on a shelf): null if nothing there. */
+  hitAt?: (h: THREE.Intersection) => ToyHit | null;
 }
 
 /** [x0, x1, z0, z1] on the floor, room 0 coordinates. */
@@ -414,7 +425,10 @@ export function addBacklogToys(o: ToyOptions) {
     void marquee;
     mesh(new THREE.BoxGeometry(0.8, 0.15, 0.04), lam(0x1b1c22), holder, 0, 2.1, 0.17);
     // her front panel is the cabinet model's own (Sam: no plate; the trait dials moved to Bob's member file)
-    // the card it prints, in the slot: portrait, like the fortune card it opens into (a little copy of its front)
+    // the card it prints, in the slot: portrait, like the fortune card it opens into (a little copy of its front).
+    // It comes out of the cabinet's left slot (the coin slot is the one on the right), measured from
+    // fortuneteller.glb at this height: slot 0.23 m left of centre, its lower lip 0.59 m up, the base's front at z 0.5
+    const CARD_SLOT = { x: -0.23, top: 0.59, z: 0.512 };
     const card = mesh(
       new THREE.PlaneGeometry(0.1, 0.16),
       lam(0xffffff, {
@@ -452,12 +466,20 @@ export function addBacklogToys(o: ToyOptions) {
         }),
       }),
       holder,
-      0.2,
-      0.8,
-      0.54,
+      CARD_SLOT.x,
+      CARD_SLOT.top - 0.08,
+      CARD_SLOT.z,
     );
     card.visible = false;
     const cardHome = card.position.clone();
+    const cardMap = (card.material as THREE.MeshLambertMaterial).map!;
+    /** How far out of the slot the card is (0..1): it feeds down, bottom edge first, its top kept in the slot. */
+    const feed = (p: number) => {
+      card.scale.y = Math.max(0.001, p);
+      card.rotation.x = 0;
+      card.position.set(cardHome.x, CARD_SLOT.top - 0.08 * p, cardHome.z);
+      cardMap.repeat.y = p;
+    };
     // marquee bulbs: a ring of little lamps round the sign that chase while she reads
     const bulbs: THREE.Mesh[] = [];
     const bulbOn = 0xfff1b8;
@@ -512,16 +534,15 @@ export function addBacklogToys(o: ToyOptions) {
             card.visible = true;
             sfx.printer(6);
           }
-          const p = Math.min(1, (spin - 4.2) / 1.1);
-          card.position.set(cardHome.x, cardHome.y + 0.15 * (1 - p), cardHome.z + 0.01);
+          feed(Math.min(1, (spin - 4.2) / 1.1));
         }
         if (spin > 5.4) {
           phase = 'ready';
           speak(pickLine(['Take your card, dear.', 'Your card. Take it before it takes you.', 'Pull it. Gently. It bruises.']));
         }
       } else {
-        // ready: the card bobs in the slot until you pull it
-        card.position.y = cardHome.y + Math.sin(t * 4) * 0.006;
+        // ready: the card hangs out of the slot, swaying a little, until you pull it
+        card.rotation.x = Math.sin(t * 2.5) * 0.06;
         glow.intensity = 1.2 + Math.sin(t * 3) * 0.3;
       }
     });

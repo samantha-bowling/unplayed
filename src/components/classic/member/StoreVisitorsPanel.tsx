@@ -4,6 +4,7 @@ import { useProfile } from '@/hooks/use-profile';
 import { TabPanel } from '@/components/classic/parts';
 import { VISIBILITY_COLUMNS, VISIBILITY_SWITCHES, visibilityFrom, visitStorePath, type StoreVisibility } from '@/lib/visit-store';
 import { isDesktop } from '@/store';
+import { storeShareUrl } from '@/lib/member-link';
 
 /**
  * YOUR STORE, FOR VISITORS (board VisitStore, section 6): the four switches for what other people see
@@ -65,11 +66,26 @@ export function StoreVisitorsPanel({ compact = false }: { compact?: boolean }) {
       {door}
       <div className="flex flex-col">{rows}</div>
       {isPublic ? (
-        isDesktop() && (
-          <Link to={`${visitStorePath(profile.id)}?as=visitor`} className="classic-btn mt-1 min-h-[44px] self-start bg-unplayed-mint px-4 text-sm">
-            WALK IN AS A VISITOR ▸
-          </Link>
-        )
+        <div className="mt-1 flex flex-wrap gap-2.5">
+          {isDesktop() && (
+            <Link to={`${visitStorePath(profile.id)}?as=visitor`} className="classic-btn min-h-[44px] bg-unplayed-mint px-4 text-sm">
+              WALK IN AS A VISITOR ▸
+            </Link>
+          )}
+          <button
+            className="classic-btn min-h-[44px] bg-[#f6f3ea] px-4 text-sm text-black"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(storeShareUrl(profile.id));
+                toast('Store link copied', { description: 'It shows your name on the storefront in chats.' });
+              } catch {
+                toast.error("Couldn't copy the link");
+              }
+            }}
+          >
+            COPY STORE LINK
+          </button>
+        </div>
       ) : (
         <p className="m-0 text-[#A8B2A8]">Make your page public and the doors open. Private, the store link shows FACE DOWN, like the page.</p>
       )}

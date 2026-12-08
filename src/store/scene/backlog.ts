@@ -14,6 +14,7 @@ import type { Readable } from '../engine/readable';
 import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
+import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary } from './greatLibrary';
 import { envelopeBackTex, envelopeFrontTex, postmarkWallTex, sheetFor, stampSheetTex } from './mailroomArt';
 
 /**
@@ -23,7 +24,7 @@ import { envelopeBackTex, envelopeFrontTex, postmarkWallTex, sheetFor, stampShee
  * -> Octagonal Library-Card Rotunda (walls built from stacked game-box bricks of your Steam library)
  * -> 6 Wedge-Shaped Year Rooms radiating around the Rotunda, connected in a Non-Euclidean Folded-Space
  *    Ring where the Inchworm crawls endlessly in a circle
- * -> North Planetarium Wedge & Dome (front-door EXIT).
+ * -> North: the Great Unplayed Library (greatLibrary.ts), whose back bookcase is the way out.
  */
 export interface BacklogOptions {
   inventory: Inventory;
@@ -32,6 +33,8 @@ export interface BacklogOptions {
   maxRooms?: number;
   /** Reduced motion: readings run quicker. */
   reduce?: boolean;
+  /** The Great Unplayed Library past the north door (default on); 'sample' skips the database (previews). */
+  library?: boolean | 'sample';
 }
 
 /** [x0, x1, z0, z1] on the floor. */
@@ -86,6 +89,8 @@ const CZ = -BACKLOG_LOBBY_D - VESTIBULE_D - APOTHEM_OUT; // -35.4m (South Entry 
 export const BACKLOG_ENTRY: [number, number] = [0, -0.95];
 /** The jump bar's Rotunda stop: just inside its south wall (where the hallway from the Lobby comes in), facing across the pit. */
 export const BACKLOG_ROTUNDA: [number, number] = [0, CZ + APOTHEM_IN - 1.2];
+/** The jump bar's Library stop: in its anteroom, facing the arch. */
+export const BACKLOG_LIBRARY: [number, number] = [0, CZ - APOTHEM_IN - 0.3 - LIBRARY_ANTEROOM_D + 2.0];
 /** Bob's place in the Lobby: in the office chair behind the reception desk, facing the window. */
 export const BACKLOG_BOB: [number, number] = [2.45, -BACKLOG_LOBBY_D - 1.23];
 
@@ -174,6 +179,10 @@ export interface BacklogStage extends Stage {
   setBelow(below: boolean): void;
   /** Where the stairs put you, in world space, and the floor height there. */
   stairsTo(down: boolean): { x: number; z: number; yaw: number; floor: number };
+  /** The Great Unplayed Library past the north door (null when it's off). */
+  library: GreatLibrary | null;
+  /** A scripted move in progress (the library walking you somewhere): where you are this frame. Moving breaks a walk. */
+  drive(dt: number, interrupt: boolean): DriveFrame | null;
 }
 
 const DUST = new THREE.Color(0xa49fb2);
@@ -313,6 +322,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const flickers: Array<{ mat: THREE.MeshBasicMaterial; on: number; off: number; room: THREE.Group; phase: number; rate: number; harsh: boolean }> = [];
   const heroStands: Array<{ box: THREE.Object3D; room: THREE.Group; baseY: number; phase: number }> = [];
   const heroToys: Toy[] = [];
+  /** The north door opens on the Great Unplayed Library (its own module; this file only hooks it in). */
+  const LIBRARY = opts.library !== false;
   const pedestalSlots: Array<{ group: THREE.Group; fallback: THREE.Group }> = [];
   const covers = new Map<string, THREE.MeshLambertMaterial>();
   let alive = true;
@@ -1006,7 +1017,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         ['RECEPTION (BOB)', 'DESK'],
         ['MADAME POUSSIÈRE', 'LOBBY'],
         ['LIBRARY ROTUNDA', 'CENTER'],
-        // each room by the numeral over its door in the Rotunda (and on its banner), not its game count
+        // each room by the numeral over its door in the Rotunda, not its game count
         ...WHY_ROOMS.map((r, idx) => [r.name.toUpperCase(), roman(idx + 1)] as [string, string]),
         ['PLANETARIUM', 'BELOW'],
       ];
@@ -1368,7 +1379,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       { label: 'THE LOBBY', accent: '#d8ceb8', kind: 'door', yi: -2 }, // back down the hallway to the Lobby
       ...[0, 1, 2].map((i) => ({ label: years[i], accent: '#ffd866', kind: 'door' as const, yi: i })),
       // the end of the Backlog: an ordinary fire door out to the front of the store
-      { label: 'EXIT', accent: '#46ff8a', kind: 'exit', yi: -3 },
+      LIBRARY ? { label: 'THE GREAT UNPLAYED LIBRARY', accent: '#ffd866', kind: 'door' as const, yi: -3 } : { label: 'EXIT', accent: '#46ff8a', kind: 'exit' as const, yi: -3 },
       ...[3, 4, 5].map((i) => ({ label: years[i], accent: '#ffd866', kind: 'door' as const, yi: i })),
     ];
     const faceAngles = [0, -Math.PI / 4, -Math.PI / 2, (-3 * Math.PI) / 4, Math.PI, (3 * Math.PI) / 4, Math.PI / 2, Math.PI / 4];
@@ -1479,7 +1490,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
       if (info.kind === 'door' && info.yi >= 0) {
         // the room's number, I to VI round the Rotunda, in gold Roman numerals straight over its door
-        // (how many games wait inside is on the banners either side)
+        // (no banners or counts either side: Sam, the room's own board says what's inside once you're in)
         const numTex = canvasTexture(256, 104, (g, w, h) => {
           g.clearRect(0, 0, w, h);
           const t = roman(info.yi + 1);
@@ -1499,92 +1510,24 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         });
         const num = fAdd(planeGeo(2.6, 1.06), new THREE.MeshBasicMaterial({ map: numTex, transparent: true, fog: false }), 0, archTop(0) + 1.3, APOTHEM_IN - 0.04, Math.PI);
         num.renderOrder = 1;
-      } else if (info.kind !== 'exit') fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
-      // heraldic banners either side of each grand door: velvet in the room's colour on a gilt rod, the room's
-      // numeral and emblem, its name, how many games wait inside, a point and a tassel
-      if (info.kind === 'door' && info.yi >= 0) {
-        const col = new THREE.Color(PALETTE[(info.yi * 3) % PALETTE.length]);
-        const deep = col.clone().lerp(new THREE.Color(0x120c18), 0.45).getStyle();
-        const dark = col.clone().lerp(new THREE.Color(0x120c18), 0.72).getStyle();
-        const room = WHY_ROOMS[info.yi];
-        const emblem: Record<string, string> = { tried: '1×', free: '$0', mood: '☾', big: '★', friends: '♥', bin: '%' };
-        const BW = 120;
-        const BH = 320;
-        const banTex = canvasTexture(BW, BH, (g, w, h) => {
+      } else if (info.kind !== 'exit' && info.yi !== -3) fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
+      // the library's door: its name in gilt over the arch, like the rooms' numerals
+      if (info.kind === 'door' && info.yi === -3) {
+        const nameTex = canvasTexture(512, 64, (g, w, h) => {
           g.clearRect(0, 0, w, h);
-          const vel = g.createLinearGradient(0, 0, w, 0);
-          vel.addColorStop(0, dark);
-          vel.addColorStop(0.45, deep);
-          vel.addColorStop(1, dark);
-          // the cloth, cut to a point at the foot
-          const tip = h - 34;
-          g.beginPath();
-          g.moveTo(0, 0);
-          g.lineTo(w, 0);
-          g.lineTo(w, tip);
-          g.lineTo(w / 2, h);
-          g.lineTo(0, tip);
-          g.closePath();
-          g.fillStyle = vel;
-          g.fill();
-          // gold border, inset, following the point
-          g.strokeStyle = '#d9a73e';
-          g.lineWidth = 5;
-          g.beginPath();
-          g.moveTo(8, 6);
-          g.lineTo(w - 8, 6);
-          g.lineTo(w - 8, tip - 3);
-          g.lineTo(w / 2, h - 12);
-          g.lineTo(8, tip - 3);
-          g.closePath();
-          g.stroke();
+          g.font = 'bold 30px serif';
           g.textAlign = 'center';
-          g.textBaseline = 'alphabetic';
-          const gold = (t: string, font: string, y: number) => {
-            g.font = font;
-            g.fillStyle = '#4a2c0c';
-            g.fillText(t, w / 2 + 1, y + 2);
-            g.fillStyle = '#f3cf72';
-            g.fillText(t, w / 2, y);
-          };
-          gold(roman(info.yi + 1), 'bold 40px serif', 58);
-          px(g, '#d9a73e', w / 2 - 22, 70, 44, 3);
-          gold(emblem[room?.id ?? ''] ?? '✦', 'bold 34px serif', 118);
-          // the name, in serif capitals, as many lines as it takes
-          const lines = info.label.toUpperCase().split(' ').reduce<string[]>((ls, wd) => {
-            const last = ls[ls.length - 1];
-            if (last && `${last} ${wd}`.length <= 8) ls[ls.length - 1] = `${last} ${wd}`;
-            else ls.push(wd);
-            return ls;
-          }, []);
-          lines.slice(0, 5).forEach((l, i) => gold(l, 'bold 19px serif', 154 + i * 22));
-          const n = whyItems[info.yi].length;
-          g.font = 'bold 11px monospace';
-          g.fillStyle = '#f3cf72';
-          g.fillText(n ? `${n} WAITING` : 'NONE WAITING', w / 2, tip - 22);
+          g.textBaseline = 'middle';
+          g.lineJoin = 'round';
+          g.lineWidth = 5;
+          g.strokeStyle = '#5a3c0e';
+          g.strokeText('THE GREAT UNPLAYED LIBRARY', w / 2, h / 2 + 2, w - 12);
+          g.fillStyle = '#d9a73e';
+          g.fillText('THE GREAT UNPLAYED LIBRARY', w / 2, h / 2 + 2, w - 12);
         });
-        const goldM = lam(0xd9a73e);
-        [-1, 1].forEach((sd) => {
-          const BWm = 1.8;
-          const BHm = 4.8;
-          const bTop = archTop(0) + 2.05;
-          const bx = sd * (doorW / 2 + 0.43 + BWm / 2);
-          const b = fAdd(planeGeo(BWm, BHm), new THREE.MeshBasicMaterial({ map: banTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), bx, bTop - BHm / 2, APOTHEM_IN - 0.12, Math.PI);
-          b.renderOrder = 1;
-          // the gilt rod and its finials, on two brackets into the wall
-          const rod = fAdd(new THREE.CylinderGeometry(0.035, 0.035, BWm + 0.36, 8), goldM, bx, bTop + 0.04, APOTHEM_IN - 0.14);
-          rod.rotation.z = Math.PI / 2;
-          [-1, 1].forEach((e) => {
-            fAdd(new THREE.SphereGeometry(0.075, 8, 6), goldM, bx + e * (BWm / 2 + 0.2), bTop + 0.04, APOTHEM_IN - 0.14);
-            fAdd(boxGeo(0.05, 0.05, 0.14), goldM, bx + e * (BWm / 2 - 0.1), bTop + 0.04, APOTHEM_IN - 0.07);
-          });
-          // the tassel under the point
-          fAdd(boxGeo(0.02, 0.14, 0.02), goldM, bx, bTop - BHm - 0.05, APOTHEM_IN - 0.12);
-          const tassel = fAdd(new THREE.ConeGeometry(0.07, 0.22, 8), goldM, bx, bTop - BHm - 0.22, APOTHEM_IN - 0.12);
-          tassel.rotation.x = Math.PI;
-        });
+        const nm = fAdd(planeGeo(4.6, 0.58), new THREE.MeshBasicMaterial({ map: nameTex, transparent: true, fog: false }), 0, archTop(0) + 1.3, APOTHEM_IN - 0.04, Math.PI);
+        nm.renderOrder = 1;
       }
-
       // the exit: a fire door in a metal-lined opening, an EXIT sign over it; click it and you're out front
       if (info.kind === 'exit') {
         const liner = lam(0x5d646c);
@@ -1666,7 +1609,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         doorSlots.push({ group, left, right, standIns });
         heroToys.push({
           obj: group,
-          hit: { kind: 'note', label: info.yi === -2 ? 'The Rotunda' : `${info.label}: the doors`, lines: [] },
+          hit: { kind: 'note', label: info.yi === -2 ? 'The Rotunda' : info.yi === -3 ? 'The library doors' : `${info.label}: the doors`, lines: [] },
           act: () => {
             door.target = door.target ? 0 : 1;
             sfx.whirr();
@@ -1914,6 +1857,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const wt = zIn - APOTHEM_IN;
       [-1, 1].forEach((sd) => eAdd(boxGeo(DOOR_LINER, dh + DOOR_LINER, wt), jambM, sd * (dw / 2 + DOOR_LINER / 2), (dh + DOOR_LINER) / 2, APOTHEM_IN + wt / 2));
       eAdd(boxGeo(dw + 2 * DOOR_LINER, DOOR_LINER, wt), jambM, 0, dh + DOOR_LINER / 2, APOTHEM_IN + wt / 2);
+      // a stop bead on the hallway side (the door swings away from it, into the Rotunda): the model's leaf is
+      // 2-3 cm narrower than its box (hinges one side, lever the other), so without it the Rotunda shows
+      // down both edges and over the top. A low saddle closes the gap under the door the same way.
+      const STOP = 0.04;
+      const sz = zIn - 0.004;
+      [-1, 1].forEach((sd) => eAdd(boxGeo(STOP, dh, 0.02), jambM, sd * (dw / 2 - STOP / 2), dh / 2, sz));
+      eAdd(boxGeo(dw, STOP, 0.02), jambM, 0, dh - STOP / 2, sz);
+      eAdd(boxGeo(dw, 0.016, 0.06), jambM, 0, 0.008, zIn + 0.015);
 
       const signTex = canvasTexture(160, 32, (g, w, h) => {
         px(g, '#16171f', 0, 0, w, h);
@@ -1952,8 +1903,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     };
     const darkFloor = new THREE.MeshBasicMaterial({ color: 0x16142a, fog: false });
     const darkWall = new THREE.MeshBasicMaterial({ color: 0x1d1a38, fog: false });
-    nAdd(wedgeFloorGeo, darkFloor, 0, 0, 0);
-    nAdd(wedgeCeilGeo, new THREE.MeshBasicMaterial({ color: 0x0d0c1c, fog: false }), 0, WEDGE_H, 0);
+    // with the library here its anteroom and hall stand in this wedge: only the side walls stay
+    if (!LIBRARY) {
+      nAdd(wedgeFloorGeo, darkFloor, 0, 0, 0);
+      nAdd(wedgeCeilGeo, new THREE.MeshBasicMaterial({ color: 0x0d0c1c, fog: false }), 0, WEDGE_H, 0);
+    }
     const sideLen = R_OUT - R_IN;
     const midR = (R_IN + R_OUT) / 2;
     [-1, 1].forEach((sd) => {
@@ -1967,11 +1921,30 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // Outer North wall with 1.3m opening into the Planetarium dome passage
     const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
     const sW = (outW - 1.3) / 2;
-    [-1, 1].forEach((sd) => {
-      nAdd(planeGeo(sW, WEDGE_H), darkWall, sd * (0.65 + sW / 2), WEDGE_H / 2, APOTHEM_OUT, Math.PI);
-    });
-    nAdd(planeGeo(1.3, WEDGE_H - 2.1), darkWall, 0, 2.1 + (WEDGE_H - 2.1) / 2, APOTHEM_OUT, Math.PI);
+    if (!LIBRARY) {
+      [-1, 1].forEach((sd) => {
+        nAdd(planeGeo(sW, WEDGE_H), darkWall, sd * (0.65 + sW / 2), WEDGE_H / 2, APOTHEM_OUT, Math.PI);
+      });
+      nAdd(planeGeo(1.3, WEDGE_H - 2.1), darkWall, 0, 2.1 + (WEDGE_H - 2.1) / 2, APOTHEM_OUT, Math.PI);
+    }
   }
+
+  // ============================================================================
+  // 4b. THE GREAT UNPLAYED LIBRARY, past the north door: its own module (greatLibrary.ts). Its anteroom
+  // runs from the Rotunda wall (outer face, APOTHEM_IN + 0.3) to the library's front wall; the hall goes on north.
+  // ============================================================================
+  const owned = new Set([...opts.inventory.shelved, ...opts.inventory.stockroom].map((i) => i.appId));
+  const library: GreatLibrary | null = LIBRARY
+    ? buildGreatLibrary({
+        origin: new THREE.Vector3(0, 0, CZ - (APOTHEM_IN + 0.3) - LIBRARY_ANTEROOM_D - 0.75),
+        doorOpen: () => grandDoors.find((d) => d.yi === -3)?.t ?? 0,
+        owned: (id) => owned.has(id),
+        sample: opts.library === 'sample',
+        reduce: opts.reduce,
+        addToy: (t) => stageRef?.toys.push(t),
+      })
+    : null;
+  if (library) scene.add(library.group);
 
   // ============================================================================
   // 5. SIX WEDGE ROOMS: WHY IT'S WAITING (Sectors 1,2,3 West & 5,6,7 East)
@@ -4750,6 +4723,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const blocked = (x: number, z: number, r: number): boolean => {
     // down in the planetarium under the Rotunda: its own walls, nothing else
     if (center?.isBelow()) return center.blocked(x, z - CZ, r);
+    // the library and its anteroom answer for themselves
+    if (library?.claims(x, z)) return library.blocked(x, z, r);
     // 1. Axis-aligned prop obstacles (Lobby props, Madame Poussière, Inchworm foot, Planetarium walls)
     for (let i = 0; i < obstacles.length; i++) {
       const [x0, x1, z0, z1] = obstacles[i];
@@ -4819,10 +4794,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // Inner Rotunda octagonal wall: through a doorway only, and a grand door only once it's open
     if (Math.abs(apothemDist - APOTHEM_IN - 0.15) < 0.2 + r) {
       if (Math.abs(localAng) >= (sector === 0 ? 0.42 : GRAND_DOOR_HALF - 0.12) / APOTHEM_IN) return true;
-      // the north door is the exit: it doesn't open, it lets you out (click)
-      if (Math.abs(sector) === 4) return true;
+      // the north door is the exit (it doesn't open, it lets you out: click), or the library's door
+      if (Math.abs(sector) === 4 && !library) return true;
       {
-        const yi = sector === 0 ? -2 : YEAR_ANGLES.findIndex((ya) => Math.abs(wrapAngle(ya - sector * (Math.PI / 4))) < 0.01);
+        const yi = sector === 0 ? -2 : Math.abs(sector) === 4 ? -3 : YEAR_ANGLES.findIndex((ya) => Math.abs(wrapAngle(ya - sector * (Math.PI / 4))) < 0.01);
         const door = grandDoors.find((d) => d.yi === yi);
         if (!door || door.t < 0.5) return true;
       }
@@ -4913,6 +4888,15 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     rooms.forEach((r, i) => {
       r.visible = at < 0 ? true : Math.abs(i - at) <= 1 || (at === 0 && i === N - 1) || (at === N - 1 && i === 0);
     });
+    // in the library: its own fog and light; past the anteroom the Rotunda and the rooms are out of sight
+    if (library?.focus(x, z, { fog: scene.fog as THREE.Fog, background: scene.background as THREE.Color, pool: wedgePool })) {
+      const deep = z < CZ - APOTHEM_IN - LIBRARY_ANTEROOM_D - 10; // past the desk
+      rotunda.visible = !deep;
+      lobby.visible = entryWedge.visible = false;
+      if (deep) rooms.forEach((r) => (r.visible = false));
+      shown = -98; // walking back out sets the Rotunda's fog again
+      return;
+    }
     if (at === shown) return;
     shown = at;
     toyBox.focus(Math.max(0, at));
@@ -4949,10 +4933,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     year: years[0],
     years,
     bounds: [-R_OUT - 1, R_OUT + 1, CZ - APOTHEM_OUT - toyBox.extraDepth, 0],
-    exitPoint: toyBox.exitPoint,
+    exitPoint: library ? library.exitPoint : toyBox.exitPoint,
     obstacles,
     exits,
-    toys: [...toyBox.toys, ...heroToys],
+    toys: [...toyBox.toys, ...heroToys], // the library adds its own as its shelves go up (addToy)
+    library,
+    drive: (dt, interrupt) => library?.drive(dt, interrupt) ?? null,
     blocked,
     portal,
     roomOf,
@@ -5024,6 +5010,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         paneSlider.position.x = paneT * paneT * (3 - 2 * paneT) * PANE_OPEN;
       }
       toyBox.update(dt, t);
+      library?.update(dt, t);
       clock = t;
       for (const d of secretDoors) {
         // the inchworm lets itself through
@@ -5085,6 +5072,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       customGeos.forEach((g) => g.dispose());
       oceanDome?.dispose();
       center?.dispose();
+      library?.dispose();
       disposeScene(scene);
     },
   };

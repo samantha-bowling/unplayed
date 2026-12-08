@@ -12,9 +12,12 @@ export interface StoreVisibility {
   playtime: boolean;
   /** The Backlog rooms. Off: the door says STAFF ONLY TODAY. */
   backlog: boolean;
-  /** Prices at today's prices: bargain bin, on-sale tags, shelf value. */
+  /** Today's price on each box back. (The bargain bin stays roped off for visitors either way.) */
   worth: boolean;
-  /** The WISHLISTS rack and wall. */
+  /**
+   * Kept in the database, but not offered (Sam, 2026-12-08): showing a member's wishlist to visitors needs
+   * get-wishlist to answer for someone else. The WISHLISTS rack is always on hold in a visit.
+   */
   wishlist: boolean;
 }
 
@@ -43,8 +46,7 @@ export function visibilityFrom(row: Partial<Record<VisibilityColumn, boolean | n
 export const VISIBILITY_SWITCHES: Array<{ key: keyof StoreVisibility; label: string; line: string }> = [
   { key: 'playtime', label: 'Playtime on the boxes', line: 'Hours played and "never checked out". Off: just sealed or played.' },
   { key: 'backlog', label: 'The Backlog rooms', line: 'The year rooms, the rotunda and beyond. Off: STAFF ONLY TODAY.' },
-  { key: 'worth', label: 'What your library is worth', line: "At today's prices: the bargain bin, on-sale tags, shelf value." },
-  { key: 'wishlist', label: 'Your wishlist', line: 'The WISHLISTS rack and wall.' },
+  { key: 'worth', label: 'Prices on the boxes', line: "Today's price on the back of each box." },
 ];
 
 /** Where someone's store is. */
