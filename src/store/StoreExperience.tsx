@@ -30,7 +30,7 @@ import { BoxBack } from './ui/BoxBack';
 import { WishBack, WishlistPanel } from './ui/WishBack';
 import { ReadPanel } from './ui/ReadPanel';
 import { onSpeech, type Speaker } from './engine/speech';
-import type { Readable } from './engine/readable';
+import { onHandOver, type Readable } from './engine/readable';
 import { useStoreWishlist, type GetWishlistResponse, type StoreWishlist, type Wish } from './data/useStoreWishlist';
 import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
 import { Catalog } from './ui/Catalog';
@@ -240,6 +240,17 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const say = useCallback((lines: string[], who: Speaker = 'sam') => setSpeech((s) => ({ lines, nonce: s.nonce + 1, who })), []);
   // Bob, Madame Poussière (and SAM, when she's in the back) speak from their scenes through the same bubble
   useEffect(() => onSpeech((lines, who) => say(lines, who)), [say]);
+  // paper handed to you in a scene (Bob's intake form) opens like a picked-up note
+  useEffect(
+    () =>
+      onHandOver((read) => {
+        setHeld(null);
+        setWish(null);
+        setReading(read);
+        setPanel('read');
+      }),
+    [],
+  );
 
   // ---- a new member's first visit, from where their account is: no Steam yet → the application at
   // the counter; Steam but nothing imported → their delivery on a pallet inside the door, which
