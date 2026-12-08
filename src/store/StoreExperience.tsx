@@ -14,7 +14,7 @@ import { checkout } from './lib/checkout';
 import { hiddenGems } from './lib/picker';
 import { useLeaderboardData } from '@/hooks/use-leaderboard-data';
 import { dustGrade } from './lib/dustGrade';
-import { buildMembership } from './lib/membership';
+import { buildMembership, type Membership } from './lib/membership';
 import { MembershipCard } from './ui/MembershipCard';
 import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
@@ -975,6 +975,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onPanel={(p) => setPanel(visit && p === 'terminal' ? 'none' : p)}
           sales={sales}
           wishlist={wishlist}
+          membership={membership}
           status={status}
           retry={stock.refetch}
         />
@@ -1317,6 +1318,7 @@ function GameCanvas({
   onPanel,
   sales,
   wishlist,
+  membership,
   status,
   retry,
   highScores,
@@ -1369,6 +1371,8 @@ function GameCanvas({
   onPanel: (p: Panel) => void;
   sales: StoreSales;
   wishlist: StoreWishlist;
+  /** The member's card, for the stand on the counter. */
+  membership: Membership | null;
   status: string;
   retry: () => void;
 }) {
@@ -1430,8 +1434,8 @@ function GameCanvas({
     };
   }, [place]);
   const deals = useMemo(() => sales.items.map((d) => ({ item: d.item, discountPercent: d.sale.discountPercent })), [sales]);
-  const latest = useRef({ onSay, onHit, inputBlocked, deals, wishlist, highScores, onEntered });
-  latest.current = { onSay, onHit, inputBlocked, deals, wishlist, highScores, onEntered };
+  const latest = useRef({ onSay, onHit, inputBlocked, deals, wishlist, membership, highScores, onEntered });
+  latest.current = { onSay, onHit, inputBlocked, deals, wishlist, membership, highScores, onEntered };
   const builtTotal = useRef<number | null>(null);
   useEffect(() => apiRef.current?.setHighScores(highScores), [highScores, apiRef]);
   useEffect(() => apiRef.current?.setStats(libraryStats), [libraryStats, apiRef]);
@@ -1498,6 +1502,7 @@ function GameCanvas({
     });
     exteriorRef.current = null;
     apiRef.current = interior;
+    interior.setMembership(latest.current.membership);
     setArea('floor'); // a rebuilt store starts you on the sales floor
     interior.setHighScores(latest.current.highScores);
     r.setStage(interior);
@@ -1529,6 +1534,11 @@ function GameCanvas({
   useEffect(() => {
     apiRef.current?.setWishlist(wishlist);
   }, [wishlist, apiRef]);
+
+  // the member's card on the counter: their own, drawn in place (no rebuild)
+  useEffect(() => {
+    apiRef.current?.setMembership(membership);
+  }, [membership, apiRef]);
 
   // walking: keys go to the interior when nothing is typing
   useEffect(() => {
