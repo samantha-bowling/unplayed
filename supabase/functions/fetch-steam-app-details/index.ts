@@ -10,6 +10,7 @@ import {
   saveLibraryCapsules,
 } from "../shared/steam-capsules.ts";
 import { decodeHtmlEntities } from "../shared/html-entities.ts";
+import { parseMinimumRequirements } from "../shared/requirements.ts";
 
 // Supabase's edge runtime exposes waitUntil as a global; Deno's type library does not declare it.
 declare const EdgeRuntime: { waitUntil: (promise: Promise<unknown>) => void } | undefined;
@@ -133,6 +134,8 @@ function processAppDetails(appId: string | number, details: any) {
         ? details.data.categories.map((category: { description: string }) => category.description) 
         : [],
       platforms: determinePlatforms(details.data.platforms),
+      // the store's box back (docs/runbooks/min-requirements-2026-12.md): {} when Steam lists none
+      min_requirements: parseMinimumRequirements(details.data.pc_requirements),
     };
   } catch (error) {
     console.error(`Error processing app details for ${appId}:`, error);

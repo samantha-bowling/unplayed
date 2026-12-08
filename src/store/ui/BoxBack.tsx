@@ -3,6 +3,8 @@ import type { StoreItem } from '../data/inventory';
 import { coverSources } from '../engine/shelfArt';
 import { formatPlaytime } from '../lib/checkout';
 import { formatPrice, type Sale } from '../data/useStoreSales';
+import { isDemoItem } from '../data/demo';
+import { REQUIREMENT_LINES, requirementsFor, type MinRequirements } from '../engine/requirements';
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
@@ -38,6 +40,54 @@ interface BoxBackProps {
   /** Set when this owned game is on sale on Steam right now. */
   sale?: Sale;
   currency?: string;
+}
+
+// demo stock: invented games get the box a 1997 shareware disc would have printed
+const DEMO_REQS: MinRequirements[] = [
+  { os: 'Windows 95 / 98', cpu: 'Pentium 133 MHz', memory: '16 MB RAM', video: 'SVGA, 1 MB', storage: '40 MB' },
+  { os: 'Windows 98 / ME', cpu: 'Pentium II 233 MHz', memory: '32 MB RAM', video: '3D accelerator, 8 MB', storage: '350 MB' },
+  { os: 'Windows XP', cpu: '1.2 GHz', memory: '256 MB RAM', video: '64 MB, DirectX 8', storage: '1.5 GB' },
+];
+
+/** MINIMUM SYSTEM REQUIREMENTS, boxed like a 90s PC box printed it. Always shown; asks once per game. */
+export function RequirementsPanel({ appId }: { appId: number }) {
+  // undefined: still asking; null: couldn't find out; {}: Steam lists none
+  const [reqs, setReqs] = useState<MinRequirements | null | undefined>(() => (isDemoItem(appId) ? DEMO_REQS[appId % DEMO_REQS.length] : undefined));
+  useEffect(() => {
+    if (isDemoItem(appId)) return setReqs(DEMO_REQS[appId % DEMO_REQS.length]);
+    let live = true;
+    setReqs(undefined);
+    void requirementsFor(appId).then((r) => live && setReqs(r));
+    return () => {
+      live = false;
+    };
+  }, [appId]);
+  const lines = reqs ? REQUIREMENT_LINES.filter(([k]) => reqs[k]) : [];
+  return (
+    <div className="mt-2 border-2 border-black bg-white font-mono text-[11px] leading-tight">
+      <div className="bg-black px-1.5 py-0.5 font-vt text-base uppercase leading-none tracking-wide text-[#f6f3ea]">Minimum system requirements</div>
+      <div className="px-1.5 py-1">
+        {reqs === undefined ? (
+          <p className="opacity-50">Reading the back of the box…</p>
+        ) : reqs === null ? (
+          <p className="opacity-60">Not on file yet. Pick it up again in a bit.</p>
+        ) : lines.length ? (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3">
+            {lines.map(([k, label]) => (
+              <div key={k} className="contents">
+                <dt className="uppercase opacity-50">{label}</dt>
+                <dd className="break-words">{reqs[k]}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : reqs.text ? (
+          <p>{reqs.text}</p>
+        ) : (
+          <p className="opacity-60">Steam doesn't list any.</p>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /** The back of the box: what you see when you pick a game up. */
@@ -93,6 +143,7 @@ export function BoxBack({ item, color, onCheckout, onClose, onShowMe, sale, curr
             <dd>Whenever</dd>
           </div>
         </dl>
+        <RequirementsPanel appId={item.appId} />
         <div className="mt-2 font-mono text-[10px] uppercase opacity-60">Dust {dustPct}%</div>
         <div className="h-2 border border-black bg-white">
           <div className="h-full bg-[#8a8794]" style={{ width: `${Math.max(3, dustPct)}%` }} />
