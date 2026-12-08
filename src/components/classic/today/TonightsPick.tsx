@@ -262,13 +262,14 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
               <div className="classic-case-face overflow-hidden [transform:rotateY(180deg)]" style={{ background: rarity?.color ?? '#A3F7BF' }}>
                 {winner && (
                   <>
-                    <Art key={pick!.appId} item={pick!} className="absolute inset-0 h-full w-full object-cover" />
+                    {/* the title sits under the cover: it only shows if the art doesn't load (the name is right beside it) */}
                     <span
-                      className={`absolute inset-x-0 bottom-0 px-1.5 py-1 text-center font-vt leading-none text-[#0B0C0B] ${size === 'lg' ? 'text-xl xl:text-2xl' : 'text-sm'}`}
-                      style={{ background: rarity!.color }}
+                      aria-hidden="true"
+                      className={`absolute inset-0 flex items-center justify-center p-2 text-center font-vt leading-none text-[#0B0C0B] ${size === 'lg' ? 'text-2xl xl:text-3xl' : 'text-base'}`}
                     >
                       {pick!.title.toUpperCase()}
                     </span>
+                    <Art key={pick!.appId} item={pick!} className="absolute inset-0 h-full w-full object-cover" />
                   </>
                 )}
               </div>
