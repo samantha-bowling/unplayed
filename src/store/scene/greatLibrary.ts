@@ -1213,25 +1213,28 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
 
     // ---- the secret door: one narrow bookcase in the back wall's lower shelves, a pocket door ----
     {
-      const glowM = basic('#fff6dc');
-      const exitM = basic('#46ff8a');
-      disposables.push(glowM, exitM);
-      box(hall, 1.0, 2.35, 0.02, glowM, 0, 1.27, END - 0.44);
-      const sign = canvasTexture(64, 22, (g, w, h) => {
-        g.fillStyle = '#0b1b0e';
-        g.fillRect(0, 0, w, h);
-        g.fillStyle = '#46ff8a';
-        g.font = 'bold 14px monospace';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText('EXIT', w / 2, h / 2 + 1);
+      // behind it: the store's own emergency exit, a fire door in a metal-lined opening with the EXIT sign over it
+      // (models/props, the same as the hall's); click it, or walk into it, and you're out front
+      const liner = lam('#5d646c');
+      const exitWall = END - 0.44;
+      disposables.push(liner);
+      [-1, 1].forEach((sx) => box(hall, 0.06, 2.2, 0.1, liner, sx * 0.5, 1.1, exitWall + 0.04));
+      box(hall, 1.06, 0.06, 0.1, liner, 0, 2.2, exitWall + 0.04);
+      const exitDoor = new THREE.Group();
+      hall.add(exitDoor);
+      const slab = box(exitDoor, 0.94, 2.08, 0.05, lam('#4a5060'), 0, 1.04, exitWall + 0.03);
+      void loadProp(`${import.meta.env.BASE_URL}models/props/door-emergency.glb`, { place: { at: [0, exitWall + 0.025], height: 2.08 }, tint: 0xeae6dc }).then((m) => {
+        if (!m || !alive) return;
+        slab.visible = false;
+        exitDoor.add(m);
       });
-      disposables.push(sign);
-      const signM = new THREE.MeshBasicMaterial({ map: sign });
-      disposables.push(signM);
-      const sg = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.16), signM);
-      sg.position.set(0, 2.22, END - 0.41);
-      hall.add(sg);
+      const exitSign = new THREE.Group();
+      hall.add(exitSign);
+      void loadProp(`${import.meta.env.BASE_URL}models/props/exitsign.glb`, { place: { at: [0, exitWall + 0.07], height: 0.18, y: 2.27 }, tint: 0xf4f4f4 }).then((m) => {
+        if (m && alive) exitSign.add(m);
+      });
+      addToy({ obj: exitDoor, hit: { kind: 'front-exit' }, active: () => ready && doorT >= 1 });
+      addToy({ obj: exitSign, hit: { kind: 'front-exit' }, active: () => ready && doorT >= 1 });
       const fx = new THREE.Group();
       fx.position.set(0, 0, END + 0.1);
       hall.add(fx);
