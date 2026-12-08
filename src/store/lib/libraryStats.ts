@@ -72,10 +72,10 @@ export function cleanLog(inv: Inventory, row: CleanScoreRow | null, now = new Da
   const total = d + r + c + s;
   return {
     rows: [
-      { label: 'DIVERSITY', score: d, max: 15 },
-      { label: 'RECENCY', score: r, max: 30 },
-      { label: 'CONVERSION', score: c, max: 35 },
-      { label: 'SESSION DEPTH', score: s, max: 20 },
+      { label: 'VARIETY', score: d, max: 15 },
+      { label: 'RECENT PLAY', score: r, max: 30 },
+      { label: 'OPENED', score: c, max: 35 },
+      { label: 'PROPER SESSIONS', score: s, max: 20 },
     ],
     total,
     tier: CLEAN_TIERS.find(([min]) => total >= min)![1],

@@ -547,13 +547,13 @@ export function buildHall(opts: HallOptions): HallStage {
   bbStand.position.set(0, 0.36, 0.03);
   click(
     prop('bulletinboard', hw - 0.035, 1.05, -5.3, 1.1, 0.72, 0.05, -Math.PI / 2, bbStand),
-    note('Staff notices', "(intercom) Staff notices. Nobody's read them since we opened.", "(intercom) There's a birthday card for a Gary. We don't have a Gary."),
+    note('Staff notices', "(intercom) Staff notices. Nobody's read them. Including me.", "(intercom) There's a birthday card for a Gary. We don't have a Gary."),
   );
 
   // ---- the wet-floor sign that's been up since 2019 (Sam's)
   const sign = prop('wetfloor', 0.5, 0, -8.5, 0.34, 0.62, 0.28, 0.5);
   block(0.5, -8.5, 0.34, 0.3);
-  click(sign, note('Wet floor sign', "(intercom) It's not wet.", "(intercom) It's been up since 2019. It's load-bearing now."));
+  click(sign, note('Wet floor sign', "(intercom) It's not wet.", "(intercom) It's been up so long it's load-bearing now."));
 
   // ---- the intercom (Sam's), by the way in: every "(intercom)" line back here comes out of it, and
   // its light blinks while one's up. Press it yourself and SAM answers.
@@ -625,7 +625,7 @@ export function buildHall(opts: HallOptions): HallStage {
     paddle = m.getObjectByName('PushPaddle') ?? null;
   });
   const SOAP_LINES = [
-    ["(intercom) That's not soap. It's been in there since 2019."],
+    ["(intercom) That's not soap. It's been in there since the last inventory."],
     ["(intercom) It's pink. Nobody ordered pink."],
     ['(intercom) Bob refills it with dish soap.', "(intercom) Don't tell him I know."],
   ];
@@ -850,7 +850,7 @@ export function buildHall(opts: HallOptions): HallStage {
 
   // the box cutter on the floor by the pallet that nobody owns
   const cutter = box(0.15, 0.03, 0.04, lam(0xe8c440), -3.0, 0.015, -2.35, 0.7);
-  click(cutter, note('Box cutter', "(intercom) That's not my box cutter.", "(intercom) It's nobody's. It's been there since the grand opening."));
+  click(cutter, note('Box cutter', "(intercom) That's not my box cutter.", "(intercom) It's nobody's. It came with the building."));
 
   // ---- Sam's mop and bucket, parked against the wall between the doorway and the cage
   const mop = prop('mop', STOCK.x1 - 0.42, 0, -3.95, 0.74, 1.5, 0.77, -Math.PI / 2, box(0.5, 0.4, 0.4, lam(0xe8c440), 0, 0.2, 0));
@@ -1009,11 +1009,11 @@ export function buildHall(opts: HallOptions): HallStage {
           px(g, '#b8b4a6', 4, yy + 3, w - 8, 1);
           g.fillStyle = '#1b1c22';
           g.font = 'bold 6px monospace';
-          g.fillText(r.label, 5, yy);
+          g.fillText(r.label === 'PROPER SESSIONS' ? 'SESSIONS' : r.label, 5, yy);
           g.fillStyle = '#1f2a7a';
           g.font = 'bold 8px monospace';
           g.fillText(`${r.score}/${r.max}`, 56, yy);
-          g.fillText(r.label === 'CONVERSION' ? 'B?' : 'B', 84, yy);
+          g.fillText(r.label === 'OPENED' ? 'B?' : 'B', 84, yy);
         });
         g.save();
         g.translate(10, 104);
@@ -1216,7 +1216,7 @@ export function buildHall(opts: HallOptions): HallStage {
     const stickies = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 1.28), new THREE.MeshLambertMaterial({ map: stickyTex, transparent: true, alphaTest: 0.3 }));
     stickies.position.set(0.02, FH / 2 + 0.02, FD / 2 + 0.008);
     fridge.add(stickies);
-    click(fridge, note('Fridge', "(intercom) Don't open the fridge.", "(intercom) It's been unplugged since 2019. Bob files things in it."));
+    click(fridge, note('Fridge', "(intercom) Don't open the fridge.", "(intercom) It's been unplugged for years. Bob files things in it."));
 
     // height marks on the wall by the door, like a kid growing up: one marker line per played game,
     // height by hours (square root, so the short ones don't all sit on the floor); the top few named.

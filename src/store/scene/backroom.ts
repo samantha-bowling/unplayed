@@ -107,7 +107,7 @@ export function createBackroom(deps: BackroomDeps) {
       [
         ['bob', 'Cover the counter for me?', 'acknowledge'],
         ['sam', 'No.', 'shake-no'],
-        ['bob', 'Cool.', 'nod-yes'],
+        ['bob', 'Cool! Next time.', 'nod-yes'],
       ],
       [
         ['sam', `${sealed} still sealed out front.`, 'thoughtful'],
@@ -117,7 +117,7 @@ export function createBackroom(deps: BackroomDeps) {
       [
         ['bob', 'Did you feed the inchworm?', 'thoughtful'],
         ['sam', "It's made of genres, Bob.", 'whatever'],
-        ['bob', 'So... no.', 'sigh'],
+        ['bob', "So... I'll feed it.", 'happy'],
       ],
       [
         ['sam', 'Why are you always back here?', 'dismiss'],
@@ -135,7 +135,7 @@ export function createBackroom(deps: BackroomDeps) {
       t.push([
         ['bob', `${hidden} hidden in the cage.`, 'thoughtful'],
         ['sam', "They're not hidden. They're resting.", 'whatever'],
-        ['bob', 'Like you.', 'cocky'],
+        ['bob', 'Like me! On break.', 'happy'],
         ['sam', '...', 'dismiss'],
       ]);
     if (top && topHours >= 5)
@@ -148,35 +148,35 @@ export function createBackroom(deps: BackroomDeps) {
     return t;
   };
   const bobLines = (year: string) => [
-    'Employees only. That means me.',
-    "I'm doing inventory.",
-    hidden ? `${hidden} in the cage. I counted twice.` : 'Nobody hides anything anymore.',
-    "Tell SAM I'm on break.",
-    `This is ${year}. Mostly.`,
-    "Don't touch the pallet. It's load-bearing.",
-    'You came back here on purpose?',
+    "Employees only! That's me. Hi!",
+    'Inventory! Best part of the job.',
+    hidden ? `${hidden} in the cage. I counted twice. Fun both times.` : "Cage is empty! Nobody's hiding anything. Love that.",
+    "Tell SAM I said hi! She won't pass it on.",
+    `${year}! Great year. They're all great years.`,
+    "Careful, that pallet's load-bearing. I'm very proud of it.",
+    'You came back here on purpose? Best day.',
   ];
   const breakLines = [
-    "I'm on break.",
-    'This is my break room. You can stand in it.',
-    "The vending machine ate my dollar in 2004. I'm waiting it out.",
-    "The emergency exit's down the hall. It's fine.",
-    "Don't tell SAM I'm in here. She knows.",
-    top ? `Employee of the Month: ${top.title}. Again.` : 'Employee of the Month: vacant. Again.',
+    'On break! Pull up a crate.',
+    "Welcome to the break room! The good chair's mine, but you can look at it.",
+    "The vending machine ate my dollar in 2004. I think it's saving up for something.",
+    "Emergency exit's down the hall! The alarm doesn't work. Great door.",
+    "Don't tell SAM I'm in here. She knows. She's the best.",
+    top ? `Employee of the Month: ${top.title}. Again! Good for them.` : 'Employee of the Month: vacant. Could be you!',
   ];
   // what he says when you find him in a room (he got there first; he doesn't explain)
   const oldestSealed = [...inventory.shelved]
     .filter((i) => !i.played && !i.extra && i.releaseDate)
     .sort((a, b) => a.releaseDate!.localeCompare(b.releaseDate!))[0];
   const roomLines = (year: string) => [
-    `${year}. I like it in here.`,
-    'You took the long way.',
-    "I've been here. Inventory.",
+    `${year}! I love it in here.`,
+    'You took the long way! Scenic.',
+    'Been here the whole time! Inventory.',
     'I walk fast. You walk normal.',
-    `${year}. Good room for shrink wrap.`,
-    "Don't make it weird.",
+    `${year}! Smells like shrink wrap. In a good way.`,
+    'Glad you made it!',
   ];
-  const lastRoomLine = oldestSealed ? `Sometimes I think about opening ${oldestSealed.title.split(':')[0]}. Then I don't.` : 'Sometimes I think about opening one. Then I don\'t.';
+  const lastRoomLine = oldestSealed ? `One day I'm opening ${oldestSealed.title.split(':')[0]}. Big day. Not today.` : "One day I'm opening one. Big day. Not today.";
   let bobPokes = 0;
   let roomLine = 0;
 
@@ -397,7 +397,7 @@ export function createBackroom(deps: BackroomDeps) {
     desk = 'done';
     receptionDone = true;
     stage.checkIn();
-    bobSays(pick(["Seven. Door's buzzed. Don't feed the inchworm.", "That's you. Archives door's open. Mind the loop.", "Number seven. Clipped. Door on the left."]));
+    bobSays(pick(["Seven. Door's buzzed. Don't feed the inchworm.", "That's you! Archives door's open. Mind the loop.", 'Number seven! Clipped. Door on the left.']));
   };
   /** The bell (or a word with Bob through the glass). */
   const deskBell = () => {
@@ -406,17 +406,17 @@ export function createBackroom(deps: BackroomDeps) {
       case 'closed':
         desk = 'open';
         stage.reception.setWindow(true);
-        return bobSays('Take a number. The red thing.');
+        return bobSays('Take a number! The red thing. Love the red thing.');
       case 'open':
-        return bobSays('Take a number first. The red thing.');
+        return bobSays('Take a number first! The red thing.');
       case 'serving':
-        return bobSays(pick(["You're seven. Almost.", 'There is a process. It is nearly over.']));
+        return bobSays(pick(["You're seven. Almost!", "There's a process! We're nearly through it. Together."]));
       case 'regular':
         desk = 'done';
         stage.checkIn();
-        return bobSays(pick(['You again. Go on through.', "No ticket. You're a regular. Door's open.", "Buzzed. Don't make it weird."]));
+        return bobSays(pick(['You again! Go on through.', "No ticket. You're a regular! Door's open.", 'Buzzed! Have fun in there.']));
       case 'done':
-        return bobSays(pick(["You're checked in. The door's right there.", 'Still checked in.', 'The bell works. We established that.']));
+        return bobSays(pick(["You're checked in! The door's right there.", 'Still checked in!', 'The bell works! Great bell.']));
       default:
         return;
     }
@@ -653,7 +653,7 @@ export function createBackroom(deps: BackroomDeps) {
         (desk === 'regular' || desk === 'closed') &&
         say(
           'bob',
-          desk === 'closed' ? 'Take a number.' : pick(['Back again? Ring the bell.', 'You know the drill. Ring the bell or talk to me.', 'Reception is open. Unfortunately.']),
+          desk === 'closed' ? 'Take a number!' : pick(['Back again? Ring the bell!', 'You know the drill. Ring the bell or talk to me.', 'Reception is open! Fortunately.']),
         ),
       1800,
     );

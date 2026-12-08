@@ -29,7 +29,7 @@ function ago(iso: string | null) {
   return `${Math.round(h / 24)} days ago`;
 }
 
-const BOARD_LABEL = { public: 'PUBLIC', anonymous: 'ANON ???', off: 'NOT ON THE BOARDS' } as const;
+const BOARD_LABEL = { public: 'ON THE BOARD', anonymous: 'ANONYMOUS ???', off: 'OFF THE BOARD' } as const;
 const NEXT_BOARD = { public: 'anonymous', anonymous: 'off', off: 'public' } as const;
 
 /**
@@ -60,7 +60,7 @@ export function OptionsMenu({ onClose, onClassic, muted, onMuted, arcade, signed
           {onClassic && (
             <button autoFocus className={`${row} !border-black bg-unplayed-mint hover:!bg-unplayed-amber`} onClick={onClassic}>
               <span>▶ Classic site</span>
-              <span className="text-xs text-[#3b4a40]">the dashboard, same data</span>
+              <span className="text-xs text-[#3b4a40]">same data, no walking</span>
             </button>
           )}
           {onClassic && (

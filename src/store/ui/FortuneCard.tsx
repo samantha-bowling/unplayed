@@ -128,7 +128,7 @@ export function FortuneCard({ inventory, draw = 0, onPick, onAgain, onClose }: P
         ? {
             kind: 'curse',
             number: '047',
-            body: `I see ${money(priciest.priceCents)} floating untouched in the ether — "${priciest.title}" rests in darkness with zero minutes logged. Across all ${sealed.length} sealed boxes in your care, ${money(totalUnplayedCents)} sleeps quietly beneath plastic. As the blessings of an 80% off weekend have a beginning, so too must they find an end. Play one title to lift the hex.`,
+            body: `I see ${money(priciest.priceCents)} floating untouched in the ether — "${priciest.title}" rests in darkness with zero minutes logged. Across all ${sealed.length} sealed boxes in your care, ${money(totalUnplayedCents)} at today's prices sleeps quietly beneath plastic. As the blessings of an 80% off weekend have a beginning, so too must they find an end. Play one title to lift the hex.`,
             item: priciest,
             cta: `Break the Curse: ${priciest.title.split(':')[0].slice(0, 20)} ▸`,
           }
