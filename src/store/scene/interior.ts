@@ -315,7 +315,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // A small library gets a small store: the back wall sits BACK_ZONE behind the last shelf.
   const D = Math.min(MAX_DEPTH, Math.max(MIN_DEPTH, -Z0 + longest + 0.1 + BACK_ZONE));
   const VIEWS = viewsFor(D);
-  const CART = { z: -D + 1.45 }; // the reshelf cart, back by the ficus
+  // the reshelf cart, on the right wall just past the counter (where it always stood). The back-right spot by
+  // the ficus (z ≈ −D + 1.5, 1.3 m of wall) is kept clear for the WISHLISTS rack: it's the one place on that
+  // wall you can see from the back aisle without the gondolas in the way.
+  const CART = { z: -6.0 };
 
   const scene = new THREE.Scene();
   const BG = 0x1a1626;
@@ -582,7 +585,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const POSTER_SPOTS: PosterSpot[] = [
     ...[sideZ(0.15), sideZ(0.85)].map((z, i) => ({ at: [-W / 2 + 0.12, 1.95, z, Math.PI / 2] as [number, number, number, number], item: newest[i], plate: (it: StoreItem) => `NEW · ${yearOf(it)}`, tint: '#a3f7bf' })),
     ...BACK_POSTERS.map((x, i) => ({ at: [x, 2.3, -D + 0.12, 0] as [number, number, number, number], item: oldest[i], plate: (it: StoreItem) => `CLASSIC · ${yearOf(it)}`, tint: '#ffd866' })),
-    ...[sideZ(0.5), sideZ(0.95)].map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
+    // right wall: the most-played pair hangs toward the first-location photo (z −4.3), spaced evenly between
+    // it and the WISHLISTS rack in the smallest store, and stays put as the store grows
+    ...[-5.6, -6.95].map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
   ];
   const fallbackPosters = inventedPosters();
   POSTER_SPOTS.forEach(({ at: [x, y, z, ry], item, plate, tint }, i) => {
@@ -698,34 +703,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       const cx = b ? x + s * 0.22 : x;
       add(new THREE.PlaneGeometry(0.36, 0.48), lam(0xffffff, { map: tex }), cx, 1.35, Z0 - L - 0.064, Math.PI);
     });
-    // overstock on top: a couple of taped cartons per gondola, the aisle's name scrawled on the side
-    const cartonM = lam(0xb08d5e);
-    const tapeM = lam(0xd8c9a0);
-    [0.25 + rnd() * 0.2, 0.6 + rnd() * 0.25].forEach((f, n) => {
-      const cz = Z0 - L * f;
-      const w = 0.5 + rnd() * 0.25;
-      const h = 0.22 + rnd() * 0.12;
-      const d = 0.34 + rnd() * 0.1;
-      const carton = box(w, h, d, cartonM, x + (rnd() - 0.5) * 0.12, 2.1 + h / 2, cz);
-      carton.rotation.y = Math.PI / 2 + (rnd() - 0.5) * 0.25;
-      const tape = box(w + 0.004, 0.012, 0.06, tapeM, 0, h / 2 + 0.002, 0);
-      tape.removeFromParent();
-      carton.add(tape);
-      const label = (sides[n % sides.length] ?? sides[0])[0].genre.toUpperCase();
-      const lt = canvasTexture(64, 16, (g, lw, lh) => {
-        g.clearRect(0, 0, lw, lh);
-        g.fillStyle = '#2a2a2a';
-        g.font = 'bold 10px monospace';
-        g.textAlign = 'center';
-        g.fillText(label.slice(0, 9), lw / 2, 12);
-      });
-      [1, -1].forEach((side) => {
-        const tag = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(0.4, w * 0.8), 0.1), new THREE.MeshLambertMaterial({ map: lt, transparent: true, alphaTest: 0.4 }));
-        tag.position.set(0, 0, side * (d / 2 + 0.002));
-        tag.rotation.y = side > 0 ? 0 : Math.PI;
-        carton.add(tag);
-      });
-    });
+    // nothing on top of the gondolas: overstock lives in the stockroom (Sam)
 
     sides.forEach(([aisle, s], j) => {
       const lay = layouts[j];
@@ -1282,7 +1260,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // (full brightness, no dither: dark leaves in a dim corner otherwise read as one green smudge)
   dress(PROP_URL.monstera, -4.6, -1.2, 1.1, 0.12, [1.4, 0.8], (m) => egg(m, 'ficus'), { tint: 0xffffff, dither: false });
   dress(PROP_URL.ficus, 5.4, -D + 0.45, 1.6, -0.6, [0.7, 0.6]); // back-right, past the stockroom door
-  // flush to the wall at the back, by the ficus, under the far most-played poster; its RETURNS sign is on
+  // flush to the right wall just past the counter, under the near most-played poster; its RETURNS sign is on
   // the end facing the counter, so leave a gap to read it
   dress(PROP_URL.returncart, W / 2 - 0.35, CART.z, 1.05, -Math.PI / 2, [0.5, 0.9]);
   dress(PROP_URL.baskets, 1.55, -0.38, 0.45, Math.PI / 2 + 0.15, [0.4, 0.5], (m) => egg(m, 'baskets')); // by the door, turned sideways between the tower and Staff Picks
@@ -1339,8 +1317,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   };
   dress(PROP_URL.hightop, -3.1, -D + 0.55, 1.05, 0, [0.8, 0.8]); // beside the arcade cabinets
   dress(PROP_URL.gumball, -2.4, -D + 0.45, 1.2, 0.3, [0.5, 0.5]); // right beside the high-top
-  // a TV hung from the ceiling in the front-left corner, over the ficus, angled
-  // into the store: same loop as the cart
+  // a TV hung from the ceiling on the left wall, just past the stowed security gate (it used to hang in the
+  // corner, through the gate's top) and over the monstera, angled into the store: same loop as the cart
   // Click it to change the channel: 3 mirrors the attract loop, the rest are about your library.
   const cornerTv = canvasTexture(128, 96, () => {});
   const shelvedGames = opts.inventory.shelved.filter((i) => !i.extra);
@@ -1407,7 +1385,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   };
   screenTicks.push(() => drawCorner());
   loadProp(PROP_URL.crt, {
-    place: { at: [-5.45, -0.6], height: 1.0, y: H - 1.0, rotateY: 2.1 },
+    place: { at: [-5.45, -1.35], height: 1.0, y: H - 1.0, rotateY: 2.1 },
     screens: [{ center: [0.035, 0.595, 0.495], size: [0.75, 0.58], texture: cornerTv, decal: 0.14 }], // fills the glass
   }).then((model) => {
     if (!model) return;
@@ -1769,7 +1747,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // security camera on the header above the front windows, in the right-hand corner, watching the POS.
   // Sam's model: lens toward -x, wall plate facing +x (the cable hangs off the back). The plate goes flat-ish
   // on the header (inner face z = 0, above the glass at WIN.y1); the body is swung ~20deg toward the register.
-  const CAM = { x: 5.62, y: WIN.y1 + 0.05, h: 0.27, plate: 0.17 * (0.27 / 0.36) }; // tucked into the corner; plate: origin-to-plate distance at this scale
+  const CAM = { x: 4.25, y: WIN.y1 + 0.05, h: 0.27, plate: 0.17 * (0.27 / 0.36) }; // on the header just inside the right gate (x 4.52..5.88), not perched on it; plate: origin-to-plate distance at this scale
   const POS_AT = { x: 3.95, z: -3.95 };
   const camYaw = Math.atan2(POS_AT.z - -0.2, CAM.x - POS_AT.x); // model +x (plate) -> (cos, -sin), lens -> (-cos, sin)
   const plateN = { x: Math.cos(camYaw), z: -Math.sin(camYaw) };
@@ -1996,7 +1974,6 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   clickables.push({ obj: stockDoor, hit: { kind: 'stockroom' } });
   stockDoor.updateWorldMatrix(true, false);
   stockDoor.attach(sign('EMPLOYEES ONLY', 0.9, 0.18, '#f6f3ea', '#0b0c0b', 4.3, 1.65, -D + 0.15, 0, 16));
-  if (inventory.stockroom.length) stockDoor.attach(sign(`STOCKROOM: ${inventory.stockroom.length}`, 0.7, 0.14, '#ffd866', '#0b0c0b', 4.3, 1.42, -D + 0.15, 0, 14));
   // Sam's door model (its own EMPLOYEES ONLY sign printed on); the code slab stays as the click target
   const ourSign = stockDoor.children[0];
   loadProp(`${import.meta.env.BASE_URL}models/props/door-employee.glb`, { fit: { min: [0, 0, -0.045], max: [1.0, 2.1, 0.045] } }).then((model) => {
