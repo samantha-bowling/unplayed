@@ -21,7 +21,8 @@ function lookUp(appId: number): Promise<Trailer[] | null> {
   if (!p) {
     p = supabase.functions
       .invoke('steam-trailers', { body: { appId } })
-      .then(({ data, error }) => (error ? null : Array.isArray(data?.trailers) ? (data.trailers as Trailer[]) : []))
+      // steam-trailers answers 200 with an error when Steam is rate-limiting: that's "couldn't ask", not "none"
+      .then(({ data, error }) => (error || data?.error ? null : Array.isArray(data?.trailers) ? (data.trailers as Trailer[]) : []))
       .catch(() => null)
       .then((list) => {
         if (list === null) lists.delete(appId);
