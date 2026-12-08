@@ -25,6 +25,7 @@ import FloatingIcons from '@/components/FloatingIcons';
 import FloatingGameNames from '@/components/FloatingGameNames';
 import { Art } from '../today/TodayPanels';
 import { PlayOrTonight } from '../PlayOrTonight';
+import { SteamRatingLine } from '../SteamRatingStamp';
 
 const steamPage = (appId: number) => `https://store.steampowered.com/app/${appId}`;
 const PAGE_SIZES = [12, 24, 48, 96];
@@ -174,6 +175,7 @@ function Drawer({ item, row, onClose }: { item: StoreItem; row: UserGame | undef
         <div className="flex flex-wrap gap-x-[18px] gap-y-1 text-sm font-bold">
           {item.dustScore != null && !kind && <span className="text-unplayed-amber">DUST {Math.round(item.dustScore)}</span>}
           {item.metacritic ? <span className="text-unplayed-mint">METACRITIC {item.metacritic}</span> : null}
+          <SteamRatingLine appId={item.appId} />
           {year && <span className="text-[#E8EDE8]">RELEASED {year}</span>}
           {price && <span className="text-[#E8EDE8]">{price} TODAY</span>}
           <span className="text-[#A8B2A8]">{hours(item.playtimeMinutes)} PLAYED</span>
