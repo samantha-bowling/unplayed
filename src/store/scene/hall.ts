@@ -73,6 +73,8 @@ export interface HallStage extends Stage {
    * on each slice (in pizzaSlices order), all in world space.
    */
   pizzaPoints(): { centre: THREE.Vector3; radius: number; eye: THREE.Vector3; up: THREE.Vector3; slices: THREE.Vector3[] };
+  /** Something you clicked to read up close (the cleaning log): where to lean in to. Cleared when you step away. */
+  inspecting: { eye: THREE.Vector3; look: THREE.Vector3 } | null;
 }
 
 export interface HallOptions {
@@ -914,14 +916,22 @@ export function buildHall(opts: HallOptions): HallStage {
   [-0.5, 0, 0.5].forEach((x) => box(0.1, 0.1, 1.0, woodM, x, 0.05, 0, 0, pallet));
   [-0.42, 0, 0.42].forEach((z) => box(1.2, 0.03, 0.12, woodM, 0, 0.115, z, 0, pallet));
   prop('box-stack', 0, 0.13, 0, 1.1, 0.84, 1.0, 0.1, box(1.0, 0.7, 0.9, cartonM, 0, 0.35, 0), pallet);
-  // a spare gondola shelf nobody's found a place for
+  // a spare gondola shelf, now the dust-sample shelf: five specimen jars on its top shelf, one per dust factor,
+  // each filled to the library's average, with a label strip on the shelf edge that says what they are
+  const SAMPLE_Y = 1.21; // the model's top shelf (0.875 of its 1.37 m)
   const spare = prop('shelf-retail', -4.3, 0, STOCK.z1 - 0.3, 0.95, 1.37, 0.42, Math.PI, box(0.95, 1.37, 0.42, lam(0xe8e6de), 0, 0.685, 0));
-  const spareTag = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.1), new THREE.MeshLambertMaterial({ map: fittedLabelTexture('SPARE: AISLE 7', 96, 24, '#ffd866', '#1b1c22', 14) }));
-  spareTag.position.set(0, 1.0, 0.24);
-  spare.add(spareTag);
+  const sampleTag = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.07), new THREE.MeshLambertMaterial({ map: fittedLabelTexture('DUST SAMPLES', 120, 18, '#ffd866', '#1b1c22', 12) }));
+  sampleTag.position.set(0, SAMPLE_Y - 0.045, 0.215);
+  spare.add(sampleTag);
   block(-4.3, STOCK.z1 - 0.3, 1.0, 0.48);
-  click(spare, note('Spare shelf', "(intercom) Spare shelf. For aisle 7.", "(intercom) We don't have an aisle 7."));
-  // on top of it, five specimen jars of dust: the dust factors, each filled to the library's average
+  click(
+    spare,
+    note(
+      'Dust samples',
+      "(intercom) Dust samples. One jar for each thing that makes your dust: quality, price, age, genre.",
+      '(intercom) The last one is playing. Play a game and the jars drain.',
+    ),
+  );
   {
     const jars = dustJars(inventory, opts.stats?.dust ?? null);
     const glass = new THREE.MeshLambertMaterial({ color: 0xe4f4f8, transparent: true, opacity: 0.18, depthWrite: false });
@@ -933,8 +943,8 @@ export function buildHall(opts: HallOptions): HallStage {
     const JH = 0.2;
     jars.forEach((j, i) => {
       const x = -3.98 - i * 0.16; // left to right as you face the shelf
-      const y = 1.37;
-      const z = STOCK.z1 - 0.32;
+      const y = SAMPLE_Y;
+      const z = STOCK.z1 - 0.42; // the front half of the shelf, clear of its back lip
       const jar = new THREE.Group();
       jar.position.set(x, y, z);
       scene.add(jar);
@@ -1067,14 +1077,17 @@ export function buildHall(opts: HallOptions): HallStage {
       cb.rotation.y = Math.PI / 2;
       scene.add(cb);
       prop('clipboard', 0, -0.17, 0, 0.25, 0.34, 0.02, 0, cbStand, cb);
-      click(
-        cb,
-        note(
-          'Cleaning log',
-          `(intercom) Clean score ${log.total}. ${log.tier.toLowerCase().replace(/^./, (c) => c.toUpperCase())}.`,
-          `(intercom) Lowest box: ${[...log.rows].sort((x, y) => x.score / x.max - y.score / y.max)[0].label.toLowerCase()}. Bob initialed it anyway.`,
-        ),
-      );
+      // click it and you lean in to read it, square on (any step backs you out)
+      cb.updateWorldMatrix(true, false);
+      const cbRead = { eye: cb.localToWorld(new THREE.Vector3(0, 0.0, 0.42)), look: cb.localToWorld(new THREE.Vector3(0, -0.015, 0)) };
+      click(cb, {
+        kind: 'note',
+        label: 'Cleaning log',
+        lines: [`(intercom) Lowest box: ${[...log.rows].sort((x, y) => x.score / x.max - y.score / y.max)[0].label.toLowerCase()}. Bob initialed it anyway.`],
+        act: () => {
+          stageApi.inspecting = cbRead;
+        },
+      });
     }
 
     // paper towels next to it
@@ -1555,7 +1568,8 @@ export function buildHall(opts: HallOptions): HallStage {
   ];
   let clockTick = 0;
 
-  return {
+  const stageApi: HallStage = {
+    inspecting: null,
     scene,
     camera: new THREE.PerspectiveCamera(), // the backroom drives its own camera
     addBob(holder) {
@@ -1662,4 +1676,5 @@ export function buildHall(opts: HallOptions): HallStage {
       disposeScene(scene);
     },
   };
+  return stageApi;
 }

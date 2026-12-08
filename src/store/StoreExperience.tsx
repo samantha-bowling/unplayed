@@ -580,9 +580,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           setHeld(null);
           fortuneDraws.current += 1;
           setPanel('fortune');
-        } else if (step === 'coin' && !fortuneSeen.current) {
-          fortuneSeen.current = true;
-          say(['(intercom, faintly) Oh no. Not Madame Poussière.', '(intercom, faintly) She charged Bob fifty cents once.']);
+          // SAM's aside waits until the reading's over, so it doesn't talk over Madame Poussière
+          if (!fortuneSeen.current) {
+            fortuneSeen.current = true;
+            say(['(intercom, faintly) Oh no. Not Madame Poussière.', '(intercom, faintly) She charged Bob fifty cents once.']);
+          }
         }
       } else if (hit.kind === 'telescope') {
         setHeld(null);
@@ -763,7 +765,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         <div className="pointer-events-auto flex items-center gap-2">
           {onClassic && (
             <button onClick={onClassic} className="border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
-              {user ? '◀ Classic view' : 'What is this? Classic site ▸'}
+              {user ? '◀ Classic view' : '◀ Back'}
             </button>
           )}
           {onExit && !onClassic && (
