@@ -13,8 +13,8 @@ import SteamLoader from "@/components/SteamLoader";
 
 /**
  * "/" outside the store. Signed in: Classic v2's Today (the picker, Overdue, Staff Picks), or the plain
- * steps before there's a library. Signed out: the front page (board SignedOutFront, direction 1), which is
- * also what phones, search engines and link previews get.
+ * steps before there's a library. Signed out, on every device: the front page (board SignedOutHero: the
+ * storefront as its hero, then board SignedOutFront's sections), with the header laid over the storefront.
  */
 const Index = () => {
   const { user } = useAuth();
@@ -94,8 +94,8 @@ const Index = () => {
           }
         })}</script>
       </Helmet>
-      <div className="flex min-h-screen flex-col">
-        <Header />
+      <div className="relative flex min-h-screen flex-col">
+        <Header overlay />
         <SignedOutFront />
         <Footer />
       </div>

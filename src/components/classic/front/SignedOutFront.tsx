@@ -6,11 +6,11 @@ import { buildInventory, type StoreItem } from '@/store/data/inventory';
 import { demoLibrary } from '@/store/data/demo';
 import { pickPool, pickTonight, releaseYear, SHUFFLE_QUIPS } from '@/lib/today-picker';
 import { floorLine, type FloorTotals } from '@/lib/floor-totals';
+import StorefrontHero from './StorefrontHero';
 
 /**
- * The front page for signed-out visitors who aren't in the store: phones (the store is desktop only),
- * search engines and link previews, and desktop visitors who chose the classic site. Board: SignedOutFront,
- * direction 1. Nothing here pretends to be about the visitor: the floor numbers are every member's totals
+ * The front page for everyone signed out (phones, computers, search engines and link previews): the
+ * storefront as its hero (StorefrontHero, board SignedOutHero), then board SignedOutFront's sections. Nothing here pretends to be about the visitor: the floor numbers are every member's totals
  * (public.get_floor_totals), the picker runs on the store's made-up demo stock and says so, and the
  * leaderboard rows are the public leaderboard's.
  */
@@ -172,7 +172,7 @@ const GETS: Array<[string, string]> = [
   ['TODAY', 'one pick a night, from your own Steam backlog'],
   ['DUST REPORT', "what's oldest and still unplayed, and your grade"],
   ['THE DAMAGE', "what your unplayed games are worth at today's prices"],
-  ['THE STORE', 'your library as a 90s game shop (desktop)'],
+  ['THE STORE', 'the one up top, stocked with your own library (on a computer)'],
 ];
 
 function WhatYouGet() {
@@ -233,28 +233,20 @@ function DustiestShelves() {
 export default function SignedOutFront() {
   return (
     <div className="classic-page flex-grow">
-      <main id="main-content" className="mx-auto flex max-w-[1100px] flex-col gap-8 px-4 pb-16 pt-8 md:gap-11 md:px-8 md:pb-[72px] md:pt-12">
-        <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10">
-          <div className="flex flex-col gap-4">
-            <h1 className="m-0 font-vt text-[44px] font-normal leading-[0.92] text-white [text-shadow:3px_3px_0_#000] md:text-[72px]">Your PC games are gathering dust.</h1>
-            <p className="m-0 max-w-[48ch] text-[#C9D1C9] md:text-lg">
-              We count the Steam games you own and haven't played yet, how old they are, and what they're worth at today's prices. Then we pick one for tonight.
-            </p>
-            <JoinButton />
-          </div>
-          <div className="flex flex-col gap-8">
+      <main id="main-content">
+        <StorefrontHero />
+        <div id="more" className="mx-auto flex max-w-[1100px] scroll-mt-6 flex-col gap-8 px-4 pb-16 pt-10 md:gap-11 md:px-8 md:pb-[72px] md:pt-12">
+          <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-2 md:gap-10">
             <Floor />
-          </div>
-        </div>
-        <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-2 md:gap-10">
-          <SamplePick />
-          <div className="flex flex-col gap-8">
             <WhatYouGet />
+          </div>
+          <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-2 md:gap-10">
+            <SamplePick />
             <DustiestShelves />
           </div>
-        </div>
-        <div className="md:hidden">
-          <JoinButton />
+          <div className="md:hidden">
+            <JoinButton />
+          </div>
         </div>
       </main>
     </div>

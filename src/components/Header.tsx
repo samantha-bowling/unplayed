@@ -20,7 +20,7 @@ import PhoneTabs, { PhoneCorner } from './classic/PhoneTabs';
  * In the page's flow (not fixed), so it never covers content. On phones, signed in, the tabs
  * (PhoneTabs) sit at the bottom; tab pages pass phoneBare to drop the top bar there.
  */
-const Header = ({ phoneBare = false }: { phoneBare?: boolean } = {}) => {
+const Header = ({ phoneBare = false, overlay = false }: { phoneBare?: boolean; overlay?: boolean } = {}) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { isLoading, user } = useAuth();
   const { isFullScreenMode } = useFullScreenMode();
@@ -39,7 +39,10 @@ const Header = ({ phoneBare = false }: { phoneBare?: boolean } = {}) => {
   return (
     <>
     {/* phoneBare: on phones, tab pages (the Pile…) have their own title bar and the tabs (boards PhonePile, PhoneMe) */}
-    <header className={`relative z-40 w-full border-b-[3px] border-[#2E352F] bg-[#070807] font-mono ${phoneBare ? 'hidden md:block' : ''}`}>
+    {/* overlay: over the signed-out front page's storefront (its parent is relative), see-through at the top */}
+    <header
+      className={`z-40 w-full font-mono ${overlay ? 'absolute inset-x-0 top-0 bg-gradient-to-b from-[#070807]/90 via-[#070807]/50 to-transparent' : 'relative border-b-[3px] border-[#2E352F] bg-[#070807]'} ${phoneBare ? 'hidden md:block' : ''}`}
+    >
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[60] focus:bg-unplayed-mint focus:px-4 focus:py-2 focus:font-medium focus:text-black"
