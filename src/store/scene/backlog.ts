@@ -2661,7 +2661,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const g = group(at[0], at[1], at[2], Math.PI);
       box(BW + 0.14, BW * (cv.height / cv.width) + 0.14, 0.1, L(0x1c1c22), 0, 0, -0.06, 0, g);
       add(planeGeo(BW, BW * (cv.height / cv.width)), new THREE.MeshBasicMaterial({ map: tex, fog: false }), 0, 0, 0, 0, g);
-      if (opts.hang !== false) [-1.7, 1.7].forEach((x) => box(0.03, WEDGE_H - at[1] - 0.4, 0.03, L(0x3a3a3a), x, (WEDGE_H - at[1]) / 2 + 0.2, -0.06, 0, g));
+      if (opts.hang !== false) [-BW * 0.4, BW * 0.4].forEach((x) => box(0.03, WEDGE_H - at[1] - 0.4, 0.03, L(0x3a3a3a), x, (WEDGE_H - at[1]) / 2 + 0.2, -0.06, 0, g));
       const flapTo = (next: string[]) => {
         target = next.map(pad);
         // each cell spins a while, left to right, then lands
@@ -2851,7 +2851,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
       const rail = new THREE.CatmullRomCurve3(
         [
-          V(0, 4.25, MZ + 0.35), V(0, 4.25, MZ - 0.35), V(0, 4.85, FZ - 0.4), V(-2.6, 4.5, 21.3), V(-4.2, 3.2, 20.6), V(-4.5, 2.05, 19.8), V(-4.3, 2.05, 18.9),
+          V(0, 4.25, MZ + 0.35), V(-0.5, 4.25, MZ - 0.3), V(-1.5, 4.85, MZ - 0.5), V(-2.6, 4.5, 21.3), V(-4.2, 3.2, 20.6), V(-4.5, 2.05, 19.8), V(-4.3, 2.05, 18.9),
           V(-4.0, 3.6, 18.2), V(-5.6, 4.5, 16.6), V(-4.4, 4.6, 14.7), V(4.4, 4.6, 14.7), V(5.6, 4.5, 16.6), V(4.0, 3.6, 18.2),
           V(4.3, 2.05, 18.9), V(4.5, 2.05, 19.8), V(4.2, 3.2, 20.6), V(5.6, 3.0, 22.8), V(6.2, 2.1, 24.2), V(5.4, 2.05, 25.8),
           V(3.4, 3.6, 26.4), V(3.0, 4.6, 23.0), V(2.4, 4.3, 19.4), V(-2.4, 3.9, 17.6), V(2.2, 3.9, 16.2), V(-1.0, 4.6, 15.4),
@@ -3466,7 +3466,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const z = 13.4 + rnd() * 13;
           const hw = halfAt(z) - 0.7;
           const p = new THREE.Vector3((rnd() * 2 - 1) * hw, 4.15 + rnd() * 0.55, z);
-          if (!clear(p) || planes.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.9) || (Math.abs(p.z - 21.6) < 0.9 && Math.abs(p.x) < 2.6)) continue;
+          if (!clear(p) || planes.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.9) || (Math.abs(p.z - 21.6) < 0.9 && Math.abs(p.x) < 2.0)) continue;
           planes.push({ x: p.x, y: p.y, z: p.z, yaw: rnd() * 6.28, ph: rnd() * 6.28, spin: (rnd() < 0.5 ? -1 : 1) * (2 + rnd() * 3), a: 0 });
         }
         const planeInst = new THREE.InstancedMesh(planeGeo3, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6a6a6a, side: THREE.DoubleSide }), planes.length);
@@ -3623,7 +3623,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // the room's split-flap board (see flapBoard): FREE, NEVER OPENED / how many. It flaps to NOW SORTING
       // while a run goes, and then names what it sent you.
       const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
-      const mailBoard = flapBoard(purposeRows(), [0, 3.65, 21.6]);
+      // narrower than the others, so the belt's last bend past its end (x −2.3 here) clears it
+      const mailBoard = flapBoard(purposeRows(), [0, 3.6, 21.6], { width: 3.2 });
       let lastRunFlap = -1;
       const tickFlaps = (r: number) => {
         if (r >= 0 && lastRunFlap < 0) mailBoard.flapTo([WHY_ROOMS[ri].name, 'NOW SORTING. STAND BY', `${items.length} PIECES OF MAIL`]);
@@ -4560,6 +4561,37 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         // the empty pedestal starts the machine too, so nobody is stuck wondering
         const pedToy: (typeof heroToys)[number] = { obj: standGroup, hit: { kind: 'note', label: 'Post a letter', lines: [] }, act: () => pedGate.start?.() };
         let popT = -1;
+        // Sam's big green button on a ledge at the front of the pedestal: press it and the room runs. It sits
+        // below the spinning game, so it stays put for every run after the first.
+        const pedButton = new THREE.Group();
+        pedButton.position.set(0, 0.7, 0.3);
+        standGroup.add(pedButton);
+        box(0.34, 0.05, 0.24, plinth, 0, -0.025, 0, 0, pedButton);
+        const cap = new THREE.Group();
+        pedButton.add(cap);
+        dress('bigbutton', cap, [0.27, 0.2, 0.24], [0, 0, 0], 0, [box(0.24, 0.16, 0.2, L(0x3cc46a), 0, 0.08, 0, 0, cap)], { uniform: true });
+        let pushT = -1;
+        heroToys.push({
+          obj: pedButton,
+          hit: { kind: 'note', label: 'The button', lines: [] },
+          act: () => {
+            pushT = 0;
+            sfx.blip();
+            pedGate.start?.();
+          },
+        });
+        roomTicks.push({
+          room,
+          tick: (dt) => {
+            if (pushT < 0) return;
+            pushT += Math.min(dt, 0.1);
+            cap.scale.y = 1 - Math.sin(Math.min(1, pushT / 0.35) * Math.PI) * 0.25;
+            if (pushT > 0.35) {
+              cap.scale.y = 1;
+              pushT = -1;
+            }
+          },
+        });
         pedGate.reveal = (item) => {
           if (item !== hit.item) {
             const next = gameBox(item, 0, 0, 0, 0, 1.85, standGroup);
