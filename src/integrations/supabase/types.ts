@@ -116,6 +116,49 @@ export type Database = {
         }
         Relationships: []
       }
+      floor_shelf: {
+        Row: {
+          genres: string[] | null
+          header_image: string | null
+          id: number
+          library_capsule: string | null
+          metacritic_score: number | null
+          name: string
+          owners: number
+          refreshed_at: string
+          release_date: string | null
+          sealed: number
+          tags: string[] | null
+        }
+        ComputedFields: never
+        Insert: {
+          genres?: string[] | null
+          header_image?: string | null
+          id: number
+          library_capsule?: string | null
+          metacritic_score?: number | null
+          name: string
+          owners: number
+          refreshed_at?: string
+          release_date?: string | null
+          sealed: number
+          tags?: string[] | null
+        }
+        Update: {
+          genres?: string[] | null
+          header_image?: string | null
+          id?: number
+          library_capsule?: string | null
+          metacritic_score?: number | null
+          name?: string
+          owners?: number
+          refreshed_at?: string
+          release_date?: string | null
+          sealed?: number
+          tags?: string[] | null
+        }
+        Relationships: []
+      }
       game_dust_breakdowns: {
         Row: {
           age_score: number
@@ -219,14 +262,14 @@ export type Database = {
           {
             foreignKeyName: "game_picks_user_id_fkey"
             columns: ["user_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "users"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "game_picks_user_id_fkey"
             columns: ["user_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "v_public_profiles"
             referencedColumns: ["id"]
           },
@@ -282,6 +325,7 @@ export type Database = {
           library_capsule: string | null
           library_capsule_checked_at: string | null
           metacritic_score: number | null
+          min_requirements: Json | null
           name: string
           platforms: string[] | null
           price_cents: number | null
@@ -303,6 +347,7 @@ export type Database = {
           library_capsule?: string | null
           library_capsule_checked_at?: string | null
           metacritic_score?: number | null
+          min_requirements?: Json | null
           name: string
           platforms?: string[] | null
           price_cents?: number | null
@@ -323,6 +368,7 @@ export type Database = {
           library_capsule?: string | null
           library_capsule_checked_at?: string | null
           metacritic_score?: number | null
+          min_requirements?: Json | null
           name?: string
           platforms?: string[] | null
           price_cents?: number | null
@@ -953,7 +999,6 @@ export type Database = {
       }
       users: {
         Row: {
-          store_visited_at: string | null
           background_animation_pack: string
           created_at: string
           id: string
@@ -979,11 +1024,11 @@ export type Database = {
           steam_avatar: string | null
           steam_id: string
           steam_name: string
+          store_visited_at: string | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
-          store_visited_at?: string | null
           background_animation_pack?: string
           created_at?: string
           id: string
@@ -1009,10 +1054,10 @@ export type Database = {
           steam_avatar?: string | null
           steam_id: string
           steam_name: string
+          store_visited_at?: string | null
           updated_at?: string
         }
         Update: {
-          store_visited_at?: string | null
           background_animation_pack?: string
           created_at?: string
           id?: string
@@ -1038,6 +1083,7 @@ export type Database = {
           steam_avatar?: string | null
           steam_id?: string
           steam_name?: string
+          store_visited_at?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -1209,6 +1255,29 @@ export type Database = {
         }
         Returns: Json
       }
+      get_floor_shelf: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          genres: string[]
+          header_image: string
+          id: number
+          library_capsule: string
+          metacritic_score: number
+          name: string
+          owners: number
+          release_date: string
+          sealed: number
+          tags: string[]
+        }[]
+      }
+      get_floor_totals: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          members: number
+          sealed: number
+          value_cents: number
+        }[]
+      }
       get_public_dustiest_game: {
         Args: { p_user_id: string }
         Returns: {
@@ -1228,30 +1297,6 @@ export type Database = {
         Returns: {
           game_name: string
           playtime_minutes: number
-        }[]
-      }
-      save_pick: { Args: { p_game_id: number }; Returns: boolean }
-      get_floor_shelf: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          genres: string[] | null
-          header_image: string | null
-          id: number
-          library_capsule: string | null
-          metacritic_score: number | null
-          name: string
-          owners: number
-          release_date: string | null
-          sealed: number
-          tags: string[] | null
-        }[]
-      }
-      get_floor_totals: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          members: number
-          sealed: number
-          value_cents: number
         }[]
       }
       get_public_user_metrics: {
@@ -1302,7 +1347,12 @@ export type Database = {
         Returns: boolean
       }
       is_extra_title: { Args: { p_name: string }; Returns: boolean }
+      is_not_a_game: {
+        Args: { p_name: string; p_tags: string[] }
+        Returns: boolean
+      }
       is_profile_public: { Args: { check_user_id: string }; Returns: boolean }
+      is_software_tags: { Args: { p_tags: string[] }; Returns: boolean }
       list_price_cents: {
         Args: { p_catalog_price_cents: number; p_game_id: number }
         Returns: number
@@ -1328,6 +1378,7 @@ export type Database = {
           updated_count: number
         }[]
       }
+      refresh_floor_shelf: { Args: Record<PropertyKey, never>; Returns: number }
       refresh_stale_saved_numbers: {
         Args: { p_limit?: number; p_max_age?: string }
         Returns: number
@@ -1359,6 +1410,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      save_pick: { Args: { p_game_id: number }; Returns: boolean }
       take_leaderboard_snapshot: {
         Args: Record<PropertyKey, never>
         Returns: Json
