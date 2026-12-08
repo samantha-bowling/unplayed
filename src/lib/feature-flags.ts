@@ -21,7 +21,7 @@ export const FEATURE_FLAGS = {
    * card.unplayed.wtf/u/<id>, which chat apps preview with the member's card. Turn on once the
    * share address answers (runbook docs/runbooks/member-cards-2026-12.md, step 6).
    */
-  SHARE_CARDS: false,
+  SHARE_CARDS: true,
 
   /**
    * Extended cache staleness times (in milliseconds).
