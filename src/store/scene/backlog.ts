@@ -2455,15 +2455,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             }
       };
       [-1, 1].forEach((sd) => [16.8, 18.65, 20.5, 22.35, 24.2].forEach((z) => cab(sd * (z * T8 - 0.22 / Math.cos(Math.PI / 8)), z, inward(sd))));
-      // the parcel carts, and a pair of drop boxes by the shop door
-      [
-        [-3.0, 18.2, 0.3],
-        [3.1, 18.0, -0.4],
-      ].forEach(([x, z, ry]) => {
-        box(0.8, 0.5, 0.55, L(0x5a6a7a), x, 0.45, z, ry);
-        box(0.06, 0.8, 0.06, L(0x333333), x - 0.4, 0.6, z, ry);
-        block(x, z, 0.42, 0.3, ry);
-      });
+      // a pair of drop boxes by the way in
       dress('mailbox', room, [1.43, 1.15, 0.5], [-2.9, 0, SHOP_Z + 0.55], 0, [], { uniform: true });
       block(-2.9, SHOP_Z + 0.55, 0.74, 0.27);
 
@@ -2483,17 +2475,39 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       };
       const pupils = [googly(HX - 0.25, 0.78, HZ - 0.62, 0.17, Math.PI), googly(HX + 0.25, 0.78, HZ - 0.62, 0.17, Math.PI)];
       box(0.6, 0.12, 0.02, L(0x2a0a0a), HX, 0.42, HZ - 0.61);
-      // ---- the belt: waist-high switchbacks in the back-left bay, a climb, then over everyone's head
+      // ---- the belt, as one smooth line that never crosses itself (Sam: no overlaps, no sharp zigzags):
+      // round-ended switchbacks at waist height on the left, a climb along the left wall, a long arc over
+      // the front of the room, down the right wall into matching switchbacks, up a lift, and one wide
+      // swoop over the middle into the top of the chute
       const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-      // left switchbacks, a climb, across the front overhead, down into the right switchbacks, straight up a
-      // lift, then zigzags over everyone's head until it reaches the chute: it uses the whole room
-      const beltPts = [
-        V(HX, 1.0, 20.75), V(-1.9, 1.0, 20.75), V(-1.9, 1.0, 21.6), V(-5.6, 1.0, 21.6), V(-5.6, 1.0, 22.45), V(-1.9, 1.0, 22.45),
-        V(-1.9, 1.0, 23.3), V(-6.3, 1.0, 23.3), V(-6.45, 2.6, 21.4), V(-6.45, 4.2, 19.4), V(-6.0, 4.3, 17.4), V(-4.4, 4.4, 14.6),
-        V(4.4, 4.4, 14.6), V(6.0, 4.3, 17.4), V(6.45, 4.2, 19.4), V(6.45, 2.6, 21.4), V(6.3, 1.0, 23.3), V(1.9, 1.0, 23.3),
-        V(1.9, 1.0, 22.45), V(5.6, 1.0, 22.45), V(5.6, 1.0, 21.6), V(1.9, 1.0, 21.6), V(1.9, 1.0, 20.75), V(4.4, 1.0, 20.75),
-        V(4.4, 4.3, 20.75), V(-3.0, 3.8, 19.2), V(3.0, 3.6, 17.6), V(-2.6, 4.2, 16.2), V(-0.6, 4.5, 20.0),
+      const serp = (sd: number, rev: boolean) => {
+        // four runs between |x| 2.3 and 5.3, joined by half-round turns
+        const pts: THREE.Vector3[] = [];
+        const zs = [20.75, 21.6, 22.45, 23.3];
+        zs.forEach((z, k) => {
+          const inner = 2.3;
+          const outer = k === 0 ? 3.8 : 5.3;
+          const out = k % 2 === 0;
+          const [a, b] = out ? [outer, inner] : [inner, outer];
+          pts.push(V(sd * a, 1.0, z), V(sd * b, 1.0, z));
+          if (k < zs.length - 1) {
+            const tx = out ? inner : outer;
+            const r = (zs[k + 1] - z) / 2;
+            pts.push(V(sd * (tx + (out ? -r * 0.9 : r * 0.9)), 1.0, z + r));
+          }
+        });
+        return rev ? pts.reverse() : pts;
+      };
+      const route = [
+        ...serp(-1, false),
+        V(-6.0, 1.15, 23.5), V(-6.6, 1.9, 22.4), V(-6.8, 3.1, 20.8), V(-6.7, 4.1, 19.0), V(-6.3, 4.3, 17.0), V(-5.3, 4.32, 15.2),
+        V(-3.0, 4.36, 14.2), V(0, 4.4, 13.9), V(3.0, 4.36, 14.2),
+        V(5.3, 4.32, 15.2), V(6.3, 4.3, 17.0), V(6.7, 4.1, 19.0), V(6.8, 3.1, 20.8), V(6.6, 1.9, 22.4), V(6.0, 1.15, 23.5),
+        ...serp(1, true),
+        V(4.1, 1.05, 20.75), V(4.45, 1.6, 20.75), V(4.5, 3.4, 20.75), V(4.25, 4.2, 20.5),
+        V(2.6, 4.15, 18.4), V(-0.5, 4.0, 17.1), V(-2.9, 4.05, 18.6), V(-2.6, 4.25, 21.0), V(-1.2, 4.35, 22.9), V(0.6, 4.4, 23.9),
       ];
+      const beltPts = route;
       // the chute: a helix three storeys tall, back of the room
       const CX = 0.4;
       const CZ0 = 23.8;
@@ -2506,51 +2520,64 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         helixPts.push(V(CX + Math.cos(a) * CR, 4.35 - u * 3.45, CZ0 + Math.sin(a) * CR));
       }
       beltPts.push(helixPts[0].clone().setY(4.4));
-      const beltPath = new THREE.CurvePath<THREE.Vector3>();
-      for (let i = 0; i < beltPts.length - 1; i++) beltPath.add(new THREE.LineCurve3(beltPts[i], beltPts[i + 1]));
+      const beltPath = new THREE.CatmullRomCurve3(beltPts, false, 'centripetal', 0.5);
       const beltLen = beltPath.getLength();
       /** Above this the post rides in hanging pouches instead of on the belt. */
       const HIGH = 3.2;
-      const beltM = L(0xffd23f);
-      const railM2 = L(0xe8453c);
-      for (let i = 0; i < beltPts.length - 1; i++) {
-        const a = beltPts[i];
-        const b = beltPts[i + 1];
-        const len = a.distanceTo(b);
-        const mid = a.clone().add(b).multiplyScalar(0.5);
-        const ry = Math.atan2(b.x - a.x, b.z - a.z);
-        const pitchX = -Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
-        const seg = new THREE.Group();
-        seg.position.copy(mid);
-        seg.rotation.set(0, ry, 0);
-        room.add(seg);
-        const tilt = new THREE.Group();
-        tilt.rotation.x = pitchX;
-        seg.add(tilt);
-        if (a.y > HIGH && b.y > HIGH) {
-          // up top it's a pocket sorter: a rail the post hangs from in pouches, so you can see it go by
-          box(0.12, 0.14, len + 0.14, railM2, 0, 0.05, 0, 0, tilt);
-        } else {
-          box(0.62, 0.06, len + 0.62, beltM, 0, 0, 0, 0, tilt);
-          [-1, 1].forEach((sd) => box(0.04, 0.16, len + 0.62, railM2, sd * 0.33, 0.06, 0, 0, tilt));
+      // drawn as short pieces along the curve, one draw call each for belt, side rails and overhead rail
+      const unit = boxGeo(1, 1, 1);
+      const beltMs: THREE.Matrix4[] = [];
+      const sideMs: THREE.Matrix4[] = [];
+      const topMs: THREE.Matrix4[] = [];
+      const STEP = 0.22;
+      const nPieces = Math.ceil(beltLen / STEP);
+      const qq = new THREE.Quaternion();
+      const ee = new THREE.Euler();
+      const tv = new THREE.Vector3();
+      const mk = (p: THREE.Vector3, yaw: number, pitch: number, off: THREE.Vector3, sx: number, sy: number, sz: number) => {
+        ee.set(pitch, yaw, 0, 'YXZ');
+        qq.setFromEuler(ee);
+        const pos = off.clone().applyQuaternion(qq).add(p);
+        return new THREE.Matrix4().compose(pos, qq, new THREE.Vector3(sx, sy, sz));
+      };
+      let lastSupport = -9;
+      let lastBlock = -9;
+      for (let k = 0; k <= nPieces; k++) {
+        const u = Math.min(1, k / nPieces);
+        const p = beltPath.getPointAt(u);
+        beltPath.getTangentAt(u, tv);
+        const yaw = Math.atan2(tv.x, tv.z);
+        const pitch = -Math.asin(Math.max(-1, Math.min(1, tv.y)));
+        const s = u * beltLen;
+        if (p.y > HIGH) topMs.push(mk(p, yaw, pitch, V(0, 0.05, 0), 0.12, 0.14, STEP + 0.04));
+        else {
+          beltMs.push(mk(p, yaw, pitch, V(0, 0, 0), 0.62, 0.06, STEP + 0.04));
+          [-1, 1].forEach((sd) => sideMs.push(mk(p, yaw, pitch, V(sd * 0.33, 0.06, 0), 0.04, 0.16, STEP + 0.04)));
         }
         // legs to the floor where it's low, rods to the ceiling where it's high
-        const n = Math.max(1, Math.round(len / 1.2));
-        for (let k = 0; k <= n; k++) {
-          const p = a.clone().lerp(b, k / n);
+        if (s - lastSupport > 1.2) {
+          lastSupport = s;
           if (p.y < 2.2) box(0.06, p.y - 0.03, 0.06, steel, p.x, (p.y - 0.03) / 2, p.z);
           else box(0.03, WEDGE_H - p.y, 0.03, steel, p.x, (WEDGE_H + p.y) / 2, p.z);
         }
-        if (a.y < 2.2 || b.y < 2.2) {
-          // low runs are in the way: walk round them
-          const lowA = a.y < 2.2 ? a : a.clone().lerp(b, (2.2 - a.y) / (b.y - a.y));
-          const lowB = b.y < 2.2 ? b : b.clone().lerp(a, (2.2 - b.y) / (a.y - b.y));
-          const c = lowA.clone().add(lowB).multiplyScalar(0.5);
-          block(c.x, c.z, 0.36, lowA.distanceTo(lowB) / 2 + 0.3, ry);
+        // the low runs are in the way: walk round them
+        if (p.y < 2.2 && s - lastBlock > 0.5) {
+          lastBlock = s;
+          block(p.x, p.z, 0.36, 0.36, yaw);
         }
       }
-      // the stamp press on the far-right run, hammering
-      const press = group(0, 4.4, 14.6, Math.PI / 2);
+      [
+        [beltMs, L(0xffd23f)],
+        [sideMs, L(0xe8453c)],
+        [topMs, L(0xe8453c)],
+      ].forEach(([ms, mat]) => {
+        const list = ms as THREE.Matrix4[];
+        const inst = new THREE.InstancedMesh(unit, mat as THREE.Material, list.length);
+        list.forEach((m, i) => inst.setMatrixAt(i, m));
+        room.add(inst);
+      });
+      // the stamp press over the middle of the front arc, hammering
+      const press = group(0, 4.4, 13.9, Math.PI / 2);
       [-0.45, 0.45].forEach((x) => box(0.12, 0.7, 0.12, L(0x7a4ad8), x, 0.35, 0, 0, press));
       box(1.1, 0.14, 0.5, L(0x7a4ad8), 0, 0.72, 0, 0, press);
       const ram = box(0.6, 0.28, 0.4, L(0xff7aa8), 0, 0.45, 0, 0, press);
@@ -2576,15 +2603,64 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         tmpO.updateMatrix();
         filed.push(new THREE.Matrix4().copy(binSign.matrix).multiply(tmpO.matrix));
       }
+      // ---- the back wall: floor to ceiling post-office boxes, brass doors, a few hanging open with post in
+      // them, either side of the chute and the bin
+      {
+        const doors: THREE.Matrix4[] = [];
+        const opened: THREE.Matrix4[] = [];
+        const BWZ = APOTHEM_OUT - 0.06;
+        const half = halfAt(APOTHEM_OUT) - 0.5;
+        const DW = 0.3;
+        const DH = 0.22;
+        for (let x = -half; x <= half; x += DW + 0.04)
+          for (let y = 0.35; y <= WEDGE_H - 0.5; y += DH + 0.04) {
+            if (Math.abs(x - CX) < 1.6 && y < 3.0) continue; // the chute and the bin
+            if (x > 2.2 && x < 4.2 && y < 2.15) continue; // the parcel lockers
+            if (Math.abs(x) < 1.85 && y > 2.95 && y < 3.65) continue; // RETURN TO SENDER
+            if (rnd() < 0.12) {
+              // hanging open on its hinge, an envelope inside
+              tmpO.position.set(x - DW / 2, y, BWZ - 0.02);
+              tmpO.rotation.set(0, Math.PI - 1.1, 0);
+              tmpO.scale.set(DW, DH, 0.015);
+              tmpO.position.x += Math.cos(1.1) * DW * 0.5;
+              tmpO.position.z -= Math.sin(1.1) * DW * 0.5;
+              tmpO.updateMatrix();
+              opened.push(tmpO.matrix.clone());
+              tmpO.scale.set(1, 1, 1);
+              tmpO.position.set(x, y, BWZ - 0.01);
+              tmpO.rotation.set(0, 0, (rnd() - 0.5) * 0.4);
+              tmpO.updateMatrix();
+              filed.push(tmpO.matrix.clone());
+            } else {
+              tmpO.position.set(x, y, BWZ);
+              tmpO.rotation.set(0, 0, 0);
+              tmpO.scale.set(DW, DH, 0.015);
+              tmpO.updateMatrix();
+              doors.push(tmpO.matrix.clone());
+            }
+            tmpO.scale.set(1, 1, 1);
+          }
+        const doorM = L(0xd8b050);
+        [...[[doors, doorM]], ...[[opened, doorM]]].forEach(([ms, mat]) => {
+          const list = ms as THREE.Matrix4[];
+          const inst = new THREE.InstancedMesh(boxGeo(1, 1, 1), mat as THREE.Material, list.length);
+          list.forEach((m, i) => inst.setMatrixAt(i, m));
+          room.add(inst);
+        });
+        // the dark wall behind them shows in the gaps, like the boxes' insides
+        add(planeGeo(half * 2 + 0.4, WEDGE_H - 0.5), L(0x2a1e14), 0, (WEDGE_H - 0.5) / 2 + 0.2, BWZ + 0.03, Math.PI);
+        add(planeGeo(3.6, 0.42), new THREE.MeshBasicMaterial({ map: signTex(['P.O. BOXES'], '#2e7ad8', '#ffe14d', 192, 24, 16), fog: false }), -half + 2.2, WEDGE_H - 0.3, BWZ - 0.04, Math.PI);
+      }
       const envInst = new THREE.InstancedMesh(envGeo, envM, filed.length);
       filed.forEach((m, i) => envInst.setMatrixAt(i, m));
       room.add(envInst);
       // ---- the pneumatic tubes: from the bin, up, the long way round the ceiling, down into the hopper
       const tubeM = new THREE.MeshLambertMaterial({ color: 0x7af0d8, transparent: true, opacity: 0.4, depthWrite: false });
       const capM = L(0xff9a3c);
+      // tubes keep to the ceiling (above the belt's highest run) and the walls, so nothing passes through anything
       const tubes = [
-        [V(BX, 0.8, BZ), V(BX, 4.7, BZ), V(3.2, 4.75, 21.0), V(-1.0, 4.8, 20.6), V(HX, 4.7, HZ), V(HX, 1.7, HZ)],
-        [V(BX + 0.3, 0.8, BZ), V(6.8, 3.0, 24.6), V(7.2, 4.8, 19.4), V(3.0, 4.85, 15.8), V(-3.6, 4.85, 15.4), V(-6.8, 4.7, 18.0), V(HX + 0.2, 4.6, HZ), V(HX + 0.2, 1.7, HZ)],
+        [V(BX - 0.4, 0.8, BZ), V(BX - 0.4, 4.6, BZ + 0.3), V(-1.5, 4.85, 26.0), V(-4.6, 4.85, 24.6), V(HX, 4.85, 21.6), V(HX, 4.6, HZ), V(HX, 1.75, HZ)],
+        [V(BX + 0.4, 0.8, BZ), V(BX + 0.4, 4.6, BZ + 0.3), V(5.0, 4.85, 25.8), V(7.6, 4.85, 21.0), V(7.0, 4.85, 15.8), V(3.6, 4.9, 13.2), V(-3.6, 4.9, 13.2), V(-6.0, 4.85, 15.4), V(-5.4, 4.85, 18.4), V(HX + 0.25, 4.6, HZ), V(HX + 0.25, 1.75, HZ)],
       ].map((pts) => new THREE.CatmullRomCurve3(pts, false, 'centripetal'));
       const caps: Array<{ m: THREE.Mesh; c: THREE.CatmullRomCurve3; u: number; v: number }> = [];
       tubes.forEach((c, k) => {
