@@ -1091,21 +1091,7 @@ export function buildHall(opts: HallOptions): HallStage {
   block(STOCK.x1 - 0.42, -3.95, 0.8, 0.78);
   click(mop, note('Mop', "(intercom) That's Bob's mop.", "(intercom) He's never used it. He just likes knowing where it is."));
 
-  // ---- hand truck, leaning by the door; a pallet in the middle
-  const truck = new THREE.Group();
-  truck.position.set(STOCK.x0 + 0.5, 0, STOCK.z1 - 0.35);
-  truck.rotation.y = 0.4;
-  scene.add(truck);
-  const redM = lam(0xc2321e);
-  [-0.17, 0.17].forEach((x) => {
-    const r = box(0.04, 1.25, 0.04, redM, x, 0.66, 0.05, 0, truck);
-    r.rotation.x = -0.18;
-    const wheel = add(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 10), lam(0x1b1c22), x * 1.25, 0.11, -0.02, 0, truck);
-    wheel.rotation.z = Math.PI / 2;
-  });
-  box(0.4, 0.02, 0.22, postM, 0, 0.03, 0.14, 0, truck);
-  box(0.36, 0.03, 0.03, redM, 0, 0.5, -0.02, 0, truck);
-  block(STOCK.x0 + 0.5, STOCK.z1 - 0.35, 0.55, 0.45);
+  // ---- a pallet in the middle
   const pallet = new THREE.Group();
   pallet.position.set(-3.9, 0, -3.0);
   pallet.rotation.y = 0.08;
@@ -1438,10 +1424,13 @@ export function buildHall(opts: HallOptions): HallStage {
       dropSheet(towels.localToWorld(new THREE.Vector3(0, -0.02, 0.32)), 0.2, 0.24);
       return pulled === 3 ? ['(intercom) One is enough. One is always enough.'] : [];
     });
-    // the roll: each pull lets out more, the fourth tears it off and that's the last of it
-    const ROLL = { x: 0.03, y: 0.12, z: 0.075 };
+    // the roll: each pull lets out more, the fourth tears it off and that's the last of it. The paper comes out
+    // where the model's own tail hangs: under the left end of the housing (y 0.078), edge-on to the wall
+    // (a sheet in its y-z plane, 9.6 cm across, centred at z -0.007), measured from tpholder.glb at this fit
+    const ROLL = { x: -0.151, y: 0.078, z: -0.007, w: 0.096 };
     const strip = new THREE.Mesh(sheetGeo, sheetM);
     strip.position.set(ROLL.x, ROLL.y, ROLL.z);
+    strip.rotation.y = Math.PI / 2;
     strip.visible = false;
     roll.add(strip);
     let squares = 0;
@@ -1453,14 +1442,14 @@ export function buildHall(opts: HallOptions): HallStage {
       squares++;
       sfx.tear();
       if (squares < 4) {
-        const len = 0.09 * squares;
+        const len = 0.08 + 0.07 * squares;
         strip.visible = true;
-        strip.scale.set(0.1, len, 1);
+        strip.scale.set(ROLL.w, len, 1);
         strip.position.y = ROLL.y - len / 2;
         return [];
       }
       strip.visible = false;
-      dropSheet(roll.localToWorld(new THREE.Vector3(ROLL.x, ROLL.y - 0.15, ROLL.z)), 0.1, 0.3);
+      dropSheet(roll.localToWorld(new THREE.Vector3(ROLL.x, ROLL.y - 0.2, ROLL.z)), ROLL.w, 0.3);
       return [];
     });
   }
