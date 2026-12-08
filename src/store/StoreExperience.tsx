@@ -39,6 +39,7 @@ import { Catalog } from './ui/Catalog';
 import { prefersReducedMotion } from './engine/timeOfDay';
 import { SpeechBubble } from './ui/SpeechBubble';
 import { GalaxyView } from './ui/GalaxyView';
+import { padTarget } from './engine/padTarget';
 import { PizzaChart } from './ui/PizzaChart';
 import { FortuneCard } from './ui/FortuneCard';
 import { useCleanScoreBreakdowns } from '@/hooks/use-clean-score-breakdowns';
@@ -1735,6 +1736,9 @@ function GameCanvas({
       if (f.pressed(PAD.START)) key('Escape'); // Options, or close whatever's open
       if (c.overlay !== 'none') {
         api?.stick(0, 0);
+        // a panel that drives itself (the coin-op viewer) gets the whole frame, B included
+        const own = padTarget();
+        if (own) return own(f, dt);
         if (c.overlay === 'catalog') {
           if (f.pressed(PAD.UP)) key('ArrowUp');
           if (f.pressed(PAD.DOWN)) key('ArrowDown');
