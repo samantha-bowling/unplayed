@@ -38,7 +38,7 @@ import type { DustGrade } from '../lib/dustGrade';
 import { releaseTag, WISH_COLOR, wishAsItem, type StoreWishlist, type Wish } from '../data/wishlist';
 import type { AttractTables } from '../lib/arcade';
 import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
-import { loadProp } from '../engine/props';
+import { CRT_GLASS, loadProp } from '../engine/props';
 import { applyPS1Material } from '../engine/ps1Material';
 import { dressGuideRack, type GuideRack } from './guideRack';
 import { ShelfArt } from '../engine/shelfArt';
@@ -1256,7 +1256,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   if (tvItem) drawCard(tvItem, sealedLabel(tvItem));
   loadProp(PROP_URL.tvcart, {
     place: { at: [TV.x, TV.z], height: 1.55 },
-    screens: [{ center: [0, 1.58, 0.255], size: [0.715, 0.48], texture: tvScreen, decal: 0.14 }],
+    // measured off the model's own glass (front-on render of its texture): covers the baked cyan to the bezel,
+    // and the projector sits mid-glass so the curved rim is inside it
+    screens: [{ center: [-0.009, 1.566, 0.21], size: [0.766, 0.532], texture: tvScreen, decal: 0.12, corner: 0.05 }],
   }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
@@ -1476,7 +1478,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   screenTicks.push(() => drawCorner());
   loadProp(PROP_URL.crt, {
     place: { at: [-5.45, -1.35], height: 1.0, y: H - 1.0, rotateY: 2.1 },
-    screens: [{ center: [0.035, 0.595, 0.495], size: [0.75, 0.58], texture: cornerTv, decal: 0.14 }], // fills the glass
+    screens: [CRT_GLASS(cornerTv)],
   }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
