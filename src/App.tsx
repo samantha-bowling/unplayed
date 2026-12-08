@@ -6,7 +6,7 @@ import { HelmetProvider } from "react-helmet-async";
 import SteamLoader from "@/components/SteamLoader";
 import { Suspense, lazy } from "react";
 import { UserRole } from "@/utils/auth-utils";
-import { StoreHome, isCrawler, isDesktop, isStoreEnabled, useStoreIsHome } from "@/store";
+import { StoreHome, isDesktop, isStoreEnabled, useStoreIsHome } from "@/store";
 import LibraryAutoImport from "@/components/LibraryAutoImport";
 
 // Eager-loaded (common entry points)
@@ -33,14 +33,14 @@ const SteamAuthHandler = lazy(() => import("@/pages/SteamAuthHandler"));
 const ProtectedRoute = lazy(() => import("@/components/ProtectedRoute"));
 
 /**
- * "/": on desktop the store is home, signed in or not. Signed out, its storefront is the front door
- * (Become a member, or look around with sample stock); the classic landing is one click away on it and
- * the choice is remembered per browser. Phones, crawlers and "Classic view" get Index.
+ * "/": signed in on desktop, the store is home (unless "Classic view" was chosen). Signed out, everyone
+ * gets the front page (Index → SignedOutFront): the storefront as its hero, what Unplayed is underneath,
+ * and LOOK AROUND (desktop, store on) to walk into the store with sample stock.
  */
 const Home = () => {
   const { user } = useAuth();
   const storeHome = useStoreIsHome();
-  return storeHome && (user || !isCrawler()) ? <StoreHome /> : <Index />;
+  return storeHome && user ? <StoreHome /> : <Index />;
 };
 
 const App = () => {
