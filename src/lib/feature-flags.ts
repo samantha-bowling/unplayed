@@ -24,6 +24,13 @@ export const FEATURE_FLAGS = {
   SHARE_CARDS: true,
 
   /**
+   * Visiting someone else's store (board VisitStore): the owner's switches on the Member file and
+   * phone Me, WALK INTO THEIR STORE on member pages, STORE ▸ on the leaderboard. Off until the inside
+   * of a visited store ships (runbook docs/runbooks/visit-stores-2026-12.md).
+   */
+  VISIT_STORES: false,
+
+  /**
    * Extended cache staleness times (in milliseconds).
    * These values are used when USE_DIRECT_RPC is true to reduce API calls.
    */

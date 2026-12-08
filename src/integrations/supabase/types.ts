@@ -1037,6 +1037,10 @@ export type Database = {
           steam_id: string
           steam_name: string
           store_visited_at: string | null
+          store_show_backlog: boolean
+          store_show_playtime: boolean
+          store_show_wishlist: boolean
+          store_show_worth: boolean
           updated_at: string
         }
         ComputedFields: never
@@ -1067,6 +1071,10 @@ export type Database = {
           steam_id: string
           steam_name: string
           store_visited_at?: string | null
+          store_show_backlog?: boolean
+          store_show_playtime?: boolean
+          store_show_wishlist?: boolean
+          store_show_worth?: boolean
           updated_at?: string
         }
         Update: {
@@ -1096,6 +1104,10 @@ export type Database = {
           steam_id?: string
           steam_name?: string
           store_visited_at?: string | null
+          store_show_backlog?: boolean
+          store_show_playtime?: boolean
+          store_show_wishlist?: boolean
+          store_show_worth?: boolean
           updated_at?: string
         }
         Relationships: []
@@ -1265,6 +1277,10 @@ export type Database = {
           playtime_minutes: number
           release_date: string
         }
+        Returns: Json
+      }
+      get_visitor_store: {
+        Args: { p_member: string }
         Returns: Json
       }
       get_floor_shelf: {

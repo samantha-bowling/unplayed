@@ -10,6 +10,8 @@ import { cardTheme, themeBand } from '@/lib/card-themes';
 import { membershipFrom, readSnapshot } from '@/lib/card-snapshot';
 import { shareLinks } from '@/lib/member-file';
 import { memberShareUrl } from '@/lib/member-link';
+import { canWalkIn } from '@/hooks/use-visitor-store';
+import { visitStorePath } from '@/lib/visit-store';
 import type { UserProfile } from '@/hooks/use-profile';
 import { ProfileBackgroundAnimations } from '@/components/profile/ProfileBackgroundAnimations';
 import type { AnimationPackId } from '@/lib/profile-animation-packs';
@@ -154,6 +156,11 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
 
         <div className="flex flex-col gap-4 md:flex-row md:items-center">
           <div className="flex flex-wrap gap-2.5">
+            {canWalkIn() && (
+              <Link to={visitStorePath(userId)} className="classic-btn min-h-[34px] bg-unplayed-mint px-3 text-xs">
+                WALK INTO THEIR STORE ▸
+              </Link>
+            )}
             <button className={chip} onClick={copy}>
               {copied ? 'COPIED' : 'COPY LINK'}
             </button>

@@ -36,6 +36,11 @@ export type UserProfile = {
   public_card?: Json | null;
   /** the first walk-in to the store (V2FirstVisit nudges stop); null = never been in */
   store_visited_at?: string | null;
+  /** What visitors to your store see (src/lib/visit-store.ts); missing before the runbook ran. */
+  store_show_playtime?: boolean;
+  store_show_backlog?: boolean;
+  store_show_worth?: boolean;
+  store_show_wishlist?: boolean;
 };
 
 const PROFILE_CACHE_KEY = 'profile';
