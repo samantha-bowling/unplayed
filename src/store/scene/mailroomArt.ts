@@ -437,3 +437,46 @@ export function postmarkWallTex(w: number, h: number, wx: number, wy: number, do
     }
   });
 }
+
+/**
+ * A neon sign's face: the text as a glowing tube (wide soft glow, the tube, a hot core) on a clear canvas,
+ * redrawn once its web font has loaded. Lay it on an additive plane.
+ */
+export function neonTex(text: string, family: string, colours: { glow: string; tube: string; core: string }, cw: number, ch: number, weight = 'bold'): THREE.CanvasTexture {
+  const font = (px: number) => `${weight} ${px}px ${family}`;
+  const draw = (g: CanvasRenderingContext2D, w: number, h: number) => {
+    g.clearRect(0, 0, w, h);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    let size = Math.round(h * 0.8);
+    g.font = font(size);
+    while (g.measureText(text).width > w - w * 0.06 && size > 20) g.font = font((size -= 4));
+    g.lineJoin = 'round';
+    const k = h / 216;
+    g.shadowColor = colours.glow;
+    g.shadowBlur = 30 * k;
+    g.strokeStyle = colours.glow;
+    g.lineWidth = 18 * k;
+    g.strokeText(text, w / 2, h / 2 + 4 * k);
+    g.shadowBlur = 10 * k;
+    g.lineWidth = 9 * k;
+    g.strokeStyle = colours.tube;
+    g.strokeText(text, w / 2, h / 2 + 4 * k);
+    g.shadowBlur = 0;
+    g.lineWidth = 3.5 * k;
+    g.strokeStyle = colours.core;
+    g.strokeText(text, w / 2, h / 2 + 4 * k);
+  };
+  const t = canvasTexture(cw, ch, draw);
+  t.minFilter = THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  document.fonts
+    ?.load(font(100))
+    .then(() => {
+      const c = t.image as HTMLCanvasElement;
+      draw(c.getContext('2d')!, c.width, c.height);
+      t.needsUpdate = true;
+    })
+    .catch(() => {});
+  return t;
+}

@@ -15,7 +15,7 @@ import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary } from './greatLibrary';
-import { envelopeBackTex, envelopeFrontTex, postmarkWallTex, sheetFor, stampSheetTex } from './mailroomArt';
+import { envelopeBackTex, envelopeFrontTex, neonTex, postmarkWallTex, sheetFor, stampSheetTex } from './mailroomArt';
 import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
@@ -2598,7 +2598,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const overflow: Array<[number, number, number]> = [];
     let labelFn: (s: Slot, text: string) => void = (s, t) => labelOn(s.parent, t, s.x, s.y + 0.32, s.z + 0.1, 0);
     /** A room whose machine hands over the pedestal's game: the pedestal waits empty until `reveal` is called. */
-    const pedGate: { on: boolean; start?: () => void; reveal?: (item: StoreItem) => void } = { on: false };
+    const pedGate: { on: boolean; start?: () => void; reveal?: (item: StoreItem) => void; sink?: () => void } = { on: false };
     /** What this room is, for its split-flap board: name, the rule in a line, how many. */
     const purposeRows = (): string[] => {
       const n = items.length;
@@ -3036,6 +3036,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const startRun = () => {
         if (runT >= 0) return;
         runT = 0;
+        pedGate.sink?.();
         sfx.knock();
         sfx.whirr();
       };
@@ -3460,49 +3461,22 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       box(1.8, 0.8, 1.2, L(0x2e7ad8), BX, 0.4, BZ, binRy);
       block(BX, BZ, 0.95, 0.65, binRy);
       const binSign = group(BX, 0, BZ, binRy);
-      // RETURN TO SENDER in big neon script, floating in front of the P.O. boxes beside the chute (Sam)
+      // two big neons floating in front of the P.O. boxes either side of the chute (Sam: really big):
+      // RETURN TO SENDER in pink script on the right as you face the wall, FIRST CLASS in electric blue on the left
       {
-        const NW = 4.2;
-        const NH = 1.42;
-        const font = (px: number) => `bold ${px}px 'Cedarville Cursive', 'Brush Script MT', 'Segoe Script', cursive`;
-        const drawNeon = (g: CanvasRenderingContext2D, w: number, h: number) => {
-          g.clearRect(0, 0, w, h);
-          g.textAlign = 'center';
-          g.textBaseline = 'middle';
-          let size = 112;
-          g.font = font(size);
-          while (g.measureText('Return to Sender').width > w - 40 && size > 40) g.font = font((size -= 4));
-          g.lineJoin = 'round';
-          // the glow, then the tube, then its hot core
-          g.shadowColor = '#ff3fa4';
-          g.shadowBlur = 30;
-          g.strokeStyle = '#ff5fb4';
-          g.lineWidth = 18;
-          g.strokeText('Return to Sender', w / 2, h / 2 + 4);
-          g.shadowBlur = 10;
-          g.lineWidth = 9;
-          g.strokeStyle = '#ff9ad0';
-          g.strokeText('Return to Sender', w / 2, h / 2 + 4);
-          g.shadowBlur = 0;
-          g.lineWidth = 3.5;
-          g.strokeStyle = '#fff0f8';
-          g.strokeText('Return to Sender', w / 2, h / 2 + 4);
+        const NZ = APOTHEM_OUT - 0.42;
+        const neon = (tex: THREE.Texture, x: number, y: number, w: number, h: number, glowHex: number) => {
+          const m = add(planeGeo(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }), x, y, NZ, Math.PI);
+          m.renderOrder = 2;
+          // a clear backing and rods to the wall
+          add(planeGeo(w - 0.3, h * 0.7), new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.06 }), x, y, NZ + 0.02, Math.PI);
+          [-0.4, 0, 0.4].forEach((f0) => box(0.035, 0.035, 0.36, steel, x + f0 * w, y + h * 0.25, APOTHEM_OUT - 0.24));
+          pool(x, NZ - 1.4, w * 0.35, glowHex, 0.4);
         };
-        const neonTex = canvasTexture(640, 216, drawNeon);
-        // the script face comes from the page's fonts: redraw once it's loaded
-        document.fonts?.load(font(100)).then(() => {
-          const c = neonTex.image as HTMLCanvasElement;
-          drawNeon(c.getContext('2d')!, c.width, c.height);
-          neonTex.needsUpdate = true;
-        }).catch(() => {});
-        neonTex.minFilter = THREE.LinearFilter;
-        neonTex.magFilter = THREE.LinearFilter;
-        const neon = add(planeGeo(NW, NH), new THREE.MeshBasicMaterial({ map: neonTex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }), -3.15, 3.05, APOTHEM_OUT - 0.42, Math.PI);
-        neon.renderOrder = 2;
-        // the clear backing it's mounted on, and two rods to the wall
-        add(planeGeo(NW - 0.2, NH - 0.25), new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.08 }), -3.15, 3.05, APOTHEM_OUT - 0.4, Math.PI);
-        [-1.7, 1.7].forEach((dx) => box(0.03, 0.03, 0.36, steel, -3.15 + dx, 3.05, APOTHEM_OUT - 0.24));
-        pool(-3.15, APOTHEM_OUT - 1.2, 1.6, 0xff7ac8, 0.45);
+        const rts = neonTex('Return to Sender', "'Cedarville Cursive', 'Brush Script MT', 'Segoe Script', cursive", { glow: '#ff3fa4', tube: '#ff9ad0', core: '#fff0f8' }, 1024, 346);
+        neon(rts, -6.4, 2.95, 8.0, 2.7, 0xff7ac8);
+        const fc0 = neonTex('FIRST CLASS', "'Space Grotesk', 'Arial Black', sans-serif", { glow: '#1fb8ff', tube: '#7ae0ff', core: '#effcff' }, 1024, 260);
+        neon(fc0, 6.4, 3.05, 8.0, 2.03, 0x5ac8fa);
       }
       for (let i = 0; i < 30; i++) {
         tmpO.position.set((rnd() - 0.5) * 1.5, 0.82 + rnd() * 0.15, (rnd() - 0.5) * 0.9);
@@ -3809,6 +3783,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const startRun = () => {
         if (runT >= 0) return;
         runT = 0;
+        pedGate.sink?.();
         sfx.rustle();
         sfx.whirr();
       };
@@ -4737,7 +4712,67 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             }
           },
         });
+        // the game on the pedestal sinks into it when a run starts, so the next one pops out new (Sam: a new
+        // title each press), with a burst of confetti
+        let sinkT = -1;
+        pedGate.sink = () => {
+          if (stand.box.visible) sinkT = 0;
+        };
+        const confetti = new THREE.Group();
+        confetti.position.set(0, 1.0, 0);
+        standGroup.add(confetti);
+        const bits = Array.from({ length: 28 }, (_, k) => {
+          const m = new THREE.Mesh(boxGeo(0.05, 0.05, 0.008), new THREE.MeshBasicMaterial({ color: [0xff7ac8, 0x7af0d8, 0xffd23f, 0xb48cff, 0xff9a5a][k % 5], side: THREE.DoubleSide }));
+          m.visible = false;
+          confetti.add(m);
+          return { m, v: new THREE.Vector3(), spin: new THREE.Vector3() };
+        });
+        let burstT = -1;
+        const burst = () => {
+          burstT = 0;
+          bits.forEach((b) => {
+            const a = rnd() * Math.PI * 2;
+            const sp = 0.8 + rnd() * 1.2;
+            b.v.set(Math.cos(a) * sp, 2.6 + rnd() * 1.8, Math.sin(a) * sp);
+            b.spin.set(rnd() * 12, rnd() * 12, rnd() * 12);
+            b.m.position.set(0, 0.3, 0);
+            b.m.visible = true;
+          });
+        };
+        roomTicks.push({
+          room,
+          tick: (dt) => {
+            const d = Math.min(dt, 0.1);
+            if (sinkT >= 0) {
+              sinkT = Math.min(1, sinkT + d / 0.45);
+              stand.baseY = 1.24 - 0.3 * sinkT;
+              stand.box.scale.setScalar(Math.max(0.05, 1 - sinkT));
+              if (sinkT >= 1) {
+                stand.box.visible = false;
+                badge.visible = false;
+                sinkT = -1;
+              }
+            }
+            if (burstT >= 0) {
+              burstT += d;
+              bits.forEach((b) => {
+                b.v.y -= 6 * d;
+                b.v.multiplyScalar(1 - 0.6 * d);
+                b.m.position.addScaledVector(b.v, d);
+                b.m.rotation.x += b.spin.x * d;
+                b.m.rotation.y += b.spin.y * d;
+                if (b.m.position.y < -0.98) b.m.visible = false;
+              });
+              if (burstT > 2.2) {
+                bits.forEach((b) => (b.m.visible = false));
+                burstT = -1;
+              }
+            }
+          },
+        });
         pedGate.reveal = (item) => {
+          sinkT = -1;
+          burst();
           if (item !== hit.item) {
             const next = gameBox(item, 0, 0, 0, 0, 1.85, standGroup);
             next.position.copy(stand.box.position);
