@@ -28,7 +28,10 @@ export const isPlayedMinutes = (minutes: number | null | undefined): boolean =>
  */
 export const EXTRA_TITLE_WORDS = ['demo', 'public test server', 'test server', 'playtest', 'dedicated server', 'soundtrack', 'sdk'] as const;
 
-const EXTRA_TITLE = new RegExp(`\\b(${EXTRA_TITLE_WORDS.join('|')})\\b`, 'i');
+// Whole words the way Postgres's \m…\M see them: a word character is any letter or digit (accented
+// ones too) or "_". JavaScript's \b only knows ASCII, so "Pokédemo" would count as a demo here and
+// not in the database.
+const EXTRA_TITLE = new RegExp(`(?<![\\p{L}\\p{N}_])(${EXTRA_TITLE_WORDS.join('|')})(?![\\p{L}\\p{N}_])`, 'iu');
 
 /** True for a demo, soundtrack, test server, playtest, dedicated server or SDK. */
 export const isExtraTitle = (title: string | null | undefined): boolean => !!title && EXTRA_TITLE.test(title);

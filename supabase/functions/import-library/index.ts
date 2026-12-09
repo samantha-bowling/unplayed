@@ -454,6 +454,8 @@ serve(async (req) => {
         }
 
         // Step 5: games no longer in the Steam library are marked removed, not deleted.
+        // Counted so a sync that only removes games (a refund) still refreshes the saved numbers.
+        let removedCount = 0;
         try {
           const removal = await markRemovedGames(
             supabase,
@@ -465,6 +467,7 @@ serve(async (req) => {
             console.warn(`⚠️ ${removal.skippedReason}`);
             results.warnings.push(removal.skippedReason);
           } else if (removal.removed > 0) {
+            removedCount = removal.removed;
             console.log(`🗑️ Marked ${removal.removed} games as removed from the Steam library`);
           }
         } catch (removalError) {
@@ -492,8 +495,10 @@ serve(async (req) => {
 
         console.log(`🎯 Import completed:`, results);
 
-        // **NEW: Auto-trigger calculation chain after successful import**
-        if (results.totalProcessed > 0) {
+        // Recalculate the saved numbers whenever the library changed: new or updated games, or
+        // games marked removed (a refund-only sync used to leave the header on the old totals
+        // until the 10-minute job).
+        if (results.totalProcessed > 0 || removedCount > 0) {
           console.log(`🤖 Auto-triggering calculation chain for user ${userId}...`);
           // Pass the raw token: runCalculationChain adds the "Bearer " prefix itself.
           // Passing authHeader sent "Bearer Bearer <jwt>", so these calculations always failed auth.

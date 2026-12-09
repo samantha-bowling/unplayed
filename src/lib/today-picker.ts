@@ -207,9 +207,10 @@ export function firstLine(review: string, max = 140): string {
 }
 
 /**
- * How many of the dustiest sealed games you'd need to open to reach the next grade up
- * (bands on the average dust per title: A ≤ 10, B ≤ 20, C ≤ 35, D ≤ 50). Null at A.
- * Opening a game takes its dust off (played games carry next to none).
+ * How many of the dustiest sealed games you'd need to open, 30 minutes each, to reach the next
+ * grade up (bands on the average dust per title: A ≤ 10, B ≤ 20, C ≤ 35, D ≤ 50). Null at A.
+ * Thirty minutes doesn't take all the dust off: a game played 30 min to 2 h keeps 60% of it (the
+ * database's calculate_enhanced_dust_score, floor(score × 0.6), at least 1; see dustBonuses).
  */
 export function gamesToNextGrade(inv: Inventory): { n: number; grade: string } | null {
   const counted = inv.counted;
@@ -228,7 +229,8 @@ export function gamesToNextGrade(inv: Inventory): { n: number; grade: string } |
   const sealed = counted.filter((i) => !i.played).sort((a, b) => (b.dustScore ?? 0) - (a.dustScore ?? 0));
   let left = total;
   for (let n = 1; n <= sealed.length; n++) {
-    left -= sealed[n - 1].dustScore ?? 0;
+    const score = sealed[n - 1].dustScore ?? 0;
+    left -= score - (score > 0 ? Math.max(1, Math.floor((score * 6) / 10)) : 0);
     if (left / counted.length <= target[0]) return { n, grade: target[1] };
   }
   return null;
