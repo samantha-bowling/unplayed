@@ -1460,7 +1460,7 @@ function GameCanvas({
   visitorMine,
   onPickForThem,
 }: {
-  /** A visit: THIS LOCATION on the pillar outside, and what clicking it does. */
+  /** A visit: their name in the right-hand window outside, and what clicking it does. */
   placard?: { name: string; number: string | null; since: string | null };
   onPlacard?: () => void;
   /** A visit: whether their Backlog rooms are open (the interior's visitor signs). */
@@ -2066,7 +2066,7 @@ function GameCanvas({
               {ready ? '▶ Go inside' : 'Stocking shelves…'}
             </button>
             {visitName && (
-              <p className="border-2 border-black bg-[#1b1c22] px-2 py-0.5 text-center font-mono text-[11px] uppercase text-[#f6f3ea]">{possessive(visitName)} store · their card's on the pillar by the door · nothing you do in here changes it</p>
+              <p className="border-2 border-black bg-[#1b1c22] px-2 py-0.5 text-center font-mono text-[11px] uppercase text-[#f6f3ea]">{possessive(visitName)} store · click their name in the window for their card · nothing you do in here changes it</p>
             )}
             </>
           ) : (
