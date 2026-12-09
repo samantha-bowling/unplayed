@@ -16,7 +16,7 @@ import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter 
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
 import { envelopeBackTex, envelopeFrontTex, sheetFor, stampSheetTex, WORM_STAMP } from './mailroomArt';
 import { cakeSideTex, frostingDripsTex, PARTY_STRIPE_TILE, partyStripesTex, spongeTex } from './partyArt';
-import type { RoomKit, Slot } from './rooms/kit';
+import type { RoomKit, RoomWalk, Slot } from './rooms/kit';
 import { buildLaundromat } from './rooms/laundromat';
 import { buildMailRoom } from './rooms/mailroom';
 import { buildMoodRoom } from './rooms/moodRoom';
@@ -2108,6 +2108,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   /** Per-room animation (the centrepiece machines), run only while the room is in view. */
   const roomTicks: Array<{ room: THREE.Object3D; tick: (dt: number, t: number) => void }> = [];
   const beats: Array<BobBeat | undefined> = [];
+  /** A room's own ground (the party room's sunken ball pit, its slide): steps and rides it takes over. */
+  const walkers: Array<RoomWalk | undefined> = [];
   /** Each door's opening (width, height), sized like the real thing (Sam): a garage door is wide and low, a club door is one leaf. */
   const DOOR_SIZE: Record<WhyRoomId, [number, number]> = {
     tried: [2.5, 2.6], // laundromat: a round hole into a drum you walk through
@@ -2390,10 +2392,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     };
 
     // ---- floors, ceilings, the outer wall
-    add(stacksFloorGeo, L(0xffffff, { map: floorTex(M) }), 0, 0, 0);
+    // (the party room lays its own floor, with a hole for the sunken ball pit)
+    if (def.id !== 'friends') add(stacksFloorGeo, L(0xffffff, { map: floorTex(M) }), 0, 0, 0);
     add(stacksCeilGeo, L(M.ceil), 0, WEDGE_H, 0);
     // one room front to back (Sam): the Stacks' floor and ceiling run all the way
-    add(backFloorGeo, L(0xffffff, { map: floorTex(M) }), 0, 0, 0);
+    if (def.id !== 'friends') add(backFloorGeo, L(0xffffff, { map: floorTex(M) }), 0, 0, 0);
     add(backCeilGeo, L(M.ceil), 0, WEDGE_H, 0);
     const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
     add(planeGeo(outW, WEDGE_H - WAINSCOT), L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, APOTHEM_OUT, Math.PI);
@@ -2875,6 +2878,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       tmpO,
       toWorld,
       real: () => placed++ % realEvery === 0,
+      floorMat: L(0xffffff, { map: floorTex(M) }),
+      toLocal: (wx: number, wz: number): [number, number] => [wx * cosA - (wz - CZ) * sinA, wx * sinA + (wz - CZ) * cosA],
+      yawToWorld: (yLocal: number) => Math.PI - ang - yLocal,
+      walk: (walkers[ri] = {}),
+      blockedAt: (wx: number, wz: number) => blocked(wx, wz, 0.25),
       labelFn,
     };
     const BUILD: Record<WhyRoomId, (kit: RoomKit) => void> = { tried: buildLaundromat, free: buildMailRoom, mood: buildMoodRoom, big: buildBigWeekend, friends: buildFriendsRoom, bin: buildUnderTen };
@@ -3453,7 +3461,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         // the party (kids' table, cake, ball pit, bounce castle, present walls) is built in rooms/friendsRoom.ts;
         // the piñata will hang over the pedestal
         sceneLight(0, 24.0, 0xfff4e6, 3.0);
-        ped = B(0, 20.6);
+        ped = B(0, 18.2);
         break;
       }
       case 'mood': {
@@ -3656,7 +3664,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         heroBox.visible = false;
         badge.visible = false;
         // the empty pedestal starts the machine too, so nobody is stuck wondering
-        const pedToy: (typeof heroToys)[number] = { obj: standGroup, hit: { kind: 'note', label: 'Post a letter', lines: [] }, act: () => pedGate.start?.() };
+        const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Post a letter', friends: 'Pull the piñata rope' };
+        const pedToy: (typeof heroToys)[number] = { obj: standGroup, hit: { kind: 'note', label: startLabel[def.id] ?? 'Start it', lines: [] }, act: () => pedGate.start?.() };
         let popT = -1;
         // Sam's big green button, full size on the floor beside the pedestal (Sam: not on the pedestal): press it
         // and the room runs. It stays for every run after the first.
@@ -4096,8 +4105,16 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     exits,
     toys: [...toyBox.toys, ...heroToys], // the library adds its own as its shelves go up (addToy)
     library,
-    drive: (dt, interrupt) => library?.drive(dt, interrupt) ?? null,
-    step: (x, z, mx, mz) => library?.step(x, z, mx, mz) ?? null,
+    drive: (dt, interrupt) => {
+      const lib = library?.drive(dt, interrupt);
+      if (lib) return lib;
+      for (const w of walkers) {
+        const frame = w?.drive?.(dt, interrupt);
+        if (frame) return frame;
+      }
+      return null;
+    },
+    step: (x, z, mx, mz) => library?.step(x, z, mx, mz) ?? walkers[roomOf(x, z)]?.step?.(x, z, mx, mz) ?? null,
     blocked,
     portal,
     roomOf,
