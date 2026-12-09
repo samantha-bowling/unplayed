@@ -40,6 +40,11 @@ function badgeData(type: ProfileBadgeType, stats: ProfileStats | null | undefine
   return config.format(stats?.metrics);
 }
 
+/** A stat the member keeps from visitors: hours played with their playtime switch off. */
+function keptPrivate(type: ProfileBadgeType, stats: ProfileStats | null | undefined) {
+  return type === 'total_playtime' && stats?.metrics?.total_playtime_hours === null;
+}
+
 const TILE_TABS = ['bg-unplayed-amber', 'bg-[#EF5DFF]', 'bg-unplayed-mint'];
 
 export default function ClassicVisitor({ userId, profile }: { userId: string; profile: UserProfile }) {
@@ -52,10 +57,10 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
   // the card in the member's current theme, with the link visitors can copy
   const membership = useMemo(() => (snapshot ? { ...membershipFrom(snapshot, url), theme: profile.profile_theme ?? snapshot.theme } : null), [snapshot, url, profile.profile_theme]);
   const featured = ((profile.profile_main_stat || 'dust_score') as ProfileBadgeType);
-  const extras = [profile.profile_badge_1, profile.profile_badge_2, profile.profile_badge_3].filter((b): b is ProfileBadgeType => !!b && !RESTRICTED.includes(b as ProfileBadgeType) && b !== featured);
-  const featuredData = RESTRICTED.includes(featured) ? badgeData('dust_score', stats) : badgeData(featured, stats);
+  const extras = [profile.profile_badge_1, profile.profile_badge_2, profile.profile_badge_3].filter((b): b is ProfileBadgeType => !!b && !RESTRICTED.includes(b as ProfileBadgeType) && b !== featured && !keptPrivate(b as ProfileBadgeType, stats));
+  const featuredData = RESTRICTED.includes(featured) || keptPrivate(featured, stats) ? badgeData('dust_score', stats) : badgeData(featured, stats);
   const glow = profile.show_mint_glow ?? true;
-  const dust = stats?.metrics?.total_dust_score ?? 0;
+  const dust = stats?.metrics ? stats.metrics.total_dust_score : 0;
   const rank = stats?.leaderboardRank ?? null;
   const shareUrl = memberShareUrl(userId);
   const links = shareLinks(name, dust, shareUrl);
@@ -149,7 +154,7 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
                 {stats?.topPlayedGame && (
                   <TabPanel tab="MOST PLAYED" color="bg-unplayed-mint">
                     <div className="truncate text-[17px] font-bold">{stats.topPlayedGame.game_name.toUpperCase()}</div>
-                    <div className="text-[13px] text-[#A8B2A8]">{Math.round(stats.topPlayedGame.playtime_hours).toLocaleString()} hours. Worn out the tape.</div>
+                    <div className="text-[13px] text-[#A8B2A8]">{stats.topPlayedGame.playtime_hours === null ? 'Their most played. Worn out the tape.' : `${Math.round(stats.topPlayedGame.playtime_hours).toLocaleString()} hours. Worn out the tape.`}</div>
                   </TabPanel>
                 )}
               </div>

@@ -18,7 +18,8 @@ export interface Membership {
   dna: DNAProfile;
   grade: DustGrade;
   titles: number;
-  hours: number;
+  /** Hours played; null on a public card whose owner turned playtime off (src/lib/card-snapshot.ts). */
+  hours: number | null;
   topGenre: string | null;
   /** The public profile link, when the profile is public. */
   profileUrl: string | null;

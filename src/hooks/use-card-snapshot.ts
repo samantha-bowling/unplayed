@@ -35,16 +35,17 @@ export function useMyMembership() {
 
 /**
  * Saves the card snapshot (`users.public_card`) so visitors see the same card: when this page has a
- * card to draw and it differs from the saved one. Quiet: before the column exists (runbook
+ * card to draw and it differs from the saved one. `showPlaytime` is the member's playtime switch
+ * (`store_show_playtime`): off, the public card goes without hours and its fun fact. Quiet: before the column exists (runbook
  * docs/runbooks/public-card-2026-12.md) the save just fails and nothing shows.
  */
-export function useCardSnapshot(membership: Membership | null, theme: string | null | undefined, saved: unknown) {
+export function useCardSnapshot(membership: Membership | null, theme: string | null | undefined, saved: unknown, showPlaytime = true) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const tried = useRef<string | null>(null);
   useEffect(() => {
     if (!user || !membership) return;
-    const next = toSnapshot({ ...membership, theme }, theme || 'dust_tier');
+    const next = toSnapshot({ ...membership, theme }, theme || 'dust_tier', showPlaytime);
     if (sameSnapshot(saved, next)) return;
     const key = JSON.stringify(next);
     if (tried.current === key) return;
@@ -55,6 +56,6 @@ export function useCardSnapshot(membership: Membership | null, theme: string | n
       if (!error) queryClient.setQueryData(['profile', user.id], (old: Record<string, unknown> | undefined) => (old ? { ...old, public_card: next } : old));
     }, 1500);
     return () => window.clearTimeout(t);
-  }, [user, membership, theme, saved, queryClient]);
+  }, [user, membership, theme, saved, showPlaytime, queryClient]);
 }
 

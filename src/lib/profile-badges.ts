@@ -1,4 +1,4 @@
-import { cleanTier } from '@/store/lib/arcade';
+import { cleanTier, dustLevel } from '@/store/lib/arcade';
 
 /**
  * Profile badge configuration for user-selectable stats
@@ -107,7 +107,11 @@ export const PROFILE_BADGES: Record<ProfileBadgeType, ProfileBadge> = {
     name: 'Dust',
     icon: Sparkles,
     description: 'Every unplayed game\'s dust, added up',
-    format: (metrics) => ({
+    format: (metrics) =>
+      // a visitor looking at an ANONYMOUS member: the tier, not the exact score (it would match the board)
+      metrics && metrics.total_dust_score == null && typeof metrics.dust_band === 'number'
+        ? { label: 'Dust', value: dustLevel(metrics.dust_band).name, subtitle: 'dust level' }
+        : {
       label: 'Dust',
       value: metrics?.total_dust_score?.toLocaleString() || '0',
       // unplayed_games is 0 for visitors (stripped) and can lag behind the score, so only say
@@ -117,19 +121,22 @@ export const PROFILE_BADGES: Record<ProfileBadgeType, ProfileBadge> = {
         : metrics?.total_dust_score
           ? undefined
           : 'not dusty',
-    }),
+    },
   },
   clean_score: {
     id: 'clean_score',
     name: 'Clean Score',
     icon: TrendingUp,
     description: 'How well you play what you own, out of 100',
-    format: (metrics) => ({
+    format: (metrics) =>
+      metrics && metrics.clean_score == null && typeof metrics.clean_band === 'number'
+        ? { label: 'Clean Score', value: cleanTier(metrics.clean_band), subtitle: 'clean tier' }
+        : {
       label: 'Clean Score',
       value: metrics?.clean_score?.toString() || '0',
       // the database stores a slug ("needs-wipe"): show the tier's name for the score instead
       subtitle: metrics?.clean_score != null ? cleanTier(metrics.clean_score) : 'counting…',
-    }),
+    },
   },
   clean_streak: {
     id: 'clean_streak',

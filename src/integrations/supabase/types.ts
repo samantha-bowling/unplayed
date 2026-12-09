@@ -1416,13 +1416,14 @@ export type Database = {
       get_public_user_metrics: {
         Args: { p_user_id: string }
         Returns: {
-          average_dust_score: number
-          clean_score: number
+          clean_band: number
+          clean_score: number | null
           clean_score_tier: string
           clean_streak: number
+          dust_band: number
           recently_played_count: number
-          total_dust_score: number
-          total_playtime_hours: number
+          total_dust_score: number | null
+          total_playtime_hours: number | null
         }[]
       }
       get_stale_prices_for_refresh: {

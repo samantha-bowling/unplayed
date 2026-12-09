@@ -7,13 +7,23 @@ export type ProfileStats = {
     total_games: number;
     played_games: number;
     unplayed_games: number;
-    total_dust_score: number;
-    clean_score: number;
+    /** null for visitors when the member is ANONYMOUS on the leaderboard: see dust_band. */
+    total_dust_score: number | null;
+    /** null for visitors when the member is ANONYMOUS on the leaderboard: see clean_band. */
+    clean_score: number | null;
     clean_score_tier: string;
     clean_streak: number;
     total_library_value_cents: number;
-    total_playtime_hours: number;
+    /** null for visitors when the member's playtime switch is off. */
+    total_playtime_hours: number | null;
     recently_played_count: number;
+    /**
+     * Visitors only: the floor of the member's dust / clean tier (src/store/lib/arcade.ts), sent in
+     * place of the exact score for ANONYMOUS members, whose exact score would match their row on
+     * the board. Undefined before the privacy runbook (docs/runbooks/privacy-fixes-2026-12.md).
+     */
+    dust_band?: number;
+    clean_band?: number;
   } | null;
   /** Owners get counts; visitors get genre names only. */
   genreStats: Array<{
@@ -28,7 +38,8 @@ export type ProfileStats = {
   } | null;
   topPlayedGame: {
     game_name: string;
-    playtime_hours: number;
+    /** null for visitors when the member's playtime switch is off. */
+    playtime_hours: number | null;
   } | null;
   leaderboardRank: number | null;
 };
@@ -171,11 +182,14 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
       const metrics = safeMetricsRow
         ? {
             // Safe fields from RPC
-            total_dust_score: safeMetricsRow.total_dust_score ?? 0,
-            clean_score: safeMetricsRow.clean_score ?? 0,
+            // null = hidden (anonymous member, or the playtime switch off): kept null, not 0
+            total_dust_score: safeMetricsRow.total_dust_score ?? null,
+            clean_score: safeMetricsRow.clean_score ?? null,
             clean_score_tier: safeMetricsRow.clean_score_tier ?? 'dusty',
             clean_streak: safeMetricsRow.clean_streak ?? 0,
-            total_playtime_hours: Number(safeMetricsRow.total_playtime_hours ?? 0),
+            total_playtime_hours: safeMetricsRow.total_playtime_hours == null ? null : Number(safeMetricsRow.total_playtime_hours),
+            dust_band: typeof safeMetricsRow.dust_band === 'number' ? safeMetricsRow.dust_band : undefined,
+            clean_band: typeof safeMetricsRow.clean_band === 'number' ? safeMetricsRow.clean_band : undefined,
             recently_played_count: safeMetricsRow.recently_played_count ?? 0,
             // Restricted fields — never exposed to visitors
             total_games: 0,
@@ -198,7 +212,7 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
       const topPlayedGame = topPlayedRow
         ? {
             game_name: topPlayedRow.game_name || 'Unknown',
-            playtime_hours: (topPlayedRow.playtime_minutes || 0) / 60,
+            playtime_hours: topPlayedRow.playtime_minutes == null ? null : topPlayedRow.playtime_minutes / 60,
           }
         : null;
 

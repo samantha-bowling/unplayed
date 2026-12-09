@@ -45,7 +45,7 @@ export function visibilityFrom(row: Partial<Record<VisibilityColumn, boolean | n
 
 /** The labels and lines for the switches (Member file and phone Me). */
 export const VISIBILITY_SWITCHES: Array<{ key: keyof StoreVisibility; label: string; line: string }> = [
-  { key: 'playtime', label: 'Playtime on the boxes', line: 'Hours played and "never checked out". Off: just sealed or played.' },
+  { key: 'playtime', label: 'Playtime on the boxes', line: 'Hours played and "never checked out". Off: just sealed or played, and no hours on your page or card.' },
   { key: 'backlog', label: 'The Backlog rooms', line: 'The year rooms, the rotunda and beyond. Off: STAFF ONLY TODAY.' },
   { key: 'worth', label: 'Prices on the boxes', line: "Today's price on the back of each box." },
   { key: 'wishlist', label: 'Gift list', line: 'Your Steam wishlist on the rack in your store, so people know what to get you.' },

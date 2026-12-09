@@ -71,7 +71,7 @@ export default function PhoneMe() {
   const { profile, isLoading, inv, rowsLoading, membership } = useMyMembership();
   const { updateProfileAsync, isUpdating } = useProfile();
   const { nudge: firstVisit } = useStoreVisit();
-  useCardSnapshot(firstVisit ? null : membership, profile?.profile_theme, profile?.public_card);
+  useCardSnapshot(firstVisit ? null : membership, profile?.profile_theme, profile?.public_card, profile?.store_show_playtime !== false);
   useCardImage(user?.id, profile?.public_card, profile ? profile.profile_visibility !== 'private' : null);
   const { data: metrics } = useUserMetrics();
   const { data: clean } = useCleanScoreBreakdowns();
