@@ -118,6 +118,20 @@ export function describeStore(card: unknown, fallbackName: string): { title: str
   };
 }
 
+/**
+ * The words for a member's gift list link (board GiftList): it shows the store picture (their name on the
+ * storefront) and opens their page at the gift list. No counts: the list lives on Steam.
+ */
+export function describeGifts(card: unknown, fallbackName: string): { title: string; description: string; alt: string } {
+  const c = (card && typeof card === 'object' ? card : {}) as Record<string, unknown>;
+  const name = text(c.name, 40) || fallbackName;
+  return {
+    title: `${name}'s gift list · Unplayed`,
+    description: `What ${name} wants on Steam, with today's prices and sales. Pick one and gift it on Steam.`,
+    alt: `${name}'s store: the Unplayed storefront at night, with their membership card`,
+  };
+}
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** The page chat apps read: tags for the preview, and an instant redirect for people. */
@@ -192,12 +206,14 @@ async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<
  */
 export async function handleShareRequest(req: Request, deps: ShareDeps): Promise<Response> {
   const { pathname } = new URL(req.url);
-  const m = pathname.match(/^\/u\/([^/]+)(\/store)?\/?$/);
+  const m = pathname.match(/^\/u\/([^/]+)(\/store|\/gifts)?\/?$/);
   if (!m || !isMemberId(m[1])) return redirect(SITE + (pathname === '/' ? '/' : pathname));
   const id = m[1].toLowerCase();
-  // /u/<id>/store: their store (option C picture, "Walk into …" words); otherwise their page (option A)
-  const store = !!m[2];
-  const url = `${SITE}/u/${id}${store ? '/store' : ''}`;
+  // /u/<id>/store: their store (option C picture, "Walk into …" words); /u/<id>/gifts: their gift list
+  // (the same picture, their page at the list); otherwise their page (option A)
+  const gifts = m[2] === '/gifts';
+  const store = m[2] === '/store' || gifts;
+  const url = gifts ? `${SITE}/u/${id}#gift-list` : `${SITE}/u/${id}${store ? '/store' : ''}`;
   const generic: Preview = { title: SITE_TITLE, description: SITE_DESCRIPTION, image: SITE_SHARE_IMAGE, imageAlt: 'The Unplayed storefront at night', url };
   const ms = deps.timeoutMs ?? 2500;
   const headers = { apikey: deps.anonKey, authorization: `Bearer ${deps.anonKey}`, accept: 'application/json' };
@@ -216,7 +232,7 @@ export async function handleShareRequest(req: Request, deps: ShareDeps): Promise
   if (!row) return htmlResponse(generic, 600);
   if (store) {
     const name = text(row.steam_name, 40) || text(row.profile_username, 40) || 'A member';
-    const words = describeStore(row.public_card, name);
+    const words = gifts ? describeGifts(row.public_card, name) : describeStore(row.public_card, name);
     const image = storeImageUrl(id, cardVersion(row.public_card));
     let hasImage = false;
     try {

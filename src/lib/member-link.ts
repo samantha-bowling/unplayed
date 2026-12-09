@@ -14,3 +14,8 @@ export function memberShareUrl(id: string, shareCards: boolean = FEATURE_FLAGS.S
 export function storeShareUrl(id: string, shareCards: boolean = FEATURE_FLAGS.SHARE_CARDS): string {
   return `${memberShareUrl(id, shareCards)}/store`;
 }
+
+/** A member's gift list (board GiftList): the share address previews it; the site opens their page at the list. */
+export function giftShareUrl(id: string, shareCards: boolean = FEATURE_FLAGS.SHARE_CARDS): string {
+  return shareCards ? `${SHARE_HOST}/u/${id}/gifts` : `${SITE}/u/${id}#gift-list`;
+}

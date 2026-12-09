@@ -4,7 +4,7 @@ import { useProfile } from '@/hooks/use-profile';
 import { TabPanel } from '@/components/classic/parts';
 import { VISIBILITY_COLUMNS, VISIBILITY_SWITCHES, visibilityFrom, visitStorePath, type StoreVisibility } from '@/lib/visit-store';
 import { isDesktop } from '@/store';
-import { storeShareUrl } from '@/lib/member-link';
+import { giftShareUrl, storeShareUrl } from '@/lib/member-link';
 import { useStoreWishlist } from '@/store/data/useStoreWishlist';
 
 /**
@@ -90,6 +90,21 @@ export function StoreVisitorsPanel({ compact = false }: { compact?: boolean }) {
           >
             COPY STORE LINK
           </button>
+          {show.wishlist && own.available && own.out.length + own.soon.length > 0 && (
+            <button
+              className="classic-btn min-h-[44px] bg-[#f6f3ea] px-4 text-sm text-black"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(giftShareUrl(profile.id));
+                  toast('Gift list link copied', { description: 'It opens your page at the gift list.' });
+                } catch {
+                  toast.error("Couldn't copy the link");
+                }
+              }}
+            >
+              COPY GIFT LIST LINK
+            </button>
+          )}
         </div>
       ) : (
         <p className="m-0 text-[#A8B2A8]">Make your page public and the doors open. Private, the store link shows FACE DOWN, like the page.</p>

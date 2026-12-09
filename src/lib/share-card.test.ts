@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SHARE_IMAGE, SITE_DESCRIPTION as APP_DESCRIPTION, SITE_TITLE as APP_TITLE, SITE_URL } from './site-meta';
-import { memberShareUrl, storeShareUrl } from './member-link';
+import { giftShareUrl, memberShareUrl, storeShareUrl } from './member-link';
 import {
   SITE,
   SITE_DESCRIPTION,
@@ -144,6 +144,12 @@ describe('handleShareRequest', () => {
     expect(tag(html, 'og:image')).toBe(storeImageUrl(ID, cardVersion(card)));
     expect(tag(html, 'og:url')).toBe(`${SITE}/u/${ID}/store`);
   });
+  it("previews a gift list link with the store picture, opening their page at the list", async () => {
+    const html = await (await get(`/u/${ID}/gifts`, deps({ body: [{ steam_name: 'Rosa', public_card: card }] }))).text();
+    expect(tag(html, 'og:title')).toBe(`${card.name}'s gift list · Unplayed`);
+    expect(tag(html, 'og:image')).toBe(storeImageUrl(ID, cardVersion(card)));
+    expect(tag(html, 'og:url')).toBe(`${SITE}/u/${ID}#gift-list`);
+  });
   it('store links: the site picture until it exists, the site card when private', async () => {
     let html = await (await get(`/u/${ID}/store/`, deps({ body: [{ steam_name: 'newbie', public_card: null }] }, { status: 400 }))).text();
     expect(tag(html, 'og:title')).toBe("Walk into newbie's store · Unplayed");
@@ -173,5 +179,7 @@ describe('memberShareUrl', () => {
     expect(memberShareUrl(ID, true)).toBe(`https://card.unplayed.wtf/u/${ID}`);
     expect(memberShareUrl(ID, false)).toBe(`https://unplayed.wtf/u/${ID}`);
     expect(storeShareUrl(ID, true)).toBe(`https://card.unplayed.wtf/u/${ID}/store`);
+    expect(giftShareUrl(ID, true)).toBe(`https://card.unplayed.wtf/u/${ID}/gifts`);
+    expect(giftShareUrl(ID, false)).toBe(`https://unplayed.wtf/u/${ID}#gift-list`);
   });
 });
