@@ -179,6 +179,7 @@ const MODELS = {
   ladder: 'libraryladder',
   chandelier: 'chandelier1-lit',
   sconce: 'wallsconce-lit',
+  bench: 'leatherbench',
   hearth: 'hearth',
   window: 'stainedglass', // Sam's stained glass for the rose window
   // Sam's four busts, one each, at alternate aisle ends
@@ -393,18 +394,16 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     name.position.set(0, 7.15, 0.78);
     ante.add(name);
     disposables.push(name.geometry, name.material as THREE.Material);
-    // two marble benches
-    [-1, 1].forEach((s) => {
-      box(ante, 0.5, 0.42, 1.6, marble, s * (ANTE_HW - 0.45), 0.21, zc);
-      box(ante, 0.56, 0.06, 1.7, gold, s * (ANTE_HW - 0.45), 0.45, zc);
-    });
+    // Sam's tufted leather benches, one along each wall
+    [-1, 1].forEach((s) => put(ante, 'bench', { w: 1.5, x: s * (ANTE_HW - 0.45), z: zc, ry: Math.PI / 2 }));
   }
 
   // ---- the front wall and its arch (always there, so the anteroom never looks into nothing) ----
   [-1, 1].forEach((s) => box(group, HW - ARCH_HALF, 10, 0.3, wallM, s * (ARCH_HALF + (HW - ARCH_HALF) / 2), 5, FRONT_Z));
   box(group, ARCH_HALF * 2, 3, 0.3, wallM, 0, 8.5, FRONT_Z);
-  box(group, ARCH_HALF * 2 + 0.4, 0.3, 0.5, gold, 0, 7, FRONT_Z - 0.1);
-  [-1, 1].forEach((s) => box(group, 0.45, 7, 0.5, woodM, s * ARCH_HALF, 3.5, FRONT_Z - 0.1));
+  // the posts and the gold band stand proud of the wall on both sides (flush faces flickered against it)
+  box(group, ARCH_HALF * 2 + 0.4, 0.3, 0.56, gold, 0, 7, FRONT_Z);
+  [-1, 1].forEach((s) => box(group, 0.45, 7, 0.56, woodM, s * ARCH_HALF, 3.5, FRONT_Z));
   // until the shelves are laid out: a dark curtain in the arch
   const curtain = box(group, ARCH_HALF * 2, 7, 0.05, lam('#3a0f14'), 0, 3.5, FRONT_Z - 0.2);
 
@@ -480,10 +479,11 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     // shell: floor, walls, vault, ribs, frescoes, rose window
     const floorM = lam('#ffffff', { map: PARQ.clone() });
     floorM.map!.wrapS = floorM.map!.wrapT = THREE.RepeatWrapping;
-    floorM.map!.repeat.set(14, Math.round(L + 2));
+    floorM.map!.repeat.set(14, Math.round(FRONT_Z - END + 0.5));
     floorM.map!.needsUpdate = true;
     disposables.push(floorM, floorM.map!);
-    box(hall, HW * 2, 0.2, L + 2, floorM, 0, -0.1, -L / 2 + 0.5);
+    // the parquet stops at the front wall (it used to run on under the anteroom's tiles, both at y = 0)
+    box(hall, HW * 2, 0.2, FRONT_Z - (END - 0.5), floorM, 0, -0.1, (FRONT_Z + END - 0.5) / 2);
     const runner = lam('#7c1f24');
     disposables.push(runner);
     box(hall, 1.8, 0.02, 3.2, runner, 0, 0.01, -0.6);
@@ -1676,6 +1676,8 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     // the anteroom, and the Rotunda wall's thickness at its door
     if (z > 0.75 + r) {
       if (Math.abs(x) > ANTE_HW - r) return true;
+      // the benches along the walls
+      if (Math.abs(x) > ANTE_HW - 0.8 - r && Math.abs(z - (0.75 + ANTE_Z1) / 2) < 0.8 + r) return true;
       if (z > ANTE_Z1 - 0.15 - r && Math.abs(x) > DOOR_HALF - 0.12 - r) return true;
       return false;
     }
