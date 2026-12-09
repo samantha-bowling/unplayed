@@ -33,7 +33,20 @@ const Glyph = ({ k }: { k: string }) => (
 
 const SAM = SPEAKERS.sam;
 
-export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: LibraryControls; onClose: () => void; onCard: (pos: number, here: boolean) => void; onDirectory: () => void }) {
+export function LibraryTalk({
+  lib,
+  onClose,
+  onCard,
+  onDirectory,
+  onMine,
+}: {
+  lib: LibraryControls;
+  onClose: () => void;
+  onCard: (pos: number, here: boolean) => void;
+  onDirectory: () => void;
+  /** "One of mine": the store's Ask SAM, a search of your own games. */
+  onMine: () => void;
+}) {
   const [beat, setBeat] = useState<Beat>({ lines: [], choices: [] });
   const [li, setLi] = useState(0);
   const [chars, setChars] = useState(0);
@@ -193,6 +206,7 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
               menu,
             ),
         },
+        { label: 'One of mine', go: onMine },
         {
           label: 'Where is everything?',
           go: () => {

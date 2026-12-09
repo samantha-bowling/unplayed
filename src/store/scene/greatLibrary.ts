@@ -139,6 +139,8 @@ export interface LibrarySection {
 /** What the HUD drives: SAM's prompts, the card, the directory. */
 export interface LibraryControls {
   readonly ready: boolean;
+  /** You're in the library (the hall or its anteroom), not just somewhere in the back rooms. */
+  readonly inside: boolean;
   readonly plan: LibraryPlan | null;
   sections(): LibrarySection[];
   spot(pos: number): LibrarySpot | null;
@@ -1871,6 +1873,9 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   }
 
   const controls: LibraryControls = {
+    get inside() {
+      return inside;
+    },
     get ready() {
       return ready;
     },

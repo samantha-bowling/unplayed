@@ -826,11 +826,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         const lib = api.current?.library();
         if (!lib?.ready) return;
         setHeld(null);
-        if (hit.kind === 'lib-sam') {
-          lib.talking(true);
-          lib.onWalkAway = () => setPanel((p) => (p === 'libtalk' ? 'none' : p));
-          setPanel('libtalk');
-        } else if (hit.kind === 'lib-book') {
+        if (hit.kind === 'lib-sam') talkToLibrarian();
+        else if (hit.kind === 'lib-book') {
           lib.glow(hit.pos);
           setLibCard({ pos: hit.pos, here: false });
           setPanel('libcard');
@@ -934,6 +931,17 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   useEffect(() => {
     if (panel !== 'pizza') api.current?.pizza(false);
   }, [panel]);
+
+  /** In the library, SAM is the librarian: Ask SAM (X, or the button) opens her conversation there. False elsewhere. */
+  function talkToLibrarian(): boolean {
+    const lib = api.current?.library();
+    if (!lib?.ready || !lib.inside) return false;
+    setHeld(null);
+    lib.talking(true);
+    lib.onWalkAway = () => setPanel((p) => (p === 'libtalk' ? 'none' : p));
+    setPanel('libtalk');
+    return true;
+  }
 
   // Escape closes whatever is open; with nothing open (and the store open), it opens Options
   const escState = useRef({ panel, held, wish, closedUp, signInOpen });
@@ -1049,7 +1057,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           muted={muted}
           onMuted={setMuted}
           onOptions={() => setPanel('options')}
-          onPanel={(p) => (visit && p === 'terminal' ? pickForThem() : setPanel(p))}
+          onPanel={(p) => {
+            if (p === 'ask' && talkToLibrarian()) return;
+            if (visit && p === 'terminal') pickForThem();
+            else setPanel(p);
+          }}
           sales={sales}
           wishlist={wishlist}
           membership={membership}
@@ -1413,6 +1425,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
               setPanel('libcard');
             }}
             onDirectory={() => setPanel('libdir')}
+            onMine={() => {
+              api.current?.library()?.talking(false);
+              setPanel('ask');
+            }}
           />
         </div>
       ) : null}
