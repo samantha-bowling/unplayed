@@ -1577,7 +1577,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const BWm = 1.8;
           const BHm = 4.8;
           const bTop = archTop(0) + 2.05;
-          const bx = sd * (doorW / 2 + 0.43 + BWm / 2);
+          // centred between the door's gold architrave and the column's shaft as you see them from the middle of the
+          // Rotunda (from 3 m out: the column stands 1.2 m proud of the wall, so it reads further out than it is)
+          const archEdge = doorW / 2 + 0.28;
+          const colEdge = ((vx - 0.86) * (APOTHEM_IN - 3)) / (vz - 3);
+          const bx = (sd * (archEdge + colEdge)) / 2;
           const b = fAdd(planeGeo(BWm, BHm), new THREE.MeshBasicMaterial({ map: banTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), bx, bTop - BHm / 2, APOTHEM_IN - 0.12, Math.PI);
           b.renderOrder = 1;
           // the gilt rod and its finials, on two brackets into the wall
