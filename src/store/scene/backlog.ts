@@ -1799,7 +1799,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       entryWedge.add(m);
       return m;
     };
-    const eFloor = eAdd(wedgeFloorGeo, lam(0xffffff, { map: baseCarpet }), 0, 0, 0);
+    // the carpet at the sales floor's scale (1.5 m a tile): the wedge's UVs span its full width and depth
+    const wedgeW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
+    const eFloor = eAdd(wedgeFloorGeo, lam(0xffffff, { map: repeatOf(baseCarpet, wedgeW / 1.5, (APOTHEM_OUT - APOTHEM_IN) / 1.5) }), 0, 0, 0);
     const eCeil = eAdd(wedgeCeilGeo, lam(0xffffff, { map: baseCeil }), 0, WEDGE_H, 0);
     void eFloor;
     void eCeil;
@@ -1823,7 +1825,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         eAdd(planeGeo(len, WAINSCOT), wainsM(len), cx, WAINSCOT / 2, cz, ry);
       }
     };
-    const hf = eAdd(planeGeo(ENTRY_HALL_W, L), lam(0xffffff, { map: repeatOf(baseCarpet, ENTRY_HALL_W / ROOM.w, L / ROOM.d) }), 0, 0.006, zc);
+    const hf = eAdd(planeGeo(ENTRY_HALL_W, L), lam(0xffffff, { map: repeatOf(baseCarpet, ENTRY_HALL_W / 1.5, L / 1.5) }), 0, 0.006, zc);
     hf.rotation.x = -Math.PI / 2;
     const hc = eAdd(planeGeo(ENTRY_HALL_W, L), lam(0xffffff, { map: repeatOf(baseCeil, ENTRY_HALL_W / 0.6, L / 0.6), side: THREE.DoubleSide }), 0, H, zc);
     hc.rotation.x = Math.PI / 2;
