@@ -15,7 +15,8 @@ import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
-import { envelopeBackTex, envelopeFrontTex, neonTex, postmarkWallTex, sheetFor, stampSheetTex, WORM_STAMP } from './mailroomArt';
+import { drawBlankEnvelope, drawPostageLabel, envelopeBackTex, envelopeFrontTex, inkMark, neonTex, poDoorTex, postmarkWallTex, scaleDialTex, sheetFor, STAMPS, stampSheetTex, WORM_STAMP, type PostageInfo } from './mailroomArt';
+import { libraryCounts, type CrowdCounts } from '../data/libraryCounts';
 import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
@@ -2724,7 +2725,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
      * A split-flap board towards the back of the room, where you look as you come in, saying what the room is (Sam loved the mail room's, wanted one in
      * every room). Blank until you first walk into the room; then it clatters over to the words, with the sound.
      */
-    let board: { flapTo(rows: string[]): void } | null = null;
+    let board: { flapTo(rows: string[]): void; readonly seen: boolean } | null = null;
     const flapBoard = (rows: string[], at: [number, number, number], opts: { width?: number; hang?: boolean } = {}) => {
       const COLS = 28;
       const ROWS = 3;
@@ -2806,7 +2807,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           if (moving) draw();
         },
       });
-      board = { flapTo };
+      board = {
+        flapTo,
+        get seen() {
+          return seen;
+        },
+      };
       return board;
     };
 
@@ -3220,7 +3226,22 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const envM = L(0xf3ead2);
       const envGeo = boxGeo(0.24, 0.16, 0.02);
       const filed: THREE.Matrix4[] = [];
-      const cab = (x: number, z: number, ry: number) => {
+      // ---- P.O. boxes (Sam, 2026-12-09: every room gets a machine, a way to browse, a toy and a readout).
+      // Each of the room's games gets a cubby in the pigeonholes with a painted door and a brass number (its
+      // place on the Great Library's shelves, once the library has counted it). Open a door, the game slides
+      // half out, take it. A to Z, from the cabinets nearest the way in, chest height first, the two walls taking
+      // turns, so a small room's boxes are easy to find and a big one's run on down the walls.
+      const CAB_Z = [16.8, 18.65, 20.5, 22.35, 24.2];
+      const ROW_PREF = [2, 3, 1, 4];
+      const COL_PREF = [1, 4, 2, 3, 0, 5];
+      const slotsInOrder: Array<[number, number]> = []; // [cabinet, cubby]
+      CAB_Z.forEach((_, zi) => ROW_PREF.forEach((r) => COL_PREF.forEach((c) => [0, 1].forEach((si) => slotsInOrder.push([si * CAB_Z.length + zi, r * 6 + c])))));
+      const boxed = [...items].sort((a, b) => a.title.localeCompare(b.title)).slice(0, slotsInOrder.length);
+      const doorAt = new Map<number, number>(); // cabinet * 100 + cubby -> index in boxed
+      boxed.forEach((_, i) => doorAt.set(slotsInOrder[i][0] * 100 + slotsInOrder[i][1], i));
+      const DOOR_HEX = ['#ff9ad0', '#7af0d8', '#ffd23f', '#b48cff', '#9ae8ff'];
+      const poBoxes: Array<{ pivot: THREE.Object3D; game: THREE.Object3D; z0: number; t: number; open: boolean; since: number; label: (no: string) => void; hit: { label: string }; item: StoreItem }> = [];
+      const cab = (x: number, z: number, ry: number, ci: number) => {
         const g = group(x, 0, z, ry);
         const stand: THREE.Object3D[] = [box(CAB + 0.02, CAB, 0.04, L(0x5a4430), 0, CAB / 2, -0.19, 0, g)];
         for (let c = 0; c <= 6; c++) stand.push(box(0.03, CAB, 0.4, wood, -CAB / 2 + 0.04 + c * PITCH, CAB / 2, 0, 0, g));
@@ -3231,15 +3252,60 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         room.updateMatrixWorld(true);
         const inv = new THREE.Matrix4().copy(room.matrixWorld).invert().multiply(g.matrixWorld);
         for (let r = 0; r < 6; r++)
-          for (let c = 0; c < 6; c++)
+          for (let c = 0; c < 6; c++) {
+            const bi = doorAt.get(ci * 100 + r * 6 + c);
+            if (bi !== undefined) {
+              const item = boxed[bi];
+              const D = PITCH - 0.03;
+              const cx = -CAB / 2 + 0.04 + (c + 0.5) * PITCH;
+              const art = poDoorTex(DOOR_HEX[bi % DOOR_HEX.length]);
+              art.number(String(bi + 1));
+              const painted = L(new THREE.Color(DOOR_HEX[bi % DOOR_HEX.length]).getHex());
+              // hinged on its left edge, on the cubby's front
+              const pivot = new THREE.Group();
+              pivot.position.set(cx - D / 2, 0.04 + r * PITCH + 0.015 + D / 2, 0.215);
+              g.add(pivot);
+              const door = box(D, D, 0.015, [painted, painted, painted, painted, new THREE.MeshLambertMaterial({ map: art.tex }), painted], D / 2, 0, 0, 0, pivot);
+              const game = gameBox(item, cx, 0.04 + r * PITCH + 0.015, 0, 0, 1, g);
+              const hit = { kind: 'note' as const, label: `P.O. box ${bi + 1}`, lines: [] as string[] };
+              const b = { pivot, game, z0: 0, t: 0, open: false, since: 0, label: art.number, hit, item };
+              poBoxes.push(b);
+              heroToys.push({
+                obj: door,
+                hit,
+                act: () => {
+                  b.open = !b.open;
+                  b.since = 0;
+                  if (b.open) sfx.drawer();
+                  else sfx.knock();
+                },
+              });
+              heroToys.push({ obj: game, hit: { kind: 'item', item }, active: () => b.t > 0.8 });
+              continue;
+            }
             if (rnd() < 0.45) {
               tmpO.position.set(-CAB / 2 + 0.04 + (c + 0.5) * PITCH, 0.13 + r * PITCH, 0.05);
               tmpO.rotation.set(0, 0, (rnd() - 0.5) * 0.3);
               tmpO.updateMatrix();
               filed.push(new THREE.Matrix4().copy(inv).multiply(tmpO.matrix));
             }
+          }
       };
-      [-1, 1].forEach((sd) => [16.8, 18.65, 20.5, 22.35, 24.2].forEach((z) => cab(sd * (z * T8 - 0.22 / Math.cos(Math.PI / 8)), z, inward(sd))));
+      [-1, 1].forEach((sd, si) => CAB_Z.forEach((z, zi) => cab(sd * (z * T8 - 0.22 / Math.cos(Math.PI / 8)), z, inward(sd), si * CAB_Z.length + zi)));
+      roomTicks.push({
+        room,
+        tick: (dt) => {
+          const d = Math.min(dt, 0.1);
+          poBoxes.forEach((b) => {
+            if (b.open && (b.since += d) > 20) b.open = false; // it shuts itself after a while
+            b.t = Math.max(0, Math.min(1, b.t + (b.open ? d : -d) / 0.45));
+            const e = b.t * b.t * (3 - 2 * b.t);
+            b.pivot.rotation.y = -1.9 * e;
+            // the game slides half out once the door's out of the way
+            b.game.position.z = b.z0 + 0.22 * Math.max(0, (e - 0.4) / 0.6);
+          });
+        },
+      });
       // a pair of drop boxes by the way in
       // the drop boxes start the machine: post a letter and the whole room runs, then a game turns up on the pedestal
       // eight drop boxes, four either side of the door, each painted its own colour (Sam). Her model (one box of
@@ -3353,7 +3419,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         dress('returncart', room, [0.8, 1.0, 0.43], [x, 0, z], ry, [stand], { uniform: true, tint });
         block(x, z, 0.42, 0.24, ry);
       });
-      // sorting tables, piled with bundles of letters (Sam's models)
+      // sorting tables, piled with bundles of letters (Sam's models); the left end of one holds the postal
+      // scale, the other the rubber stamps (below)
+      const tables: THREE.Group[] = [];
       ([
         [-4.9, 17.6, 0.15],
         [4.9, 19.7, -0.1],
@@ -3361,10 +3429,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const g = group(x, 0, z, ry);
         const stand = [box(1.5, 0.04, 0.7, L(0xdcd8cc), 0, 0.76, 0, 0, g)];
         dress('foldingtable', g, [1.5, 0.76, 0.7], [0, 0, 0], 0, stand);
-        dress('bundleofletters', g, [0.6, 0.17, 0.38], [-0.35, 0.76, 0], 0.3, [], { uniform: true });
-        dress('bundleofletters', g, [0.6, 0.17, 0.38], [0.35, 0.76, 0.05], -0.5, [], { uniform: true });
-        dress('bundleofletters', g, [0.6, 0.17, 0.38], [0.3, 0.93, 0.0], 1.2, [], { uniform: true });
+        dress('bundleofletters', g, [0.6, 0.17, 0.38], [0.4, 0.76, 0.05], -0.5, [], { uniform: true });
+        dress('bundleofletters', g, [0.6, 0.17, 0.38], [0.35, 0.93, 0.0], 1.2, [], { uniform: true });
         block(x, z, 0.78, 0.37, ry);
+        tables.push(g);
       });
       // parcels and mail sacks heaped in the back corners, in Pee-wee colours (no grey boxes)
       ([
@@ -3380,6 +3448,254 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         block(x, z, 0.8, 0.8);
         block(x + (x < 0 ? 1.0 : -1.0), z - 0.4, 0.7, 0.9);
       });
+
+      // ---- everyone's numbers (Sam, 2026-12-09: the store front is yours, the library everyone's, the rooms in
+      // between: your games, measured against every member's). Looked up once; until the library has counted
+      // (or offline) the scale says so.
+      let crowd: CrowdCounts | null = null;
+      const byTitle = [...items].sort((a, b) => a.title.localeCompare(b.title));
+      const postage = (item: StoreItem): PostageInfo => {
+        const c = crowd?.get(item.appId);
+        const rare = !!c && c.members === null;
+        const most = c?.most ?? null;
+        return {
+          title: item.title,
+          room: `ROOM ${roman(ri + 1)} · ${WHY_ROOMS[ri].name.toUpperCase()}`,
+          hours: `${Math.floor(item.playtimeMinutes / 60)} HRS`,
+          delivered: c ? (rare ? 'A RARE ONE (UNDER 5)' : `ABOUT ${c.members!.toLocaleString('en-US')} MEMBERS`) : 'NOT COUNTED YET',
+          opened: most === 'opened' ? 'MOST OF THEM' : most === 'unopened' ? "MOST HAVEN'T EITHER" : most === 'split' ? 'ABOUT HALF' : c ? 'TOO FEW TO SAY' : '—',
+          shelf: c ? `${c.section.toUpperCase()} · NO. ${c.pos.toLocaleString('en-US')}` : '—',
+          footer: !c
+            ? "The library counts everyone's copies once a day. This one isn't on its shelves yet."
+            : rare
+              ? 'Only a handful of members own this one.'
+              : most === 'opened'
+                ? "Most of the members who own it have played it. This one's still in its envelope."
+                : most === 'unopened'
+                  ? "Most members who own it haven't started it either. You're in good company."
+                  : most === 'split'
+                    ? 'About half the members who own it have played it.'
+                    : 'Not enough members own it to say what most of them did.',
+        };
+      };
+
+      // ---- the postal scale, on the first sorting table: weigh a parcel and a postage label prints
+      {
+        // turned to face the way in, so the dial and the label read as you walk up
+        const t = new THREE.Group();
+        t.rotation.y = Math.PI;
+        tables[0].add(t);
+        const pinkM = L(0xff7ac8);
+        const steelM = L(0xd8dde0);
+        const X = 0.3;
+        const Y = 0.76;
+        box(0.34, 0.05, 0.26, pinkM, X, Y + 0.025, 0.02, 0, t);
+        box(0.04, 0.05, 0.04, steelM, X, Y + 0.075, 0.02, 0, t);
+        const plat = new THREE.Group();
+        plat.position.set(X, Y + 0.105, 0.02);
+        t.add(plat);
+        box(0.3, 0.014, 0.22, steelM, 0, 0, 0, 0, plat);
+        // the dial, standing at the back
+        box(0.36, 0.4, 0.05, pinkM, X, Y + 0.2, -0.19, 0, t);
+        add(planeGeo(0.32, 0.32), new THREE.MeshBasicMaterial({ map: scaleDialTex() }), X, Y + 0.24, -0.164, 0, t);
+        const needle = new THREE.Group();
+        needle.position.set(X, Y + 0.24, -0.162);
+        t.add(needle);
+        box(0.01, 0.13, 0.003, new THREE.MeshBasicMaterial({ color: 0xe0306f }), 0, 0.065, 0, 0, needle);
+        box(0.026, 0.026, 0.004, new THREE.MeshBasicMaterial({ color: 0x1b1c22 }), 0, 0, 0.001, 0, needle);
+        needle.rotation.z = Math.PI / 2;
+        // the label printer beside it, and the label it prints (lying on the table, sliding out the front)
+        const PX = 0.04;
+        box(0.12, 0.08, 0.12, L(0x1f3f8a), PX, Y + 0.04, -0.06, 0, t);
+        const labelCv = document.createElement('canvas');
+        labelCv.width = 100;
+        labelCv.height = 115;
+        const labelTex = new THREE.CanvasTexture(labelCv);
+        labelTex.colorSpace = THREE.SRGBColorSpace;
+        const label = add(planeGeo(0.14, 0.161), new THREE.MeshBasicMaterial({ map: labelTex }), PX, Y + 0.05, -0.06, 0, t);
+        label.rotation.x = -1.1;
+        label.visible = false;
+        // the parcel on the platform, and a little pile waiting beside the bundles
+        const kraft = L(0xc79a5b);
+        const twine = L(0xf3ead2);
+        const parcel = new THREE.Group();
+        plat.add(parcel);
+        box(0.15, 0.09, 0.11, kraft, 0, 0.052, 0, 0, parcel);
+        box(0.152, 0.092, 0.012, twine, 0, 0.052, 0, 0, parcel);
+        box(0.012, 0.092, 0.112, twine, 0, 0.052, 0, 0, parcel);
+        parcel.visible = false;
+        const pile = new THREE.Group();
+        pile.position.set(0.6, Y, 0.0);
+        t.add(pile);
+        box(0.16, 0.1, 0.12, kraft, 0, 0.05, 0, 0.2, pile);
+        box(0.13, 0.08, 0.1, kraft, 0.02, 0.14, 0, -0.15, pile);
+        let k = -1;
+        let wt = -1;
+        let swing = Math.PI / 2;
+        let swingV = 0;
+        let aim = Math.PI / 2;
+        let printed: Readable | null = null;
+        const labelHit = { kind: 'note' as const, label: 'Postage label', lines: [] as string[], read: undefined as Readable | undefined };
+        const weigh = () => {
+          if (!byTitle.length || (wt >= 0 && wt < 1.4)) return;
+          k = (k + 1) % byTitle.length;
+          wt = 0;
+          label.visible = false;
+          labelHit.read = undefined;
+          parcel.visible = true;
+          sfx.basket();
+        };
+        const target = () => {
+          const c = crowd?.get(byTitle[k].appId);
+          const m = c ? (c.members ?? 2) : 0;
+          return Math.PI / 2 - (Math.min(m, 400) / 400) * Math.PI;
+        };
+        [pile, plat].forEach((obj) => heroToys.push({ obj, hit: { kind: 'note', label: 'Weigh a parcel', lines: [] }, act: weigh }));
+        heroToys.push({ obj: label, hit: labelHit, active: () => label.visible && !!labelHit.read });
+        roomTicks.push({
+          room,
+          tick: (dt) => {
+            const d = Math.min(dt, 0.1);
+            // the needle's a spring: it overshoots and settles
+            swingV += ((aim - swing) * 60 - swingV * 7) * d;
+            swing += swingV * d;
+            needle.rotation.z = swing;
+            if (wt < 0) return;
+            const was = wt;
+            wt += d;
+            // the parcel drops onto the platform, the platform dips, the needle goes
+            parcel.position.y = Math.max(0, 0.25 * (1 - wt / 0.25));
+            plat.position.y = Y + 0.105 - (wt > 0.25 ? 0.012 * Math.exp(-(wt - 0.25) * 6) : 0);
+            if (was < 0.25 && wt >= 0.25) {
+              aim = target();
+              sfx.thump();
+            }
+            if (was < 0.6 && wt >= 0.6) {
+              const info = postage(byTitle[k]);
+              const g2 = labelCv.getContext('2d')!;
+              drawPostageLabel(g2, labelCv.width, labelCv.height, info);
+              labelTex.needsUpdate = true;
+              printed = { title: 'Postage label', w: 300, h: 345, draw: (g, w, h) => drawPostageLabel(g, w, h, info) };
+              label.visible = true;
+              sfx.printer(6);
+            }
+            // out of the printer's front, onto the table
+            if (wt >= 0.6) label.position.z = -0.06 + 0.12 * Math.min(1, (wt - 0.6) / 0.8);
+            if (was < 1.4 && wt >= 1.4) labelHit.read = printed ?? undefined;
+          },
+        });
+      }
+
+      // ---- the rubber stamps, on the other sorting table: stamp the envelope; every fifth stamp it takes off
+      {
+        // turned so the rack is at the far side and the envelope reads the right way up from the way in
+        const t = new THREE.Group();
+        t.rotation.y = Math.PI;
+        tables[1].add(t);
+        const Y = 0.76;
+        const EX = 0.3;
+        const EZ = 0.06;
+        const EW = 0.44;
+        const ED = 0.28;
+        const envCv = document.createElement('canvas');
+        envCv.width = 192;
+        envCv.height = 124;
+        const eg = envCv.getContext('2d')!;
+        drawBlankEnvelope(eg, envCv.width, envCv.height);
+        const envTex = new THREE.CanvasTexture(envCv);
+        envTex.colorSpace = THREE.SRGBColorSpace;
+        envTex.magFilter = THREE.NearestFilter;
+        const env = add(planeGeo(EW, ED), new THREE.MeshLambertMaterial({ map: envTex }), EX, Y + 0.004, EZ, 0, t);
+        env.rotation.x = -Math.PI / 2;
+        // the rack, along the back edge, four stamps standing in it
+        box(0.38, 0.04, 0.08, L(0x8a6a4a), EX, Y + 0.02, -0.25, 0, t);
+        const stamps = STAMPS.map((s, i) => {
+          const sg = new THREE.Group();
+          const home = new THREE.Vector3(EX - 0.135 + i * 0.09, Y + 0.04, -0.25);
+          sg.position.copy(home);
+          t.add(sg);
+          box(0.07, 0.022, 0.045, L(new THREE.Color(s.ink).getHex()), 0, 0.011, 0, 0, sg);
+          box(0.075, 0.012, 0.05, L(0x6a4a2a), 0, 0.028, 0, 0, sg);
+          add(new THREE.CylinderGeometry(0.014, 0.018, 0.07, 8), L(0x8a5a3a), 0, 0.069, 0, 0, sg);
+          add(new THREE.SphereGeometry(0.024, 8, 6), L(0x5a3a2a), 0, 0.11, 0, 0, sg);
+          return { sg, home };
+        });
+        let next = 0;
+        let on = 0;
+        let st = -1;
+        let cur = 0;
+        let flyT = -1;
+        const spot = new THREE.Vector3();
+        let spotRot = 0;
+        const stampIt = () => {
+          if (st >= 0 || flyT >= 0) return;
+          cur = next;
+          next = (next + 1) % STAMPS.length;
+          st = 0;
+          spot.set(EX + (rnd() - 0.5) * (EW - 0.12), Y + 0.004, EZ + (rnd() - 0.5) * (ED - 0.08));
+          spotRot = (rnd() - 0.5) * 0.5;
+        };
+        [env, ...stamps.map((s) => s.sg)].forEach((obj) => heroToys.push({ obj, hit: { kind: 'note', label: 'Stamp it', lines: [] }, act: stampIt }));
+        const lerp3 = (a: THREE.Vector3, b: THREE.Vector3, k: number, out: THREE.Object3D) => out.position.copy(a).lerp(b, k * k * (3 - 2 * k));
+        const up = new THREE.Vector3();
+        const over = new THREE.Vector3();
+        roomTicks.push({
+          room,
+          tick: (dt) => {
+            const d = Math.min(dt, 0.1);
+            if (st >= 0) {
+              const { sg, home } = stamps[cur];
+              const was = st;
+              st += d;
+              up.copy(home).setY(home.y + 0.1);
+              over.copy(spot).setY(spot.y + 0.1);
+              if (st < 0.15) lerp3(home, up, st / 0.15, sg);
+              else if (st < 0.4) lerp3(up, over, (st - 0.15) / 0.25, sg);
+              else if (st < 0.5) lerp3(over, spot, (st - 0.4) / 0.1, sg);
+              else if (st < 0.62) sg.position.copy(spot);
+              else if (st < 0.8) lerp3(spot, over, (st - 0.62) / 0.18, sg);
+              else lerp3(over, home, Math.min(1, (st - 0.8) / 0.3), sg);
+              sg.rotation.y = st > 0.15 && st < 0.8 ? spotRot : 0;
+              sg.scale.y = st >= 0.5 && st < 0.62 ? 0.82 : 1;
+              if (was < 0.5 && st >= 0.5) {
+                // ink: the stamp's spot on the envelope, in the canvas's pixels (its top is the table's back)
+                const cx = ((spot.x - EX) / EW + 0.5) * envCv.width;
+                const cy = ((spot.z - EZ) / ED + 0.5) * envCv.height;
+                inkMark(eg, cur, cx, cy, -spotRot);
+                envTex.needsUpdate = true;
+                sfx.thump();
+                on++;
+              }
+              if (st >= 1.1) {
+                st = -1;
+                sg.position.copy(home);
+                if (on >= 5) {
+                  flyT = 0;
+                  sfx.whirr();
+                }
+              }
+            }
+            if (flyT >= 0) {
+              // up it goes, spinning, off to join the planes; a fresh one drops onto the table
+              flyT += d;
+              if (flyT < 1.2) {
+                env.position.set(EX + flyT * 0.4, Y + 0.004 + flyT * flyT * 1.6, EZ);
+                env.rotation.z = flyT * 5;
+                env.scale.setScalar(1 - flyT * 0.6);
+              } else {
+                on = 0;
+                drawBlankEnvelope(eg, envCv.width, envCv.height);
+                envTex.needsUpdate = true;
+                const k2 = Math.min(1, (flyT - 1.2) / 0.3);
+                env.rotation.z = 0;
+                env.scale.setScalar(1);
+                env.position.set(EX, Y + 0.004 + 0.2 * (1 - k2), EZ);
+                if (k2 >= 1) flyT = -1;
+              }
+            }
+          },
+        });
+      }
 
       // ---- the hopper the tubes drop into
       const HX = -4.4;
@@ -3880,7 +4196,37 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // while a run goes, and then names what it sent you.
       const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
       // narrower than the others, so the belt's last bend past its end (x −2.3 here) clears it
-      const mailBoard = flapBoard(purposeRows(), [0, 3.6, 21.6], { width: 3.2 });
+      const mailRows = purposeRows();
+      const mailBoard = flapBoard(mailRows, [0, 3.6, 21.6], { width: 3.2 });
+      libraryCounts(items.map((i) => i.appId)).then((counts) => {
+        if (!counts.size) return;
+        crowd = counts;
+        poBoxes.forEach((b) => {
+          const c = counts.get(b.item.appId);
+          if (!c) return;
+          const no = c.pos.toLocaleString('en-US');
+          b.label(no);
+          b.hit.label = `P.O. box ${no}`;
+        });
+        // the board's last line: how your mail compares with everyone's copies
+        let opened = 0;
+        let unopened = 0;
+        items.forEach((i) => {
+          const m = counts.get(i.appId)?.most;
+          if (m === 'opened') opened++;
+          else if (m === 'unopened') unopened++;
+        });
+        if (!opened && !unopened) return;
+        const n = items.length;
+        const line =
+          opened >= unopened
+            ? `MOST MEMBERS OPENED ${opened} OF ${n}`.length <= 28
+              ? `MOST MEMBERS OPENED ${opened} OF ${n}`
+              : `MEMBERS OPENED ${opened} OF ${n}`
+            : `${unopened} OF ${n} UNOPENED BY MOST`;
+        mailRows[2] = line;
+        if (mailBoard.seen) mailBoard.flapTo(mailRows);
+      });
       let lastRunFlap = -1;
       const tickFlaps = (r: number) => {
         if (r >= 0 && lastRunFlap < 0) mailBoard.flapTo([WHY_ROOMS[ri].name, 'NOW SORTING. STAND BY', `${items.length} PIECES OF MAIL`]);
