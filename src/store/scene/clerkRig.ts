@@ -95,8 +95,34 @@ export interface ClerkOptions {
   idle?: string;
 }
 
+// a clerk's model, downloaded ahead of time (the storefront starts SAM's: 5 MB, so she's behind the counter
+// when you walk in instead of appearing a few seconds later). The bytes are kept, so every rig parses its own copy.
+const preloaded = new Map<string, Promise<ArrayBuffer | null>>();
+
+/** Start downloading a clerk's model now. A failed download is forgotten (the rig then loads it itself). */
+export function preloadClerk(url = SAM_MODEL_URL): void {
+  if (preloaded.has(url) || typeof fetch === 'undefined') return;
+  const bytes = fetch(assetUrl(url))
+    .then((r) => (r.ok ? r.arrayBuffer() : null))
+    .catch(() => null);
+  preloaded.set(url, bytes);
+  void bytes.then((b) => b || preloaded.delete(url));
+}
+
+async function loadClerkGltf(url: string) {
+  const bytes = await preloaded.get(url);
+  if (bytes) {
+    try {
+      return await new GLTFLoader().parseAsync(bytes, '');
+    } catch {
+      preloaded.delete(url); // bad bytes: fetch it properly below
+    }
+  }
+  return new GLTFLoader().loadAsync(assetUrl(url));
+}
+
 async function modelRig(url: string, idle: string): Promise<Rig> {
-  const gltf = await new GLTFLoader().loadAsync(assetUrl(url));
+  const gltf = await loadClerkGltf(url);
   const root = gltf.scene;
   // the handoff's settings, drawn at full screen resolution like her preview (not the store's 1/3)
   applyPS1Material(root, { snapRes: 180, dither: true, scanlines: true, scanlineStrength: 0.14, occludeBy: 'scene' });

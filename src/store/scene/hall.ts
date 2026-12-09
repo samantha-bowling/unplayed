@@ -11,6 +11,7 @@ import type { Inventory, StoreItem } from '../data/inventory';
 import { cleanLog, dustJars, heightMarks, pizzaSliceLines, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
 import type { Readable, ReadableDraw } from '../engine/readable';
 import { speak } from '../engine/speech';
+import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
  * Behind EMPLOYEES ONLY: a perfectly normal back of house. A hall, a stockroom on the left, the break
@@ -1691,6 +1692,13 @@ export function buildHall(opts: HallOptions): HallStage {
     let coins = 0;
     const tray: THREE.Object3D[] = [];
     const SNACK_COLORS = [0xff3c38, 0xffd866, 0x5ac8fa, 0xef5dff, 0x2ed3b7];
+    // Sam's snack models, in the order the machine drops them (a coloured box stands in for any that didn't load)
+    let snackModels: (THREE.Group | null)[] = [];
+    void loadSnackModels().then((m) => (snackModels = m));
+    let dropped = 0;
+    // the bottom lip of the push flap, on the machine's front face
+    const FLAP_X = -0.355;
+    const FLAP_Y = 0.34;
     const EAT = [
       ['(intercom) It ate your quarter.', '(intercom) It does that.'],
       ['(intercom) Exact change. I told you.'],
@@ -1703,7 +1711,21 @@ export function buildHall(opts: HallOptions): HallStage {
         if (!alive) return;
         sfx.vend();
         // a snack in the tray at the bottom of its front (the front faces into the room, -x)
-        const snack = box(0.05, 0.035, 0.13, lam(SNACK_COLORS[coins % SNACK_COLORS.length]), -0.45, 0.37, -0.2 + tray.length * 0.11, 0, vend);
+        const model = snackModels[dropped % SNACK_FILES.length];
+        const slotZ = -0.2 + tray.length * 0.11;
+        let snack: THREE.Object3D;
+        if (model) {
+          // Sam's snack, stuck halfway out of the push flap and drooping toward you
+          snack = new THREE.Group();
+          snack.position.set(FLAP_X, FLAP_Y, -0.22 + tray.length * 0.15);
+          snack.rotation.z = 0.32;
+          const s = cloneSnack(model);
+          s.rotation.y = Math.PI / 2;
+          s.position.x = -0.05;
+          snack.add(s);
+          vend.add(snack);
+        } else snack = box(0.05, 0.035, 0.13, lam(SNACK_COLORS[dropped % SNACK_COLORS.length]), -0.45, 0.37, slotZ, 0, vend);
+        dropped++;
         tray.push(snack);
         egg(snack, 'Snack', () => {
           sfx.crinkle();
