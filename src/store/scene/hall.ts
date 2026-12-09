@@ -400,8 +400,7 @@ export function buildHall(opts: HallOptions): HallStage {
   stockFrame.rotation.y = Math.PI / 2; // faces into the hall
   scene.add(stockFrame);
   doorFrame(stockFrame, doorW, DOOR.top);
-  const stockSign = new THREE.MeshBasicMaterial({ map: fittedLabelTexture('STOCKROOM', 96, 20, '#1b1c22', '#f2eedd', 13) });
-  plane(0.62, 0.13, stockSign, -hw + 0.015, DOOR.top + 0.2, (DOOR.z0 + DOOR.z1) / 2, Math.PI / 2);
+  // no STOCKROOM sign over the frame: the door says it (Sam)
 
   // ---- doors
   const doorM = lam(0x55615f);

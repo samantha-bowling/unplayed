@@ -6,6 +6,16 @@ import { loadProp } from '../engine/props';
 import type { StoreItem } from '../data/inventory';
 import type { Toy } from './backlogToys';
 
+/** 66 -> LXVI; 0 -> NONE (there's no Roman zero). */
+const roman = (n: number) => {
+  if (n <= 0) return 'NONE';
+  const map: Array<[number, string]> = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let out = '';
+  let r = Math.floor(n);
+  for (const [v, t] of map) while (r >= v) { out += t; r -= v; }
+  return out;
+};
+
 /**
  * The middle of the Rotunda (v2): an ocean overhead and the night sky underfoot.
  * - The dome is a pebble mosaic of moving water: a sun at the crown, ripples of light, and patches of blue
@@ -539,7 +549,8 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
       c.fillStyle = '#ffd866';
       c.font = 'bold 26px monospace';
       c.textAlign = 'center';
-      const line = `${o.items.length} GAMES IN ORBIT · ${sealedN} STILL SEALED ·`;
+      // the counts in Roman numerals (Sam), like the numerals round the Rotunda
+      const line = `${roman(o.items.length)} GAMES IN ORBIT · ${roman(sealedN)} STILL SEALED ·`;
       // as many times round as fits, evenly spaced
       const n = Math.max(1, Math.floor(w / (c.measureText(line).width + 60)));
       for (let i = 0; i < n; i++) c.fillText(line, ((i + 0.5) / n) * w, 33);

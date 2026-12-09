@@ -15,7 +15,7 @@ import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
-import { envelopeBackTex, envelopeFrontTex, postmarkWallTex, sheetFor, stampSheetTex } from './mailroomArt';
+import { envelopeBackTex, envelopeFrontTex, neonTex, postmarkWallTex, sheetFor, stampSheetTex } from './mailroomArt';
 import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
@@ -1024,18 +1024,21 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         ['LIBRARY ROTUNDA', 'CENTER'],
         // each room by the numeral over its door in the Rotunda, not its game count
         ...WHY_ROOMS.map((r, idx) => [r.name.toUpperCase(), roman(idx + 1)] as [string, string]),
+        // the library past the Rotunda's north door (Sam), when it's open
+        ...(LIBRARY ? [['THE GREAT UNPLAYED LIBRARY', 'NORTH'] as [string, string]] : []),
         ['PLANETARIUM', 'BELOW'],
       ];
+      const roomNames = new Set(WHY_ROOMS.map((r) => r.name.toUpperCase()));
       rows.forEach(([l, r], i) => {
-        const yy = 60 + i * 13;
+        const yy = 60 + i * 12;
         g.font = 'bold 9px monospace';
-        const room = i >= 3 && i < rows.length - 1;
+        const room = roomNames.has(l);
         // the number column: the room's numeral in gold, like over its door
         const rw = g.measureText(r).width;
         // full names, shrunk to fit beside it rather than cut off
         let size = 9;
         while (g.measureText(l).width > w - 28 - rw - 6 && size > 6) g.font = `bold ${(size -= 0.5)}px monospace`;
-        g.fillStyle = i === 0 ? '#ffd866' : i === 1 ? '#a3f7bf' : i === rows.length - 1 ? '#5ac8fa' : '#f2efe6';
+        g.fillStyle = i === 0 ? '#ffd866' : i === 1 ? '#a3f7bf' : i >= rows.length - 2 ? '#5ac8fa' : '#f2efe6';
         g.fillText(l, 14, yy);
         g.font = room ? 'bold 9px serif' : 'bold 9px monospace';
         g.textAlign = 'right';
@@ -2683,7 +2686,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const overflow: Array<[number, number, number]> = [];
     let labelFn: (s: Slot, text: string) => void = (s, t) => labelOn(s.parent, t, s.x, s.y + 0.32, s.z + 0.1, 0);
     /** A room whose machine hands over the pedestal's game: the pedestal waits empty until `reveal` is called. */
-    const pedGate: { on: boolean; start?: () => void; reveal?: (item: StoreItem) => void } = { on: false };
+    const pedGate: { on: boolean; start?: () => void; reveal?: (item: StoreItem) => void; sink?: () => void } = { on: false };
     /** What this room is, for its split-flap board: name, the rule in a line, how many. */
     const purposeRows = (): string[] => {
       const n = items.length;
@@ -3121,6 +3124,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const startRun = () => {
         if (runT >= 0) return;
         runT = 0;
+        pedGate.sink?.();
         sfx.knock();
         sfx.whirr();
       };
@@ -3428,58 +3432,105 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const beltLen = beltPath.getLength();
       /** Above this the post rides in hanging pouches instead of on the belt. */
       const HIGH = 3.2;
-      // drawn as short pieces along the curve, one draw call each for belt, side rails and overhead rail
-      const unit = boxGeo(1, 1, 1);
-      const beltMs: THREE.Matrix4[] = [];
-      const sideMs: THREE.Matrix4[] = [];
-      const topMs: THREE.Matrix4[] = [];
-      const STEP = 0.22;
-      const nPieces = Math.ceil(beltLen / STEP);
-      const qq = new THREE.Quaternion();
-      const ee = new THREE.Euler();
-      const tv = new THREE.Vector3();
-      const mk = (p: THREE.Vector3, yaw: number, pitch: number, off: THREE.Vector3, sx: number, sy: number, sz: number) => {
-        ee.set(pitch, yaw, 0, 'YXZ');
-        qq.setFromEuler(ee);
-        const pos = off.clone().applyQuaternion(qq).add(p);
-        return new THREE.Matrix4().compose(pos, qq, new THREE.Vector3(sx, sy, sz));
-      };
-      let lastSupport = -9;
-      let lastBlock = -9;
-      for (let k = 0; k <= nPieces; k++) {
-        const u = Math.min(1, k / nPieces);
-        const p = beltPath.getPointAt(u);
-        beltPath.getTangentAt(u, tv);
-        const yaw = Math.atan2(tv.x, tv.z);
-        const pitch = -Math.asin(Math.max(-1, Math.min(1, tv.y)));
-        const s = u * beltLen;
-        if (p.y > HIGH) topMs.push(mk(p, yaw, pitch, V(0, 0.05, 0), 0.12, 0.14, STEP + 0.04));
-        else {
-          beltMs.push(mk(p, yaw, pitch, V(0, 0, 0), 0.62, 0.06, STEP + 0.04));
-          [-1, 1].forEach((sd) => sideMs.push(mk(p, yaw, pitch, V(sd * 0.33, 0.06, 0), 0.04, 0.16, STEP + 0.04)));
-        }
-        // legs to the floor where it's low, rods to the ceiling where it's high
-        if (s - lastSupport > 1.2) {
-          lastSupport = s;
-          if (p.y < 2.2) box(0.06, p.y - 0.03, 0.06, steel, p.x, (p.y - 0.03) / 2, p.z);
-          else box(0.03, WEDGE_H - p.y, 0.03, steel, p.x, (WEDGE_H + p.y) / 2, p.z);
-        }
-        // the low runs are in the way: walk round them
-        if (p.y < 2.2 && s - lastBlock > 0.5) {
-          lastBlock = s;
-          block(p.x, p.z, 0.36, 0.36, yaw);
+      // drawn as one continuous surface swept along the curve (Sam: the short pieces left gaps on the bends and
+      // the lift): the belt and its side rails where it's low, a single overhead rail where the post hangs.
+      // The frame keeps the belt level across the runs; up the steep lift, where "level" stops meaning
+      // anything, it carries the last frame along instead (no twist, no flip).
+      const NS = Math.ceil(beltLen / 0.04);
+      const sP: THREE.Vector3[] = [];
+      const sR: THREE.Vector3[] = [];
+      const sU: THREE.Vector3[] = [];
+      {
+        const tv0 = new THREE.Vector3();
+        const up = new THREE.Vector3(0, 1, 0);
+        let r = new THREE.Vector3(1, 0, 0);
+        for (let k = 0; k <= NS; k++) {
+          const u = k / NS;
+          const p = beltPath.getPointAt(u);
+          beltPath.getTangentAt(u, tv0).normalize();
+          // carried over from the last step, made square to the new tangent
+          const carried = r.clone().sub(tv0.clone().multiplyScalar(tv0.dot(r))).normalize();
+          const level = tv0.clone().cross(up);
+          const lw = level.length();
+          if (k === 0) r = level.normalize();
+          else {
+            level.normalize();
+            if (level.dot(carried) < 0) level.negate();
+            const w = Math.min(1, Math.max(0, (lw - 0.15) / 0.35));
+            r = carried.multiplyScalar(1 - w).add(level.multiplyScalar(w)).normalize();
+          }
+          sP.push(p);
+          sR.push(r.clone());
+          // r = t x up on the level, so r x t is up there, and turns smoothly with r everywhere else
+          sU.push(r.clone().cross(tv0).normalize());
         }
       }
-      [
-        [beltMs, L(0xffd23f)],
-        [sideMs, L(0xe8453c)],
-        [topMs, L(0xe8453c)],
-      ].forEach(([ms, mat]) => {
-        const list = ms as THREE.Matrix4[];
-        const inst = new THREE.InstancedMesh(unit, mat as THREE.Material, list.length);
-        list.forEach((m, i) => inst.setMatrixAt(i, m));
-        room.add(inst);
+      /** A closed profile (across, up; metres) swept from sample a to sample b. */
+      const sweep = (a: number, b: number, prof: Array<[number, number]>) => {
+        const n = prof.length;
+        const pos: number[] = [];
+        const idx: number[] = [];
+        for (let k = a; k <= b; k++)
+          prof.forEach(([x, y]) => {
+            const p = sP[k];
+            pos.push(p.x + sR[k].x * x + sU[k].x * y, p.y + sR[k].y * x + sU[k].y * y, p.z + sR[k].z * x + sU[k].z * y);
+          });
+        for (let k = 0; k < b - a; k++)
+          for (let e = 0; e < n; e++) {
+            const i0 = k * n + e;
+            const i1 = k * n + ((e + 1) % n);
+            idx.push(i0, i0 + n, i1, i1, i0 + n, i1 + n);
+          }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        return g;
+      };
+      const rect = (cx: number, cy: number, w: number, h: number): Array<[number, number]> => [
+        [cx - w / 2, cy - h / 2],
+        [cx + w / 2, cy - h / 2],
+        [cx + w / 2, cy + h / 2],
+        [cx - w / 2, cy + h / 2],
+      ];
+      // the runs: low (belt and rails) and high (overhead rail), overlapping a step where they meet
+      const runs: Array<{ high: boolean; a: number; b: number }> = [];
+      for (let k = 0; k <= NS; k++) {
+        const high = sP[k].y > HIGH;
+        const last = runs[runs.length - 1];
+        if (last && last.high === high) last.b = k;
+        else runs.push({ high, a: Math.max(0, k - 1), b: k });
+      }
+      const beltM = L(0xffd23f, { side: THREE.DoubleSide });
+      const railM = L(0xe8453c, { side: THREE.DoubleSide });
+      runs.forEach(({ high, a, b }) => {
+        if (b - a < 1) return;
+        if (high) add(sweep(a, b, rect(0, 0.05, 0.12, 0.14)), railM, 0, 0, 0);
+        else {
+          add(sweep(a, b, rect(0, 0, 0.62, 0.06)), beltM, 0, 0, 0);
+          [-1, 1].forEach((sd) => add(sweep(a, b, rect(sd * 0.33, 0.06, 0.04, 0.16)), railM, 0, 0, 0));
+        }
       });
+      // legs to the floor where it's low, rods to the ceiling where it's high; the low runs are in the way
+      {
+        const tv0 = new THREE.Vector3();
+        let lastSupport = -9;
+        let lastBlock = -9;
+        for (let s0 = 0; s0 <= beltLen; s0 += 0.1) {
+          const u = s0 / beltLen;
+          const p = beltPath.getPointAt(u);
+          beltPath.getTangentAt(u, tv0);
+          if (s0 - lastSupport > 1.2) {
+            lastSupport = s0;
+            if (p.y < 2.2) box(0.06, p.y - 0.03, 0.06, steel, p.x, (p.y - 0.03) / 2, p.z);
+            else box(0.03, WEDGE_H - p.y, 0.03, steel, p.x, (WEDGE_H + p.y) / 2, p.z);
+          }
+          if (p.y < 2.2 && s0 - lastBlock > 0.5) {
+            lastBlock = s0;
+            block(p.x, p.z, 0.36, 0.36, Math.atan2(tv0.x, tv0.z));
+          }
+        }
+      }
       // the stamp press over the middle of the front arc, hammering
       const press = group(0, 4.4, 13.9, Math.PI / 2);
       [-0.45, 0.45].forEach((x) => box(0.12, 0.7, 0.12, L(0x7a4ad8), x, 0.35, 0, 0, press));
@@ -3499,9 +3550,25 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const binRy = Math.atan2(out.x, out.z);
       box(1.8, 0.8, 1.2, L(0x2e7ad8), BX, 0.4, BZ, binRy);
       block(BX, BZ, 0.95, 0.65, binRy);
-      const rts = signTex(['RETURN TO SENDER'], '#2e5a8a', '#fff3c4', 192, 26, 13);
       const binSign = group(BX, 0, BZ, binRy);
-      add(planeGeo(1.7, 0.24), new THREE.MeshBasicMaterial({ map: rts, fog: false }), 0, 0.55, 0.61, 0, binSign);
+      // two big neons floating in front of the P.O. boxes either side of the chute (Sam: really big):
+      // RETURN TO SENDER in pink script on the right as you face the wall, FIRST CLASS in electric blue on the left
+      {
+        const NZ = APOTHEM_OUT - 0.42;
+        const neon = (tex: THREE.Texture, x: number, y: number, w: number, h: number, glowHex: number) => {
+          const m = add(planeGeo(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }), x, y, NZ, Math.PI);
+          m.renderOrder = 2;
+          // a clear backing and rods to the wall
+          add(planeGeo(w - 0.3, h * 0.7), new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.06 }), x, y, NZ + 0.02, Math.PI);
+          [-0.4, 0, 0.4].forEach((f0) => box(0.035, 0.035, 0.36, steel, x + f0 * w, y + h * 0.25, APOTHEM_OUT - 0.24));
+          pool(x, NZ - 1.4, w * 0.35, glowHex, 0.4);
+        };
+        const rts = neonTex('Return to Sender', "'Cedarville Cursive', 'Brush Script MT', 'Segoe Script', cursive", { glow: '#ff3fa4', tube: '#ff9ad0', core: '#fff0f8' }, 1024, 346);
+        // nearer the middle and a size up (Sam), its inner end just behind the chute
+        neon(rts, -5.6, 2.95, 9.0, 3.04, 0xff7ac8);
+        const fc0 = neonTex('FIRST CLASS', "'Space Grotesk', 'Arial Black', sans-serif", { glow: '#1fb8ff', tube: '#7ae0ff', core: '#effcff' }, 1024, 260);
+        neon(fc0, 6.4, 3.05, 8.0, 2.03, 0x5ac8fa);
+      }
       for (let i = 0; i < 30; i++) {
         tmpO.position.set((rnd() - 0.5) * 1.5, 0.82 + rnd() * 0.15, (rnd() - 0.5) * 0.9);
         tmpO.rotation.set(Math.PI / 2 + (rnd() - 0.5) * 0.4, 0, rnd() * 6);
@@ -3521,9 +3588,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const boxes: Array<{ x: number; y: number; open: number; shut: number; wide: number; phase: number; rate: number }> = [];
         for (let x = -half; x <= half; x += DW + 0.04)
           for (let y = 0.35; y <= WEDGE_H - 0.5; y += DH + 0.04) {
-            if (Math.abs(x - CX) < 1.6 && y < 3.0) continue; // the chute and the bin
-            if (x > 2.2 && x < 4.2 && y < 2.15) continue; // the parcel lockers
-            if (Math.abs(x) < 1.85 && y > 2.95 && y < 3.65) continue; // RETURN TO SENDER
+            // floor to ceiling, edge to edge (Sam: a uniform wall); the bin stands clear of the doors' swing
             const d = Math.hypot(x - CX, (y - 2.2) * 1.4);
             boxes.push({ x, y, open: 1.5 + d * 0.11 + rnd() * 0.35, shut: 8.35 + (10 - Math.min(10, d)) * 0.03 + rnd() * 0.12, wide: 1.0 + rnd() * 0.9, phase: rnd() * 6.28, rate: 6 + rnd() * 6 });
             // post waiting behind about a third of the doors
@@ -3809,6 +3874,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const startRun = () => {
         if (runT >= 0) return;
         runT = 0;
+        pedGate.sink?.();
         sfx.rustle();
         sfx.whirr();
       };
@@ -4469,15 +4535,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         break;
       }
       case 'free': {
-        // the chute lets out into RETURN TO SENDER against the back wall
-        wallSign(['RETURN TO SENDER'], '#2e7ad8', '#ffe14d', 3.2, 0.55, 3.3);
-        for (let i = 0; i < 8; i++) add(planeGeo(0.25, 0.18), glow(0xfff8d0), -1.2 + (i % 4) * 0.6, 2.0 + Math.floor(i / 4) * 0.35, APOTHEM_OUT - 0.06, Math.PI);
-        // parcel lockers on the back wall (Sam's lockers, a mail-room blue-grey)
-        [2.75, 3.65].forEach((x) => {
-          dress('lockers', room, [0.88, 1.85, 0.38], [x, 0, APOTHEM_OUT - 0.22], Math.PI, [], { uniform: true, tint: 0xb8c8d8 });
-          block(x, APOTHEM_OUT - 0.22, 0.45, 0.2);
-        });
-        add(planeGeo(1.4, 0.22), new THREE.MeshBasicMaterial({ map: signTex(['PARCELS'], '#1c2a33', '#fff3c4', 128, 20, 13), fog: false }), 3.2, 2.1, APOTHEM_OUT - 0.05, Math.PI);
+        // the back wall is P.O. boxes all the way across (Sam: no lockers, no signs on it); RETURN TO SENDER is a
+        // neon in front of them (built with the machine)
         sceneLight(0, 24.0, 0xfff1c4, 2.8);
         ped = B(0, 20.3);
         break;
@@ -4713,15 +4772,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         // the empty pedestal starts the machine too, so nobody is stuck wondering
         const pedToy: (typeof heroToys)[number] = { obj: standGroup, hit: { kind: 'note', label: 'Post a letter', lines: [] }, act: () => pedGate.start?.() };
         let popT = -1;
-        // Sam's big green button on a ledge at the front of the pedestal: press it and the room runs. It sits
-        // below the spinning game, so it stays put for every run after the first.
-        const pedButton = new THREE.Group();
-        pedButton.position.set(0, 0.7, 0.3);
-        standGroup.add(pedButton);
-        box(0.34, 0.05, 0.24, plinth, 0, -0.025, 0, 0, pedButton);
+        // Sam's big green button, full size on the floor beside the pedestal (Sam: not on the pedestal): press it
+        // and the room runs. It stays for every run after the first.
+        const pedButton = group(hx + 1.05, 0, hz - 0.4, -0.35);
         const cap = new THREE.Group();
         pedButton.add(cap);
-        dress('bigbutton', cap, [0.27, 0.2, 0.24], [0, 0, 0], 0, [box(0.24, 0.16, 0.2, L(0x3cc46a), 0, 0.08, 0, 0, cap)], { uniform: true });
+        const capStand = box(0.9, 0.7, 0.85, L(0x7a7e88), 0, 0.35, 0, 0, cap);
+        dress('bigbutton', cap, [1.0, 0.75, 0.9], [0, 0, 0], 0, [capStand], { uniform: true });
+        block(hx + 1.05, hz - 0.4, 0.52, 0.48, -0.35);
         let pushT = -1;
         heroToys.push({
           obj: pedButton,
@@ -4737,14 +4795,75 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           tick: (dt) => {
             if (pushT < 0) return;
             pushT += Math.min(dt, 0.1);
-            cap.scale.y = 1 - Math.sin(Math.min(1, pushT / 0.35) * Math.PI) * 0.25;
+            // pressed in, and back up
+            cap.scale.y = 1 - Math.sin(Math.min(1, pushT / 0.35) * Math.PI) * 0.18;
             if (pushT > 0.35) {
               cap.scale.y = 1;
               pushT = -1;
             }
           },
         });
+        // the game on the pedestal sinks into it when a run starts, so the next one pops out new (Sam: a new
+        // title each press), with a burst of confetti
+        let sinkT = -1;
+        pedGate.sink = () => {
+          if (stand.box.visible) sinkT = 0;
+        };
+        const confetti = new THREE.Group();
+        confetti.position.set(0, 1.0, 0);
+        standGroup.add(confetti);
+        const bits = Array.from({ length: 28 }, (_, k) => {
+          const m = new THREE.Mesh(boxGeo(0.05, 0.05, 0.008), new THREE.MeshBasicMaterial({ color: [0xff7ac8, 0x7af0d8, 0xffd23f, 0xb48cff, 0xff9a5a][k % 5], side: THREE.DoubleSide }));
+          m.visible = false;
+          confetti.add(m);
+          return { m, v: new THREE.Vector3(), spin: new THREE.Vector3() };
+        });
+        let burstT = -1;
+        const burst = () => {
+          burstT = 0;
+          bits.forEach((b) => {
+            const a = rnd() * Math.PI * 2;
+            const sp = 0.8 + rnd() * 1.2;
+            b.v.set(Math.cos(a) * sp, 2.6 + rnd() * 1.8, Math.sin(a) * sp);
+            b.spin.set(rnd() * 12, rnd() * 12, rnd() * 12);
+            b.m.position.set(0, 0.3, 0);
+            b.m.visible = true;
+          });
+        };
+        roomTicks.push({
+          room,
+          tick: (dt) => {
+            const d = Math.min(dt, 0.1);
+            if (sinkT >= 0) {
+              sinkT = Math.min(1, sinkT + d / 0.45);
+              stand.baseY = 1.24 - 0.3 * sinkT;
+              stand.box.scale.setScalar(Math.max(0.05, 1 - sinkT));
+              if (sinkT >= 1) {
+                stand.box.visible = false;
+                badge.visible = false;
+                sinkT = -1;
+              }
+            }
+            if (burstT >= 0) {
+              burstT += d;
+              bits.forEach((b) => {
+                b.v.y -= 6 * d;
+                b.v.multiplyScalar(1 - 0.6 * d);
+                b.m.position.addScaledVector(b.v, d);
+                b.m.rotation.x += b.spin.x * d;
+                b.m.rotation.y += b.spin.y * d;
+                if (b.m.position.y < -0.98) b.m.visible = false;
+              });
+              if (burstT > 2.2) {
+                bits.forEach((b) => (b.m.visible = false));
+                burstT = -1;
+              }
+            }
+          },
+        });
         pedGate.reveal = (item) => {
+          sinkT = -1;
+          burst();
           if (item !== hit.item) {
             const next = gameBox(item, 0, 0, 0, 0, 1.85, standGroup);
             next.position.copy(stand.box.position);

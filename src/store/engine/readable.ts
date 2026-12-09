@@ -13,6 +13,8 @@ export interface Readable {
   draw: ReadableDraw;
   /** Paper colour behind it, for drawings with see-through gaps (the corkboard's notes). */
   backing?: string;
+  /** What it's held on when you read it: a clipboard (Bob's member file) shows on its board, under the clip. */
+  holder?: 'clipboard';
 }
 
 type HandListener = (read: Readable) => void;
