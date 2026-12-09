@@ -42,6 +42,8 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
   const [pad, setPad] = useState(() => connectedPads().length > 0);
   const [sel, setSel] = useState(0);
   const [kbd, setKbd] = useState(0);
+  // the on-screen keys stay tucked away until asked for (it's a browser game: there's nearly always a keyboard)
+  const [keys, setKeys] = useState(false);
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   const reduce = prefersReducedMotion();
   const alive = useRef(true);
@@ -60,6 +62,7 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
     setQuery('');
     setSel(0);
     setKbd(0);
+    setKeys(false);
   }, []);
   const line = beat.lines[li] ?? '';
   const typed = chars >= line.length && li >= beat.lines.length - 1;
@@ -215,8 +218,8 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
 
   // number keys pick a prompt; Esc goes back a step where there is one (else the store closes the talk)
   const choices = typed ? beat.choices : [];
-  const latest = useRef({ choices, beat, typed, line, li, sel, kbd, query, pad });
-  latest.current = { choices, beat, typed, line, li, sel, kbd, query, pad };
+  const latest = useRef({ choices, beat, typed, line, li, sel, kbd, query, pad, keys });
+  latest.current = { choices, beat, typed, line, li, sel, kbd, query, pad, keys };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -266,7 +269,8 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
         dy += Math.sign(sy);
       }
       if (f.pressed(PAD.B)) {
-        if (c.beat.back) c.beat.back();
+        if (c.beat.input && c.keys) setKeys(false); // tuck the keys away first
+        else if (c.beat.back) c.beat.back();
         else onClose();
         return;
       }
@@ -275,11 +279,16 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
         return;
       }
       if (c.beat.input) {
-        // the title box: a key grid; X deletes, Y finds, A types the key under the cursor
+        // the title box: type on the keyboard; A brings up the on-screen keys if there isn't one, Y finds
+        if (f.pressed(PAD.Y)) return c.beat.input(c.query);
+        if (!c.keys) {
+          if (f.pressed(PAD.A)) setKeys(true);
+          return;
+        }
+        // the keys: the d-pad moves, A types the key under the cursor, X deletes
         const n = KEYS.length;
         if (dx || dy) setKbd((k) => Math.max(0, Math.min(n - 1, k + dx + dy * KCOLS)));
         if (f.pressed(PAD.X)) setQuery((q) => q.slice(0, -1));
-        if (f.pressed(PAD.Y)) c.beat.input(c.query);
         if (f.pressed(PAD.A)) {
           const k = KEYS[c.kbd];
           setQuery((q) => (k === '⌫' ? q.slice(0, -1) : (q + k).slice(0, 40)));
@@ -337,7 +346,7 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
               }}
             >
               <input
-                autoFocus={!pad}
+                autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => e.stopPropagation()}
@@ -350,7 +359,7 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
               </button>
             </form>
           )}
-          {beat.input && pad && (
+          {beat.input && pad && keys && (
             <div className="grid w-full gap-1" style={{ gridTemplateColumns: `repeat(${KCOLS}, minmax(0, 1fr))` }} aria-hidden>
               {KEYS.map((k, i) => (
                 <span
@@ -381,9 +390,13 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
             <>
               <Glyph k="A" /> next · <Glyph k="B" /> {beat.back ? 'back' : 'leave'}
             </>
+          ) : beat.input && keys ? (
+            <>
+              <Glyph k="A" /> type · <Glyph k="X" /> delete · <Glyph k="Y" /> find · <Glyph k="B" /> hide keys
+            </>
           ) : beat.input ? (
             <>
-              <Glyph k="A" /> type · <Glyph k="X" /> delete · <Glyph k="Y" /> find · <Glyph k="B" /> back
+              type a title · <Glyph k="A" /> on-screen keys · <Glyph k="Y" /> find · <Glyph k="B" /> back
             </>
           ) : (
             <>
