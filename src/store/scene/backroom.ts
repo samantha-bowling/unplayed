@@ -1096,7 +1096,7 @@ export function createBackroom(deps: BackroomDeps) {
         const nx = pos.x + move.x;
         const nz = pos.z + move.z;
         // the library's spiral stairs: on one, it keeps you on the treads (and turns you with them)
-        const onStair = stage.step(pos.x, pos.z, move.x, move.z);
+        const onStair = stage.step(pos.x, pos.z, move.x, move.z, R * shrink);
         if (onStair) {
           pos.set(onStair.x, onStair.y - (1 - shrink) * EYE, onStair.z);
           yaw += onStair.turn;
@@ -1106,7 +1106,7 @@ export function createBackroom(deps: BackroomDeps) {
           if (stuck || !blocked(nx, pos.z)) pos.x = nx;
           if (stuck || !blocked(pos.x, nz)) pos.z = nz;
         }
-        const yawDelta = stage.portal(pos);
+        const yawDelta = stage.portal(pos, R * shrink);
         const nowRoom = stage.roomOf(pos.x, pos.z);
         // through the static (every side door, and the folds across the Rotunda): the channel changes
         if (yawDelta || (nowRoom >= 0 && lastRoom >= 0 && nowRoom !== lastRoom)) {

@@ -1,46 +1,1194 @@
 import * as THREE from 'three';
-import type { RoomKit, Slot } from './kit';
+import { MOODS, type MoodId, moodsOf } from '@/lib/moods';
+import type { StoreItem } from '../../data/inventory';
+import { type CrowdCounts, libraryCounts } from '../../data/libraryCounts';
+import type { Readable } from '../../engine/readable';
+import { sfx } from '../../engine/sfx';
+import { moodLabel, pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
+import type { DriveFrame } from '../greatLibrary';
+import {
+  BANDS,
+  drawClockFace,
+  drawLinerNotes,
+  drawTv,
+  grassclothTex,
+  type LinerNotes,
+  MOOD_BAND_Y,
+  MOOD_PIT,
+  MOOD_PIT_FLOOR,
+  MOOD_RAISE_H,
+  MOOD_RAISE_Z,
+  SEVENTIES,
+  SEVENTIES_HEX as C,
+  shagTex,
+  sunburstMirrorTex,
+} from '../moodArt';
+import type { RoomKit } from './kit';
 
-/** Waiting for the right mood: built into its wedge by backlog.ts's buildWhyRoom. */
+const EYE = 1.6;
+/** The colour the room's light goes for each mood (the dial, and the run sliding through them). */
+const MOOD_HEX: Record<MoodId, number> = {
+  cozy: 0xffb46a,
+  spooky: 0x8a6ad8,
+  story: 0xffc98a,
+  friends: 0xff8a4a,
+  quick: 0xfff07a,
+  big: 0xc8d860,
+  challenge: 0xff6a5a,
+  adrenaline: 0xff5a8a,
+  thinky: 0x6ad0e8,
+};
+const smooth = (k: number) => {
+  const c = Math.max(0, Math.min(1, k));
+  return c * c * (3 - 2 * c);
+};
+
+/**
+ * Waiting for the right mood: a 70s mid-century living room (Sam, 2026-12-09; canvas "Mood room: Waiting for the
+ * right mood"). Three levels: a raised back with the hi-fi under a sunburst mirror, the main floor, and a sunken
+ * conversation pit lined with sofa, the pedestal rising out of its coffee table. The record wall down one side
+ * (a sleeve per game, liner notes on the back), giant lava lamps down the other, a phone bench, a coat stand and a
+ * console TV by the door, an egg chair on a chain, a starburst chandelier, globes, an arc lamp, plants everywhere,
+ * and the mirror ball (from the party) over the pit. The way in (a beaded curtain) is in backlog.ts's shop front.
+ */
 export function buildMoodRoom(kit: RoomKit) {
-  const { APOTHEM_OUT, L, block, box, containers, dress, group, labelOn, overflow } = kit;
-  // READING ROOM: curved shelves that follow the Rotunda; each curve is a span
-  const oak = L(0x6a4a2a);
-  const shelfM = L(0xcfc4b0);
-  // Sam's bookcase, two back to back in each unit; the shelf heights are the model's own
-  const BW = 1.0;
-  const BH = 2.0;
-  const TIERS = [0.065, 0.19, 0.315, 0.44, 0.565, 0.69].map((t) => t * BH);
-  [17.75, 18.95, 20.15].forEach((r) => {
-    const aMin = Math.asin(1.25 / r);
-    const aMax = Math.PI / 8 - Math.asin(0.6 / r);
-    const step = (BW + 0.06) / r;
-    [-1, 1].forEach((sd) => {
-      for (let a = aMin + step / 2; a < aMax; a += step) {
-        const ang2 = sd * a;
-        const x = Math.sin(ang2) * r;
-        const z = Math.cos(ang2) * r;
-        const g = group(x, 0, z, ang2);
-        const stand: THREE.Object3D[] = [box(BW, BH, 0.04, oak, 0, BH / 2, 0, 0, g)];
-        [-1, 1].forEach((sx) => stand.push(box(0.05, BH, 0.44, oak, (sx * (BW - 0.05)) / 2, BH / 2, 0, 0, g)));
-        const mine: Slot[] = [];
-        containers.push(mine);
-        TIERS.forEach((y) => {
-          stand.push(box(BW - 0.1, 0.025, 0.44, shelfM, 0, y - 0.0125, 0, 0, g));
-          [-1, 1].forEach((face) => {
-            for (let c = 0; c < 4; c++) mine.push({ parent: g, x: -0.27 + c * 0.18, y: y + 0.005, z: face * 0.13, ry: face > 0 ? 0 : Math.PI });
-          });
-        });
-        [-1, 1].forEach((face) => dress('bookcase', g, [BW, BH, 0.22], [0, 0, face * 0.11], face > 0 ? 0 : Math.PI, face > 0 ? stand : []));
-        block(x, z, BW / 2 + 0.02, 0.23, ang2);
-      }
-    });
+  const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, alongWall, beats, block, box, def, dress, gameBox, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, pool, ri, rnd, room, roomTicks, toWorld } = kit;
+  const [PCX, PCZ, PRX, PRZ] = MOOD_PIT;
+  const PF = MOOD_PIT_FLOOR;
+  const RH = MOOD_RAISE_H;
+  const RZ = MOOD_RAISE_Z;
+  const walnut = L(C.walnut);
+  const darkWood = L(C.dark);
+  const brass = L(0xd9a85a, { emissive: 0x2a1a08 });
+  const chrome = L(0xc8d0d8, { emissive: 0x1a1e24 });
+  /** The coffee table's two lids, over the pedestal's top. */
+  let lids: THREE.Mesh[] = [];
+  let lastY = EYE;
+
+  // ---- the pit's outline (an oval), inside / distance to the edge
+  const pitPts: THREE.Vector2[] = Array.from({ length: 96 }, (_, i) => {
+    const a = (i / 96) * Math.PI * 2;
+    return new THREE.Vector2(PCX + Math.sin(a) * PRX, PCZ - Math.cos(a) * PRZ);
   });
-  kit.labelFn = (s, t) => labelOn(s.parent, t, 0, BH + 0.1, s.z > 0 ? 0.22 : -0.22, s.z > 0 ? 0 : Math.PI, 0.55);
-  // a card catalogue against the back wall, a rolling ladder on the back curve
-  box(0.9, 1.3, 0.5, L(0x8a6238), -4.6, 0.65, APOTHEM_OUT - 0.32);
-  block(-4.6, APOTHEM_OUT - 0.32, 0.46, 0.26);
-  const lad = box(0.45, 2.3, 0.05, L(0x9a7a4a), 2.6, 1.15, 18.5, 0.15);
-  lad.rotation.x = -0.18;
-  overflow.push([-4.6, 1.32, APOTHEM_OUT - 0.32]);
+  const inPit = (x: number, z: number) => ((x - PCX) / PRX) ** 2 + ((z - PCZ) / PRZ) ** 2 < 1;
+  const edgeDist = (x: number, z: number) => {
+    let best = Infinity;
+    for (let i = 0, j = pitPts.length - 1; i < pitPts.length; j = i++) {
+      const a = pitPts[j];
+      const b = pitPts[i];
+      const vx = b.x - a.x;
+      const vz = b.y - a.y;
+      const k = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.y) * vz) / (vx * vx + vz * vz)));
+      best = Math.min(best, Math.hypot(x - a.x - vx * k, z - a.y - vz * k));
+    }
+    return best;
+  };
+  const inset = (x: number, z: number) => (inPit(x, z) ? edgeDist(x, z) : -edgeDist(x, z));
+  /** The way down into the pit: a gap in the sofa at the front, with two carpeted steps. */
+  const GAP = 1.0;
+  const inGap = (x: number, z: number) => Math.abs(x - PCX) < GAP && z < PCZ;
+  /** The floor's height at (x, z): the pit and its steps, the main floor, the raised back and its step. */
+  const floorAt = (x: number, z: number) => {
+    if (z >= RZ) return RH;
+    if (z >= RZ - 0.35) return RH / 2;
+    const d = inset(x, z);
+    if (d <= 0) return 0;
+    if (inGap(x, z)) return d < 0.35 ? -0.3 : d < 0.7 ? -0.6 : PF;
+    // (the sofa's back rises above the rim; it's blocked, so only the steps get you in)
+    return d > 0.75 ? PF : 0;
+  };
+
+  // ---- the floor: herringbone parquet, the pit cut out of it
+  {
+    const shape = new THREE.Shape();
+    const z0 = 12;
+    const z1 = RZ - 0.35;
+    shape.moveTo(-halfAt(z0), -z0);
+    shape.lineTo(halfAt(z0), -z0);
+    shape.lineTo(halfAt(z1), -z1);
+    shape.lineTo(-halfAt(z1), -z1);
+    shape.closePath();
+    shape.holes.push(new THREE.Path(pitPts.map((p) => new THREE.Vector2(p.x, -p.y))));
+    const geo = new THREE.ShapeGeometry(shape);
+    geo.rotateX(-Math.PI / 2);
+    add(geo, kit.floorMat, 0, 0, 0);
+    // the raised back and its step, right across the room
+    const slab = (za: number, zb: number, y: number) => {
+      const s = new THREE.Shape();
+      s.moveTo(-halfAt(za), -za);
+      s.lineTo(halfAt(za), -za);
+      s.lineTo(halfAt(zb), -zb);
+      s.lineTo(-halfAt(zb), -zb);
+      s.closePath();
+      const g = new THREE.ShapeGeometry(s);
+      g.rotateX(-Math.PI / 2);
+      add(g, kit.floorMat, 0, y, 0);
+      // its riser, facing the room
+      add(planeGeo(2 * halfAt(za), y - (za === RZ ? RH / 2 : 0)), darkWood, 0, (y + (za === RZ ? RH / 2 : 0)) / 2, za, 0);
+    };
+    slab(RZ - 0.35, RZ, RH / 2);
+    slab(RZ, APOTHEM_OUT, RH);
+  }
+
+  // ---- the pit: its wall going down, burnt-orange shag on its floor, a walnut rim, the steps in, and the sofa all
+  // the way round it
+  {
+    const wall: number[] = [];
+    pitPts.forEach((p, i) => {
+      const q = pitPts[(i + 1) % pitPts.length];
+      wall.push(p.x, 0, p.y, q.x, 0, q.y, q.x, PF, q.y, p.x, 0, p.y, q.x, PF, q.y, p.x, PF, p.y);
+    });
+    const wg = new THREE.BufferGeometry();
+    wg.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3));
+    wg.computeVertexNormals();
+    add(wg, L(C.walnut, { side: THREE.DoubleSide }), 0, 0, 0);
+    const shag = shagTex(SEVENTIES.orange, '#e07a2e', '#a8460f');
+    shag.repeat.set(1.4, 1.4);
+    const floorGeo = new THREE.ShapeGeometry(new THREE.Shape(pitPts.map((p) => new THREE.Vector2(p.x, -p.y))));
+    floorGeo.rotateX(-Math.PI / 2);
+    add(floorGeo, L(0xffffff, { map: shag }), 0, PF, 0);
+    const rim = new THREE.CatmullRomCurve3(
+      pitPts.map((p) => new THREE.Vector3(p.x, 0.025, p.y)),
+      true,
+    );
+    add(new THREE.TubeGeometry(rim, 160, 0.06, 6, true), darkWood, 0, 0, 0);
+    // two carpeted steps down at the front
+    const shagM = L(0xffffff, { map: shag });
+    [
+      [0.175, -0.3],
+      [0.525, -0.6],
+    ].forEach(([d, top]) => box(GAP * 2 - 0.1, top - PF, 0.36, shagM, PCX, (top + PF) / 2, PCZ - PRZ + d + 0.02));
+    // the sofa: a seat and a back all the way round, in sections, with a gap at the front for the steps
+    // one long sectional: orange backs, mustard seats, pillows in the other colours
+    const backM = L(C.orange);
+    const seatM = L(C.mustard);
+    const pillow = [L(C.avocado), L(C.cream), L(C.rust)];
+    const N = 40;
+    for (let i = 0; i < N; i++) {
+      const a0 = (i / N) * Math.PI * 2;
+      const a1 = ((i + 1) / N) * Math.PI * 2;
+      const p0 = new THREE.Vector2(PCX + Math.sin(a0) * PRX, PCZ - Math.cos(a0) * PRZ);
+      const p1 = new THREE.Vector2(PCX + Math.sin(a1) * PRX, PCZ - Math.cos(a1) * PRZ);
+      const mid = p0.clone().add(p1).multiplyScalar(0.5);
+      if (inGap(mid.x, mid.y + 0.01) && mid.y < PCZ - PRZ * 0.6) continue;
+      const tx = p1.x - p0.x;
+      const tz = p1.y - p0.y;
+      const len = Math.hypot(tx, tz) + 0.02;
+      const ry = Math.atan2(-tz, tx);
+      // inward: towards the middle
+      const nx = PCX - mid.x;
+      const nz = PCZ - mid.y;
+      const nl = Math.hypot(nx, nz);
+      const ix = nx / nl;
+      const iz = nz / nl;
+      box(len, 0.45, 0.66, seatM, mid.x + ix * 0.42, PF + 0.225, mid.y + iz * 0.42, ry);
+      // the back stands up past the rim, so from the room the pit is ringed with sofa
+      const BT = 0.42;
+      box(len, BT - PF, 0.28, backM, mid.x + ix * 0.15, (PF + BT) / 2, mid.y + iz * 0.15, ry);
+      // buttoned: a darker seam between sections
+      box(0.02, BT - PF - 0.1, 0.29, L(C.rust), mid.x + ix * 0.15 - (tx / len) * len * 0.5, (PF + BT) / 2, mid.y + iz * 0.15 - (tz / len) * len * 0.5, ry);
+      if (i % 3 === 0) {
+        const pl = box(0.36, 0.32, 0.12, pillow[i % 3], mid.x + ix * 0.32, PF + 0.62, mid.y + iz * 0.32, ry);
+        pl.rotation.z = (rnd() - 0.5) * 0.4;
+      }
+      block(mid.x + ix * 0.38, mid.y + iz * 0.38, len / 2, 0.38, ry);
+    }
+    // the coffee table: the pedestal comes up through its middle; two lids slide apart for it
+    const TOP = PF + 0.42;
+    add(new THREE.CylinderGeometry(0.72, 0.72, TOP - PF - 0.04, 20, 1, true), walnut, PCX, (TOP + PF) / 2 - 0.02, PCZ);
+    const ring = add(new THREE.RingGeometry(0.25, 0.82, 24), walnut, PCX, TOP + 0.003, PCZ);
+    ring.rotation.x = -Math.PI / 2;
+    add(new THREE.TorusGeometry(0.82, 0.03, 4, 24), darkWood, PCX, TOP, PCZ).rotation.x = Math.PI / 2;
+    block(PCX, PCZ, 0.8, 0.8);
+    lids = [-1, 1].map((sd) => {
+      const lid = add(new THREE.CircleGeometry(0.27, 16, sd < 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI), darkWood, PCX, TOP + 0.006, PCZ);
+      lid.rotation.x = -Math.PI / 2;
+      return lid;
+    });
+    // things on it: a stack of records, a bowl, a little plant
+    for (let k = 0; k < 4; k++) add(new THREE.CylinderGeometry(0.15, 0.15, 0.012, 16), L([0x1b1410, C.orange, 0x1b1410, C.mustard][k]), PCX - 0.5, TOP + 0.01 + k * 0.013, PCZ + 0.2);
+    add(new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(C.avocado, { side: THREE.DoubleSide }), PCX + 0.48, TOP + 0.16, PCZ - 0.18);
+  }
+
+  // ---- the walls: the supergraphic's three bands along both sides; grasscloth behind the sunburst mirror; walnut
+  // beams across the ceiling
+  [-1, 1].forEach((sd) => {
+    const za = SHOP_Z + 0.15;
+    const zb = APOTHEM_OUT - 0.05;
+    const p0 = [sd * halfAt(za), za];
+    const p1 = [sd * halfAt(zb), zb];
+    const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+    const nx = -sd * Math.cos(Math.PI / 8);
+    const nz = Math.sin(Math.PI / 8);
+    const ry = Math.atan2(nx, nz);
+    const mx = (p0[0] + p1[0]) / 2 + nx * 0.03;
+    const mz = (p0[1] + p1[1]) / 2 + nz * 0.03;
+    BANDS.forEach((c, i) => add(planeGeo(len, 0.3), L(new THREE.Color(c).getHex()), mx, MOOD_BAND_Y + 0.75 - i * 0.3, mz, ry));
+  });
+  {
+    const outW = 2 * halfAt(APOTHEM_OUT);
+    const gc = grassclothTex();
+    gc.repeat.set(outW / 1.2, WEDGE_H / 1.2);
+    add(planeGeo(outW, WEDGE_H - RH), L(0xffffff, { map: gc }), 0, RH + (WEDGE_H - RH) / 2, APOTHEM_OUT - 0.03, Math.PI);
+    BANDS.forEach((c, i) => add(planeGeo(outW, 0.3), L(new THREE.Color(c).getHex()), 0, MOOD_BAND_Y + 0.75 - i * 0.3, APOTHEM_OUT - 0.05, Math.PI));
+    for (let z = SHOP_Z + 1.2; z < APOTHEM_OUT - 0.5; z += 2.6) box(2 * halfAt(z) - 0.1, 0.16, 0.22, walnut, 0, WEDGE_H - 0.08, z);
+  }
+
+  // ---- the raised back: the XL PC (Sam: it's a PC games library), a 1970s computer far too big for a living room,
+  // under a sunburst mirror, a lounge chair either side. Tape drives with reels, a console of blinking lights and
+  // toggles with the mood knob, a big amber screen on top, a keyboard with keys like footstools, a printer feeding
+  // paper onto the floor. The look of the era; no real makes or models.
+  const HZ = 26.3;
+  const pc = group(0, RH, HZ, 0);
+  const beige = L(0xe9dcc0);
+  const reels: THREE.Mesh[] = [];
+  let dial: THREE.Group;
+  let returnKey: THREE.Mesh;
+  let paper: THREE.Mesh;
+  const screenCv = document.createElement('canvas');
+  screenCv.width = 256;
+  screenCv.height = 176;
+  const screenTex = new THREE.CanvasTexture(screenCv);
+  screenTex.colorSpace = THREE.SRGBColorSpace;
+  screenTex.magFilter = THREE.NearestFilter;
+  /** The screen: amber text on dark, a blinking cursor on the last line. */
+  const drawScreen = (lines: string[], cursor: boolean) => {
+    const g = screenCv.getContext('2d')!;
+    g.fillStyle = '#1b1206';
+    g.fillRect(0, 0, 256, 176);
+    g.fillStyle = '#ffb02e';
+    g.font = 'bold 17px monospace';
+    g.textBaseline = 'top';
+    const shown = lines.slice(-8);
+    shown.forEach((l, i) => g.fillText(l.slice(0, 22), 12, 10 + i * 20));
+    if (cursor) g.fillRect(12 + Math.min(22, shown[shown.length - 1]?.length ?? 0) * 10.3, 10 + (shown.length - 1) * 20, 9, 16);
+    screenTex.needsUpdate = true;
+  };
+  const lightCols = [0xff6a3a, 0xffd27a, 0x4a2a14];
+  const lightMs = lightCols.map((h) => new THREE.MeshBasicMaterial({ color: h, fog: false }));
+  const lights: THREE.Mesh[] = [];
+  {
+    // two tape drives on the left: tall beige cabinets, a window with two reels each
+    [-2.95, -2.05].forEach((x) => {
+      box(0.84, 2.2, 0.72, beige, x, 1.1, 0, 0, pc);
+      box(0.66, 1.0, 0.02, L(0x2a1a10), x, 1.5, -0.37, 0, pc);
+      [1.78, 1.22].forEach((y) => {
+        const r = add(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 16), L(0x3a2214), x, y, -0.38, 0, pc);
+        r.rotation.x = Math.PI / 2;
+        box(0.05, 0.36, 0.045, L(0xb8c0c8), 0, 0, 0, 0, r).rotation.x = Math.PI / 2;
+        reels.push(r);
+      });
+      box(0.6, 0.12, 0.02, L(C.walnut), x, 0.45, -0.37, 0, pc);
+    });
+    // the console: walnut base, beige front panel of lights and toggles, the mood knob
+    // tall enough that its panel shows over the keyboard desk
+    box(2.6, 1.2, 0.8, walnut, 0.1, 0.6, 0, 0, pc);
+    box(2.6, 0.06, 0.84, darkWood, 0.1, 1.23, 0, 0, pc);
+    box(1.5, 0.62, 0.04, L(0x2a1a10), -0.35, 0.82, -0.41, 0, pc);
+    for (let r = 0; r < 3; r++)
+      for (let c = 0; c < 10; c++) {
+        const m = box(0.07, 0.07, 0.02, lightMs[2], -0.98 + c * 0.14, 1.02 - r * 0.13, -0.44, 0, pc);
+        lights.push(m);
+      }
+    for (let k = 0; k < 8; k++) {
+      const t = box(0.04, 0.12, 0.04, k % 3 === 1 ? L(C.orange) : beige, -0.98 + k * 0.18, 0.6, -0.45, 0, pc);
+      t.rotation.x = (k % 2 ? 1 : -1) * 0.4;
+    }
+    dial = new THREE.Group();
+    dial.position.set(0.85, 0.82, -0.42);
+    pc.add(dial);
+    const knob = add(new THREE.CylinderGeometry(0.22, 0.25, 0.1, 20), L(C.mustard), 0, 0, -0.03, 0, dial);
+    knob.rotation.x = Math.PI / 2;
+    box(0.035, 0.17, 0.03, darkWood, 0, 0.09, -0.09, 0, dial);
+    const faceCv = document.createElement('canvas');
+    faceCv.width = 128;
+    faceCv.height = 128;
+    const fg = faceCv.getContext('2d')!;
+    fg.fillStyle = '#2a1a10';
+    fg.beginPath();
+    fg.arc(64, 64, 63, 0, Math.PI * 2);
+    fg.fill();
+    fg.fillStyle = '#e0a526';
+    fg.font = 'bold 9px monospace';
+    fg.textAlign = 'center';
+    fg.textBaseline = 'middle';
+    MOODS.forEach((m, k) => {
+      const a = -Math.PI * 0.75 + (k / (MOODS.length - 1)) * Math.PI * 1.5;
+      fg.save();
+      fg.translate(64 + Math.sin(a) * 50, 64 - Math.cos(a) * 50);
+      fg.fillText(m.label.split(' ').pop()!.slice(0, 7), 0, 0);
+      fg.restore();
+    });
+    const faceTex = new THREE.CanvasTexture(faceCv);
+    faceTex.colorSpace = THREE.SRGBColorSpace;
+    add(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ map: faceTex }), 0.85, 0.82, -0.405, Math.PI, pc);
+    // the screen on top: a deep beige housing, round-cornered amber glass
+    box(1.5, 1.1, 1.0, beige, 0.1, 1.81, 0.05, 0, pc);
+    box(1.34, 0.94, 0.04, L(0x2a1a10), 0.1, 1.83, -0.46, 0, pc);
+    add(planeGeo(1.2, 0.82), new THREE.MeshBasicMaterial({ map: screenTex, fog: false }), 0.1, 1.83, -0.485, Math.PI, pc);
+    // the keyboard on a walnut desk out front, keys like footstools, a giant orange RETURN
+    const desk = group(0, RH, HZ - 1.35, 0);
+    box(3.0, 0.06, 0.8, walnut, 0, 0.6, 0, 0, desk);
+    [-1, 1].forEach((sx) => box(0.06, 0.6, 0.7, darkWood, sx * 1.42, 0.3, 0, 0, desk));
+    box(2.5, 0.16, 0.62, beige, -0.15, 0.71, 0, 0, desk);
+    for (let r = 0; r < 3; r++)
+      for (let c = 0; c < 9; c++) {
+        const k = box(0.2, 0.09, 0.15, beige, -1.27 + c * 0.24 + r * 0.06, 0.83, -0.2 + r * 0.19, 0, desk);
+        k.rotation.x = -0.12;
+      }
+    returnKey = box(0.42, 0.14, 0.34, L(C.orange), 1.1, 0.85, 0.02, 0, desk);
+    block(0, HZ - 1.35, 1.5, 0.42);
+    // the printer at the right, paper feeding out and down onto the floor
+    box(0.9, 0.5, 0.62, beige, 2.85, 0.98, -0.15, 0, pc);
+    box(0.9, 0.73, 0.5, darkWood, 2.85, 0.365, -0.15, 0, pc);
+    box(0.7, 0.18, 0.3, L(0xffffff), 2.85, 1.3, 0.05, 0, pc);
+    const paperTex = new THREE.CanvasTexture(
+      (() => {
+        const c = document.createElement('canvas');
+        c.width = 32;
+        c.height = 64;
+        const g = c.getContext('2d')!;
+        for (let y = 0; y < 64; y += 8) {
+          g.fillStyle = y % 16 ? '#ffffff' : '#d8ecd8';
+          g.fillRect(0, y, 32, 8);
+        }
+        g.fillStyle = '#9aa0a8';
+        for (let y = 2; y < 64; y += 6) {
+          g.fillRect(2, y, 2, 2);
+          g.fillRect(28, y, 2, 2);
+        }
+        return c;
+      })(),
+    );
+    paperTex.wrapT = THREE.RepeatWrapping;
+    paperTex.repeat.set(1, 4);
+    paper = add(planeGeo(0.6, 1), L(0xffffff, { map: paperTex, side: THREE.DoubleSide }), 2.85, 0, -0.47, 0, pc);
+    block(-2.5, HZ, 0.9, 0.4);
+    block(0.1, HZ, 1.32, 0.46);
+    block(2.85, HZ - 0.15, 0.46, 0.33);
+    // the sunburst mirror over it
+    add(planeGeo(2.0, 2.0), new THREE.MeshLambertMaterial({ map: sunburstMirrorTex(SEVENTIES.mustard, '#cfd8dc'), transparent: true, alphaTest: 0.5 }), 0, RH + 2.85, APOTHEM_OUT - 0.07, Math.PI);
+    // a lounge chair and its ottoman either side, turned to look over the pit
+    [-1, 1].forEach((sx) => {
+      const c = group(sx * 3.6, RH, 25.0, Math.PI + sx * 0.45);
+      const shell = L(C.dark);
+      const leather = L(sx < 0 ? C.orange : C.mustard);
+      box(0.9, 0.12, 0.8, shell, 0, 0.42, 0, 0, c);
+      box(0.82, 0.16, 0.72, leather, 0, 0.55, 0, 0, c);
+      const back = box(0.86, 0.9, 0.12, shell, 0, 0.95, -0.4, 0, c);
+      back.rotation.x = -0.25;
+      const bc = box(0.78, 0.8, 0.12, leather, 0, 0.95, -0.32, 0, c);
+      bc.rotation.x = -0.25;
+      add(new THREE.CylinderGeometry(0.05, 0.08, 0.36, 8), chrome, 0, 0.18, 0, 0, c);
+      box(0.7, 0.04, 0.7, chrome, 0, 0.02, 0, 0, c);
+      box(0.6, 0.3, 0.5, leather, 0, 0.3, 0.95, 0, c);
+      const [wx, wz] = [sx * 3.6, 25.0];
+      block(wx, wz, 0.5, 0.5);
+      block(wx + Math.sin(Math.PI + sx * 0.45) * 0.95, wz + Math.cos(Math.PI + sx * 0.45) * 0.95, 0.32, 0.27, sx * 0.45);
+    });
+  }
+
+  // ---- the lighting: a starburst chandelier by the way in, globe pendants at every height, an arc lamp over the
+  // sofa, and the mirror ball parked up over the pit. The room's wash (the floor pools) takes the mood's colour.
+  const washes: THREE.Mesh[] = [pool(PCX, PCZ, 3.6, C.mustard, 0.22), pool(-4.5, 17.5, 2.4, C.mustard, 0.16), pool(4.5, 17.5, 2.4, C.mustard, 0.16), pool(0, 25.2, 2.8, C.mustard, 0.16)];
+  washes[3].position.y = RH + 0.012;
+  const globeM = new THREE.MeshBasicMaterial({ color: 0xfff3dc, fog: false });
+  {
+    // chandelier
+    const ch = group(0, WEDGE_H - 0.9, 14.6, 0);
+    box(0.03, 0.9, 0.03, brass, 0, 0.45, 0, 0, ch);
+    add(new THREE.SphereGeometry(0.16, 12, 8), brass, 0, 0, 0, 0, ch);
+    for (let k = 0; k < 26; k++) {
+      const a = (k / 26) * Math.PI * 2;
+      const e = ((k * 7) % 5) / 5 - 0.4;
+      const dir = new THREE.Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e));
+      const rod = box(0.02, 0.02, 0.75, brass, dir.x * 0.4, dir.y * 0.4, dir.z * 0.4, 0, ch);
+      rod.lookAt(ch.localToWorld(dir.clone().multiplyScalar(2)));
+      rod.rotation.set(-Math.asin(dir.y), Math.atan2(dir.x, dir.z), 0, 'YXZ');
+      add(new THREE.SphereGeometry(0.05, 8, 6), globeM, dir.x * 0.8, dir.y * 0.8, dir.z * 0.8, 0, ch);
+    }
+    // globes
+    (
+      [
+        [-5.0, 15.0, 1.3],
+        [5.2, 15.4, 1.0],
+        [-2.8, 23.0, 1.6],
+        [3.0, 23.2, 1.2],
+        [-6.4, 19.0, 0.9],
+        [6.2, 21.0, 1.4],
+      ] as Array<[number, number, number]>
+    ).forEach(([x, z, drop]) => {
+      box(0.012, drop, 0.012, L(0x2a1a10), x, WEDGE_H - drop / 2, z);
+      add(new THREE.SphereGeometry(0.26, 14, 10), globeM, x, WEDGE_H - drop - 0.24, z);
+      add(new THREE.CylinderGeometry(0.05, 0.08, 0.08, 10), brass, x, WEDGE_H - drop + 0.02, z);
+    });
+    // the arc lamp: a marble foot by the record wall, a long chrome arc over the sofa, a dome
+    const foot = [5.6, 22.9];
+    const head = new THREE.Vector3(2.9, 2.55, 21.9);
+    add(new THREE.CylinderGeometry(0.22, 0.24, 0.3, 4), L(0xe8e2d8), foot[0], 0.15, foot[1], Math.PI / 4);
+    const arc = new THREE.CatmullRomCurve3([new THREE.Vector3(foot[0], 0.3, foot[1]), new THREE.Vector3(foot[0] - 0.2, 2.4, foot[1] - 0.2), new THREE.Vector3(foot[0] - 1.2, 3.3, foot[1] - 0.6), new THREE.Vector3(head.x + 0.4, 3.0, head.z + 0.1), new THREE.Vector3(head.x, head.y + 0.25, head.z)]);
+    add(new THREE.TubeGeometry(arc, 30, 0.035, 6, false), chrome, 0, 0, 0);
+    add(new THREE.SphereGeometry(0.34, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), L(0xd8dde4, { side: THREE.DoubleSide }), head.x, head.y, head.z);
+    add(new THREE.SphereGeometry(0.12, 10, 8), globeM, head.x, head.y - 0.06, head.z);
+    block(foot[0], foot[1], 0.26, 0.26);
+  }
+  // the mirror ball: parked up over the pit; it comes down and spins for a run, sparkles sweeping the walls
+  const BALL_UP = WEDGE_H - 0.55;
+  const BALL_DOWN = 3.1;
+  const ball = new THREE.Group();
+  ball.position.set(PCX, BALL_UP, PCZ);
+  room.add(ball);
+  const mirrorCv = document.createElement('canvas');
+  mirrorCv.width = 64;
+  mirrorCv.height = 32;
+  {
+    const g = mirrorCv.getContext('2d')!;
+    for (let y = 0; y < 32; y += 4) for (let x = 0; x < 64; x += 4) {
+      const v = 150 + ((x * 13 + y * 7) % 97);
+      g.fillStyle = `rgb(${v},${v + 5},${v + 12})`;
+      g.fillRect(x, y, 3, 3);
+    }
+  }
+  const mirrorTex = new THREE.CanvasTexture(mirrorCv);
+  mirrorTex.magFilter = THREE.NearestFilter;
+  const ballMesh = add(new THREE.SphereGeometry(0.42, 16, 12), new THREE.MeshBasicMaterial({ map: mirrorTex, fog: false }), 0, 0, 0, 0, ball);
+  const ballCord = box(0.015, 1, 0.015, L(0x2a1a10), PCX, 0, PCZ);
+  const sparkCv = document.createElement('canvas');
+  sparkCv.width = 512;
+  sparkCv.height = 256;
+  {
+    const g = sparkCv.getContext('2d')!;
+    let s = 5;
+    const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle = 'rgba(255,255,255,0.95)';
+      g.fillRect(Math.floor(r() * 512), Math.floor(r() * 256), 2, 2);
+    }
+  }
+  const sparkTex = new THREE.CanvasTexture(sparkCv);
+  sparkTex.magFilter = THREE.NearestFilter;
+  sparkTex.minFilter = THREE.NearestFilter;
+  const sparkM = new THREE.MeshBasicMaterial({ map: sparkTex, transparent: true, opacity: 0, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const sparks = add(new THREE.SphereGeometry(7.5, 24, 16), sparkM, 0, 0, 0, 0, ball);
+  sparks.visible = false;
+  const placeBall = (y: number) => {
+    ball.position.y = y;
+    ballCord.scale.y = WEDGE_H - y - 0.42;
+    ballCord.position.y = (WEDGE_H + y + 0.42) / 2;
+  };
+  placeBall(BALL_UP);
+  // Sam's mirror ball model, the sphere standing in till it loads
+  dress('discoball', ball, [0.9, 0.9, 0.9], [0, -0.45, 0], 0, [ballMesh], { uniform: true, tint: 0xffffff });
+
+  // ---- giant lava lamps down the other wall: tap one and its wax lets go and its colour shifts
+  const LAVA: Array<[number, number]> = [
+    ['#c4561a', '#ffd27a'],
+    ['#8a8f2c', '#f0e68a'],
+    ['#a8325a', '#ffb0c8'],
+    ['#4a3a8a', '#9ad0ff'],
+    ['#e0a526', '#fff3b0'],
+  ].map(([w, gl]) => [new THREE.Color(w).getHex(), new THREE.Color(gl).getHex()]);
+  type Lamp = { glass: THREE.MeshBasicMaterial; wax: THREE.MeshBasicMaterial; blobs: Array<{ m: THREE.Mesh; ph: number; sp: number }>; c: number; boost: number; y0: number; h: number; pool: THREE.Mesh };
+  const lamps: Lamp[] = [];
+  {
+    const spots: Array<[number, number]> = [
+      [13.9, 2.0],
+      [18.0, 1.7],
+      [19.3, 2.4],
+      [20.6, 1.9],
+      [22.0, 2.2],
+    ];
+    spots.forEach(([z, H], k) => {
+      const x = -(halfAt(z) - 0.75);
+      const g = group(x, 0, z, 0);
+      const R = 0.17 + H * 0.06;
+      add(new THREE.CylinderGeometry(R * 0.7, R * 1.25, H * 0.24, 14), chrome, 0, H * 0.12, 0, 0, g);
+      // the glass shows the wax through it
+      const glassM = new THREE.MeshBasicMaterial({ color: LAVA[k][1], fog: false, transparent: true, opacity: 0.62, depthWrite: false });
+      const prof = [new THREE.Vector2(R * 0.72, 0), new THREE.Vector2(R * 1.05, H * 0.2), new THREE.Vector2(R * 1.02, H * 0.36), new THREE.Vector2(R * 0.55, H * 0.56), new THREE.Vector2(R * 0.45, H * 0.6)];
+      add(new THREE.LatheGeometry(prof, 16), glassM, 0, H * 0.24, 0, 0, g);
+      add(new THREE.CylinderGeometry(R * 0.3, R * 0.48, H * 0.16, 14), chrome, 0, H * 0.92, 0, 0, g);
+      const waxM = new THREE.MeshBasicMaterial({ color: LAVA[k][0], fog: false });
+      const blobs = Array.from({ length: 4 }, (_, b) => {
+        const m = add(new THREE.SphereGeometry(R * (0.35 + 0.12 * (b % 2)), 10, 8), waxM, (b % 2 ? 1 : -1) * R * 0.18, H * 0.3, 0, 0, g);
+        return { m, ph: rnd() * 6.3, sp: 0.18 + rnd() * 0.12 };
+      });
+      const pl = pool(x + 0.6, z, 1.4, LAVA[k][1], 0.4);
+      lamps.push({ glass: glassM, wax: waxM, blobs, c: k, boost: 0, y0: H * 0.3, h: H * 0.46, pool: pl });
+      block(x, z, R + 0.08, R + 0.08);
+      heroToys.push({
+        obj: g,
+        hit: { kind: 'note', label: 'A lava lamp', lines: [] },
+        act: () => {
+          const l = lamps[k];
+          l.c++;
+          l.boost = 1;
+          const [w, gl] = LAVA[l.c % LAVA.length];
+          l.wax.color.setHex(w);
+          l.glass.color.setHex(gl);
+          (l.pool.material as THREE.MeshBasicMaterial).color.setHex(gl);
+          sfx.pour();
+        },
+      });
+    });
+  }
+
+  // ---- the record wall: walnut cubes of LPs down the side wall, a sleeve per game facing out at eye level nearest
+  // the way in, plain spines everywhere else. Pull one: it slides out, its game in front; its back has the liner
+  // notes (everyone's numbers).
+  let crowd: CrowdCounts | null = null;
+  const ROWS = 6;
+  const CUBE = 0.48;
+  const cols: Array<{ x: number; z: number; ry: number; g: THREE.Group }> = [];
+  alongWall(1, SHOP_Z + 0.7, RZ - 0.6, 0.52, 0.24).forEach(([x, z]) => {
+    const ry = inward(1);
+    cols.push({ x, z, ry, g: group(x, 0, z, ry) });
+  });
+  cols.sort((a, b) => a.z - b.z);
+  const slotRows = [2, 1, 3];
+  const slots: Array<[number, number]> = [];
+  slotRows.forEach((r) => cols.forEach((_, c) => slots.push([c, r])));
+  slots.sort((a, b) => cols[a[0]].z - cols[b[0]].z || slotRows.indexOf(a[1]) - slotRows.indexOf(b[1]));
+  const byTitle = [...items].sort((a, b) => a.title.localeCompare(b.title));
+  const gameAt = new Map<string, StoreItem>();
+  slots.slice(0, byTitle.length).forEach(([c, r], i) => gameAt.set(`${c}:${r}`, byTitle[i]));
+  const sleeveM = [C.orange, C.mustard, C.avocado, C.cream, C.rust, C.leaf].map((h) => L(h));
+  const spineGeo = new THREE.BoxGeometry(1, 1, 1);
+  const spineTotal = cols.length * ROWS * 11;
+  const spines = new THREE.InstancedMesh(spineGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), spineTotal);
+  spines.frustumCulled = false;
+  room.add(spines);
+  let si = 0;
+  const tmp = new THREE.Object3D();
+  const SPINE_COLS = [0x2a1a10, 0x5a3420, 0xa8460f, 0xe0a526, 0xefe0c2, 0x8a8f2c, 0x3a3a4a, 0x7a2a2a];
+  type Sleeve = { pull: THREE.Group; t: number; out: boolean; since: number; hit: { kind: 'note'; label: string; lines: string[]; read?: Readable } };
+  const sleeves: Sleeve[] = [];
+  const linerFor = (item: StoreItem): LinerNotes => {
+    const c = crowd?.get(item.appId);
+    const rare = !!c && c.members === null;
+    const most = c?.most ?? null;
+    const ms = moodsOf(item.tags);
+    return {
+      title: item.title,
+      moods: ms.length ? ms.map((m) => moodLabel(m)).slice(0, 2).join(' · ') : 'NO MOOD YET',
+      members: !c ? 'Not counted yet' : rare ? 'A rare one (under 5)' : `About ${c.members!.toLocaleString('en-US')}`,
+      wrap: most === 'unopened' ? 'For most of them, yes' : most === 'opened' ? 'Most have played it' : most === 'split' ? 'About half' : c ? 'Too few to say' : '—',
+      shelf: c ? `${c.section}, no. ${c.pos.toLocaleString('en-US')}` : '—',
+      note: !c
+        ? "The library counts everyone's copies once a day. This one isn't on its shelves yet."
+        : rare
+          ? 'Only a handful of collections have this one. A deep cut.'
+          : most === 'unopened'
+            ? "Still in the shrinkwrap for most of them too. Nobody's been in the mood yet. It keeps."
+            : most === 'opened'
+              ? "Most of the collectors who own it have played it. When the mood comes, you'll be in good company."
+              : 'About half the collectors who own it have played it.',
+    };
+  };
+  cols.forEach((col, c) => {
+    const g = col.g;
+    // the cube frame: uprights and shelves
+    box(0.03, ROWS * CUBE + 0.04, 0.42, walnut, -0.26, (ROWS * CUBE) / 2 + 0.02, 0, 0, g);
+    for (let r = 0; r <= ROWS; r++) box(0.52, 0.03, 0.42, walnut, 0, 0.02 + r * CUBE, 0, 0, g);
+    block(col.x, col.z, 0.27, 0.22, col.ry);
+    g.updateMatrix();
+    for (let r = 0; r < ROWS; r++) {
+      const y = 0.035 + r * CUBE;
+      const item = gameAt.get(`${c}:${r}`);
+      if (item) {
+        const pull = new THREE.Group();
+        pull.position.set(0, y, 0.02);
+        g.add(pull);
+        box(0.42, 0.42, 0.02, sleeveM[(c + r) % sleeveM.length], 0, 0.215, 0.06, 0, pull);
+        const game = gameBox(item, 0, 0.04, 0.1, 0, 1.4, pull);
+        const hit = { kind: 'note' as const, label: 'Pull a record', lines: [] as string[], read: undefined as Readable | undefined };
+        const s: Sleeve = { pull, t: 0, out: false, since: 0, hit };
+        sleeves.push(s);
+        heroToys.push({
+          obj: pull,
+          hit,
+          act: () => {
+            if (s.out) return;
+            s.out = true;
+            s.t = 0;
+            s.since = 0;
+            hit.label = 'Liner notes';
+            const info = linerFor(item);
+            hit.read = { title: 'Liner notes', w: 300, h: 330, draw: (gg, w, h) => drawLinerNotes(gg, w, h, info) };
+            sfx.rustle();
+          },
+        });
+        heroToys.push({ obj: game, hit: { kind: 'item', item }, active: () => s.out });
+      } else {
+        // spines, leaning a little
+        let x = -0.22;
+        const n = 6 + Math.floor(rnd() * 5);
+        for (let k = 0; k < n && si < spineTotal; k++) {
+          const wdt = 0.012 + rnd() * 0.012;
+          tmp.position.set(x + wdt / 2, y + 0.19, -0.02);
+          tmp.rotation.set(0, 0, k === n - 1 ? -0.12 : 0);
+          tmp.scale.set(wdt, 0.36, 0.36);
+          tmp.updateMatrix();
+          spines.setMatrixAt(si, new THREE.Matrix4().multiplyMatrices(g.matrix, tmp.matrix));
+          spines.setColorAt(si, new THREE.Color(SPINE_COLS[(c * 7 + r * 3 + k) % SPINE_COLS.length]));
+          si++;
+          x += wdt + 0.006;
+        }
+      }
+    }
+  });
+  spines.count = si;
+  roomTicks.push({
+    room,
+    tick: (dt) => {
+      const d = Math.min(dt, 0.1);
+      sleeves.forEach((s) => {
+        if (!s.out) return;
+        s.t += d;
+        s.since += d;
+        const e = smooth(s.t / 0.5);
+        s.pull.position.z = 0.02 + e * 0.38;
+        s.pull.rotation.x = -0.12 * e;
+        if (s.since > 25) {
+          s.out = false;
+          s.pull.position.z = 0.02;
+          s.pull.rotation.x = 0;
+          s.hit.label = 'Pull a record';
+          s.hit.read = undefined;
+        }
+      });
+    },
+  });
+  // a mustard shag rug by the record wall
+  {
+    const rug = shagTex(SEVENTIES.mustard, '#f0b83a', '#c98a1e');
+    rug.repeat.set(1.5, 1.5);
+    const m = add(new THREE.CircleGeometry(1, 24), L(0xffffff, { map: rug }), 5.4, 0.012, 19.6);
+    m.rotation.x = -Math.PI / 2;
+    m.scale.set(1.1, 1.9, 1);
+  }
+
+  // ---- by the way in (canvas "Inside: the entry wall"): the phone bench, the coat stand, the console TV, the clock
+  const EZ = SHOP_Z + 0.14;
+  // the phone bench
+  const phone = new THREE.Group();
+  const phoneHit = { kind: 'note' as const, label: 'The phone', lines: [] as string[] };
+  {
+    const b = group(-3.4, 0, EZ + 0.32, 0);
+    box(0.9, 0.12, 0.42, L(C.orange), -0.3, 0.46, 0, 0, b);
+    box(0.55, 0.04, 0.42, walnut, 0.45, 0.72, 0, 0, b);
+    box(0.5, 0.28, 0.38, walnut, 0.45, 0.56, 0, 0, b);
+    [
+      [-0.68, -0.15],
+      [-0.68, 0.15],
+      [0.66, -0.15],
+      [0.66, 0.15],
+    ].forEach(([x, z]) => {
+      const leg = box(0.04, 0.42, 0.04, darkWood, x, 0.2, z, 0, b);
+      leg.rotation.z = x < 0 ? 0.15 : -0.15;
+    });
+    box(1.4, 0.02, 0.02, darkWood, 0, 0.3, 0, 0, b);
+    block(-3.4, EZ + 0.32, 0.75, 0.25);
+    phone.position.set(0.45, 0.74, 0);
+    b.add(phone);
+    box(0.24, 0.1, 0.2, L(C.mustard), 0, 0.05, 0, 0, phone);
+    const dialDisc = add(new THREE.CylinderGeometry(0.07, 0.07, 0.01, 14), L(0xfff3dc), 0, 0.105, 0.04, 0, phone);
+    dialDisc.rotation.x = 0.3;
+    const handset = add(new THREE.CapsuleGeometry(0.035, 0.18, 4, 8), L(C.mustard), 0, 0.14, -0.04, 0, phone);
+    handset.rotation.z = Math.PI / 2;
+    // a framed abstract print above it
+    const art = document.createElement('canvas');
+    art.width = 96;
+    art.height = 72;
+    const ag = art.getContext('2d')!;
+    ag.fillStyle = '#efe0c2';
+    ag.fillRect(0, 0, 96, 72);
+    ag.fillStyle = SEVENTIES.orange;
+    ag.beginPath();
+    ag.arc(30, 30, 20, 0, Math.PI * 2);
+    ag.fill();
+    ag.fillStyle = SEVENTIES.avocado;
+    ag.beginPath();
+    ag.arc(58, 48, 22, Math.PI, 0);
+    ag.fill();
+    ag.fillStyle = SEVENTIES.mustard;
+    ag.fillRect(14, 54, 66, 6);
+    const at = new THREE.CanvasTexture(art);
+    at.colorSpace = THREE.SRGBColorSpace;
+    box(1.12, 0.86, 0.04, darkWood, -3.4, 1.9, EZ + 0.02);
+    add(planeGeo(1.0, 0.75), L(0xffffff, { map: at }), -3.4, 1.9, EZ + 0.045);
+  }
+  const LINES = ["Hello? Is the mood there? No? I'll hold.", 'Your backlog called. It says no rush.', 'Wrong number. Unless you fancy a story.', "It's the lamps. They want to know what you're playing.", 'Just checking in. Take your time.'];
+  let ringT = -1;
+  let nextRing = 40;
+  let lineK = 0;
+  let saidT = -1;
+  let hereT = -100;
+  let clock = 0;
+  heroToys.push({
+    obj: phone,
+    hit: phoneHit,
+    act: () => {
+      ringT = -1;
+      phoneHit.label = LINES[lineK++ % LINES.length];
+      saidT = 0;
+      sfx.blip();
+    },
+  });
+  // the coat stand
+  {
+    const cs = group(-1.75, 0, EZ + 0.4, 0);
+    box(0.05, 1.8, 0.05, darkWood, 0, 0.9, 0, 0, cs);
+    [0, 1, 2].forEach((k) => {
+      const a = (k / 3) * Math.PI * 2;
+      const leg = box(0.04, 0.4, 0.04, darkWood, Math.cos(a) * 0.14, 0.16, Math.sin(a) * 0.14, 0, cs);
+      leg.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6);
+    });
+    add(new THREE.CylinderGeometry(0.11, 0.12, 0.12, 12), L(C.rust), 0, 1.86, 0, 0, cs);
+    add(new THREE.CylinderGeometry(0.26, 0.26, 0.015, 16), L(C.rust), 0, 1.8, 0, 0, cs);
+    box(0.08, 0.7, 0.02, L(C.avocado), 0.08, 1.35, 0.03, 0, cs).rotation.z = 0.1;
+    block(-1.75, EZ + 0.4, 0.18, 0.18);
+  }
+  // the console TV
+  let tvCh = 0;
+  let tvMood = moodLabel(mood);
+  const tvCv = document.createElement('canvas');
+  tvCv.width = 96;
+  tvCv.height = 72;
+  const tvTex = new THREE.CanvasTexture(tvCv);
+  tvTex.colorSpace = THREE.SRGBColorSpace;
+  tvTex.magFilter = THREE.NearestFilter;
+  const drawTvNow = (t: number) => {
+    drawTv(tvCv.getContext('2d')!, 96, 72, tvCh, tvMood, t);
+    tvTex.needsUpdate = true;
+  };
+  drawTvNow(0);
+  {
+    const tv = group(3.4, 0, EZ + 0.4, 0);
+    box(1.6, 0.8, 0.55, walnut, 0, 0.6, 0, 0, tv);
+    [-1, 1].forEach((sx) => [-1, 1].forEach((sz) => box(0.05, 0.22, 0.05, darkWood, sx * 0.7, 0.1, sz * 0.2, 0, tv)));
+    box(0.82, 0.62, 0.03, L(0x1b1410), -0.3, 0.62, 0.27, 0, tv);
+    const scr = add(planeGeo(0.72, 0.54), new THREE.MeshBasicMaterial({ map: tvTex, fog: false }), -0.3, 0.62, 0.29, 0, tv);
+    add(planeGeo(0.5, 0.6), L(0x3a2214), 0.48, 0.62, 0.28, 0, tv);
+    add(new THREE.CylinderGeometry(0.15, 0.12, 0.22, 10), L(C.orange), 0.5, 1.11, 0, 0, tv);
+    add(new THREE.SphereGeometry(0.28, 10, 8), L(C.leaf), 0.5, 1.38, 0, 0, tv);
+    block(3.4, EZ + 0.4, 0.82, 0.3);
+    heroToys.push({
+      obj: scr,
+      hit: { kind: 'note', label: 'Change the channel', lines: [] },
+      act: () => {
+        tvCh++;
+        drawTvNow(0);
+        sfx.channel();
+      },
+    });
+    // a floating shelf above it, pothos trailing off
+    box(1.6, 0.05, 0.26, walnut, 3.4, 2.1, EZ + 0.13);
+    [2.9, 3.5, 4.0].forEach((x, k) => {
+      add(new THREE.CylinderGeometry(0.1, 0.08, 0.18, 10), L([C.cream, C.orange, C.avocado][k]), x, 2.22, EZ + 0.13);
+      if (k !== 1)
+        for (let v = 0; v < 3; v++) {
+          const vine = add(new THREE.CapsuleGeometry(0.05, 0.3 + v * 0.15, 3, 6), L(C.leafLight), x + (v - 1) * 0.07, 2.0 - v * 0.12, EZ + 0.2);
+          vine.rotation.z = (v - 1) * 0.15;
+        }
+    });
+  }
+  // the starburst clock over the door
+  const clockCv = document.createElement('canvas');
+  clockCv.width = 64;
+  clockCv.height = 64;
+  const clockTex = new THREE.CanvasTexture(clockCv);
+  clockTex.colorSpace = THREE.SRGBColorSpace;
+  const tickClock = () => {
+    drawClockFace(clockCv.getContext('2d')!, 64, 64, new Date());
+    clockTex.needsUpdate = true;
+  };
+  tickClock();
+  {
+    const cy = kit.DOOR_SIZE[def.id][1] + 1.45;
+    add(planeGeo(1.2, 1.2), new THREE.MeshLambertMaterial({ map: sunburstMirrorTex(SEVENTIES.mustard, '#fff3dc'), transparent: true, alphaTest: 0.5 }), 0, cy, EZ + 0.02);
+    add(new THREE.CircleGeometry(0.22, 20), new THREE.MeshBasicMaterial({ map: clockTex, transparent: true }), 0, cy, EZ + 0.04);
+  }
+  // a round shag rug just inside the door
+  {
+    const rug = shagTex(SEVENTIES.mustard, '#f0b83a', '#c98a1e');
+    rug.repeat.set(1.2, 1.2);
+    const m = add(new THREE.CircleGeometry(1.1, 24), L(0xffffff, { map: rug }), 0, 0.012, SHOP_Z + 1.1);
+    m.rotation.x = -Math.PI / 2;
+    m.scale.set(1.2, 0.7, 1);
+  }
+
+  // ---- plants everywhere: big ones in pots in the corners, ferns and pothos in macramé at every height
+  // big plants in pots: Sam's monstera and ficus models, a code-built pot plant standing in till they load
+  const pot = (x: number, z: number, y: number, s: number, hex: number, model: 'monstera' | 'ficus') => {
+    const stand: THREE.Object3D[] = [add(new THREE.CylinderGeometry(0.28 * s, 0.22 * s, 0.5 * s, 12), L(hex), x, y + 0.25 * s, z)];
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2;
+      const leaf = add(new THREE.SphereGeometry(0.28 * s, 8, 6), L(k % 2 ? C.leaf : C.leafLight), x + Math.cos(a) * 0.22 * s, y + (0.9 + (k % 3) * 0.35) * s, z + Math.sin(a) * 0.22 * s);
+      leaf.scale.set(0.8, 1.3, 0.5);
+      leaf.rotation.y = a;
+      stand.push(leaf);
+    }
+    stand.push(add(new THREE.CylinderGeometry(0.03 * s, 0.04 * s, 0.9 * s, 6), L(0x5a3a1a), x, y + 0.85 * s, z));
+    dress(model, room, [0.9 * s, 1.5 * s, 0.9 * s], [x, y, z], rnd() * Math.PI * 2, stand, { uniform: true, tint: 0xffffff });
+    block(x, z, 0.3 * s, 0.3 * s);
+  };
+  pot(halfAt(26.6) - 0.7, 26.6, RH, 1.6, C.orange, 'monstera');
+  pot(-(halfAt(26.6) - 0.7), 26.6, RH, 1.5, C.cream, 'ficus');
+  pot(4.7, SHOP_Z + 0.6, 0, 1.3, C.orange, 'ficus');
+  pot(-(halfAt(23.2) - 0.8), 23.2, 0, 1.2, C.mustard, 'monstera');
+  const macrame = (x: number, z: number, drop: number) => {
+    box(0.012, drop, 0.012, L(C.cream), x, WEDGE_H - drop / 2, z);
+    const y = WEDGE_H - drop;
+    [0, 1, 2, 3].forEach((k) => {
+      const a = (k / 4) * Math.PI * 2;
+      const cord = box(0.01, 0.5, 0.01, L(C.cream), x + Math.cos(a) * 0.1, y - 0.22, z + Math.sin(a) * 0.1);
+      cord.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
+    });
+    add(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(C.cream, { side: THREE.DoubleSide }), x, y - 0.42, z);
+    for (let v = 0; v < 5; v++) {
+      const a = (v / 5) * Math.PI * 2;
+      const vine = add(new THREE.CapsuleGeometry(0.06, 0.25 + (v % 3) * 0.25, 3, 6), L(v % 2 ? C.leaf : C.leafLight), x + Math.cos(a) * 0.18, y - 0.6 - (v % 3) * 0.12, z + Math.sin(a) * 0.18);
+      vine.rotation.set(Math.sin(a) * 0.3, 0, -Math.cos(a) * 0.3);
+    }
+  };
+  (
+    [
+      [-4.6, 13.4, 1.6],
+      [5.9, 16.6, 1.1],
+      [-6.6, 17.0, 1.5],
+      [-1.6, 24.6, 1.3],
+      [1.8, 24.8, 1.0],
+      [6.6, 24.0, 1.6],
+    ] as Array<[number, number, number]>
+  ).forEach(([x, z, d]) => macrame(x, z, d));
+
+  // ---- the egg chair, on a chain by the plants: click to sit in it; it turns and sways; any step gets you out
+  const EGG = new THREE.Vector3(-5.9, 0, 22.9);
+  const egg = new THREE.Group();
+  egg.position.set(EGG.x, 0, EGG.z);
+  room.add(egg);
+  const eggSwing = new THREE.Group();
+  eggSwing.position.y = WEDGE_H;
+  egg.add(eggSwing);
+  {
+    box(0.03, WEDGE_H - 1.95, 0.03, chrome, 0, -(WEDGE_H - 1.95) / 2, 0, 0, eggSwing);
+    const wicker = document.createElement('canvas');
+    wicker.width = 16;
+    wicker.height = 16;
+    const wg2 = wicker.getContext('2d')!;
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      wg2.fillStyle = (x + y) % 4 < 2 ? '#c9a06a' : '#a8804a';
+      wg2.fillRect(x, y, 1, 1);
+    }
+    const wt = new THREE.CanvasTexture(wicker);
+    wt.wrapS = wt.wrapT = THREE.RepeatWrapping;
+    wt.repeat.set(6, 4);
+    // a shell with its opening turned towards the pit
+    const shell = add(new THREE.SphereGeometry(0.68, 18, 14, Math.PI * 0.32, Math.PI * 1.36), L(0xffffff, { map: wt, side: THREE.DoubleSide }), 0, -(WEDGE_H - 1.2), 0, 0, eggSwing);
+    shell.scale.set(1, 1.25, 1);
+    shell.rotation.y = Math.atan2(PCX - EGG.x, PCZ - EGG.z) + Math.PI / 2;
+    add(new THREE.SphereGeometry(0.42, 12, 8), L(C.orange), 0, -(WEDGE_H - 0.95), 0, 0, eggSwing).scale.set(1, 0.45, 1);
+    block(EGG.x, EGG.z, 0.6, 0.6);
+  }
+  const SEAT_EYE = 1.35;
+  const ride = { on: false, phase: 'in' as 'in' | 'sit' | 'out', t: 0, fx: 0, fz: 0, fy: EYE, th: 0 };
+  const faceTh = Math.atan2(PCX - EGG.x, PCZ - EGG.z);
+  let wader: [number, number] | null = null;
+  const frame = (lx: number, ly: number, lz: number, th: number, pitch: number): DriveFrame => {
+    const [x, z] = toWorld(lx, lz);
+    return { x, y: ly, z, yaw: kit.yawToWorld(th), pitch };
+  };
+  heroToys.push({
+    obj: egg,
+    hit: { kind: 'note', label: 'Sit in the egg chair', lines: [] },
+    active: () => !ride.on,
+    act: () => {
+      const [fx, fz] = wader ?? [EGG.x + Math.sin(faceTh) * 1.2, EGG.z + Math.cos(faceTh) * 1.2];
+      Object.assign(ride, { on: true, phase: 'in', t: 0, fx, fz, fy: EYE + floorAt(fx, fz), th: Math.atan2(EGG.x - fx, EGG.z - fz) });
+      sfx.rustle();
+    },
+  });
+  kit.walk.drive = (dt, interrupt) => {
+    if (!ride.on) return null;
+    ride.t += Math.min(dt, 0.1);
+    const out = new THREE.Vector2(EGG.x + Math.sin(faceTh) * 1.1, EGG.z + Math.cos(faceTh) * 1.1);
+    if (ride.phase === 'in') {
+      const e = smooth(ride.t / 1.0);
+      if (ride.t >= 1.0) Object.assign(ride, { phase: 'sit', t: 0 });
+      const th = ride.th + (faceTh - ride.th) * e;
+      return frame(ride.fx + (EGG.x - ride.fx) * e, ride.fy + (SEAT_EYE - ride.fy) * e, ride.fz + (EGG.z - ride.fz) * e, th, -0.05 * e);
+    }
+    if (ride.phase === 'sit') {
+      if (interrupt && ride.t > 0.4) {
+        Object.assign(ride, { phase: 'out', t: 0 });
+        sfx.rustle();
+      }
+      // you turn slowly round and back, swaying
+      const th = faceTh + Math.sin(ride.t * 0.35) * 0.9;
+      eggSwing.rotation.y = Math.sin(ride.t * 0.35) * 0.9;
+      eggSwing.rotation.z = Math.sin(ride.t * 1.1) * 0.04;
+      return frame(EGG.x + Math.sin(ride.t * 1.1) * 0.05, SEAT_EYE + Math.sin(ride.t * 2.2) * 0.02, EGG.z, th, -0.08);
+    }
+    const e = smooth(ride.t / 0.6);
+    eggSwing.rotation.y *= 1 - e;
+    eggSwing.rotation.z = 0;
+    if (ride.t >= 0.6) {
+      ride.on = false;
+      wader = [out.x, out.y];
+      lastY = EYE;
+    }
+    return frame(EGG.x + (out.x - EGG.x) * e, SEAT_EYE + (EYE - SEAT_EYE) * e, EGG.z + (out.y - EGG.z) * e, faceTh, 0);
+  };
+
+  // ---- walking: down into the pit (steps at the front), up onto the raised back; the room takes your step near them
+  kit.walk.step = (x, z, mx, mz, r) => {
+    const [px, pz] = kit.toLocal(x, z);
+    const [nx, nz] = kit.toLocal(x + mx, z + mz);
+    hereT = clock;
+    const far = (lx: number, lz: number) => inset(lx, lz) < -0.5 && lz < RZ - 0.9;
+    if (far(px, pz) && far(nx, nz) && Math.abs(lastY - EYE) < 0.01) {
+      wader = [px, pz];
+      return null;
+    }
+    let tx = x + mx;
+    let tz = z + mz;
+    const stuck = kit.blockedAt(x, z, r);
+    if (!stuck && kit.blockedAt(tx, z, r)) tx = x;
+    if (!stuck && kit.blockedAt(tx, tz, r)) tz = z;
+    const [lx, lz] = kit.toLocal(tx, tz);
+    wader = [lx, lz];
+    const want = EYE + floorAt(lx, lz);
+    lastY += (want - lastY) * 0.3;
+    if (Math.abs(want - lastY) < 0.005) lastY = want;
+    return { x: tx, z: tz, y: lastY, turn: 0 };
+  };
+
+  // ---- the run (the machine): drop the needle or press the button. The lamps bubble, the mirror ball comes down and
+  // spins, the light slides through every mood faster and faster, settles on the room's, the coffee table opens and
+  // the game rises out of it.
+  pedGate.on = true;
+  const RUN = 9.4;
+  const REVEAL = 8.6;
+  let runT = -1;
+  let everRun = false;
+  let given: StoreItem | undefined;
+  let lidOpen = 0;
+  let lidWant = 0;
+  const moodIds = MOODS.map((m) => m.id);
+  let dialK = Math.max(0, moodIds.indexOf(mood ?? 'story'));
+  const washTo = (hex: number) => washes.forEach((w) => (w.material as THREE.MeshBasicMaterial).color.setHex(hex));
+  const setMood = (k: number) => {
+    dialK = ((k % moodIds.length) + moodIds.length) % moodIds.length;
+    const hex = MOOD_HEX[moodIds[dialK]];
+    washTo(hex);
+    sparkM.color.setHex(hex);
+    globeM.color.setHex(new THREE.Color(0xfff3dc).lerp(new THREE.Color(hex), 0.5).getHex());
+  };
+  setMood(dialK);
+  let dialAim = 0;
+  heroToys.push({
+    obj: dial,
+    hit: { kind: 'note', label: 'Turn the mood knob', lines: [] },
+    act: () => {
+      setMood(dialK + 1);
+      if (runT < 0) showReady();
+      sfx.tick(1.2);
+    },
+  });
+  // the screen between runs: ready, and the knob's mood
+  const showReady = () => drawScreen(['READY.', `> MOOD: ${moodLabel(moodIds[dialK])}`, '> '], true);
+  let screenLines: string[] = [];
+  const say = (line: string) => {
+    screenLines.push(line);
+    drawScreen(screenLines, true);
+  };
+  const startRun = () => {
+    if (runT >= 0) return;
+    runT = 0;
+    pedGate.sink?.();
+    lidWant = 0;
+    screenLines = ['> RUN MOOD'];
+    say('LOADING FROM TAPE...');
+    returnKey.position.y -= 0.05;
+    window.setTimeout(() => (returnKey.position.y += 0.05), 250);
+    sfx.thump();
+    sfx.whirr();
+  };
+  pedGate.start = startRun;
+  showReady();
+  heroToys.push({ obj: returnKey, hit: { kind: 'note', label: 'Press RETURN', lines: [] }, active: () => runT < 0, act: startRun });
+
+  // the board: on the back wall over the mirror; its last line, your records against everyone's
+  const rows = kit.purposeRows();
+  const board = kit.flapBoard(rows, [0, 4.45, APOTHEM_OUT - 0.12], { width: 3.0, hang: false });
+  const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
+  libraryCounts(items.map((i) => i.appId)).then((counts) => {
+    if (!counts.size) return;
+    crowd = counts;
+    let opened = 0;
+    let unopened = 0;
+    items.forEach((i) => {
+      const m = counts.get(i.appId)?.most;
+      if (m === 'opened') opened++;
+      else if (m === 'unopened') unopened++;
+    });
+    if (!opened && !unopened) return;
+    const n = items.length;
+    rows[2] = opened >= unopened ? (`MOST MEMBERS OPENED ${opened} OF ${n}`.length <= 28 ? `MOST MEMBERS OPENED ${opened} OF ${n}` : `MEMBERS OPENED ${opened} OF ${n}`) : `${unopened} OF ${n} UNOPENED BY MOST`;
+    if (board.seen) board.flapTo(rows);
+  });
+  let lastFlap = -1;
+  const tickFlaps = (r: number) => {
+    if (r >= 0 && lastFlap < 0) board.flapTo([WHY_ROOMS[ri].name, 'RUNNING. PLEASE STAND BY', `${items.length} RECORDS`]);
+    if (r >= REVEAL && lastFlap < REVEAL && given) board.flapTo([WHY_ROOMS[ri].name, rows[1], `OUT: ${shortT(given.title)}`]);
+    lastFlap = r;
+  };
+
+  // Bob's beat: round the front of the room in a wide collar, with a watering can
+  {
+    const prop = new THREE.Group();
+    add(new THREE.CylinderGeometry(0.14, 0.16, 0.26, 12), L(C.avocado), 0.32, 0.95, 0.05, 0, prop);
+    const spout = add(new THREE.CylinderGeometry(0.02, 0.03, 0.34, 6), L(C.avocado), 0.32, 1.0, 0.28, 0, prop);
+    spout.rotation.x = 1.0;
+    box(0.03, 0.18, 0.16, L(C.avocado), 0.32, 1.14, -0.02, 0, prop);
+    // the collar: two wide points
+    [-1, 1].forEach((s) => {
+      const c = box(0.14, 0.02, 0.12, L(0xfff3dc), s * 0.09, 1.5, 0.12, 0, prop);
+      c.rotation.set(0.5, s * 0.5, s * -0.3);
+    });
+    beats[ri] = {
+      path: ([[-3.2, 15.4], [0, 14.6], [3.4, 15.4], [5.4, 17.4], [5.0, 23.0], [-4.8, 23.1], [-5.6, 17.6]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
+      prop,
+      machine: toWorld(0, HZ),
+      run: () => runT,
+      greet: [
+        `The mood room. ${items.length} games waiting for the right evening. I water the plants till it comes.`,
+        'Press RETURN on the big computer. Or just sink into the pit for a bit. Both count.',
+        'The phone rings sometimes. Nobody knows who it is. I always pick up.',
+      ],
+    };
+  }
+
+  roomTicks.push({
+    room,
+    tick: (dt, t) => {
+      const d = Math.min(dt, 0.1);
+      clock = t;
+      const r = runT;
+      if (r >= 0) {
+        runT += d;
+        const now = runT;
+        if (r < 2.0 && now >= 2.0) sfx.spin();
+        if (r < 1.2 && now >= 1.2) say('OK.');
+        if (r < 2.4 && now >= 2.4) {
+          say('WHICH MOOD?');
+          sfx.printer(8);
+        }
+        // the light slides through every mood, faster and faster, then settles on the room's
+        if (now >= 3.5 && now < 7.0) {
+          const k = Math.floor(Math.pow((now - 3.5) / 3.5, 0.6) * 22);
+          if (k !== Math.floor(Math.pow((r - 3.5) / 3.5, 0.6) * 22) || r < 3.5) {
+            setMood(dialK + 1);
+            say(`${moodLabel(moodIds[dialK])}?`);
+            sfx.tick(1 + (k % 3) * 0.2);
+          }
+        }
+        if (r < 7.0 && now >= 7.0) {
+          setMood(Math.max(0, moodIds.indexOf(mood ?? 'story')));
+          tvMood = moodLabel(moodIds[dialK]);
+          screenLines = ['> RUN MOOD', `MOOD: ${tvMood}`, 'LOADING...'];
+          drawScreen(screenLines, true);
+          tvCh = 0;
+          drawTvNow(t);
+          sfx.ding();
+        }
+        if (r < 8.0 && now >= 8.0) {
+          lidWant = 1;
+          sfx.whirr();
+        }
+        if (r < REVEAL && now >= REVEAL) {
+          const others = items.filter((it) => it !== given);
+          given = given === undefined ? (pedestalPick(def.id, items, mood) ?? items[0]) : (others[Math.floor(rnd() * others.length)] ?? given);
+          if (given) {
+            pedGate.reveal?.(given);
+            say(given.title.replace(/[^\x20-\x7e]/g, '').toUpperCase().slice(0, 18));
+            say('OK. ENJOY.');
+          }
+          sfx.land();
+        }
+        if (now >= RUN) {
+          runT = -1;
+          everRun = true;
+        }
+      }
+      tickFlaps(r);
+      const run = runT >= 0;
+      // the reels spin while it runs (back and forth, as tape does); after the first time they never quite stop
+      reels.forEach((rl, i) => (rl.rotation.y += d * (run ? (i % 2 ? 6 : -4) * (Math.sin(t * 0.9) > -0.3 ? 1 : -1) : everRun ? 0.3 : 0)));
+      // the front panel's lights: a slow idle blink, chasing during a run
+      if (Math.floor(t * (run ? 12 : 2)) !== Math.floor((t - d) * (run ? 12 : 2)))
+        lights.forEach((m, i) => (m.material = lightMs[(i * 7 + Math.floor(t * (run ? 12 : 2)) * 5) % (run ? 3 : 7) === 0 ? i % 2 : 2]));
+      // the printer's paper: out and down to the floor during a run
+      const want = run ? Math.min(1.35, Math.max(0, runT - 2.4) * 0.35) + 0.05 : paper.scale.y;
+      paper.scale.y = Math.max(0.05, want);
+      paper.position.y = 1.05 - paper.scale.y / 2;
+      // the dial turns to its mood
+      dialAim = -Math.PI * 0.75 + (dialK / (moodIds.length - 1)) * Math.PI * 1.5;
+      dial.rotation.z += (-dialAim - dial.rotation.z) * Math.min(1, d * 8);
+      // the mirror ball: down and spinning for a run, sparkles on; back up after
+      const down = run && runT >= 2.0;
+      const by = ball.position.y + ((down ? BALL_DOWN : BALL_UP) - ball.position.y) * Math.min(1, d * 1.2);
+      placeBall(by);
+      ball.rotation.y += d * (down ? 1.4 : 0.15);
+      sparkM.opacity += ((down ? 0.85 : 0) - sparkM.opacity) * Math.min(1, d * 2);
+      sparks.visible = sparkM.opacity > 0.01;
+      // the coffee table's lids
+      lidOpen += (lidWant - lidOpen) * Math.min(1, d * 3);
+      lids.forEach((l, i) => (l.position.x = PCX + (i ? 1 : -1) * lidOpen * 0.32));
+      // the lava lamps: the wax rises and falls; faster after a tap and all through a run
+      lamps.forEach((l) => {
+        l.boost = Math.max(0, l.boost - d * 0.25);
+        const sp = 1 + l.boost * 3 + (run && runT > 0.8 ? 3 : 0);
+        l.blobs.forEach((b, i) => {
+          b.ph += d * b.sp * sp;
+          const u = Math.sin(b.ph) * 0.5 + 0.5;
+          b.m.position.y = l.y0 + u * l.h * (0.6 + 0.4 * (i % 2));
+          b.m.scale.set(1 + Math.sin(b.ph * 2.3) * 0.15, 1 + Math.cos(b.ph * 1.7) * 0.2, 1);
+        });
+      });
+      // the TV's static moves; the clock
+      if (tvCh % 4 === 1 && Math.floor(t * 12) !== Math.floor((t - d) * 12)) drawTvNow(t);
+      if (Math.floor(t / 20) !== Math.floor((t - d) / 20)) tickClock();
+      // the phone rings now and then while you're about
+      if (saidT >= 0) {
+        saidT += d;
+        if (saidT > 8) {
+          saidT = -1;
+          phoneHit.label = 'The phone';
+        }
+      }
+      if (t - hereT < 60) {
+        nextRing -= d;
+        if (nextRing <= 0 && ringT < 0) {
+          ringT = 0;
+          nextRing = 50 + rnd() * 40;
+          phoneHit.label = 'Pick up the phone';
+        }
+      }
+      if (ringT >= 0) {
+        ringT += d;
+        const on = ringT % 3 < 1.2;
+        phone.position.y = 0.74 + (on ? Math.abs(Math.sin(ringT * 40)) * 0.02 : 0);
+        if (on && Math.floor(ringT * 3) !== Math.floor((ringT - d) * 3)) sfx.ding();
+        if (ringT > 12) {
+          ringT = -1;
+          phone.position.y = 0.74;
+          phoneHit.label = 'The phone';
+        }
+      }
+      // the egg chair sways a little on its own
+      if (!ride.on) eggSwing.rotation.z = Math.sin(t * 0.8) * 0.015;
+    },
+  });
 }
