@@ -1,6 +1,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import { ratingFromRow, type SteamReviewSummary } from '@/lib/steam-rating';
 import { LIBRARY_SECTIONS } from '../lib/greatLibrary';
+import { capsuleUrlFor } from './inventory';
 
 /**
  * The Great Unplayed Library's catalogue: every game, in shelf order, saved by the database once a day
@@ -202,3 +203,41 @@ export async function loadLibrary(force?: 'sample'): Promise<{ source: LibrarySo
   const source = sampleLibrary();
   return { source, plan: await source.plan() };
 }
+
+/** The rest of a book's card, read straight from the games table (public, like the store's boxes): one game. */
+export interface LibDetails {
+  capsuleUrl: string | null;
+  headerUrl: string | null;
+  tags: string[];
+  /** Steam's list price today, in cents (0: free; null: not known). */
+  priceCents: number | null;
+  /** "2014-05-20", or null. */
+  released: string | null;
+}
+
+const detailsCache = new Map<number, Promise<LibDetails | null>>();
+
+/** A book's box art, tags and price. Made-up (sample) books have none. */
+export function libraryDetails(id: number): Promise<LibDetails | null> {
+  if (id <= 0) return Promise.resolve(null);
+  if (!detailsCache.has(id)) {
+    const ask = Promise.resolve(
+      supabase.from('games').select('library_capsule, header_image, tags, price_cents, release_date').eq('id', id).maybeSingle(),
+    ).then(({ data, error }) => {
+      if (error || !data) {
+        detailsCache.delete(id); // not cached: try again next time
+        return null;
+      }
+      return {
+        capsuleUrl: capsuleUrlFor(id, data.library_capsule),
+        headerUrl: data.header_image ?? null,
+        tags: (data.tags ?? []).filter(Boolean).slice(0, 4),
+        priceCents: data.price_cents,
+        released: data.release_date ? String(data.release_date).slice(0, 10) : null,
+      };
+    });
+    detailsCache.set(id, ask);
+  }
+  return detailsCache.get(id)!;
+}
+

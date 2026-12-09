@@ -4,9 +4,12 @@ import { SPEAKERS } from '../engine/speech';
 import { paperPrimary, paperSecondary } from './buttons';
 import { ratingView, TONE_COLOR } from '@/lib/steam-rating';
 import { steamStoreUrl } from '../data/wishlist';
-import type { LibBook, PickKind } from '../data/library';
+import { libraryDetails, type LibBook, type LibDetails, type PickKind } from '../data/library';
+import { CoverArt, RequirementsPanel } from './BoxBack';
+import { formatPrice } from '../data/useStoreSales';
+import { steamCoverUrl, steamHeaderUrl, type StoreItem } from '../data/inventory';
 import type { LibraryControls } from '../scene/greatLibrary';
-import { membersLine, pickUnowned, shelfMark } from '../lib/greatLibrary';
+import { membersLine, pickUnowned, sectionColor, shelfMark } from '../lib/greatLibrary';
 
 /**
  * The Great Unplayed Library's HUD, in the store's own look: SAM at the desk (her speech bubble with
@@ -259,17 +262,59 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
   </div>
 );
 
-/** A book off the shelf: like a wishlist box back. "Walk there" and "Fetch it" until you're standing at it. */
+/** A book's details as the store's boxes have them, for CoverArt (no playtime, no dust: it isn't yours). */
+const asItem = (book: LibBook, d: LibDetails | null): StoreItem => ({
+  key: `lib-${book.id}`,
+  appId: book.id,
+  title: book.name,
+  genre: book.section,
+  genres: [],
+  tags: d?.tags ?? [],
+  played: false,
+  playtimeMinutes: 0,
+  dust: 0,
+  dustScore: null,
+  hidden: false,
+  extra: false,
+  // made-up (sample) books: no art, the printed cover
+  coverUrl: book.id > 0 ? steamCoverUrl(book.id) : '',
+  capsuleUrl: d?.capsuleUrl ?? null,
+  headerUrl: book.id > 0 ? (d?.headerUrl ?? steamHeaderUrl(book.id)) : null,
+  releaseDate: null,
+  lastPlayed: null,
+  acquiredAt: null,
+  priceCents: d?.priceCents ?? null,
+  metacritic: null,
+});
+
+const longDate = (iso: string) => {
+  const t = new Date(`${iso}T12:00:00Z`);
+  return Number.isNaN(t.getTime()) ? iso.slice(0, 4) : t.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+};
+
+/**
+ * A book off the shelf: the back of the box, as the store's are (box art, Steam's rating, its tags, the
+ * release date, today's price, the minimum requirements), plus the library's own: where it's shelved and
+ * how many members have it. Nothing of yours but "In your library". "Walk there" and "Fetch it" until
+ * you're standing at it.
+ */
 export function LibraryCard({ lib, pos, here, onClose, onWalk, onFetch }: { lib: LibraryControls; pos: number; here: boolean; onClose: () => void; onWalk: () => void; onFetch: () => void }) {
   const [book, setBook] = useState<LibBook | null>(null);
+  const [details, setDetails] = useState<LibDetails | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let on = true;
     setBook(null);
+    setDetails(null);
     setFailed(false);
     lib
       .book(pos)
-      .then((b) => on && (b ? setBook(b) : setFailed(true)))
+      .then((b) => {
+        if (!on) return;
+        if (!b) return setFailed(true);
+        setBook(b);
+        void libraryDetails(b.id).then((d) => on && setDetails(d));
+      })
       .catch(() => on && setFailed(true));
     return () => {
       on = false;
@@ -278,50 +323,77 @@ export function LibraryCard({ lib, pos, here, onClose, onWalk, onFetch }: { lib:
   const sp = lib.spot(pos);
   const view = ratingView(book?.rating);
   const owned = book ? lib.owns(book.id) : false;
+  const color = parseInt(sectionColor(book?.section ?? sp?.section ?? 'Miscellany').slice(1), 16);
+  const released = details?.released ?? book?.released ?? null;
+  const price = details?.priceCents;
   return (
-    <div role="dialog" aria-label={book ? `${book.name}, from the library` : 'A book from the library'} className="pointer-events-auto flex w-[min(92vw,380px)] flex-col border-2 border-black bg-[#f6f3ea] p-3 text-[#1b1c22] shadow-[6px_6px_0_#000]">
-      <div className="flex items-start justify-between gap-2">
-        <h2 className="font-vt text-2xl uppercase leading-none">{book?.name ?? (failed ? 'Smudged card' : '…')}</h2>
-        <button onClick={onClose} aria-label="Put it back" className="-mr-1 -mt-1 px-1 font-mono text-sm hover:text-unplayed-red">
-          ✕
-        </button>
-      </div>
-      {book && (
-        <div className="mt-1 flex flex-wrap gap-1 font-mono text-[10px] uppercase">
-          {view && (
-            <span className="border border-black px-1" style={{ background: TONE_COLOR[view.tone] }} title={view.label}>
-              {view.short}
-            </span>
-          )}
-          <span className="border border-black bg-white px-1">{book.section}</span>
-          <span className={`border border-black px-1 ${owned ? 'bg-unplayed-mint' : 'bg-white'}`}>{owned ? 'In your library' : 'Not in your library'}</span>
-        </div>
+    <div
+      role="dialog"
+      aria-label={book ? `${book.name}, from the library` : 'A book from the library'}
+      className="pointer-events-auto flex w-[min(92vw,440px)] gap-4 border-2 border-black bg-[#f6f3ea] p-3 text-[#1b1c22] shadow-[6px_6px_0_#000]"
+    >
+      {book ? (
+        <CoverArt item={asItem(book, details)} color={color} className="h-[180px] w-[120px] shrink-0 border-2 border-black" />
+      ) : (
+        <div className="h-[180px] w-[120px] shrink-0 border-2 border-black" style={{ background: `#${color.toString(16).padStart(6, '0')}` }} />
       )}
-      <dl className="mt-2 space-y-0.5 font-mono text-xs">
-        {sp && <Row label="Shelf">{shelfMark(sp, false)}</Row>}
-        {book?.released && <Row label="Released">{book.released.slice(0, 4)}</Row>}
-        {book && <Row label="Members">{membersLine(book.members, book.mostlySealed)}</Row>}
-        {failed && <Row label="Card">Couldn't read it. Try again in a bit.</Row>}
-      </dl>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {!here && (
-          <button onClick={onWalk} className={paperPrimary}>
-            Walk there
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="font-vt text-2xl uppercase leading-none">{book?.name ?? (failed ? 'Smudged card' : '…')}</h2>
+          <button onClick={onClose} aria-label="Put it back" className="-mr-1 -mt-1 px-1 font-mono text-sm hover:text-unplayed-red">
+            ✕
           </button>
+        </div>
+        {book && (
+          <div className="mt-1 flex flex-wrap gap-1 font-mono text-[10px] uppercase">
+            <span className="border border-black px-1 text-white" style={{ background: sectionColor(book.section) }}>
+              {book.section}
+            </span>
+            {view && (
+              <span className="border border-black px-1" style={{ background: TONE_COLOR[view.tone] }} title={view.label}>
+                {view.short}
+              </span>
+            )}
+            <span className={`border border-black px-1 ${owned ? 'bg-unplayed-mint' : 'bg-white'}`}>{owned ? 'In your library' : 'Not in your library'}</span>
+          </div>
         )}
-        {!here && sp?.fetchable && (
-          <button onClick={onFetch} className={paperPrimary}>
-            Fetch it
+        {details && details.tags.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1 font-mono text-[10px]">
+            {details.tags.map((t) => (
+              <span key={t} className="border border-black/40 bg-white/70 px-1">
+                {t}
+              </span>
+            ))}
+          </div>
+        )}
+        <dl className="mt-2 space-y-0.5 font-mono text-xs">
+          {sp && <Row label="Shelf">{shelfMark(sp, false)}</Row>}
+          {released && <Row label="Released">{longDate(released)}</Row>}
+          {price != null && <Row label="Price today">{price ? formatPrice(price, 'USD') : 'Free'}</Row>}
+          {book && <Row label="Members">{membersLine(book.members, book.mostlySealed)}</Row>}
+          {failed && <Row label="Card">Couldn't read it. Try again in a bit.</Row>}
+        </dl>
+        {book && book.id > 0 && <RequirementsPanel appId={book.id} />}
+        <div className="mt-auto flex flex-wrap gap-2 pt-3">
+          {!here && (
+            <button onClick={onWalk} className={paperPrimary}>
+              Walk there
+            </button>
+          )}
+          {!here && sp?.fetchable && (
+            <button onClick={onFetch} className={paperPrimary}>
+              Fetch it
+            </button>
+          )}
+          {book && book.id > 0 && (
+            <a href={steamStoreUrl(book.id)} target="_blank" rel="noopener noreferrer" className={`${paperPrimary} !bg-[#9b8cff] hover:!bg-unplayed-mint`}>
+              Steam page
+            </a>
+          )}
+          <button onClick={onClose} className={paperSecondary}>
+            Put it back
           </button>
-        )}
-        {book && book.id > 0 && (
-          <a href={steamStoreUrl(book.id)} target="_blank" rel="noopener noreferrer" className={`${paperPrimary} !bg-[#9b8cff] hover:!bg-unplayed-mint`}>
-            Steam page
-          </a>
-        )}
-        <button onClick={onClose} className={paperSecondary}>
-          Put it back
-        </button>
+        </div>
       </div>
     </div>
   );

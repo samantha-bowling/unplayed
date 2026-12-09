@@ -99,7 +99,7 @@ export const steamHeaderUrl = (appId: number) =>
   `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/header.jpg`;
 
 /** games.library_capsule may hold a full URL or Steam's asset path ("<hash>/library_capsule.jpg"). */
-function capsuleUrlFor(appId: number, value: string | null | undefined): string | null {
+export function capsuleUrlFor(appId: number, value: string | null | undefined): string | null {
   if (!value) return null;
   if (value.startsWith('http')) return value;
   return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/${value.replace(/^\/+/, '')}`;
