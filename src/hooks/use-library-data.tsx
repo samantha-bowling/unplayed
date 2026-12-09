@@ -243,29 +243,6 @@ export function useLibraryData() {
     [data]
   );
 
-  // Mark game as played
-  const markAsPlayed = useMutation({
-    mutationFn: async ({ userGameId, playtime = 60 }: { userGameId: string; playtime?: number }) => {
-      const { data, error } = await supabase
-        .from('user_games')
-        .update({
-          playtime_minutes: playtime,
-          last_played_date: new Date().toISOString()
-        })
-        .eq('id', userGameId)
-        .eq('user_id', user?.id)
-        .select();
-
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: () => {
-      if (user) void invalidateLibraryViews(queryClient, user.id);
-      // Changes the saved numbers too (unplayed count, dust, library value).
-      if (user) void refreshSavedNumbers(queryClient, user.id);
-    }
-  });
-
   // Toggle game hidden status
   const toggleGameHidden = useMutation({
     mutationFn: async ({ userGameId, hidden }: { userGameId: string; hidden: boolean }) => {
@@ -384,7 +361,6 @@ export function useLibraryData() {
     viewMode,
     updateViewMode,
     // Actions
-    markAsPlayed,
     toggleGameHidden,
     saveGameNote,
     findGameById,

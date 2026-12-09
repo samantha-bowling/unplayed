@@ -31,7 +31,7 @@ import { SteamRatingLine } from '../SteamRatingStamp';
 
 /**
  * The Library on a phone (board PhoneLibrary): a compact header with search and SHOW / SORT / FILTER
- * menus, then one list of games; tap a row to open PLAY, STEAM PAGE, MARK PLAYED, NOTE and IGNORE.
+ * menus, then one list of games; tap a row to open TONIGHT, STEAM PAGE, NOTE and IGNORE.
  * Same filters and counts as the desktop shelves (src/lib/library-shelf.ts), plus ALSO (has a note,
  * ignored, not counted). The stats tabs are linked at the bottom (`/library?tab=…`).
  */
@@ -116,14 +116,10 @@ function GameDrawer({ item, row }: { item: StoreItem; row: UserGame | undefined 
       </div>
       <TonightButton
         item={item}
-        className="flex min-h-[44px] items-center justify-center border-[3px] border-black bg-unplayed-mint text-[13px] font-bold text-[#0B0C0B] shadow-[3px_3px_0_#000] aria-pressed:bg-unplayed-amber"
+        className="col-span-2 flex min-h-[44px] items-center justify-center border-[3px] border-black bg-unplayed-mint text-[13px] font-bold text-[#0B0C0B] shadow-[3px_3px_0_#000] aria-pressed:bg-unplayed-amber"
       />
-      {item.played ? (
-        <span className="flex min-h-[44px] items-center justify-center border-[3px] border-dashed border-[#2E352F] text-[13px] font-bold text-[#A8B2A8]">PLAYED</span>
-      ) : (
-        <button disabled={busy} onClick={() => run(() => actions.markAsPlayed(item.key), `Marked ${item.title} as played`, "Couldn't mark it played")} className={btn}>
-          MARK PLAYED
-        </button>
+      {item.played && (
+        <span className="col-span-2 flex min-h-[44px] items-center justify-center border-[3px] border-dashed border-[#2E352F] text-[13px] font-bold text-[#A8B2A8]">PLAYED</span>
       )}
       <button onClick={() => setNoteOpen((o) => !o)} aria-expanded={noteOpen} className={btn}>
         {row?.notes ? '✎ NOTE' : 'NOTE'}

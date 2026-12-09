@@ -27,7 +27,6 @@ interface GameCardProps {
   playtimeMinutes: number | null;
   isHidden: boolean | null;
   notes: string | null;
-  onMarkAsPlayed: () => void;
   onToggleHidden: () => void;
   onSaveNote: (note: string) => void;
 }
@@ -42,7 +41,6 @@ const GameCard: React.FC<GameCardProps> = ({
   playtimeMinutes,
   isHidden,
   notes,
-  onMarkAsPlayed,
   onToggleHidden,
   onSaveNote
 }) => {
