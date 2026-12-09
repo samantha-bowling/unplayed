@@ -15,6 +15,7 @@ import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
 import { envelopeBackTex, envelopeFrontTex, sheetFor, stampSheetTex, WORM_STAMP } from './mailroomArt';
+import { cakeSideTex, frostingDripsTex, PARTY_STRIPE_TILE, partyStripesTex, spongeTex } from './partyArt';
 import type { RoomKit, Slot } from './rooms/kit';
 import { buildLaundromat } from './rooms/laundromat';
 import { buildMailRoom } from './rooms/mailroom';
@@ -2113,7 +2114,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     free: [2.6, 2.3], // mail room: a giant letterbox, flap and all
     mood: [2.0, 3.0], // library doors, the tallest
     big: [2.4, 2.7], // barn door on a rail
-    friends: [1.1, 2.2], // padded club door, one leaf
+    friends: [1.6, 2.4], // a slice cut out of a layer cake (Sam)
     bin: [2.7, 2.3], // single-car garage door
   };
   /** Sam's models for the rooms, loaded once each and cloned (keyed by file and tint). */
@@ -2143,7 +2144,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     free: { wall: 0x58b4e0, wains: 0xffc93c, floor: ['#f6e7a8', '#ff7aa8'], floorKind: 'check', ceil: 0xf3e6ff, light: 0xfff6e0, frame: 0x9fb3bf, shelf: 0xdfe8ee, sign: ['#ffe14d', '#c0392b'], back: { wall: 0x5b6b72, floor: 0x3c4448, ceil: 0xcfd5d8 }, fog: 0x7aa8d0 },
     mood: { wall: 0x2f3a34, wains: 0x3a2a1c, floor: ['#3a3a42', '#2e2e35'], floorKind: 'planks', ceil: 0x2a2826, light: 0x9fffb0, frame: 0x8a6a40, shelf: 0xcfc4b0, sign: ['#2a1f12', '#e8d4a0'], back: { wall: 0x3d4a3a, floor: 0x55504a, ceil: 0xe0dcd0 }, fog: 0x1e2420 },
     big: { wall: 0x3e4a30, wains: 0x5a4428, floor: ['#6a5236', '#54412a'], floorKind: 'planks', ceil: 0x2a2620, light: 0xffb04a, frame: 0x9a7a4a, shelf: 0x8a6a3a, sign: ['#7a5a32', '#fff3d0'], back: { wall: 0x4a5a3a, floor: 0x5a4a38, ceil: 0x2a2620 }, fog: 0x24281c },
-    friends: { wall: 0x2a2040, wains: 0x1e1430, floor: ['#2a1a40', '#3a2458'], floorKind: 'confetti', ceil: 0x1a1428, light: 0xff7ae0, frame: 0x1e1430, shelf: 0x2a1e40, sign: ['#140c24', '#ff7ae0'], back: { wall: 0x3e3358, floor: 0x5a4466, ceil: 0x2a2438 }, fog: 0x1c1428 },
+    // Sam: a kids' birthday party. Sky party stripes, a pink wainscot, a confetti terrazzo floor, a pink ceiling.
+    friends: { wall: 0xbfe9ff, wains: 0xff7ac8, floor: ['#fff3d6', '#f3e6c4'], floorKind: 'confetti', ceil: 0xffe3f1, light: 0xfff4e6, frame: 0xff7ac8, shelf: 0xffffff, sign: ['#ff4fa3', '#fff7e6'], back: { wall: 0xffd9ec, floor: 0xfff3d6, ceil: 0xffe3f1 }, fog: 0xffd9ec },
     bin: { wall: 0xc8c0ae, wains: 0x8a8478, floor: ['#8e8c86', '#84827c'], floorKind: 'planks', ceil: 0x6a6660, light: 0xfff0c8, frame: 0xeeeeee, shelf: 0xffffff, sign: ['#c01818', '#ffffff'], back: { wall: 0xd8d6c8, floor: 0x8c8a80, ceil: 0xe8e6dc, floorKind: 'check' }, fog: 0x8a8a80 },
   };
   const MOOD_LIGHT: Record<string, number> = {
@@ -2212,10 +2214,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     if (m.floorKind === 'confetti')
       return repeatTex(
         canvasTexture(32, 32, (g) => {
+          // confetti terrazzo (the party room, Sam): cream flecked all over with the party's colours
           px(g, a, 0, 0, 32, 32);
-          for (let i = 0; i < 14; i++) px(g, WR_PAL[i % WR_PAL.length], (i * 13) % 32, (i * 7 + (i >> 2) * 5) % 32, 1, 1);
+          for (let i = 0; i < 70; i++) px(g, WR_PAL[i % WR_PAL.length], (i * 13 + (i >> 3) * 3) % 32, (i * 7 + (i >> 2) * 5) % 32, 1 + (i % 4 === 0 ? 1 : 0), 1);
         }),
-        0.35,
+        0.9,
       );
     return repeatTex(
       canvasTexture(16, 16, (g) => {
@@ -2320,7 +2323,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // the mail room's walls are one giant sheet of stamps (Sam: mural B); the room's blue shows through the perforations
     const stampSheet = def.id === 'free' ? stampSheetTex('#' + new THREE.Color(M.wall).getHexString()) : null;
     /** The room's wall paint for a w x h patch: plain, or the stamp sheet sized to it. */
-    const wallPaint = (w: number, h: number) => (stampSheet ? L(0xffffff, { map: sheetFor(stampSheet, w, h) }) : L(M.wall));
+    const stripes = def.id === 'friends' ? partyStripesTex() : null;
+    const wallPaint = (w: number, h: number) =>
+      stampSheet ? L(0xffffff, { map: sheetFor(stampSheet, w, h) }) : stripes ? L(0xffffff, { map: sheetFor(stripes, w, h, PARTY_STRIPE_TILE) }) : L(M.wall);
     const glow = (hex: number) => new THREE.MeshBasicMaterial({ color: fc(hex, f * 0.5), fog: false });
     /**
      * One of Sam's models in place of a code-built stand-in: sized to w x h x d (or to height h,
@@ -2944,12 +2949,40 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // the mail room's face is its own blue, so the letter door sits on it plain
     const shopM = L(def.id === 'free' ? M.wall : shopHex);
     // the front wall stays the room's plain paint (the mail room's stamps are on the side walls only, Sam)
-    const partFace = [wallM, wallM, wallM, wallM, wallM, shopM];
+    // the party room's front is a cake: where it's cut (the door's sides and head) it's sponge
+    const cutM = def.id === 'friends' ? L(0xffe7b0) : wallM;
+    const partFace = [cutM, cutM, cutM, cutM, wallM, shopM];
     [-1, 1].forEach((sd) => {
       box(sideW, WEDGE_H, 0.24, partFace, sd * (OPEN_W / 2 + sideW / 2), WEDGE_H / 2, SHOP_Z);
       block(sd * (OPEN_W / 2 + sideW / 2), SHOP_Z, sideW / 2, 0.14);
     });
     box(OPEN_W, WEDGE_H - OPEN_H, 0.24, partFace, 0, OPEN_H + (WEDGE_H - OPEN_H) / 2, SHOP_Z);
+    if (def.id === 'friends') {
+      // the party room's shop front is the side of a giant layer cake, and its door a slice cut out of it (Sam: the
+      // neighbours' doors are presents, so the front is different). Inside, the wall is sponge with sprinkles,
+      // frosting dripping over the top.
+      const face = new THREE.Shape();
+      face.moveTo(-wHalf, 0);
+      face.lineTo(-OPEN_W / 2, 0);
+      face.lineTo(-OPEN_W / 2, OPEN_H);
+      face.lineTo(OPEN_W / 2, OPEN_H);
+      face.lineTo(OPEN_W / 2, 0);
+      face.lineTo(wHalf, 0);
+      face.lineTo(wHalf, WEDGE_H);
+      face.lineTo(-wHalf, WEDGE_H);
+      face.closePath();
+      const faceGeo = new THREE.ShapeGeometry(face, 1);
+      const cake = cakeSideTex(2 * wHalf, WEDGE_H);
+      cake.repeat.set(1 / (2 * wHalf), 1 / WEDGE_H);
+      cake.offset.set(0.5, 0);
+      add(faceGeo, L(0xffffff, { map: cake }), 0, 0, SHOP_Z - 0.125, Math.PI);
+      const sponge = spongeTex();
+      sponge.repeat.set(1.2, 1.2);
+      add(faceGeo, L(0xffffff, { map: sponge }), 0, 0, SHOP_Z + 0.125, 0);
+      const drips = frostingDripsTex();
+      drips.repeat.set((2 * wHalf) / 1.2, 1);
+      add(planeGeo(2 * wHalf, 0.6), new THREE.MeshLambertMaterial({ map: drips, transparent: true, alphaTest: 0.5 }), 0, WEDGE_H - 0.3, SHOP_Z + 0.128, 0);
+    }
     // ---- the arch over the room's door, seen from the Rotunda through the grand doorway: each room fills it with
     // its own art (Sam picked B): the laundromat a giant porthole full of suds, the mail room a giant stamp; the
     // rooms still to come their colours and their banner's emblem for now
@@ -3065,6 +3098,32 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             g.arc(bx, by, 4 + rnd() * 8, 0, Math.PI * 2);
             g.stroke();
           }
+        } else if (def.id === 'friends') {
+          // the top of the cake, seen over the door: frosting along the bottom and three lit candles
+          px(g, '#ffd9ec', 0, 0, cw, ch);
+          g.fillStyle = '#ffffff';
+          g.fillRect(0, cy(yb + 0.35), cw, ch);
+          for (let x = 0; x < cw; x += 10) {
+            g.beginPath();
+            g.ellipse(x + 5, cy(yb + 0.35), 5, 6 + ((x * 7) % 9), 0, 0, Math.PI * 2);
+            g.fill();
+          }
+          for (let i = 0; i < 40; i++) px(g, ['#ff4fa3', '#ffd23f', '#4fc3ff', '#7ed957', '#a875ff'][i % 5], (i * 37) % cw, cy(yb + 0.3) + ((i * 13) % 10), 3, 1);
+          [-0.5, 0, 0.5].forEach((u, n) => {
+            const x = cx(u * (w - 0.5));
+            const top = cy(yb + 0.35 + (yt - yb - 0.35) * 0.62);
+            g.fillStyle = ['#4fc3ff', '#7ed957', '#a875ff'][n];
+            g.fillRect(x - 6, top, 12, cy(yb + 0.35) - top);
+            for (let y = top + 6; y < cy(yb + 0.35); y += 12) px(g, '#ffffff', x - 6, y, 12, 4);
+            g.fillStyle = '#ffb02e';
+            g.beginPath();
+            g.ellipse(x, top - 12, 6, 11, 0, 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = '#fff3a8';
+            g.beginPath();
+            g.ellipse(x, top - 9, 3, 6, 0, 0, Math.PI * 2);
+            g.fill();
+          });
         } else {
           // the rooms still to come: their colours, a gold rule round the arch, their banner's emblem
           const emblem: Record<string, string> = { mood: '☾', big: '★', friends: '♥', bin: '%' };
@@ -3254,17 +3313,19 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           window.setTimeout(() => sfx.knock(), 700);
         };
       } else if (def.id === 'friends') {
-        // a padded club door, one leaf, neon down its edge, a round window
-        word(['PARTY'], 'clear', '#ff4fd8', 1.4, 0.36, 40);
+        // the slice of cake that fills the cut: layers on both faces, frosting on top; it swings in like a door
         right = null;
         const lw = W2 * 2 - 0.02;
-        gBox(lw, SP - 0.02, 0.14, L(0x3a1e4a), lw / 2, SP / 2, 0, left);
-        const cols = Math.max(2, Math.round((lw - 0.3) / 0.3) + 1);
-        for (let a = 0; a < cols; a++) for (let b = 0; b < 6; b++) gBox(0.05, 0.05, 0.02, L(0x24122e), 0.15 + (a * (lw - 0.3)) / (cols - 1), 0.3 + b * 0.34, -0.08, left);
-        gBox(0.04, SP - 0.1, 0.04, bright(0xff4fd8), lw - 0.03, SP / 2, -0.07, left);
-        gBox(lw, 0.04, 0.04, bright(0x4cc9f0), lw / 2, SP - 0.05, -0.07, left);
-        gAdd(new THREE.CircleGeometry(0.16, 20), bright(0x4cc9f0), lw / 2, 1.6, -0.08, left, Math.PI);
-        sound = () => [0, 0.28, 0.56, 0.84].forEach((at) => window.setTimeout(() => sfx.thump(), at * 1000));
+        const slice = cakeSideTex(lw, SP - 0.02);
+        const layers = L(0xffffff, { map: slice });
+        const crumb = L(0xffe0a3);
+        gBox(lw, SP - 0.02, 0.22, [crumb, crumb, L(0xffffff), crumb, layers, layers], lw / 2, SP / 2, 0, left);
+        // three candles stuck in the top, flames and all
+        [0.25, 0.5, 0.75].forEach((k, n) => {
+          gBox(0.04, 0.22, 0.04, L([0x4fc3ff, 0x7ed957, 0xa875ff][n]), lw * k, SP + 0.1, 0, left);
+          gBox(0.05, 0.07, 0.05, bright(0xffb02e), lw * k, SP + 0.25, 0, left);
+        });
+        sound = () => sfx.land();
       } else if (def.id === 'big') {
         // a barn door on a rail, rolling aside on the room's side
         word(['TRAILHEAD ->'], '#7a5a32', '#fff3d0', 1.5, 0.28, 22);
@@ -3389,32 +3450,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         break;
       }
       case 'friends': {
-        couch(0, 24.2, 0x3a6ea5, 3.4);
-        screen(
-          0,
-          1.5,
-          26.95,
-          1.9,
-          1.05,
-          canvasTexture(64, 36, (g, w, h) => {
-            px(g, '#101020', 0, 0, w, h);
-            ['#3cff8a', '#222233', '#222233', '#222233'].forEach((c, i) => px(g, c, (i % 2) * 33 + 1, Math.floor(i / 2) * 18 + 1, 30, 16));
-            g.fillStyle = '#9aa0b0';
-            g.font = '6px monospace';
-            ['', 'PRESS START', 'PRESS START', 'PRESS START'].forEach((t, i) => g.fillText(t, (i % 2) * 33 + 3, Math.floor(i / 2) * 18 + 11));
-          }),
-        );
-        box(1.8, 0.6, 0.5, L(0x222228), 0, 0.3, 26.7);
-        block(0, 26.7, 0.9, 0.25);
-        [-1.2, -0.4, 0.4, 1.2].forEach((x, i) => box(0.18, 0.05, 0.1, L([0x222222, 0xffffff, 0xd63031, 0x0984e3][i]), x, 0.5, 23.95));
-        box(1.4, 0.4, 0.7, L(0x3a2a22), 0, 0.2, 22.8);
-        block(0, 22.8, 0.7, 0.35);
-        box(0.5, 0.05, 0.5, L(0xd9a066), -0.3, 0.43, 22.8, 0.2);
-        box(0.14, 0.02, 0.26, glow(0x9fd8ff), 0.45, 0.42, 22.7, 0.3);
-        add(planeGeo(0.8, 0.16), new THREE.MeshBasicMaterial({ map: signTex(['anyone on tonight?'], '#0b1b2b', '#cfe8ff', 128, 24, 11), fog: false }), 0.45, 1.05, 22.6, Math.PI);
-        pile(2.0, 23.4, items.slice(1), 6, 0.2);
-        sceneLight(0, 24.5, 0xff9fe0, 3.0);
-        ped = B(-3.0, 22.0);
+        // the party (kids' table, cake, ball pit, bounce castle, present walls) is built in rooms/friendsRoom.ts;
+        // the piñata will hang over the pedestal
+        sceneLight(0, 24.0, 0xfff4e6, 3.0);
+        ped = B(0, 20.6);
         break;
       }
       case 'mood': {
