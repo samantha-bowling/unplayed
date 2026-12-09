@@ -10,6 +10,7 @@ import type { Phase } from './engine/timeOfDay';
 import { buildExterior, type ExteriorStage } from './scene/exterior';
 import { buildInterior, type EggId, type InteriorHit, type InteriorStage, type ViewName } from './scene/interior';
 import { BACK_STOPS, type BackArea } from './scene/backroom';
+import { preloadClerk } from './scene/clerkRig';
 import { checkout } from './lib/checkout';
 import { hiddenGems } from './lib/picker';
 import { useLeaderboardData } from '@/hooks/use-leaderboard-data';
@@ -1239,6 +1240,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         {panel === 'galaxy' && (
           <GalaxyView
             inventory={inventory}
+            skyKey={visit ? `visit:${visit.name.trim().toLowerCase()}` : isDemo ? 'demo' : `own:${user?.id ?? ''}`}
             onClose={() => setPanel('none')}
             onPick={(item) => {
               setPanel('none');
@@ -1458,7 +1460,7 @@ function GameCanvas({
   visitorMine,
   onPickForThem,
 }: {
-  /** A visit: THIS LOCATION on the pillar outside, and what clicking it does. */
+  /** A visit: their name in the right-hand window outside, and what clicking it does. */
   placard?: { name: string; number: string | null; since: string | null };
   onPlacard?: () => void;
   /** A visit: whether their Backlog rooms are open (the interior's visitor signs). */
@@ -1579,13 +1581,18 @@ function GameCanvas({
     if (!canvas) return;
     const r = new PixelRenderer(canvas);
     rendererRef.current = r;
+    let preloadTimer = 0;
     if (!startInside) {
       const ext = buildExterior({ phase, onEntered: () => setFade(true), placard });
       exteriorRef.current = ext;
       r.setStage(ext);
+      // SAM's model is the biggest thing inside: start it while you're still on the sidewalk, once the
+      // storefront has had a moment to load its own
+      preloadTimer = window.setTimeout(() => preloadClerk(), 1500);
     }
     r.start();
     return () => {
+      window.clearTimeout(preloadTimer);
       apiRef.current = null;
       exteriorRef.current = null;
       r.dispose();
@@ -2059,7 +2066,7 @@ function GameCanvas({
               {ready ? '▶ Go inside' : 'Stocking shelves…'}
             </button>
             {visitName && (
-              <p className="border-2 border-black bg-[#1b1c22] px-2 py-0.5 text-center font-mono text-[11px] uppercase text-[#f6f3ea]">{possessive(visitName)} store · their card's on the pillar by the door · nothing you do in here changes it</p>
+              <p className="border-2 border-black bg-[#1b1c22] px-2 py-0.5 text-center font-mono text-[11px] uppercase text-[#f6f3ea]">{possessive(visitName)} store · click their name in the window for their card · nothing you do in here changes it</p>
             )}
             </>
           ) : (
