@@ -3297,7 +3297,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         add(ragged(WX, WY + 0.8, 1.15, 0.95, 26, 0.14), L(0xfff0d8), 0, 0, WZ + 0.004);
         add(ragged(WX, WY + 0.8, 1.0, 0.82, 22, 0.1), L(0x2a1e14), 0, 0, WZ + 0.008);
         const stand = box(1.6, 1.4, 0.6, L(0xff7ac8), WX, WY + 0.7, WZ + 0.32, 0);
-        dress('mailworm', room, [1.79, 1.6, 0.67], [WX, WY, WZ + 0.34], 0, [stand], { uniform: true });
+        // pushed into the wall and its foot tipped back so it sits flush, bursting out rather than hanging off it
+        // (Sam: its bottom was floating; clipping into the wall is fine)
+        dress('mailworm', room, [1.79, 1.6, 0.67], [WX, WY, WZ + 0.14], 0, [stand], { uniform: true, onModel: (w) => (w.rotation.x = 0.14) });
         // the front wall's mural (Sam: C, postmark swoosh), one canvas over the whole wall with the door cut out
         const fw = halfAt(SHOP_Z) * 2;
         const T = 0.16;
