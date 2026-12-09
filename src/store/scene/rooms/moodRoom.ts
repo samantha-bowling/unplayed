@@ -52,7 +52,7 @@ const smooth = (k: number) => {
  * and the mirror ball (from the party) over the pit. The way in (a beaded curtain) is in backlog.ts's shop front.
  */
 export function buildMoodRoom(kit: RoomKit) {
-  const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, alongWall, beats, block, box, def, gameBox, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, pool, ri, rnd, room, roomTicks, toWorld } = kit;
+  const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, alongWall, beats, block, box, def, dress, gameBox, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, pool, ri, rnd, room, roomTicks, toWorld } = kit;
   const [PCX, PCZ, PRX, PRZ] = MOOD_PIT;
   const PF = MOOD_PIT_FLOOR;
   const RH = MOOD_RAISE_H;
@@ -422,7 +422,8 @@ export function buildMoodRoom(kit: RoomKit) {
     ballCord.position.y = (WEDGE_H + y + 0.42) / 2;
   };
   placeBall(BALL_UP);
-  void ballMesh;
+  // Sam's mirror ball model, the sphere standing in till it loads
+  dress('discoball', ball, [0.9, 0.9, 0.9], [0, -0.45, 0], 0, [ballMesh], { uniform: true, tint: 0xffffff });
 
   // ---- giant lava lamps down the other wall: tap one and its wax lets go and its colour shifts
   const LAVA: Array<[number, number]> = [
@@ -763,21 +764,24 @@ export function buildMoodRoom(kit: RoomKit) {
   }
 
   // ---- plants everywhere: big ones in pots in the corners, ferns and pothos in macramé at every height
-  const pot = (x: number, z: number, y: number, s: number, hex: number) => {
-    add(new THREE.CylinderGeometry(0.28 * s, 0.22 * s, 0.5 * s, 12), L(hex), x, y + 0.25 * s, z);
+  // big plants in pots: Sam's monstera and ficus models, a code-built pot plant standing in till they load
+  const pot = (x: number, z: number, y: number, s: number, hex: number, model: 'monstera' | 'ficus') => {
+    const stand: THREE.Object3D[] = [add(new THREE.CylinderGeometry(0.28 * s, 0.22 * s, 0.5 * s, 12), L(hex), x, y + 0.25 * s, z)];
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * Math.PI * 2;
       const leaf = add(new THREE.SphereGeometry(0.28 * s, 8, 6), L(k % 2 ? C.leaf : C.leafLight), x + Math.cos(a) * 0.22 * s, y + (0.9 + (k % 3) * 0.35) * s, z + Math.sin(a) * 0.22 * s);
       leaf.scale.set(0.8, 1.3, 0.5);
       leaf.rotation.y = a;
+      stand.push(leaf);
     }
-    add(new THREE.CylinderGeometry(0.03 * s, 0.04 * s, 0.9 * s, 6), L(0x5a3a1a), x, y + 0.85 * s, z);
+    stand.push(add(new THREE.CylinderGeometry(0.03 * s, 0.04 * s, 0.9 * s, 6), L(0x5a3a1a), x, y + 0.85 * s, z));
+    dress(model, room, [0.9 * s, 1.5 * s, 0.9 * s], [x, y, z], rnd() * Math.PI * 2, stand, { uniform: true, tint: 0xffffff });
     block(x, z, 0.3 * s, 0.3 * s);
   };
-  pot(halfAt(26.6) - 0.7, 26.6, RH, 1.6, C.orange);
-  pot(-(halfAt(26.6) - 0.7), 26.6, RH, 1.5, C.cream);
-  pot(4.7, SHOP_Z + 0.6, 0, 1.3, C.orange);
-  pot(-(halfAt(23.2) - 0.8), 23.2, 0, 1.2, C.mustard);
+  pot(halfAt(26.6) - 0.7, 26.6, RH, 1.6, C.orange, 'monstera');
+  pot(-(halfAt(26.6) - 0.7), 26.6, RH, 1.5, C.cream, 'ficus');
+  pot(4.7, SHOP_Z + 0.6, 0, 1.3, C.orange, 'ficus');
+  pot(-(halfAt(23.2) - 0.8), 23.2, 0, 1.2, C.mustard, 'monstera');
   const macrame = (x: number, z: number, drop: number) => {
     box(0.012, drop, 0.012, L(C.cream), x, WEDGE_H - drop / 2, z);
     const y = WEDGE_H - drop;
