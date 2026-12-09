@@ -147,19 +147,32 @@ const ARTS: Array<{ bg: string; value: string; art: Art }> = [
     },
   },
   {
-    // a game pad
+    // a keyboard and mouse (it's a PC library, Sam: no game pads)
     bg: '#ffb3c8',
     value: '50¢',
     art: (g, x, y, w, h) => {
-      const cx = x + w / 2;
-      const cy = y + h * 0.5;
-      circle(g, '#4a3a66', cx - w * 0.2, cy + 4, w * 0.16);
-      circle(g, '#4a3a66', cx + w * 0.2, cy + 4, w * 0.16);
-      px(g, '#4a3a66', cx - w * 0.24, cy - w * 0.12, w * 0.48, w * 0.24);
-      px(g, '#ffffff', cx - w * 0.27, cy - 1, 11, 3);
-      px(g, '#ffffff', cx - w * 0.27 + 4, cy - 5, 3, 11);
-      circle(g, '#ffd23f', cx + w * 0.18, cy - 2, 3);
-      circle(g, '#7af0d8', cx + w * 0.26, cy + 3, 3);
+      const kx = x + w * 0.08;
+      const ky = y + h * 0.5;
+      const kw = w * 0.58;
+      const kh = h * 0.3;
+      px(g, '#4a3a66', kx, ky, kw, kh);
+      for (let r = 0; r < 3; r++)
+        for (let c = 0; c < 6; c++) px(g, '#f6f2e8', kx + 3 + c * ((kw - 4) / 6), ky + 3 + r * ((kh - 4) / 3), (kw - 4) / 6 - 2, (kh - 4) / 3 - 2);
+      px(g, '#f6f2e8', kx + kw * 0.25, ky + kh - 6, kw * 0.5, 3);
+      // the mouse, on its cord
+      const mx = x + w * 0.8;
+      const my = y + h * 0.62;
+      g.fillStyle = '#4a3a66';
+      g.beginPath();
+      g.ellipse(mx, my, w * 0.09, h * 0.13, 0, 0, Math.PI * 2);
+      g.fill();
+      px(g, '#f6f2e8', mx - 1, my - h * 0.11, 2, h * 0.08);
+      g.strokeStyle = '#4a3a66';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(mx, my - h * 0.13);
+      g.quadraticCurveTo(mx, y + h * 0.25, kx + kw * 0.7, ky);
+      g.stroke();
     },
   },
 ];
@@ -426,4 +439,47 @@ export function postmarkWallTex(w: number, h: number, wx: number, wy: number, do
       px(g, INK, X(x), Y(y), 4, 4);
     }
   });
+}
+
+/**
+ * A neon sign's face: the text as a glowing tube (wide soft glow, the tube, a hot core) on a clear canvas,
+ * redrawn once its web font has loaded. Lay it on an additive plane.
+ */
+export function neonTex(text: string, family: string, colours: { glow: string; tube: string; core: string }, cw: number, ch: number, weight = 'bold'): THREE.CanvasTexture {
+  const font = (px: number) => `${weight} ${px}px ${family}`;
+  const draw = (g: CanvasRenderingContext2D, w: number, h: number) => {
+    g.clearRect(0, 0, w, h);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    let size = Math.round(h * 0.8);
+    g.font = font(size);
+    while (g.measureText(text).width > w - w * 0.06 && size > 20) g.font = font((size -= 4));
+    g.lineJoin = 'round';
+    const k = h / 216;
+    g.shadowColor = colours.glow;
+    g.shadowBlur = 30 * k;
+    g.strokeStyle = colours.glow;
+    g.lineWidth = 18 * k;
+    g.strokeText(text, w / 2, h / 2 + 4 * k);
+    g.shadowBlur = 10 * k;
+    g.lineWidth = 9 * k;
+    g.strokeStyle = colours.tube;
+    g.strokeText(text, w / 2, h / 2 + 4 * k);
+    g.shadowBlur = 0;
+    g.lineWidth = 3.5 * k;
+    g.strokeStyle = colours.core;
+    g.strokeText(text, w / 2, h / 2 + 4 * k);
+  };
+  const t = canvasTexture(cw, ch, draw);
+  t.minFilter = THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  document.fonts
+    ?.load(font(100))
+    .then(() => {
+      const c = t.image as HTMLCanvasElement;
+      draw(c.getContext('2d')!, c.width, c.height);
+      t.needsUpdate = true;
+    })
+    .catch(() => {});
+  return t;
 }
