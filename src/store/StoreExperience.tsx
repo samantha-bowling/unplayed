@@ -1382,9 +1382,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
       <AuthModal open={signInOpen} onOpenChange={setSignInOpen} />
 
-      {/* SAM */}
-      <div className="pointer-events-none fixed bottom-32 left-3 sm:bottom-16 sm:left-6">
-        {panel === 'libtalk' && api.current?.library() ? (
+      {/* SAM, Bob and Madame talk top left, under ◀ Leave, clear of the jump bar and the controls along the bottom;
+          the telescope's star chart and the pizza chart sit there, so with those open the bubble keeps to the bottom left.
+          The library's conversation stays bottom left. */}
+      {panel === 'libtalk' && api.current?.library() ? (
+        <div className="pointer-events-none fixed bottom-32 left-3 sm:bottom-16 sm:left-6">
           <LibraryTalk
             lib={api.current.library()!}
             onClose={() => {
@@ -1398,10 +1400,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             }}
             onDirectory={() => setPanel('libdir')}
           />
-        ) : (
+        </div>
+      ) : (
+        <div className={`pointer-events-none fixed left-3 ${panel === 'galaxy' || panel === 'pizza' ? 'bottom-32 sm:bottom-16 sm:left-6' : 'top-24 sm:top-16'}`}>
           <SpeechBubble lines={speech.lines} nonce={speech.nonce} who={speech.who} />
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
