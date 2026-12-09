@@ -7,6 +7,7 @@ import type { Toy, ToyHit } from './backlogToys';
 import { loadLibrary, type LibBook, type LibraryPlan, type LibrarySource, type PickKind } from '../data/library';
 import { libraryNow } from '../lib/librarySky';
 import { BEAM_UNDERSIDE, buildLibraryCeiling, type Ceiling } from './libraryCeiling';
+import { woodGrain } from './woodGrain';
 import { sectionColor, sectionShort, shelfHash, shelfMark, whereSaid, type ShelfKind, type ShelfLevel } from '../lib/greatLibrary';
 
 /**
@@ -321,15 +322,16 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   let source: LibrarySource | null = null;
 
   // the room's materials
-  const woodM = lam('#5a3820');
-  const darkM = lam('#3b2416');
-  const wallM = lam('#2c1d13');
-  const shelfM = lam('#4e2f1a');
-  const plinthM = lam('#2b2622');
+  // the drawn woodwork gets grain, run along each board, and a little shadow at the floor (woodGrain.ts)
+  const woodM = woodGrain(lam('#5e3b22'), { k: 0.55 });
+  const darkM = woodGrain(lam('#3d2617'), { k: 0.45 });
+  const wallM = woodGrain(lam('#2c1d13'), { k: 0.25 });
+  const shelfM = woodGrain(lam('#4e2f1a'), { k: 0.4, floor: 0 });
+  const trimM = woodGrain(lam('#74492a'), { k: 0.45 }); // raised panels and mouldings: a shade lighter, so they read
   const gold = lam('#c9a24a', { emissive: new THREE.Color('#2a1e08') });
   const marble = lam('#ece7dc', { emissive: new THREE.Color('#1d1a16') });
   const marbleWall = lam('#e8e2d6');
-  disposables.push(woodM, darkM, wallM, shelfM, plinthM, gold, marble, marbleWall);
+  disposables.push(woodM, darkM, wallM, shelfM, trimM, gold, marble, marbleWall);
   const box = (p: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material | THREE.Material[], x: number, y: number, z: number) => {
     const b = new THREE.Mesh(BOX, m);
     b.scale.set(w, h, d);
@@ -509,6 +511,33 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   // the posts and the gold band stand proud of the wall on both sides (flush faces flickered against it)
   box(group, ARCH_HALF * 2 + 0.4, 0.3, 0.56, gold, 0, 7, FRONT_Z);
   [-1, 1].forEach((s) => box(group, 0.45, 7, 0.56, woodM, s * ARCH_HALF, 3.5, FRONT_Z));
+  {
+    // a round arch in the square opening: oak spandrels under the gold band, a gilt archivolt both sides
+    const w = ARCH_HALF - 0.225;
+    const cy = 4.45;
+    const top = 6.85;
+    const sp = new THREE.Shape();
+    sp.moveTo(-w, cy);
+    sp.lineTo(-w, top);
+    sp.lineTo(w, top);
+    sp.lineTo(w, cy);
+    sp.absarc(0, cy, w, 0, Math.PI, false);
+    const spGeo = new THREE.ExtrudeGeometry(sp, { depth: 0.3, bevelEnabled: false, curveSegments: 20 });
+    const spM = woodGrain(lam('#5e3b22'), { k: 0.5, floor: 0 });
+    disposables.push(spGeo, spM);
+    const spandrel = new THREE.Mesh(spGeo, spM);
+    spandrel.position.set(0, 0, FRONT_Z - 0.15);
+    group.add(spandrel);
+    const archGeo = new THREE.TorusGeometry(w - 0.02, 0.06, 4, 24, Math.PI);
+    disposables.push(archGeo);
+    [FRONT_Z - 0.17, FRONT_Z + 0.17].forEach((z) => {
+      const a = new THREE.Mesh(archGeo, gold);
+      a.position.set(0, cy, z);
+      group.add(a);
+    });
+    // a keystone
+    box(group, 0.36, 0.5, 0.4, trimM, 0, cy + w - 0.05, FRONT_Z);
+  }
   // until the shelves are laid out: a dark curtain in the arch
   const curtain = box(group, ARCH_HALF * 2, 7, 0.05, lam('#3a0f14'), 0, 3.5, FRONT_Z - 0.2);
 
@@ -749,16 +778,37 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     ]);
     // the balustrade opens where each top tread meets the gallery: from the pole forward
     const gaps = STAIRS.filter((st) => st.s > 0).map((st) => [st.z - 0.05, st.z + 1.32] as [number, number]);
+    const balusters: Array<[number, number]> = [];
+    const joists: Array<[number, number, number, number]> = []; // x, z, length across x, length along z
+    /** The handrail: polished oak on a gilt bead (along z, or along x across the back). */
+    const rail = (x: number, z: number, len: number, alongX: boolean) => {
+      box(hall, alongX ? len : 0.16, 0.08, alongX ? 0.16 : len, woodM, x, GAL + 1.06, z);
+      box(hall, alongX ? len : 0.06, 0.03, alongX ? 0.06 : len, gold, x, GAL + 1.005, z);
+    };
+    /** A base and two gilt rings for a gallery column. */
+    const colTrim = (x: number, z: number) => {
+      box(hall, 0.5, 0.3, 0.5, darkM, x, 0.15, z);
+      [0.36, GAL - 0.34].forEach((y, k) => {
+        const r = new THREE.Mesh(k ? ringTop : ringBase, gold);
+        r.rotation.x = Math.PI / 2;
+        r.position.set(x, y, z);
+        hall.add(r);
+      });
+    };
     [-1, 1].forEach((s) => {
       const gw = 6.8 - GE;
       box(hall, gw, 0.2, L - 0.4, onTop(parquet(gw, L - 0.4)), s * (GE + gw / 2), GAL, (0.3 + END + 0.3) / 2);
       box(hall, 0.14, 0.3, L - GB, woodM, s * (GE + 0.02), GAL - 0.05, (0.3 + END + GB) / 2);
+      // a gilt bead along the gallery's edge, under its fascia
+      box(hall, 0.18, 0.04, L - GB, gold, s * (GE + 0.02), GAL - 0.21, (0.3 + END + GB) / 2);
       let z0 = 0.3;
       for (const [a, b] of gaps.concat([[END + GB - 9, END + GB]]).sort((p2, q) => q[1] - p2[1])) {
-        if (z0 > b) box(hall, 0.1, 0.1, z0 - b, gold, s * (GE + 0.02), GAL + 1.05, (z0 + b) / 2);
+        if (z0 > b) rail(s * (GE + 0.02), (z0 + b) / 2, z0 - b, false);
         z0 = a;
       }
-      for (let z = -0.3; z > END + GB + 0.1; z -= 0.42) if (!gaps.some(([a, b]) => z > a && z < b)) box(hall, 0.06, 0.9, 0.06, woodM, s * (GE + 0.02), GAL + 0.55, z);
+      for (let z = -0.3; z > END + GB + 0.1; z -= 0.42) if (!gaps.some(([a, b]) => z > a && z < b)) balusters.push([s * (GE + 0.02), z]);
+      // joists under the gallery, every 0.8 m (not where a stair comes up)
+      for (let z = 0.1; z > END + 0.5; z -= 0.8) if (!STAIRS.some((st) => Math.abs(st.z - z) < 1.5)) joists.push([s * (GE + (6.8 - GE) / 2), z, 6.8 - GE - 0.1, 0.12]);
       // a newel post at each end of an opening, so the rail stops on something; the pole end sits just
       // clear of the stair's own pole
       gaps.forEach(([a, b]) =>
@@ -778,19 +828,32 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
           c.position.set(s * (GE + 0.1), (GAL - 0.1) / 2, z);
           hall.add(c);
           box(hall, 0.5, 0.16, 0.5, gold, s * (GE + 0.1), GAL - 0.18, z);
+          colTrim(s * (GE + 0.1), z);
           posts.push([s * (GE + 0.1), z, 0.24]);
         }
     });
     box(hall, 13.2, 0.2, GB - 0.3, onTop(parquet(13.2, GB - 0.3)), 0, GAL, END + 0.3 + (GB - 0.3) / 2);
     box(hall, GE * 2, 0.3, 0.14, woodM, 0, GAL - 0.05, END + GB);
-    box(hall, GE * 2, 0.1, 0.1, gold, 0, GAL + 1.05, END + GB);
-    for (let x = -(GE - 0.2); x < GE - 0.1; x += 0.42) box(hall, 0.06, 0.9, 0.06, woodM, x, GAL + 0.55, END + GB);
+    box(hall, GE * 2, 0.04, 0.18, gold, 0, GAL - 0.21, END + GB);
+    rail(0, END + GB, GE * 2, true);
+    for (let x = -(GE - 0.2); x < GE - 0.1; x += 0.42) balusters.push([x, END + GB]);
+    for (let x = -(GE - 0.5); x < GE; x += 0.8) joists.push([x, END + 0.3 + (GB - 0.3) / 2, 0.12, GB - 0.4]);
     [-1, 1].forEach((s) => {
       const c = new THREE.Mesh(colGeo, woodM);
       c.position.set(s * (GE + 0.1), (GAL - 0.1) / 2, END + GB);
       hall.add(c);
+      colTrim(s * (GE + 0.1), END + GB);
       posts.push([s * (GE + 0.1), END + GB, 0.24]);
     });
+    {
+      // turned balusters, all in one draw
+      const im = new THREE.InstancedMesh(balGeo, woodM, balusters.length);
+      balusters.forEach(([x, z], i) => im.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, GAL + 0.1, z)));
+      hall.add(im);
+      const jm = new THREE.InstancedMesh(BOX, darkM, joists.length);
+      joists.forEach(([x, z, w, d], i) => jm.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, GAL - 0.19, z).multiply(new THREE.Matrix4().makeScale(w, 0.16, d))));
+      hall.add(jm);
+    }
     STAIRS.forEach((st) => {
       // a stand-in spiral until Sam's stair lands
       const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, GTOP, 6), woodM);
@@ -913,9 +976,25 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       box(g, 0.1, c.h, d + 0.04, woodM, -c.len / 2, c.h / 2, 0);
       box(g, 0.1, c.h, d + 0.04, woodM, c.len / 2, c.h / 2, 0);
       for (let r = 0; r <= c.rows; r++) box(g, c.len, 0.035, d, r === 0 || r === c.rows ? woodM : shelfM, 0, r * rh, 0);
+      // a plinth down to the floor it stands on (the floor, or the gallery's), so no case floats
+      const under = c.y > 2 ? c.y - (GAL + 0.1) : c.y;
+      if (under > 0.005) box(g, c.len + 0.2, under + 0.01, d + 0.04, darkM, 0, -under / 2, 0.02);
+      if (c.two)
+        ([-1, 1] as const).forEach((e) => {
+          // the stack's ends: a raised panel each side of the press mark, and a toe at the floor
+          const x = e * (c.len / 2 + 0.065);
+          box(g, 0.03, 0.07, d - 0.06, trimM, x, c.h - 0.2, 0);
+          box(g, 0.03, 0.07, d - 0.06, trimM, x, 0.3, 0);
+          box(g, 0.03, 0.07, d - 0.06, trimM, x, c.h * 0.5 - 0.35, 0);
+          [-1, 1].forEach((sz) => box(g, 0.03, c.h - 0.43, 0.07, trimM, x, (c.h - 0.2 + 0.3) / 2, (sz * (d - 0.06)) / 2 - (sz * 0.035)));
+          box(g, 0.16, 0.16, d + 0.1, darkM, e * (c.len / 2 + 0.03), 0.08, 0);
+        });
       if (c.crown) {
+        // a moulded crown: oak, a gilt band round its edge (not across the top: seen from the gallery, a
+        // gold lid read as a yellow slab), a dark oak cap
         box(g, c.len + 0.2, 0.22, d + 0.16, woodM, 0, c.h + 0.11, 0);
-        box(g, c.len + 0.22, 0.05, d + 0.18, gold, 0, c.h + 0.24, 0);
+        box(g, c.len + 0.24, 0.045, d + 0.2, gold, 0, c.h + 0.2, 0);
+        box(g, c.len + 0.3, 0.05, d + 0.26, darkM, 0, c.h + 0.245, 0);
       }
       runs.push({ g, len: c.len, rows: c.rows, rh, two: !!c.two, d, bay: c.bay, ord: c.ord, side: c.side, level: c.y > 2 ? 'gallery' : 'floor', kind: c.kind, x: c.x, z: c.z, first: -1, last: -1, slots: [] });
     };
@@ -924,6 +1003,15 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     const sconces: Put[] = [];
     const pilaster = (s: -1 | 1, z: number) => {
       box(hall, 0.34, 9.5, 0.3, woodM, s * 6.68, 4.75, z);
+      box(hall, 0.42, 0.45, 0.38, darkM, s * 6.68, 0.225, z);
+      box(hall, 0.4, 0.08, 0.36, trimM, s * 6.68, 9.33, z);
+      // two flutes up each storey's face
+      [-1, 1].forEach((f) =>
+        [
+          [0.6, 4.35],
+          [5.0, 9.2],
+        ].forEach(([y0, y1]) => box(hall, 0.02, y1 - y0, 0.03, darkM, s * 6.505, (y0 + y1) / 2, z + f * 0.07)),
+      );
       box(hall, 0.4, 0.14, 0.36, gold, s * 6.68, 9.45, z);
       box(hall, 0.4, 0.1, 0.36, gold, s * 6.68, 4.55, z);
       [2.7, GAL + 2.5].forEach((y) => sconces.push({ h: 0.5, x: s * 6.42, y, z, ry: (-s * Math.PI) / 2 }));
@@ -1079,8 +1167,17 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       hall.add(g);
       // a plinth a little under waist height, so the busts sit about eye level
       const top = 1.04;
-      box(g, 0.6, top - 0.08, 0.6, plinthM, 0, (top - 0.08) / 2, 0);
-      box(g, 0.74, 0.08, 0.74, plinthM, 0, top - 0.04, 0);
+      // an oak pedestal: a base, a panelled shaft, a moulded cap with a gilt bead under it
+      box(g, 0.68, 0.16, 0.68, darkM, 0, 0.16, 0);
+      box(g, 0.56, top - 0.36, 0.56, woodM, 0, 0.24 + (top - 0.36) / 2, 0);
+      [-1, 1].forEach((f) => {
+        // a raised panel on the two faces you see from the aisles
+        box(g, 0.4, 0.04, 0.03, trimM, 0, 0.36, f * 0.29);
+        box(g, 0.4, 0.04, 0.03, trimM, 0, top - 0.24, f * 0.29);
+        [-1, 1].forEach((sx) => box(g, 0.04, top - 0.6, 0.03, trimM, sx * 0.18, (top - 0.24 + 0.36) / 2, f * 0.29));
+      });
+      box(g, 0.62, 0.03, 0.62, gold, 0, top - 0.11, 0);
+      box(g, 0.7, 0.1, 0.7, darkM, 0, top - 0.05, 0);
       box(g, 0.7, 0.08, 0.7, gold, 0, 0.04, 0);
       const stand = new THREE.Group();
       g.add(stand);
@@ -1540,10 +1637,30 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
 
   // geometry shared by every copy
   const colGeo = new THREE.CylinderGeometry(0.16, 0.2, GAL - 0.1, 10);
+  // a turned baluster, 0.9 m: a square-ish foot, a vase, a neck, a collar
+  const balGeo = new THREE.LatheGeometry(
+    [
+      [0.045, 0],
+      [0.045, 0.09],
+      [0.03, 0.11],
+      [0.03, 0.18],
+      [0.05, 0.3],
+      [0.056, 0.42],
+      [0.042, 0.55],
+      [0.022, 0.67],
+      [0.032, 0.73],
+      [0.026, 0.8],
+      [0.045, 0.83],
+      [0.045, 0.9],
+    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    6,
+  );
+  const ringBase = new THREE.TorusGeometry(0.21, 0.035, 4, 12);
+  const ringTop = new THREE.TorusGeometry(0.175, 0.03, 4, 12);
   const torsoGeo = new THREE.SphereGeometry(0.34, 12, 6, 0, 6.29, 0, 1.6);
   const neckGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.16, 8);
   const headGeo = new THREE.SphereGeometry(0.16, 12, 8);
-  disposables.push(colGeo, torsoGeo, neckGeo, headGeo);
+  disposables.push(colGeo, balGeo, ringBase, ringTop, torsoGeo, neckGeo, headGeo);
   // two warm lights under the chandeliers: in the scene from the start (adding lights later recompiles every material)
   const hallLights = [0, 1].map(() => {
     const l = new THREE.PointLight(0xffcf8a, 0, 22, 1);

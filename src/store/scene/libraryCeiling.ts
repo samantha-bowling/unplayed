@@ -10,6 +10,7 @@
  */
 import * as THREE from 'three';
 import { canvasTexture } from '../engine/textures';
+import { woodGrain } from './woodGrain';
 import { cloudinessOn, css, hex, libraryNow, mix, seeded, skyAt, skyColours, type SkyColours, type SkyState } from '../lib/librarySky';
 
 export interface CeilingOpts {
@@ -62,8 +63,8 @@ export function buildLibraryCeiling(o: CeilingOpts): Ceiling {
     t.generateMipmaps = true;
     return keep(t);
   };
-  const oakM = lam('#3e2614', { side: THREE.DoubleSide });
-  const stileM = lam('#5e3c20');
+  const oakM = woodGrain(lam('#3e2614', { side: THREE.DoubleSide }), { k: 0.3, floor: 0 });
+  const stileM = woodGrain(lam('#5e3c20'), { k: 0.3, floor: 0 });
 
   /** A band of the vault between angles a0 and a1 (0 = the east springing, +x; π = the west), the whole length. */
   const band = (a0: number, a1: number, r: number, m: THREE.Material) => {
