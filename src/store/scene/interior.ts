@@ -1859,8 +1859,8 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   // top, z toward the customer. Shelf tops measured from snackdisplay.glb at 0.5 m.
   const RACK_Z = -0.02;
   const RACK_TILT = 0.25; // the shelves dip toward the customer
-  const RACK_STOCK: { file: number; y: number; xs: number[] }[] = [
-    { file: 3, y: 0.065, xs: [-0.115, 0, 0.115] }, // cookies
+  const RACK_STOCK: { file: number; y: number; z?: number; xs: number[] }[] = [
+    { file: 3, y: 0.07, z: 0.045, xs: [-0.115, 0, 0.115] }, // cookies (the bottom shelf sits further forward)
     { file: 1, y: 0.15, xs: [-0.115, 0, 0.115] }, // chips
     { file: 0, y: 0.25, xs: [-0.13, -0.065, 0, 0.065, 0.13] }, // milk chocolate
     { file: 2, y: 0.355, xs: [-0.13, -0.065, 0, 0.065, 0.13] }, // dark chocolate
@@ -1876,7 +1876,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       if (!model) continue;
       for (const x of shelf.xs) {
         const s = cloneSnack(model);
-        s.position.set(x, shelf.y, RACK_Z);
+        s.position.set(x, shelf.y, shelf.z ?? RACK_Z);
         s.rotation.x = RACK_TILT;
         stock.add(s);
       }
