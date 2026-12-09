@@ -44,7 +44,7 @@ export default function ClassicMember() {
   const shown = useMemo(() => (membership && previewTheme ? { ...membership, theme: previewTheme } : membership), [membership, previewTheme]);
   const { nudge: firstVisit } = useStoreVisit();
   // before the first store visit the card isn't printed yet: no snapshot for visitors (they see the temporary card)
-  useCardSnapshot(firstVisit ? null : membership, profile?.profile_theme, profile?.public_card);
+  useCardSnapshot(firstVisit ? null : membership, profile?.profile_theme, profile?.public_card, profile?.store_show_playtime !== false);
   // the link-preview picture follows the saved card (and goes away when the page goes private)
   useCardImage(user?.id, profile?.public_card, profile ? profile.profile_visibility !== 'private' : null);
   const url = user ? memberShareUrl(user.id) : '';
@@ -205,7 +205,7 @@ export function MemberCard({ membership, url, steamId, visitor = false }: { memb
         width={W * 2}
         height={H * 2}
         onClick={() => setSide((s) => (s === 'front' ? 'back' : 'front'))}
-        aria-label={`${visitor ? `${membership.name}'s` : 'Your'} Unplayed membership card, ${side}. ${membership.dna.archetype}. ${membership.titles} titles, ${membership.hours} hours.`}
+        aria-label={`${visitor ? `${membership.name}'s` : 'Your'} Unplayed membership card, ${side}. ${membership.dna.archetype}. ${membership.titles} titles${membership.hours === null ? '' : `, ${membership.hours} hours`}.`}
         className="block w-full cursor-pointer rounded-[19px] border-[3px] border-black shadow-[6px_6px_0_#000]"
       />
       <div className="flex flex-wrap gap-2.5">

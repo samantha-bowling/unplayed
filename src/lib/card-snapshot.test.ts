@@ -55,6 +55,26 @@ describe('card snapshot', () => {
     expect(back.profileUrl).toBe('https://unplayed.wtf/u/user-1');
   });
 
+  it('with the playtime switch off, the public card has no hours and no fun fact', () => {
+    const m = membership();
+    const snap = toSnapshot(m, 'sunset', false);
+    expect(snap.hours).toBeNull();
+    expect(snap.surprisingStat).toBe('');
+    const back = membershipFrom(readSnapshot(JSON.parse(JSON.stringify(snap)))!, null);
+    expect(back.hours).toBeNull();
+    expect(back.titles).toBe(m.titles);
+  });
+
+  it('reads a card the database stripped of hours (v_public_profiles with playtime off) as no hours, not 0', () => {
+    const snap = toSnapshot(membership(), 'sunset') as Record<string, unknown>;
+    delete snap.hours;
+    delete snap.surprisingStat;
+    const read = readSnapshot(snap)!;
+    expect(read.hours).toBeNull();
+    expect(read.surprisingStat).toBe('');
+    expect(readSnapshot({ ...snap, hours: 12.4 })!.hours).toBe(12);
+  });
+
   it('carries nothing beyond the card (no link, no per-game stats)', () => {
     const snap = toSnapshot(membership(), 'dust_tier');
     expect(Object.keys(snap).sort()).toEqual(['archetype', 'archetypeDescription', 'dims', 'grade', 'hours', 'name', 'number', 'photoUrl', 'since', 'surprisingStat', 'tagline', 'theme', 'titles', 'topGenre', 'v']);

@@ -55,7 +55,7 @@ export function snapshotDay(date: string | null | undefined): string | null {
 
 export const VISIBILITY: Array<{ id: Visibility; label: string; line: string }> = [
   { id: 'public', label: 'ON THE BOARD', line: 'Your Steam name on the board.' },
-  { id: 'anonymous', label: 'ANONYMOUS', line: 'You show as ANONYMOUS (??? on the arcade cabinet).' },
+  { id: 'anonymous', label: 'ANONYMOUS', line: 'You show as ANONYMOUS (??? on the arcade cabinet). Your public page shows your dust and clean tiers, not the exact scores.' },
   { id: 'off', label: 'OFF THE BOARD', line: "You can look; you're not on it." },
 ];
 

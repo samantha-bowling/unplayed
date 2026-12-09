@@ -181,7 +181,7 @@ export function drawCard(g: CanvasRenderingContext2D, m: Membership, side: 'fron
     fitText(g, m.dna.archetype.toUpperCase(), 162, 176, 280, 24, 'VT323, monospace');
     g.fillStyle = '#c9c3d8';
     fitText(g, m.dna.archetypeDescription, 162, 196, 290, 11, '"IBM Plex Mono", monospace');
-    g.fillText([m.since ? `SINCE ${m.since}` : null, `${m.titles} TITLES`, `${m.hours.toLocaleString()} HRS`].filter(Boolean).join(' · '), 162, 226);
+    g.fillText([m.since ? `SINCE ${m.since}` : null, `${m.titles} TITLES`, m.hours === null ? null : `${m.hours.toLocaleString()} HRS`].filter(Boolean).join(' · '), 162, 226);
     // six DNA bars, three columns
     m.dna.dimensions.forEach((d, i) => {
       const x = 32 + (i % 3) * 142;
@@ -230,7 +230,7 @@ export function drawCard(g: CanvasRenderingContext2D, m: Membership, side: 'fron
     g.font = '13px "IBM Plex Mono", monospace';
     const lines = [
       m.tagline ? `"${m.tagline}"` : '',
-      `${m.titles} TITLES  ·  ${m.hours.toLocaleString()} HOURS PLAYED`,
+      m.hours === null ? `${m.titles} TITLES` : `${m.titles} TITLES  ·  ${m.hours.toLocaleString()} HOURS PLAYED`,
       [m.topGenre ? `FAVORITE AISLE: ${m.topGenre.toUpperCase()}` : null, 'LATE FEES OWED: $0.00'].filter(Boolean).join('  ·  '),
       m.dna.surprisingStat,
     ].filter(Boolean);

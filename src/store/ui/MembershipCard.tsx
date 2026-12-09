@@ -85,7 +85,7 @@ export function MembershipCard({ membership, onClose }: { membership: Membership
         ref={canvas}
         width={W * 2}
         height={H * 2}
-        aria-label={`Unplayed membership card, ${side}. ${membership.dna.archetype}. ${membership.titles} titles, ${membership.hours} hours.`}
+        aria-label={`Unplayed membership card, ${side}. ${membership.dna.archetype}. ${membership.titles} titles${membership.hours === null ? '' : `, ${membership.hours} hours`}.`}
         className="block w-full rounded-[22px] shadow-[8px_8px_0_#000] transition-transform duration-150"
         style={{ transform: `perspective(900px) rotateY(${flipping ? 90 : 0}deg) rotateZ(-1.5deg)` }}
         onClick={flip}

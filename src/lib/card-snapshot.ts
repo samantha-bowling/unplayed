@@ -17,7 +17,8 @@ export type CardSnapshot = {
   number: string;
   since: string | null;
   titles: number;
-  hours: number;
+  /** null when the owner's playtime switch is off (store_show_playtime): no hours on the public card. */
+  hours: number | null;
   topGenre: string | null;
   grade: DustGrade['grade'];
   archetype: string;
@@ -35,8 +36,13 @@ const int = (v: unknown, max: number) => (typeof v === 'number' && Number.isFini
 const noMoney = (v: string) => (/\$\s?\d/.test(v) ? '' : v);
 const steamPhoto = (v: unknown) => (typeof v === 'string' && /^https:\/\/[a-z0-9.-]*(steamstatic\.com|steampowered\.com|steamcommunity\.com)\//i.test(v) ? v.slice(0, 300) : null);
 
-/** What the member's browser saves: the card, minus the link (visitors build their own). */
-export function toSnapshot(m: Membership, theme: string): CardSnapshot {
+/**
+ * What the member's browser saves: the card, minus the link (visitors build their own). With the
+ * playtime switch off (`showPlaytime` false) the public card has no hours and no fun fact (fun
+ * facts can be about hours played); the database strips the same two fields for visitors too
+ * (v_public_profiles, get_visitor_store), which covers cards saved before the switch was flipped.
+ */
+export function toSnapshot(m: Membership, theme: string, showPlaytime = true): CardSnapshot {
   return {
     v: 1,
     name: m.name,
@@ -45,12 +51,12 @@ export function toSnapshot(m: Membership, theme: string): CardSnapshot {
     number: m.number,
     since: m.since,
     titles: m.titles,
-    hours: m.hours,
+    hours: showPlaytime ? m.hours : null,
     topGenre: m.topGenre,
     grade: m.grade.grade,
     archetype: m.dna.archetype,
     archetypeDescription: m.dna.archetypeDescription,
-    surprisingStat: noMoney(m.dna.surprisingStat),
+    surprisingStat: showPlaytime ? noMoney(m.dna.surprisingStat) : '',
     dims: m.dna.dimensions.slice(0, 6).map((d) => ({ label: d.label, score: Math.round(d.score) })),
     theme,
   };
@@ -75,7 +81,7 @@ export function readSnapshot(raw: unknown): CardSnapshot | null {
     number: str(r.number, 16),
     since: typeof r.since === 'string' && /^\d{4}$/.test(r.since) ? r.since : null,
     titles: int(r.titles, 100000),
-    hours: int(r.hours, 10000000),
+    hours: r.hours === null || r.hours === undefined ? null : int(r.hours, 10000000),
     topGenre: strOrNull(r.topGenre, 40),
     grade: (GRADES as readonly string[]).includes(r.grade as string) ? (r.grade as DustGrade['grade']) : 'C',
     archetype: str(r.archetype, 40),

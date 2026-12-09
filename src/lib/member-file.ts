@@ -73,8 +73,9 @@ export function toggleBadge(badges: ProfileBadgeType[], id: ProfileBadgeType, fe
 export const withFeatured = (s: MemberSettings, featured: ProfileBadgeType): MemberSettings => ({ ...s, featured, badges: s.badges.filter((b) => b !== featured) });
 
 /** Share links for a public member file. No emoji: the text reads the same everywhere it lands. */
-export function shareLinks(name: string, dust: number, url: string) {
-  const text = `${name} on Unplayed: ${dust.toLocaleString('en-US')} dust and counting.`;
+/** Share links for a member file; `dust` null (hidden from visitors) leaves the number out. */
+export function shareLinks(name: string, dust: number | null, url: string) {
+  const text = dust === null ? `${name} on Unplayed.` : `${name} on Unplayed: ${dust.toLocaleString('en-US')} dust and counting.`;
   return {
     x: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,
     reddit: `https://reddit.com/submit?url=${encodeURIComponent(url)}&title=${encodeURIComponent(text)}`,

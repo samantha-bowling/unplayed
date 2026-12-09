@@ -43,6 +43,12 @@ describe('member file settings', () => {
     expect(/\p{Extended_Pictographic}/u.test(decodeURIComponent(l.x))).toBe(false);
   });
 
+  it('leaves the dust out when it is hidden from visitors', () => {
+    const l = shareLinks('SAM_V', null, 'https://unplayed.wtf/u/abc');
+    expect(decodeURIComponent(l.x)).toContain('SAM_V on Unplayed.');
+    expect(decodeURIComponent(l.x)).not.toContain('dust');
+  });
+
   it('names the sign-in provider', () => {
     expect(providerLabel({ provider: 'discord' })).toBe('DISCORD');
     expect(providerLabel({ providers: ['twitch'] })).toBe('TWITCH');
