@@ -24,7 +24,7 @@ select (select reloptions from pg_class where oid = 'public.v_public_profiles'::
        (select count(*) from public.users where profile_visibility = 'public' and not store_show_playtime) as public_playtime_off;
 ```
 
-Expect `metrics_functions` 1. Note `view_options`: step 4 replaces the view, and replacing a view resets its options, so anything listed here gets set again at the end of step 4.
+Expect `metrics_functions` 1. Note `view_options`: step 5 checks they're the same after step 4 (which puts them back itself).
 
 ## 2. Visitor numbers and most played
 
@@ -186,22 +186,35 @@ Expect "Success. No rows returned".
 
 ## 4. The public profile view
 
-Same columns and types as before, so the grants stay. If step 1 showed `view_options`, add them back with `alter view public.v_public_profiles set (...)` (Claude gives the line in chat).
+Same columns and types as before, so the grants stay; the view's options are read first and put back after.
 
 ```sql
 -- The public profile view: the leaderboard setting no longer shows (it told visitors who is
 -- anonymous), and the card goes without hours or its fun fact while the playtime switch is off.
--- Same columns and types as before, so create or replace keeps the grants.
-create or replace view public.v_public_profiles as
-select id, steam_name, steam_avatar, steam_id, profile_username, profile_tagline, profile_theme,
-       profile_main_stat, profile_badge_1, profile_badge_2, profile_badge_3, background_animation_pack,
-       show_mint_glow, profile_visibility,
-       case when false then leaderboard_visibility end as leaderboard_visibility,
-       created_at,
-       case when store_show_playtime then public_card
-            else public_card - 'hours' - 'surprisingStat' end as public_card
-from public.users
-where profile_visibility = 'public';
+-- Same columns and types as before, so the grants stay. create or replace view resets a view's
+-- options (security_invoker, security_barrier): read them first, put them back after.
+do $do$
+declare
+  opts text[];
+begin
+  select reloptions into opts from pg_class where oid = 'public.v_public_profiles'::regclass;
+
+  create or replace view public.v_public_profiles as
+  select id, steam_name, steam_avatar, steam_id, profile_username, profile_tagline, profile_theme,
+         profile_main_stat, profile_badge_1, profile_badge_2, profile_badge_3, background_animation_pack,
+         show_mint_glow, profile_visibility,
+         case when false then leaderboard_visibility end as leaderboard_visibility,
+         created_at,
+         case when store_show_playtime then public_card
+              else public_card - 'hours' - 'surprisingStat' end as public_card
+  from public.users
+  where profile_visibility = 'public';
+
+  if opts is not null then
+    execute format('alter view public.v_public_profiles set (%s)', array_to_string(opts, ', '));
+  end if;
+end
+$do$;
 ```
 
 Expect "Success. No rows returned".
