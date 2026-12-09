@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { StoreItem } from '../../data/inventory';
-import { libraryCounts } from '../../data/libraryCounts';
+import { type CrowdCounts, libraryCounts } from '../../data/libraryCounts';
+import type { Readable } from '../../engine/readable';
 import { sfx } from '../../engine/sfx';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import type { DriveFrame } from '../greatLibrary';
@@ -160,6 +161,195 @@ function pitDotsTex() {
   t.magFilter = THREE.NearestFilter;
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+/** Pin the tail on the inchworm: the party poster (Sam's canvas, "Toy: pin the tail"). 256 × 192. */
+function posterTex() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 192;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 256, 192);
+  ['#ff4fa3', '#ffd23f', '#4fc3ff', '#7ed957'].forEach((col, i) => {
+    g.fillStyle = col;
+    for (let x = i * 16; x < 256; x += 64) g.fillRect(x, 0, 16, 18);
+  });
+  g.fillStyle = '#1b1c22';
+  g.font = 'bold 13px monospace';
+  g.textAlign = 'center';
+  g.fillText('PIN THE TAIL ON THE INCHWORM', 128, 36);
+  g.fillStyle = '#bff0a8';
+  g.fillRect(0, 150, 256, 42);
+  g.lineWidth = 3;
+  g.strokeStyle = '#1b1c22';
+  (
+    [
+      [66, 124, 15],
+      [92, 104, 15],
+      [124, 94, 15],
+      [158, 94, 15],
+      [188, 104, 15],
+      [214, 122, 21],
+    ] as Array<[number, number, number]>
+  ).forEach(([x, y, r]) => {
+    g.fillStyle = '#7ed957';
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  });
+  g.lineWidth = 2;
+  [206, 222].forEach((x) => {
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.ellipse(x, 118, 5, 6, 0, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#1b1c22';
+    g.fillRect(x - 1, 117, 3, 4);
+  });
+  g.fillStyle = '#ff4fa3';
+  g.beginPath();
+  g.moveTo(206, 104);
+  g.lineTo(216, 78);
+  g.lineTo(226, 104);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.setLineDash([4, 3]);
+  g.beginPath();
+  g.arc(40, 130, 11, 0, Math.PI * 2);
+  g.stroke();
+  g.setLineDash([]);
+  g.fillStyle = '#1b1c22';
+  g.font = 'bold 9px monospace';
+  g.textAlign = 'left';
+  g.fillText('TAIL GOES HERE', 8, 162);
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = THREE.NearestFilter;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** A paper tail, cut out. */
+function tailTex(col: string) {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 24;
+  const g = c.getContext('2d')!;
+  g.fillStyle = col;
+  g.strokeStyle = '#1b1c22';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(2, 8);
+  g.lineTo(44, 2);
+  g.lineTo(62, 12);
+  g.lineTo(44, 22);
+  g.lineTo(2, 16);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = THREE.NearestFilter;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export interface InviteInfo {
+  title: string;
+  room: string;
+  members: string;
+  played: string;
+  rsvp: string;
+}
+
+/** The invitation (Sam's canvas, "Readout: the invitation"): your game, everyone's numbers. Counts only, never names. */
+export function drawInvite(g: CanvasRenderingContext2D, w: number, h: number, p: InviteInfo) {
+  const u = w / 100;
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#1b1c22';
+  g.lineWidth = 2;
+  g.strokeRect(1, 1, w - 2, h - 2);
+  // a party-stripe edge along the top
+  ['#ff4fa3', '#ffd23f', '#4fc3ff', '#7ed957'].forEach((col, i) => {
+    g.fillStyle = col;
+    for (let x = i * 5 * u; x < w; x += 20 * u) g.fillRect(x, 2, 5 * u, 3 * u);
+  });
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = '#ff4fa3';
+  g.font = `bold ${8.5 * u}px sans-serif`;
+  g.textAlign = 'left';
+  g.fillText("You're invited!", 6 * u, 17 * u);
+  ['#ffd23f', '#4fc3ff', '#7ed957'].forEach((col, i) => {
+    g.fillStyle = col;
+    g.beginPath();
+    g.ellipse(w - (8 + i * 6) * u, 12 * u, 2.4 * u, 3.2 * u, 0, 0, Math.PI * 2);
+    g.fill();
+    g.lineWidth = 1.5;
+    g.stroke();
+  });
+  g.fillStyle = '#1b1c22';
+  g.font = `bold ${3.4 * u}px monospace`;
+  g.fillText('TO PLAY', 6 * u, 26 * u);
+  // the title, on up to three lines
+  g.font = `bold ${6 * u}px sans-serif`;
+  const words = p.title.split(/\s+/);
+  const lines: string[] = [''];
+  words.forEach((wd) => {
+    const t = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${wd}` : wd;
+    if (g.measureText(t).width > w - 12 * u && lines[lines.length - 1]) lines.push(wd);
+    else lines[lines.length - 1] = t;
+  });
+  lines.slice(0, 3).forEach((ln, i) => g.fillText(ln, 6 * u, (34 + i * 7) * u));
+  let y = (34 + Math.min(3, lines.length) * 7) * u;
+  g.setLineDash([1.5 * u, 1.5 * u]);
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(5 * u, y);
+  g.lineTo(w - 5 * u, y);
+  g.stroke();
+  g.setLineDash([]);
+  y += 9 * u;
+  const row = (k: string, v: string) => {
+    g.font = `${3.6 * u}px sans-serif`;
+    g.textAlign = 'left';
+    g.fillText(k, 6 * u, y);
+    g.font = `bold ${3.6 * u}px sans-serif`;
+    g.textAlign = 'right';
+    g.fillText(v, w - 6 * u, y);
+    y += 7 * u;
+  };
+  row('Who else has it', p.members);
+  row('Have they played it?', p.played);
+  row('Where', p.room);
+  // the RSVP, in a pink box that fits it
+  g.font = `${3.6 * u}px sans-serif`;
+  const rl: string[] = [''];
+  p.rsvp.split(/\s+/).forEach((wd) => {
+    const t = rl[rl.length - 1] ? `${rl[rl.length - 1]} ${wd}` : wd;
+    if (g.measureText(t).width > w - 16 * u && rl[rl.length - 1]) rl.push(wd);
+    else rl[rl.length - 1] = t;
+  });
+  y += 1 * u;
+  g.fillStyle = '#ffe9f3';
+  g.fillRect(5 * u, y - 4 * u, w - 10 * u, rl.length * 5.4 * u + 4 * u);
+  g.fillStyle = '#1b1c22';
+  g.textAlign = 'left';
+  rl.forEach((ln, i) => g.fillText(ln, 8 * u, y + 1.5 * u + i * 5.4 * u));
+  // confetti in what's left at the bottom
+  const top = y + rl.length * 5.4 * u + 3 * u;
+  let s = p.title.length * 31 + 7;
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 40 && h - 4 * u > top; i++) {
+    g.fillStyle = ['#ff4fa3', '#ffd23f', '#4fc3ff', '#7ed957', '#a875ff'][i % 5];
+    g.save();
+    g.translate(5 * u + r() * (w - 10 * u), top + r() * (h - 4 * u - top));
+    g.rotate(r() * Math.PI);
+    g.fillRect(-1.2 * u, -0.5 * u, 2.4 * u, 1 * u);
+    g.restore();
+  }
 }
 
 /**
@@ -868,6 +1058,136 @@ export function buildFriendsRoom(kit: RoomKit) {
     });
   }
 
+  // the room's counts (everyone's copies of your games): the invitation and the board's last line use them
+  let crowd: CrowdCounts | null = null;
+
+  // ---- the invitations: a stack on a little table by the way in. Take one and it's for one of the room's games:
+  // how many other members own it and whether most of them have played it. Counts only, never names.
+  {
+    const IX = 2.7;
+    const IZ = 13.95;
+    const TOP = 0.74;
+    add(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 16), L(0xffffff), IX, TOP, IZ);
+    add(new THREE.CylinderGeometry(0.45, 0.47, 0.16, 16), L(0xff7ac8), IX, TOP - 0.09, IZ);
+    add(new THREE.CylinderGeometry(0.04, 0.06, TOP - 0.1, 8), L(0xdddddd), IX, (TOP - 0.1) / 2, IZ);
+    add(new THREE.CylinderGeometry(0.24, 0.26, 0.03, 12), L(0xdddddd), IX, 0.015, IZ);
+    block(IX, IZ, 0.46, 0.46);
+    // the stack of envelopes
+    const stack = group(IX - 0.12, TOP + 0.02, IZ + 0.05, 0.3);
+    for (let k = 0; k < 7; k++) box(0.3, 0.018, 0.22, L([0xffc0dc, 0xfff3b0, 0xbfe9ff][k % 3]), (rnd() - 0.5) * 0.02, 0.01 + k * 0.02, (rnd() - 0.5) * 0.02, (rnd() - 0.5) * 0.15, stack);
+    // the card you took, standing on a little easel
+    const W = 300;
+    const H = 330;
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const easel = group(IX + 0.16, TOP + 0.02, IZ - 0.06, -0.35);
+    box(0.02, 0.24, 0.02, L(0x8a6a42), 0, 0.12, 0.05, 0, easel).rotation.x = -0.25;
+    const card = add(planeGeo(0.26, 0.286), L(0xffffff, { map: tex }), 0, 0.16, 0, 0, easel);
+    card.rotation.x = -0.2;
+    card.visible = false;
+    const byTitle = [...items].sort((a, b) => a.title.localeCompare(b.title));
+    let k = -1;
+    let tT = -1;
+    const cardHit = { kind: 'note' as const, label: 'Your invitation', lines: [] as string[], read: undefined as Readable | undefined };
+    const info = (item: StoreItem): InviteInfo => {
+      const c = crowd?.get(item.appId);
+      const rare = !!c && c.members === null;
+      const most = c?.most ?? null;
+      return {
+        title: item.title,
+        room: `Room ${kit.roman(ri + 1)}, the Rotunda`,
+        members: !c ? 'Not counted yet' : rare ? 'Only a handful' : `About ${c.members!.toLocaleString('en-US')} members`,
+        played: most === 'unopened' ? "Most haven't yet" : most === 'opened' ? 'Most of them have' : most === 'split' ? 'About half' : c ? 'Too few to say' : '—',
+        rsvp: !c
+          ? "The library counts everyone's copies once a day. This one isn't on its shelves yet."
+          : most === 'unopened'
+            ? "Most of the members who own it are waiting for someone too. Bring a friend: that's the whole game."
+            : most === 'opened'
+              ? 'Most of the members who own it have played it. One of them could show you the way.'
+              : most === 'split'
+                ? 'About half the members who own it have played it. Half the party is already here.'
+                : 'Only a few members own this one. A small party, then.',
+      };
+    };
+    const take = () => {
+      if (!byTitle.length || (tT >= 0 && tT < 0.7)) return;
+      k = (k + 1) % byTitle.length;
+      const inf = info(byTitle[k]);
+      const g2 = cv.getContext('2d')!;
+      drawInvite(g2, W, H, inf);
+      tex.needsUpdate = true;
+      cardHit.read = undefined;
+      card.visible = true;
+      tT = 0;
+      sfx.crinkle();
+      window.setTimeout(() => (cardHit.read = { title: 'Your invitation', w: W, h: H, draw: (g, w, h) => drawInvite(g, w, h, inf) }), 700);
+    };
+    heroToys.push({ obj: stack, hit: { kind: 'note', label: 'Take an invitation', lines: [] }, act: take });
+    heroToys.push({ obj: card, hit: cardHit, active: () => card.visible && !!cardHit.read });
+    roomTicks.push({
+      room,
+      tick: (dt) => {
+        if (tT < 0) return;
+        tT += Math.min(dt, 0.1);
+        // up out of the stack and onto the easel
+        const e = smooth(tT / 0.6);
+        card.position.set(-0.26 * (1 - e), 0.16 - 0.1 * (1 - e) + Math.sin(e * Math.PI) * 0.12, 0.08 * (1 - e));
+        card.rotation.x = -0.2 - (1 - e) * 1.2;
+        if (tT > 0.6) tT = -1;
+      },
+    });
+  }
+
+  // ---- pin the tail on the inchworm: a poster on the wall by the way in, a blindfold and a hook of paper tails.
+  // You're blindfolded: every click pins a tail near where it should go, usually not that near. Nothing's saved.
+  {
+    const PX = -3.0;
+    const PY = 1.75;
+    const PZ0 = SHOP_Z + 0.16;
+    const PW = 2.2;
+    const PH = 1.65;
+    const poster = add(planeGeo(PW, PH), L(0xffffff, { map: posterTex() }), PX, PY, PZ0);
+    box(PW + 0.1, PH + 0.1, 0.03, L(0xff4fa3), PX, PY, PZ0 - 0.02);
+    // the blindfold and the tails, on hooks beside it
+    box(0.05, 0.05, 0.1, L(0x8a8f99), PX + PW / 2 + 0.3, 1.5, PZ0);
+    box(0.06, 0.5, 0.02, L(0xa875ff), PX + PW / 2 + 0.3, 1.24, PZ0 + 0.03);
+    box(0.05, 0.05, 0.1, L(0x8a8f99), PX - PW / 2 - 0.3, 1.5, PZ0);
+    const mats = ['#ff4fa3', '#4fc3ff', '#a875ff', '#ff8a3d'].map((col) => new THREE.MeshLambertMaterial({ map: tailTex(col), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+    for (let i = 0; i < 4; i++) {
+      const t = add(planeGeo(0.3, 0.11), mats[i], PX - PW / 2 - 0.3, 1.38 - i * 0.03, PZ0 + 0.04 + i * 0.004);
+      t.rotation.z = -Math.PI / 2 + (i - 1.5) * 0.1;
+    }
+    // where the tail goes, in the poster's own metres (the dashed circle)
+    const TX = ((40 - 128) / 256) * PW;
+    const TY = ((96 - 130) / 192) * PH;
+    const tails: THREE.Mesh[] = [];
+    let best = Infinity;
+    const hit = { kind: 'note' as const, label: 'Pin the tail', lines: [] as string[] };
+    const pin = () => {
+      // somewhere round the poster, now and then close
+      const r = 0.03 + Math.pow(rnd(), 0.8) * 0.95;
+      const a = rnd() * Math.PI * 2;
+      const x = Math.max(-PW / 2 + 0.15, Math.min(PW / 2 - 0.15, TX + Math.cos(a) * r));
+      const y = Math.max(-PH / 2 + 0.08, Math.min(PH / 2 - 0.08, TY + Math.sin(a) * r));
+      const off = Math.round(Math.hypot(x - TX, y - TY) * 100);
+      const t = add(planeGeo(0.3, 0.11), mats[tails.length % mats.length], PX + x + 0.13, PY + y, PZ0 + 0.01 + (tails.length % 20) * 0.002);
+      t.rotation.z = (rnd() - 0.5) * 1.6;
+      tails.push(t);
+      if (tails.length > 14) room.remove(tails.shift()!);
+      sfx.thump();
+      // a new closest: a little fanfare
+      if (off < best) {
+        best = off;
+        if (tails.length > 1) sfx.land();
+      }
+      hit.label = `Pin the tail (closest: ${best} cm off)`;
+    };
+    heroToys.push({ obj: poster, hit, act: pin });
+  }
+
   // ---- the toy train: round the room up under the balloons, presents on its cars. Still till the first party;
   // after that it never quite stops, and it races while the piñata goes.
   const trackCurve = (() => {
@@ -1178,6 +1498,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
   libraryCounts(items.map((i) => i.appId)).then((counts) => {
     if (!counts.size) return;
+    crowd = counts;
     let opened = 0;
     let unopened = 0;
     items.forEach((i) => {
