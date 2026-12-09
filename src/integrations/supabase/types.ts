@@ -486,6 +486,52 @@ export type Database = {
           },
         ]
       }
+      library_shelf: {
+        Row: {
+          id: number
+          letter: string
+          name: string
+          owners: number
+          pos: number
+          refreshed_at: string
+          release_date: string | null
+          sealed: number
+          section: string
+          steam_review_count: number | null
+          steam_review_percent: number | null
+          steam_review_score: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          id: number
+          letter: string
+          name: string
+          owners?: number
+          pos: number
+          refreshed_at?: string
+          release_date?: string | null
+          sealed?: number
+          section: string
+          steam_review_count?: number | null
+          steam_review_percent?: number | null
+          steam_review_score?: number | null
+        }
+        Update: {
+          id?: number
+          letter?: string
+          name?: string
+          owners?: number
+          pos?: number
+          refreshed_at?: string
+          release_date?: string | null
+          sealed?: number
+          section?: string
+          steam_review_count?: number | null
+          steam_review_percent?: number | null
+          steam_review_score?: number | null
+        }
+        Relationships: []
+      }
       security_events: {
         Row: {
           actor_user_id: string | null
@@ -1302,6 +1348,46 @@ export type Database = {
           value_cents: number
         }[]
       }
+      get_library_books: {
+        Args: { p_count: number; p_from: number }
+        Returns: {
+          id: number
+          members: number
+          mostly_sealed: boolean
+          name: string
+          pos: number
+          release_date: string
+          section: string
+          steam_review_count: number
+          steam_review_percent: number
+          steam_review_score: number
+        }[]
+      }
+      get_library_picks: {
+        Args: { p_kind: string; p_section?: string }
+        Returns: {
+          id: number
+          members: number
+          mostly_sealed: boolean
+          name: string
+          pos: number
+          release_date: string
+          section: string
+          steam_review_count: number
+          steam_review_percent: number
+          steam_review_score: number
+        }[]
+      }
+      get_library_shelves: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          books: number
+          first_pos: number
+          letter: string
+          refreshed_at: string
+          section: string
+        }[]
+      }
       get_public_dustiest_game: {
         Args: { p_user_id: string }
         Returns: {
@@ -1378,6 +1464,8 @@ export type Database = {
       }
       is_profile_public: { Args: { check_user_id: string }; Returns: boolean }
       is_software_tags: { Args: { p_tags: string[] }; Returns: boolean }
+      library_section: { Args: { p_genres: string[] }; Returns: string }
+      library_sort_name: { Args: { p_name: string }; Returns: string }
       list_price_cents: {
         Args: { p_catalog_price_cents: number; p_game_id: number }
         Returns: number
@@ -1404,6 +1492,10 @@ export type Database = {
         }[]
       }
       refresh_floor_shelf: { Args: Record<PropertyKey, never>; Returns: number }
+      refresh_library_shelf: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       refresh_stale_saved_numbers: {
         Args: { p_limit?: number; p_max_age?: string }
         Returns: number
@@ -1436,6 +1528,21 @@ export type Database = {
         Returns: undefined
       }
       save_pick: { Args: { p_game_id: number }; Returns: boolean }
+      search_library: {
+        Args: { p_query: string }
+        Returns: {
+          id: number
+          members: number
+          mostly_sealed: boolean
+          name: string
+          pos: number
+          release_date: string
+          section: string
+          steam_review_count: number
+          steam_review_percent: number
+          steam_review_score: number
+        }[]
+      }
       take_leaderboard_snapshot: {
         Args: Record<PropertyKey, never>
         Returns: Json

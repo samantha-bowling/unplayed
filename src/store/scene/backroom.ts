@@ -375,8 +375,10 @@ export function createBackroom(deps: BackroomDeps) {
     hasTicket = false;
     rec.setServing(4);
     if (receptionDone) {
-      // he's already in the chair with the window open
-      desk = 'regular';
+      // he's already in the chair with the window open, and you're checked in from last time: the door's open
+      // (back in through the store after leaving by the library's exit, say: no bell, no number)
+      desk = 'done';
+      stage.checkIn();
       bob.holder.visible = bob.loaded;
       showWhenSafe = !bob.loaded;
       sitBobDown(true);
@@ -1093,10 +1095,17 @@ export function createBackroom(deps: BackroomDeps) {
       if (move.lengthSq() && !want) {
         const nx = pos.x + move.x;
         const nz = pos.z + move.z;
-        // something moved onto you (the inchworm): any step gets you out
-        const stuck = blocked(pos.x, pos.z);
-        if (stuck || !blocked(nx, pos.z)) pos.x = nx;
-        if (stuck || !blocked(pos.x, nz)) pos.z = nz;
+        // the library's spiral stairs: on one, it keeps you on the treads (and turns you with them)
+        const onStair = stage.step(pos.x, pos.z, move.x, move.z);
+        if (onStair) {
+          pos.set(onStair.x, onStair.y - (1 - shrink) * EYE, onStair.z);
+          yaw += onStair.turn;
+        } else {
+          // something moved onto you (the inchworm): any step gets you out
+          const stuck = blocked(pos.x, pos.z);
+          if (stuck || !blocked(nx, pos.z)) pos.x = nx;
+          if (stuck || !blocked(pos.x, nz)) pos.z = nz;
+        }
         const yawDelta = stage.portal(pos);
         const nowRoom = stage.roomOf(pos.x, pos.z);
         // through the static (every side door, and the folds across the Rotunda): the channel changes

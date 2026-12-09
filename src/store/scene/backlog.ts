@@ -14,7 +14,7 @@ import type { Readable } from '../engine/readable';
 import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
-import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary } from './greatLibrary';
+import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
 import { envelopeBackTex, envelopeFrontTex, neonTex, postmarkWallTex, sheetFor, stampSheetTex } from './mailroomArt';
 import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
@@ -186,6 +186,8 @@ export interface BacklogStage extends Stage {
   library: GreatLibrary | null;
   /** A scripted move in progress (the library walking you somewhere): where you are this frame. Moving breaks a walk. */
   drive(dt: number, interrupt: boolean): DriveFrame | null;
+  /** The library's spiral stairs take your step while you're on one (null: walk as usual). */
+  step(x: number, z: number, mx: number, mz: number): StairStep | null;
 }
 
 const DUST = new THREE.Color(0xa49fb2);
@@ -5120,6 +5122,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     toys: [...toyBox.toys, ...heroToys], // the library adds its own as its shelves go up (addToy)
     library,
     drive: (dt, interrupt) => library?.drive(dt, interrupt) ?? null,
+    step: (x, z, mx, mz) => library?.step(x, z, mx, mz) ?? null,
     blocked,
     portal,
     roomOf,
