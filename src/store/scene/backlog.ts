@@ -1019,7 +1019,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         ['RECEPTION (BOB)', 'DESK'],
         ['MADAME POUSSIÈRE', 'LOBBY'],
         ['LIBRARY ROTUNDA', 'CENTER'],
-        // each room by the numeral on its banners in the Rotunda, not its game count
+        // each room by the numeral over its door in the Rotunda, not its game count
         ...WHY_ROOMS.map((r, idx) => [r.name.toUpperCase(), roman(idx + 1)] as [string, string]),
         ['PLANETARIUM', 'BELOW'],
       ];
@@ -1491,10 +1491,30 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.fillText(info.label, w / 2, 32);
       });
       if (info.kind === 'door' && info.yi >= 0) {
-        // nothing over the rooms' doors (Sam): their banners either side say which room it is
+        // the room's number, I to VI round the Rotunda, in gold Roman numerals straight over its door
+        // (the banners either side carry the room's emblem and name)
+        const numTex = canvasTexture(256, 104, (g, w, h) => {
+          g.clearRect(0, 0, w, h);
+          const t = roman(info.yi + 1);
+          let size = 92;
+          g.font = `bold ${size}px serif`;
+          while (g.measureText(t).width > w - 20 && size > 24) g.font = `bold ${(size -= 2)}px serif`;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.lineJoin = 'round';
+          g.lineWidth = 5;
+          g.strokeStyle = '#5a3c0e';
+          g.strokeText(t, w / 2, h / 2 + 2);
+          g.fillStyle = '#d9a73e';
+          g.fillText(t, w / 2, h / 2 + 2);
+          g.fillStyle = 'rgba(255, 236, 170, 0.6)';
+          g.fillText(t, w / 2 - 1, h / 2);
+        });
+        const num = fAdd(planeGeo(2.6, 1.06), new THREE.MeshBasicMaterial({ map: numTex, transparent: true, fog: false }), 0, archTop(0) + 1.3, APOTHEM_IN - 0.04, Math.PI);
+        num.renderOrder = 1;
       } else if (info.kind !== 'exit' && info.yi !== -3) fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
-      // heraldic banners either side of each room's grand door (Sam asked for them back, without the counts):
-      // velvet in the room's colour on a gilt rod, the room's numeral and emblem, its name, a point and a tassel
+      // heraldic banners either side of each room's grand door (Sam asked for them back, without the counts or a
+      // numeral): velvet in the room's colour on a gilt rod, the room's emblem, its name, a point and a tassel
       if (info.kind === 'door' && info.yi >= 0) {
         const col = new THREE.Color(PALETTE[(info.yi * 3) % PALETTE.length]);
         const deep = col.clone().lerp(new THREE.Color(0x120c18), 0.45).getStyle();
@@ -1540,9 +1560,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             g.fillStyle = '#f3cf72';
             g.fillText(t, w / 2, y);
           };
-          gold(roman(info.yi + 1), 'bold 40px serif', 58);
-          px(g, '#d9a73e', w / 2 - 22, 70, 44, 3);
-          gold(emblem[room?.id ?? ''] ?? '✦', 'bold 34px serif', 118);
+          // no numeral at the top (Sam): the emblem leads, the numeral is over the door
+          gold(emblem[room?.id ?? ''] ?? '✦', 'bold 40px serif', 72);
+          px(g, '#d9a73e', w / 2 - 22, 88, 44, 3);
           // the name, in serif capitals, as many lines as it takes
           const lines = info.label.toUpperCase().split(' ').reduce<string[]>((ls, wd) => {
             const last = ls[ls.length - 1];
@@ -1550,7 +1570,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             else ls.push(wd);
             return ls;
           }, []);
-          lines.slice(0, 5).forEach((l, i) => gold(l, 'bold 19px serif', 154 + i * 22));
+          lines.slice(0, 6).forEach((l, i) => gold(l, 'bold 19px serif', 126 + i * 22));
         });
         const goldM = lam(0xd9a73e);
         [-1, 1].forEach((sd) => {
