@@ -40,7 +40,7 @@ export interface ExteriorOptions {
   onPhase?: (phase: Phase, auto: boolean) => void;
   /** Fires once the walk to the door finishes. */
   onEntered?: () => void;
-  /** Someone else's store: THIS LOCATION, taped on the pillar above the hours card (it glows; click = their card). */
+  /** Someone else's store: THIS LOCATION, taped on the pillar above the hours card (it glows; click = their card). Only the name and store number are drawn, big enough to read from the sidewalk. */
   placard?: { name: string; number: string | null; since: string | null };
 }
 
@@ -257,27 +257,29 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   if (opts.placard) {
     const p = opts.placard;
     const name = p.name.toUpperCase();
-    const tex = canvasTexture(72, 56, (g, w) => {
-      px(g, '#ffd866', 0, 0, w, 56);
-      px(g, '#0b0c0b', 0, 0, w, 11);
+    // readable from the sidewalk: the name as big as the card allows, THIS LOCATION above it, and only the
+    // store number under it (the hover label and the card itself carry the rest)
+    const tex = canvasTexture(64, 64, (g, w) => {
+      px(g, '#ffd866', 0, 0, w, 64);
+      px(g, '#0b0c0b', 0, 0, w, 12);
       g.textAlign = 'center';
       g.fillStyle = '#ffd866';
       g.font = 'bold 7px monospace';
-      g.fillText('THIS LOCATION', w / 2, 8);
+      g.fillText('THIS LOCATION', w / 2, 9);
       g.fillStyle = '#0b0c0b';
-      // the name, as big as fits
-      let size = 13;
+      let size = 22;
       g.font = `bold ${size}px monospace`;
-      while (size > 6 && g.measureText(name).width > w - 6) g.font = `bold ${--size}px monospace`;
-      g.fillText(name, w / 2, 26);
-      g.font = '6px monospace';
-      if (p.number) g.fillText(`STORE #${p.number.replace(/\s+/g, '').slice(0, 4)}`, w / 2, 36);
-      if (p.since) g.fillText(`SINCE ${p.since}`, w / 2, 43);
-      g.font = 'bold 6px monospace';
-      g.fillText('SEE THEIR CARD ▸', w / 2, 52);
+      while (size > 7 && g.measureText(name).width > w - 4) g.font = `bold ${--size}px monospace`;
+      g.textBaseline = 'middle';
+      g.fillText(name, w / 2, 33);
+      g.textBaseline = 'alphabetic';
+      px(g, '#0b0c0b', 0, 50, w, 14);
+      g.fillStyle = '#ffd866';
+      g.font = 'bold 7px monospace';
+      g.fillText(p.number ? `STORE #${p.number.replace(/\s+/g, '').slice(0, 4)}` : 'MEMBER', w / 2, 60);
     });
-    placardGlow = add(new THREE.PlaneGeometry(0.62, 0.5), new THREE.MeshBasicMaterial({ color: 0xa3f7bf, transparent: true, opacity: 0.35, depthWrite: false }), 1.25, 1.84, 0.058);
-    placard = add(new THREE.PlaneGeometry(0.52, 0.4), new THREE.MeshBasicMaterial({ map: tex }), 1.25, 1.84, 0.064);
+    placardGlow = add(new THREE.PlaneGeometry(0.62, 0.66), new THREE.MeshBasicMaterial({ color: 0xa3f7bf, transparent: true, opacity: 0.35, depthWrite: false }), 1.25, 1.92, 0.058);
+    placard = add(new THREE.PlaneGeometry(0.54, 0.54), new THREE.MeshBasicMaterial({ map: tex }), 1.25, 1.92, 0.064);
     placard.rotation.z = -0.03; // taped up by hand
   }
   // the dust inspection grade, posted where the health department would put it (once the library's in)
