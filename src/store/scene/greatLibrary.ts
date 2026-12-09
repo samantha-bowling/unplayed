@@ -49,6 +49,40 @@ const DOOR_HALF = 1.3;
 /** A spine's average width plus its gap: how many books a metre holds. */
 const PER_M = 1 / 0.0615;
 
+// ---- the spiral stairs (Sam's model, measured): 14 treads turning 385 degrees to the top one, the walking
+// line 0.77 m out from the pole. Each stands with its pole on the gallery's edge, turned so the top tread
+// steps straight out onto the gallery; the bottom lands wherever that puts it.
+type Stair = { s: -1 | 1; x: number; z: number };
+const STAIR_R = 0.77;
+/** Where the top tread's leading edge is, in degrees round from the first tread's start. */
+const STAIR_TURN = 400;
+/** The model's own turn, so that edge faces the gallery: the left one is the mirror image. */
+const STAIR_ROT = 128.5;
+/** The straight bit onto the first tread, and off the top one onto the gallery. */
+const STAIR_IN = 1.5;
+const STAIR_OUT = 0.75;
+const STAIR_ARC = (STAIR_R * STAIR_TURN * Math.PI) / 180;
+const STAIR_LEN = STAIR_IN + STAIR_ARC + STAIR_OUT;
+/** A point `p` metres along a stair's walking line from its foot, its floor height, and which way is up there. */
+export function stairAt(st: Stair, p: number): { x: number; z: number; y: number; tx: number; tz: number } {
+  const at = (deg: number) => ((deg + STAIR_ROT) * Math.PI) / 180;
+  const arc = Math.max(0, Math.min(STAIR_ARC, p - STAIR_IN));
+  const deg = -(arc / STAIR_ARC) * STAIR_TURN;
+  const a = at(deg);
+  const tx = st.s * Math.sin(a);
+  const tz = -Math.cos(a);
+  // the straight bits run on from the arc's ends along the tangent there
+  const off = p < STAIR_IN ? p - STAIR_IN : p > STAIR_IN + STAIR_ARC ? p - STAIR_IN - STAIR_ARC : 0;
+  return {
+    x: st.x + st.s * STAIR_R * Math.cos(a) + tx * off,
+    z: st.z + STAIR_R * Math.sin(a) + tz * off,
+    // a smooth ramp over the treads, level from the top tread on
+    y: GTOP * Math.min(1, -deg / 385),
+    tx,
+    tz,
+  };
+}
+
 type Run = {
   g: THREE.Group;
   len: number;
@@ -139,8 +173,15 @@ export interface GreatLibrary {
   update(dt: number, t: number): void;
   /** A scripted move in progress (walking you to a shelf, the stairs, a ladder): where you are this frame. */
   drive(dt: number, interrupt: boolean): DriveFrame | null;
+  /**
+   * Your step, if the library takes it: on a spiral stair (or stepping onto one) you're kept on its walking
+   * line, raised to its tread and turned with it. World x, z; y is eye height. Null: walk as usual.
+   */
+  step(x: number, z: number, mx: number, mz: number): StairStep | null;
   dispose(): void;
 }
+
+export type StairStep = { x: number; z: number; y: number; turn: number };
 
 export interface GreatLibraryOptions {
   /** Where the library's own (0, 0, 0) goes, world space. */
@@ -173,12 +214,14 @@ const MODELS = {
   table: 'librarydesk',
   square: 'librarydesksquare',
   armchair: 'greenleatherchairarms',
+  leather: 'leatherchair', // Sam's big club chairs, by the fires
   lamp: 'vintagegreendesklab',
   globe: 'globe',
   stair: 'spiralstaircase',
   ladder: 'libraryladder',
   chandelier: 'chandelier1-lit',
   sconce: 'wallsconce-lit',
+  bench: 'leatherbench',
   hearth: 'hearth',
   window: 'stainedglass', // Sam's stained glass for the rose window
   // Sam's four busts, one each, at alternate aisle ends
@@ -276,7 +319,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   const marble = lam('#ece7dc', { emissive: new THREE.Color('#1d1a16') });
   const marbleWall = lam('#e8e2d6');
   disposables.push(woodM, darkM, wallM, shelfM, plinthM, gold, marble, marbleWall);
-  const box = (p: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
+  const box = (p: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material | THREE.Material[], x: number, y: number, z: number) => {
     const b = new THREE.Mesh(BOX, m);
     b.scale.set(w, h, d);
     b.position.set(x, y, z);
@@ -326,16 +369,68 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   };
 
   // ---- the anteroom: marble, the library's name over its arch, the directory board ----
-  const PARQ = tex(64, 64, (g) => {
-    for (let i = 0; i < 8; i++)
-      for (let j = 0; j < 4; j++) {
-        g.fillStyle = ['#4a2e1a', '#553420', '#43291a'][(i + j * 3) % 3];
-        g.fillRect(i * 8, j * 16, 8, 16);
-        g.fillStyle = '#2e1c10';
-        g.fillRect(i * 8, j * 16, 1, 16);
-        g.fillRect(i * 8, j * 16, 8, 1);
+  // Versailles parquet: one 1.2 m panel a tile, a mitred frame around a lattice of diagonal bands, the
+  // diamonds between them laid in short boards that turn from one diamond to the next
+  const PANEL = 1.2;
+  const PARQ = tex(128, 128, (g) => {
+    const img = g.createImageData(128, 128);
+    const wood = [
+      [92, 58, 32],
+      [104, 66, 37],
+      [84, 52, 29],
+      [98, 62, 35],
+    ];
+    const band = [128, 84, 46];
+    const seam = [44, 27, 15];
+    const F = 11; // the frame's width
+    const S = 53; // lattice spacing (in x + y and x - y)
+    const B = 7; // a band's width
+    for (let y = 0; y < 128; y++)
+      for (let x = 0; x < 128; x++) {
+        let c: number[];
+        const e = Math.min(x, y, 127 - x, 127 - y);
+        if (e < F) {
+          // the frame: boards running along each edge, mitred at the corners, a seam each side
+          const along = x - y === 0 || x + y === 127 ? -1 : y < F && y <= x && y <= 127 - x ? x : y > 127 - F && 127 - y <= x && 127 - y <= 127 - x ? x : y;
+          c = along < 0 || e === 0 || e === F - 1 ? seam : wood[Math.floor(along / 21) % 4];
+          if (e === 1) c = band;
+        } else {
+          const ix = x - F;
+          const iy = y - F;
+          const u = (((ix + iy) % S) + S) % S;
+          const v = (((ix - iy) % S) + S) % S;
+          if (u < B || v < B) {
+            // the bands, over and under where they cross
+            const over = Math.floor((ix + iy) / S + (ix - iy + 128) / S) % 2 === 0;
+            const edge = u === 0 || u === B - 1 || v === 0 || v === B - 1;
+            c = edge && !(u < B && v < B && over) ? seam : band;
+          } else {
+            // a diamond: boards along one diagonal or the other, by which diamond it is
+            const di = Math.floor((ix + iy) / S) + Math.floor((ix - iy + 128) / S);
+            const run = di % 2 === 0 ? ix + iy : ix - iy + 128;
+            const across = di % 2 === 0 ? ix - iy + 128 : ix + iy;
+            const plank = Math.floor(across / 5);
+            c = across % 5 === 0 ? seam : wood[(plank + Math.floor(run / 17)) % 4];
+          }
+        }
+        const n = ((x * 7 + y * 13) % 5) - 2; // a little grain
+        img.data.set([c[0] + n, c[1] + n, c[2] + n, 255], (y * 128 + x) * 4);
       }
+    g.putImageData(img, 0, 0);
   });
+  // a floor seen at a glance from far off: mipmapped, so the pattern doesn't crawl
+  PARQ.minFilter = THREE.LinearMipmapLinearFilter;
+  PARQ.generateMipmaps = true;
+  const parquet = (w: number, d: number) => {
+    const m = lam('#ffffff', { map: PARQ.clone() });
+    m.map!.wrapS = m.map!.wrapT = THREE.RepeatWrapping;
+    m.map!.repeat.set(w / PANEL, d / PANEL);
+    m.map!.needsUpdate = true;
+    disposables.push(m, m.map!);
+    return m;
+  };
+  /** A box with the material on its top face only (the gallery: parquet to walk on, dark oak underneath). */
+  const onTop = (m: THREE.Material) => [darkM, darkM, m, darkM, darkM, darkM];
   const CHECK = tex(32, 32, (g) => {
     g.fillStyle = '#e6dfd0';
     g.fillRect(0, 0, 32, 32);
@@ -393,18 +488,16 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     name.position.set(0, 7.15, 0.78);
     ante.add(name);
     disposables.push(name.geometry, name.material as THREE.Material);
-    // two marble benches
-    [-1, 1].forEach((s) => {
-      box(ante, 0.5, 0.42, 1.6, marble, s * (ANTE_HW - 0.45), 0.21, zc);
-      box(ante, 0.56, 0.06, 1.7, gold, s * (ANTE_HW - 0.45), 0.45, zc);
-    });
+    // Sam's tufted leather benches, one along each wall
+    [-1, 1].forEach((s) => put(ante, 'bench', { w: 1.5, x: s * (ANTE_HW - 0.45), z: zc, ry: Math.PI / 2 }));
   }
 
   // ---- the front wall and its arch (always there, so the anteroom never looks into nothing) ----
   [-1, 1].forEach((s) => box(group, HW - ARCH_HALF, 10, 0.3, wallM, s * (ARCH_HALF + (HW - ARCH_HALF) / 2), 5, FRONT_Z));
   box(group, ARCH_HALF * 2, 3, 0.3, wallM, 0, 8.5, FRONT_Z);
-  box(group, ARCH_HALF * 2 + 0.4, 0.3, 0.5, gold, 0, 7, FRONT_Z - 0.1);
-  [-1, 1].forEach((s) => box(group, 0.45, 7, 0.5, woodM, s * ARCH_HALF, 3.5, FRONT_Z - 0.1));
+  // the posts and the gold band stand proud of the wall on both sides (flush faces flickered against it)
+  box(group, ARCH_HALF * 2 + 0.4, 0.3, 0.56, gold, 0, 7, FRONT_Z);
+  [-1, 1].forEach((s) => box(group, 0.45, 7, 0.56, woodM, s * ARCH_HALF, 3.5, FRONT_Z));
   // until the shelves are laid out: a dark curtain in the arch
   const curtain = box(group, ARCH_HALF * 2, 7, 0.05, lam('#3a0f14'), 0, 3.5, FRONT_Z - 0.2);
 
@@ -417,13 +510,16 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   let ZS = -9;
   let ZB = -18.2;
   let DZ = -5.1;
-  let STAIRS: Array<{ s: -1 | 1; x: number; z: number }> = [];
+  let FIRE_Z = -20;
+  let GAP_Z = -22;
+  const READING: number[] = [];
+  let STAIRS: Stair[] = [];
   const ladders: THREE.Group[] = [];
   const colliders: Array<[number, number, number, number]> = []; // floor rects [x0, x1, z0, z1]
   const posts: Array<[number, number, number]> = []; // floor circles [x, z, r]
   let glowBox: THREE.Mesh | null = null;
   let samClerk: ClerkController | null = null;
-  const fires: THREE.Mesh[] = [];
+  const fires: Array<{ m: THREE.Mesh; h: number; x: number; k: number }> = [];
   const spinners: THREE.Group[] = [];
   let doorT = 0;
   let doorTarget = 0;
@@ -453,8 +549,8 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         2 * 2 * ROWS * 10 * PER_M
       );
     };
-    // at least three back bays: the reading tables, the armchairs, the globe and the back stairs need them
-    let LB = 9.6;
+    // at least five back bays: the long tables, the fires, the reading room, the globe and the back stairs
+    let LB = 16; // five back bays: the fires, the long tables and the reading room by the way out
     while (capFor(LB) < need && LB < 80) LB += 3.2;
     const bb = Math.max(2, Math.round(LB / 3.2));
     const bl2 = LB / bb;
@@ -463,7 +559,12 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     ZB = ZS - NST * PITCH;
     END = ZB - LB;
     const L = -END;
-    DZ = ZF - 4.6;
+    DZ = ZF - 4.2;
+    FIRE_Z = ZB - bl2 / 2;
+    // the reading room's rows, from the way out forward: up to four, clear of the fireside
+    READING.length = 0;
+    for (let k = 0, z = END + 5.7; k < 4 && z + 1.2 <= FIRE_Z - 2.55; k++, z += 2.5) READING.push(z);
+    GAP_Z = (FIRE_Z - 1.55 + (READING.length ? READING[READING.length - 1] + 1.2 : END + 5)) / 2;
     const BACKBAY = fb + NST + bb + 1;
     const bl = FRONT / fb;
     bays.length = 0;
@@ -478,12 +579,9 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     curtain.visible = false;
 
     // shell: floor, walls, vault, ribs, frescoes, rose window
-    const floorM = lam('#ffffff', { map: PARQ.clone() });
-    floorM.map!.wrapS = floorM.map!.wrapT = THREE.RepeatWrapping;
-    floorM.map!.repeat.set(14, Math.round(L + 2));
-    floorM.map!.needsUpdate = true;
-    disposables.push(floorM, floorM.map!);
-    box(hall, HW * 2, 0.2, L + 2, floorM, 0, -0.1, -L / 2 + 0.5);
+    const floorM = parquet(HW * 2, FRONT_Z - (END - 0.5));
+    // the parquet stops at the front wall (it used to run on under the anteroom's tiles, both at y = 0)
+    box(hall, HW * 2, 0.2, FRONT_Z - (END - 0.5), floorM, 0, -0.1, (FRONT_Z + END - 0.5) / 2);
     const runner = lam('#7c1f24');
     disposables.push(runner);
     box(hall, 1.8, 0.02, 3.2, runner, 0, 0.01, -0.6);
@@ -662,12 +760,13 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
 
     // the gallery: a U along both walls and across the back, with gaps where the four stairs land
     STAIRS = ([-1, 1] as const).flatMap((s) => [
-      { s, x: s * 4.6, z: ZF - 2.2 },
-      { s, x: s * 4.6, z: END + 3.6 },
+      { s, x: s * 5.2, z: ZF - 2.2 },
+      { s, x: s * 5.2, z: END + 3.6 },
     ]);
-    const gaps = STAIRS.filter((st) => st.s > 0).map((st) => [st.z - 1.3, st.z + 0.3] as [number, number]);
+    // the balustrade opens where each top tread meets the gallery: from the pole forward
+    const gaps = STAIRS.filter((st) => st.s > 0).map((st) => [st.z - 0.05, st.z + 1.32] as [number, number]);
     [-1, 1].forEach((s) => {
-      box(hall, 1.6, 0.2, L - 0.4, darkM, s * 6.0, GAL, (0.3 + END + 0.3) / 2);
+      box(hall, 1.6, 0.2, L - 0.4, onTop(parquet(1.6, L - 0.4)), s * 6.0, GAL, (0.3 + END + 0.3) / 2);
       box(hall, 0.14, 0.3, L - 1.6, woodM, s * 5.22, GAL - 0.05, (0.3 + END + 1.6) / 2);
       let z0 = 0.3;
       for (const [a, b] of gaps.concat([[END + 1.6 - 9, END + 1.6]]).sort((p2, q) => q[1] - p2[1])) {
@@ -680,6 +779,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         [ZB, END + 2],
       ])
         for (let z = a; z > b2 - 0.1; z -= 3.2) {
+          if (STAIRS.some((st) => Math.abs(st.z - z) < 1.7)) continue; // the stair holds the gallery up there
           const c = new THREE.Mesh(colGeo, woodM);
           c.position.set(s * 5.3, (GAL - 0.1) / 2, z);
           hall.add(c);
@@ -687,7 +787,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
           posts.push([s * 5.3, z, 0.24]);
         }
     });
-    box(hall, 13.2, 0.2, 1.3, darkM, 0, GAL, END + 0.95);
+    box(hall, 13.2, 0.2, 1.3, onTop(parquet(13.2, 1.3)), 0, GAL, END + 0.95);
     box(hall, 10.6, 0.3, 0.14, woodM, 0, GAL - 0.05, END + 1.6);
     box(hall, 10.6, 0.1, 0.1, gold, 0, GAL + 1.05, END + 1.6);
     for (let x = -5.0; x < 5.1; x += 0.42) box(hall, 0.06, 0.9, 0.06, woodM, x, GAL + 0.55, END + 1.6);
@@ -702,30 +802,30 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, GTOP, 6), woodM);
       stand.position.set(st.x, GTOP / 2, st.z);
       hall.add(stand);
-      const h = put(hall, 'stair', { h: GTOP / 0.737, hw: 2.6, x: st.x, z: st.z, mx: st.s < 0 }, stand);
-      posts.push([st.x, st.z, 1.35]);
-      addToy({
-        obj: h,
-        hit: { kind: 'note', label: 'Spiral stairs', lines: [] },
-        act: () => climb(st),
-        active: () => ready,
-      });
+      // the top tread is 0.745 of the model's height up; you walk up it (step(), below)
+      put(hall, 'stair', { h: GTOP / 0.745, hw: 2.6, x: st.x, z: st.z, mx: st.s < 0, ry: (-st.s * STAIR_ROT * Math.PI) / 180 }, stand);
+      posts.push([st.x, st.z, 1.32]);
     });
 
-    // the librarian's desk on a dais inside the arch, SAM seated behind it, the card catalogue at her back
-    const daisGeo = new THREE.CylinderGeometry(3.2, 3.3, 0.24, 28);
-    const daisM = lam('#6a5a4a');
-    disposables.push(daisGeo, daisM);
-    const dais = new THREE.Mesh(daisGeo, daisM);
-    dais.position.set(0, 0.12, DZ);
-    hall.add(dais);
-    const deskStand = box(hall, 4.2, 1.0, 1.0, woodM, 0, 0.74, DZ + 0.25);
-    const deskH = put(hall, 'desk', { w: 4.4, y: 0.24, z: DZ + 0.25, ry: Math.PI }, deskStand);
-    const DTOP = 0.24 + 0.99;
-    [-1.25, 1.25].forEach((sx) => put(hall, 'lamp', { h: 0.5, x: sx, y: DTOP, z: DZ + 1.05, ry: Math.PI }));
-    box(hall, 1.8, 0.2, 1.5, darkM, 0, 0.34, DZ - 0.55);
-    put(hall, 'samChair', { h: 1.1, y: 0.44, z: DZ - 0.72 });
-    put(hall, 'catalog', { w: 4.0, y: 0.24, z: DZ - 1.95 });
+    // the librarian's desk inside the arch, on the floor: a ring with its open side to the back, SAM seated
+    // just behind the front counter (her head and shoulders over it), and the card catalogue standing clear
+    // behind the desk's ends. Measured off Sam's desk: the ring is 0.58 / 0.95 of its half-width (in / out),
+    // its centre 0.12 of the width behind the box's middle, 0.43 tall in 1.90 wide.
+    const DESK_W = 4.8;
+    const dk = DESK_W / 1.9;
+    const ringZ = DZ + 0.2;
+    const deskZ = ringZ + 0.12 * dk;
+    const deskStand = box(hall, DESK_W * 0.9, 1.0, 1.0, woodM, 0, 0.5, ringZ + 0.76 * dk);
+    const deskH = put(hall, 'desk', { w: DESK_W, z: deskZ, ry: Math.PI }, deskStand);
+    const DTOP = 0.43 * dk;
+    [-1, 1].forEach((sx) => put(hall, 'lamp', { h: 0.5, x: sx * 0.54 * dk, y: DTOP, z: ringZ + 0.47 * dk, ry: Math.PI }));
+    const SAM_Z = ringZ + 0.58 * dk - 0.45; // her knees just under the counter's inside edge
+    put(hall, 'samChair', { h: 1.1, z: SAM_Z - 0.06 });
+    const backEnd = deskZ - 0.806 * dk; // where the ring's two ends stop
+    const CAT_W = 4.0;
+    const catZ = backEnd - 0.8 - (0.57 * CAT_W) / 1.9 / 2; // a walk-behind gap between desk and catalogue
+    const catTop = (1.34 * CAT_W) / 1.9;
+    put(hall, 'catalog', { w: CAT_W, z: catZ });
     {
       const clockFace = canvasTexture(64, 64, (g, w, h) => {
         g.fillStyle = '#f4ecd8';
@@ -751,15 +851,15 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       });
       disposables.push(clockFace);
       const clk = new THREE.Mesh(new THREE.CircleGeometry(0.4, 16), lam('#ffffff', { map: clockFace }));
-      clk.position.set(0, 3.0, DZ - 2.1);
+      clk.position.set(0, catTop + 0.5, catZ + (0.57 * CAT_W) / 1.9 / 2 - 0.12);
       hall.add(clk);
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 4, 16), gold);
       ring.position.copy(clk.position);
       hall.add(ring);
     }
-    colliders.push([-2.2, 2.2, DZ - 2.6, DZ + 2.15]);
+    colliders.push([-0.95 * dk, 0.95 * dk, catZ - 0.65, ringZ + 0.95 * dk]);
     samClerk = createClerk(undefined, { url: SAM_MODEL_URL });
-    samClerk.holder.position.set(0, 0.44, DZ - 0.66);
+    samClerk.holder.position.set(0, 0, SAM_Z);
     samClerk.setMode('seated');
     hall.add(samClerk.holder);
     addToy({
@@ -774,7 +874,9 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     });
     addToy({ obj: deskH, hit: { kind: 'lib-sam' }, active: () => ready });
 
-    // the back: two long tables, a square table with two armchairs each side, the globe
+    // the back: two long tables down the middle (an armchair at each head); by each fireplace Sam's two big
+    // leather chairs turned to the fire, the square table behind them; nearer the way out a reading room,
+    // rows of long tables either side of a middle aisle, green lamps and four chairs to a table; the globe
     {
       const tz = ZB - 2.1;
       [-1, 1].forEach((sx) => {
@@ -783,17 +885,29 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
           put(hall, 'lamp', { h: 0.42, x: sx * 0.53, y: 0.78, z: tz + z2, ry: (sx * Math.PI) / 2 });
           put(hall, 'chair', { h: 1.0, x: sx * 1.5, z: tz + z2, ry: (-sx * Math.PI) / 2 });
         });
+        put(hall, 'armchair', { h: 1.05, z: tz + sx * 1.58, ry: sx > 0 ? Math.PI : 0 });
       });
-      colliders.push([-1.9, 1.9, tz - 1.25, tz + 1.25]);
-      const zq = ZB - bl2 / 2;
+      colliders.push([-1.9, 1.9, tz - 2.0, tz + 2.0]);
       [-1, 1].forEach((s) => {
-        put(hall, 'square', { h: 0.78, x: s * 4.3, z: zq });
-        put(hall, 'lamp', { h: 0.4, x: s * 4.3, y: 0.78, z: zq, ry: (-s * Math.PI) / 2 });
-        [-1, 1].forEach((sz) => put(hall, 'armchair', { h: 1.05, x: s * 4.3, z: zq + sz * 0.85, ry: sz > 0 ? Math.PI : 0 }));
-        colliders.push(s < 0 ? [-5.1, -3.5, zq - 1.4, zq + 1.4] : [3.5, 5.1, zq - 1.4, zq + 1.4]);
+        const zf = FIRE_Z;
+        [-1, 1].forEach((sz) => put(hall, 'leather', { h: 1.05, x: s * 5.05, z: zf + sz * 1.05, ry: Math.atan2(s * 0.64, -sz * 0.77) }));
+        put(hall, 'square', { h: 0.78, x: s * 4.15, z: zf });
+        put(hall, 'lamp', { h: 0.4, x: s * 4.15, y: 0.78, z: zf, ry: (-s * Math.PI) / 2 });
+        colliders.push(s < 0 ? [-6.3, -3.65, zf - 1.55, zf + 1.55] : [3.65, 6.3, zf - 1.55, zf + 1.55]);
       });
-      put(hall, 'globe', { h: 1.3, x: -2.2, z: END + 3.0, ry: 0.5 });
-      posts.push([-2.2, END + 3.0, 0.55]);
+      READING.forEach((rz) =>
+        [-1, 1].forEach((s) => {
+          const cx = s * 2.42;
+          put(hall, 'table', { h: 0.78, x: cx, z: rz });
+          [-0.55, 0.55].forEach((dx, k) => {
+            put(hall, 'lamp', { h: 0.42, x: cx + dx, y: 0.78, z: rz, ry: k ? Math.PI : 0 });
+            [-1, 1].forEach((sz) => put(hall, 'chair', { h: 1.0, x: cx + dx, z: rz + sz * 0.83, ry: sz > 0 ? Math.PI : 0 }));
+          });
+          colliders.push(s < 0 ? [-3.7, -1.15, rz - 1.2, rz + 1.2] : [1.15, 3.7, rz - 1.2, rz + 1.2]);
+        }),
+      );
+      put(hall, 'globe', { h: 1.3, x: -2.4, z: END + 1.75, ry: 0.5 });
+      posts.push([-2.4, END + 1.75, 0.55]);
     }
 
     // ---- shelving: carcasses first, books once every run is known ----
@@ -867,10 +981,11 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       box(g, w, h, 0.02, landM, 0, y, z + 0.05);
     };
     const panel = (g: THREE.Object3D, len: number) => box(g, len, ROWS * RH, 0.06, woodM, 0, (ROWS * RH) / 2 + LO, -0.18);
-    const fireM = basic('#ff8a2a');
-    const emberM = basic('#ffd060');
+    const emberM = basic('#ff7a1e');
+    const coalM = basic('#ffc04a');
+    const logM = lam('#2a170c');
     const sootM = basic('#120804');
-    disposables.push(fireM, emberM, sootM);
+    disposables.push(emberM, coalM, logM, sootM);
     const fireplace = (s: -1 | 1, z: number, len: number) => {
       const g = new THREE.Group();
       g.position.set(s * 6.9, 0, z);
@@ -882,8 +997,22 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       g.add(stand);
       box(stand, 2.6, 1.6, 0.5, marble, 0, 0.8, 0.1);
       box(stand, 2.9, 0.12, 0.65, marble, 0, 1.66, 0.15);
-      box(g, 1.1, 0.9, 0.3, sootM, 0, 0.5, 0.02);
-      fires.push(box(g, 0.9, 0.3, 0.2, fireM, 0, 0.25, 0.12), box(g, 0.7, 0.18, 0.18, emberM, 0, 0.3, 0.16));
+      box(g, 1.3, 1.3, 0.3, sootM, 0, 0.9, -0.05);
+      // a bed of embers, two logs across it, and the flames: pixel-art sprites, each flickering on its own
+      box(g, 1.0, 0.05, 0.34, emberM, 0, FIRE_Y + 0.02, 0.1);
+      [-0.14, 0.16].forEach((x, k) => box(g, 0.09, 0.07, 0.09, coalM, x, FIRE_Y + 0.06, 0.2 - k * 0.14));
+      const log1 = box(g, 0.9, 0.12, 0.12, logM, 0, FIRE_Y + 0.09, 0.05);
+      log1.rotation.y = 0.18;
+      const log2 = box(g, 0.78, 0.11, 0.11, logM, 0.05, FIRE_Y + 0.18, 0.13);
+      log2.rotation.y = -0.3;
+      FLAMES.forEach((f, k) => {
+        const m = new THREE.Mesh(PLANE, fireMats[k % fireMats.length]);
+        m.scale.set(f.w, f.h, 1);
+        m.position.set(f.x, FIRE_Y + 0.08 + f.h / 2, 0.08 + f.z);
+        m.rotation.y = f.ry;
+        g.add(m);
+        fires.push({ m, h: f.h, x: f.x, k: k + fires.length });
+      });
       put(g, 'hearth', { w: 2.6, z: 0.24 }, stand);
       framed(g, 1.6, 1.0, 3.55, -0.12);
       colliders.push(s < 0 ? [-6.9, -6.25, z - 1.5, z + 1.5] : [6.25, 6.9, z - 1.5, z + 1.5]);
@@ -941,31 +1070,34 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       g.position.set(b.x!, 0, b.z!);
       g.rotation.y = b.ry!;
       hall.add(g);
-      box(g, 0.6, 1.3, 0.6, plinthM, 0, 0.65, 0);
-      box(g, 0.74, 0.08, 0.74, plinthM, 0, 1.34, 0);
+      // a plinth a little under waist height, so the busts sit about eye level
+      const top = 1.04;
+      box(g, 0.6, top - 0.08, 0.6, plinthM, 0, (top - 0.08) / 2, 0);
+      box(g, 0.74, 0.08, 0.74, plinthM, 0, top - 0.04, 0);
       box(g, 0.7, 0.08, 0.7, gold, 0, 0.04, 0);
       const stand = new THREE.Group();
       g.add(stand);
       const torso = new THREE.Mesh(torsoGeo, marble);
       torso.scale.set(1, 0.75, 0.6);
-      torso.position.y = 1.38;
+      torso.position.y = top;
       stand.add(torso);
       const neck = new THREE.Mesh(neckGeo, marble);
-      neck.position.y = 1.66;
+      neck.position.y = top + 0.28;
       stand.add(neck);
       const head = new THREE.Mesh(headGeo, marble);
       head.scale.set(0.9, 1.15, 1);
-      head.position.y = 1.86;
+      head.position.y = top + 0.48;
       stand.add(head);
-      const top = 1.38;
-      if (b.who === 'plumbob') {
-        // it hovers and turns, the way it does over a head
+      if (b.who === 'plumbob' || b.who === 'cube') {
+        // these two hover over the plinth and turn, the plumbob the way it does over a head
         const hover = new THREE.Group();
-        hover.position.y = top + 0.14;
+        const y = top + (b.who === 'cube' ? 0.45 : 0.14); // the cube turns about its middle, 0.2 clear of the plinth
+        hover.position.y = y;
+        hover.userData.y = y;
         g.add(hover);
-        put(hover, 'plumbob', { h: 0.7 }, stand);
+        put(hover, b.who, { h: b.who === 'cube' ? 0.5 : 0.7, y: b.who === 'cube' ? -0.25 : 0 }, stand);
         spinners.push(hover);
-      } else put(g, b.who, { h: b.who === 'cube' ? 0.55 : 0.85, y: top }, stand);
+      } else put(g, b.who, { h: 0.85, y: top }, stand);
     });
 
     // ---- the books: shelf places in order, bay by bay, a new shelf for each new section ----
@@ -1358,6 +1490,45 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     ready = true;
   };
 
+  // the fire: four frames of a pixel-art flame side by side, three copies a frame apart so no two flames match
+  const FLAME_TEX = canvasTexture(128, 48, (g) => {
+    const img = g.createImageData(128, 48);
+    for (let f = 0; f < 4; f++)
+      for (let y = 0; y < 48; y++)
+        for (let x = 0; x < 32; x++) {
+          const h = 1 - y / 47; // 0 at the base, 1 at the tip
+          const sway = Math.sin(h * 6.5 + f * 1.6) * 0.22 * h + Math.sin(h * 13 + f * 2.9) * 0.08 * h;
+          const nx = (x + 0.5 - 16) / 16 - sway;
+          const w = 0.95 * Math.pow(1 - h, 0.75) * Math.min(1, (h + 0.08) / 0.2) * (0.85 + 0.15 * Math.sin(f * 2.1 + h * 9));
+          // a tongue that breaks off near the top, now and then
+          const gap = h > 0.62 && h < 0.7 && (f === 1 || f === 3);
+          const k = w > 0 && !gap ? 1 - Math.abs(nx) / w : -1;
+          if (k <= 0) continue;
+          const c = k > 0.6 && h < 0.72 ? [255, 238, 160] : k > 0.28 ? [255, 158, 42] : [208, 64, 18];
+          img.data.set([c[0], c[1], c[2], 255], (y * 128 + f * 32 + x) * 4);
+        }
+    g.putImageData(img, 0, 0);
+  });
+  FLAME_TEX.repeat.set(0.25, 1);
+  const fireTex = [0, 1, 2].map(() => {
+    const t = FLAME_TEX.clone();
+    t.needsUpdate = true;
+    return t;
+  });
+  const fireMats = fireTex.map((map) => new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide }));
+  const PLANE = new THREE.PlaneGeometry(1, 1);
+  /** Where the flames stand in a hearth (its own frame): three tall at the back, two short in front. */
+  const FLAMES = [
+    { x: -0.3, z: 0, w: 0.46, h: 0.86, ry: 0.25 },
+    { x: 0.02, z: 0.01, w: 0.56, h: 1.08, ry: -0.1 },
+    { x: 0.32, z: 0, w: 0.44, h: 0.8, ry: -0.3 },
+    { x: -0.15, z: 0.09, w: 0.36, h: 0.56, ry: 0.1 },
+    { x: 0.18, z: 0.09, w: 0.34, h: 0.5, ry: -0.2 },
+  ];
+  /** The hearth's firebox floor (Sam's hearth, at 2.6 m wide). */
+  const FIRE_Y = 0.3;
+  disposables.push(FLAME_TEX, ...fireTex, ...fireMats, PLANE);
+
   // geometry shared by every copy
   const colGeo = new THREE.CylinderGeometry(0.16, 0.2, GAL - 0.1, 10);
   const torsoGeo = new THREE.SphereGeometry(0.34, 12, 6, 0, 6.29, 0, 1.6);
@@ -1466,6 +1637,8 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   let drive: Drive | null = null;
   /** 0 on the floor, 1 on the gallery. */
   let level = 0;
+  /** Walking a spiral stair: which, and how far along its walking line. */
+  let onStair: { st: Stair; p: number } | null = null;
   let talkingNow = false;
   const here = new THREE.Vector3(); // where you are, library frame (eye height)
   const W2L = (w: THREE.Vector3) => w.clone().sub(o.origin);
@@ -1474,11 +1647,13 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     [0, 2],
     [s * 2.4, -1.0],
     [s * 3.8, DZ],
-    [s * 1.0, DZ - 3.7],
+    [s * 2.6, ZS + 0.3],
     [0, ZS - 0.2],
     [0, ZB + 0.6],
-    [s * 2.9, ZB - 0.8],
-    [s * 2.9, END + 5.4],
+    [s * 2.75, ZB - 0.8],
+    [s * 2.75, GAP_Z],
+    [s * 4.45, GAP_Z - 0.5],
+    [s * 4.45, END + 5.0],
   ];
   const floorRoute = (from: THREE.Vector3, to: THREE.Vector3, s: number) => {
     const out: THREE.Vector3[] = [];
@@ -1488,21 +1663,24 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     } else for (const [x, z] of hs.slice().reverse()) if (z > from.z + 0.4 && z < to.z - 0.4) out.push(V(x, EYE, z));
     return out;
   };
-  const helix = (st: { s: number; x: number; z: number }, up: boolean) => {
+  /** The whole walk up a stair (or down it), foot to gallery, at eye height. */
+  const stairPts = (st: Stair, up: boolean) => {
     const pts: THREE.Vector3[] = [];
-    for (let k = 0; k <= 14; k++) {
-      const u = k / 14;
-      const th = (-u * 383 * Math.PI) / 180;
-      pts.push(V(st.x + st.s * 0.77 * Math.cos(th), GTOP * u + EYE, st.z + 0.77 * Math.sin(th)));
+    for (let k = 0; k <= 20; k++) {
+      const q = stairAt(st, (k / 20) * STAIR_LEN);
+      pts.push(V(q.x, q.y + EYE, q.z));
     }
     return up ? pts : pts.reverse();
+  };
+  /** Where you line up for a stair's straight bit (a step short of it, so the walk turns onto it). */
+  const stairFoot = (st: Stair) => {
+    const q = stairAt(st, 0);
+    return V(q.x - q.tx * 0.8, EYE, q.z - q.tz * 0.8);
   };
   const stairFor = (s: number, z: number) => {
     const two = STAIRS.filter((st) => st.s === s);
     return Math.abs(two[0].z - z) < Math.abs(two[1].z - z) ? two[0] : two[1];
   };
-  const bottomIn = (st: { s: number; x: number; z: number }) => [V(st.x - st.s * 1.6, EYE, st.z + 1.4), V(st.x + st.s * 0.77, EYE, st.z + 0.25)];
-  const topOut = (st: { s: number; x: number; z: number }) => [V(st.x + st.s * 1.3, GTOP + EYE, st.z - 0.3)];
   const start = (pts: THREE.Vector3[], look: THREE.Vector3, then?: () => void) => {
     const clean = [pts[0]];
     for (const pt of pts.slice(1)) if (pt.distanceTo(clean[clean.length - 1]) > 0.3) clean.push(pt);
@@ -1524,7 +1702,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       stand = sp.kind === 'back' ? V(p.x, gy, END + 1.05) : V(s * 5.75, gy, p.z);
       if (!onGal) {
         const st = stairFor(s, p.z);
-        pts.push(...floorRoute(from, bottomIn(st)[0], s), ...bottomIn(st), ...helix(st, true), ...topOut(st));
+        pts.push(...floorRoute(from, stairFoot(st), s), stairFoot(st), ...stairPts(st, true));
       } else {
         const cs = from.x < 0 ? -1 : 1;
         if (cs !== s) pts.push(V(cs * 5.9, gy, END + 1.0), V(s * 5.9, gy, END + 1.0));
@@ -1535,7 +1713,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       if (onGal) {
         const cs = from.x < 0 ? -1 : 1;
         const st = stairFor(cs, from.z);
-        pts.push(...topOut(st).reverse(), ...helix(st, false), ...bottomIn(st).reverse());
+        pts.push(...stairPts(st, false), stairFoot(st));
       }
       const fz = pts[pts.length - 1];
       if (sp.kind === 'stack') {
@@ -1546,11 +1724,12 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         pts.push(...floorRoute(fz, V(0, EYE, az), s), V(0, EYE, az));
         stand = V(ax, EYE, az);
       } else if (sp.kind === 'back') {
-        pts.push(...floorRoute(fz, V(0, EYE, END + 2.2), s), V(s * 2.9, EYE, END + 4.6));
+        // down the reading room's middle aisle
+        pts.push(...floorRoute(fz, V(s * 2.75, EYE, GAP_Z), s), V(s * 2.75, EYE, GAP_Z), V(s * 0.4, EYE, GAP_Z - 0.4), V(s * 0.4, EYE, END + 3.2));
         stand = V(p.x, EYE, END + 1.9);
       } else {
         const inStacks = p.z < ZS && p.z > ZB;
-        const lane = inStacks ? 0 : p.z > ZS ? s * 2.4 : s * 2.9;
+        const lane = inStacks ? 0 : p.z > ZS ? s * 2.4 : s * 4.45;
         pts.push(...floorRoute(fz, V(lane, EYE, p.z), s), V(lane, EYE, p.z));
         const st = STAIRS.find((q2) => q2.s === s && Math.abs(q2.z - p.z) < 1.7);
         stand = st ? V(s * 4.9, EYE, st.z + (p.z > st.z ? 1.75 : -1.75)) : V(s * 5.3, EYE, p.z);
@@ -1561,15 +1740,8 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     look.y = p.y * 0.55 + stand.y * 0.45;
     return { pts, look };
   }
-  function climb(st: { s: -1 | 1; x: number; z: number }) {
-    if (drive) return;
-    const up = level === 0;
-    const pts = up ? [here.clone(), ...bottomIn(st), ...helix(st, true), ...topOut(st)] : [here.clone(), ...topOut(st).reverse(), ...helix(st, false), ...bottomIn(st).reverse()];
-    const end = pts[pts.length - 1];
-    start(pts, V(end.x + (up ? st.s * 2 : -st.s * 2), end.y - 0.3, end.z - 2));
-  }
   function samView() {
-    return { eye: L2W(V(0.9, 1.75, DZ + 3.0)), look: L2W(V(0, 1.25, DZ - 0.6)) };
+    return { eye: L2W(V(0.9, 1.75, DZ + 3.9)), look: L2W(V(0, 1.2, DZ + 0.8)) };
   }
 
   const controls: LibraryControls = {
@@ -1618,14 +1790,14 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     },
     walkTo(pos, then) {
       const sp = spotOf(pos);
-      if (!sp) return;
+      if (!sp || onStair) return;
       controls.glow(pos);
       const r = routeTo(sp);
       start(r.pts, r.look, then);
     },
     fetch(pos, then) {
       const sp = spotOf(pos);
-      if (!sp || !sp.fetchable) return false;
+      if (!sp || !sp.fetchable || onStair) return false;
       controls.glow(pos);
       const p = W2L(sp.at);
       const s = sp.side;
@@ -1676,6 +1848,8 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     // the anteroom, and the Rotunda wall's thickness at its door
     if (z > 0.75 + r) {
       if (Math.abs(x) > ANTE_HW - r) return true;
+      // the benches along the walls
+      if (Math.abs(x) > ANTE_HW - 0.8 - r && Math.abs(z - (0.75 + ANTE_Z1) / 2) < 0.8 + r) return true;
       if (z > ANTE_Z1 - 0.15 - r && Math.abs(x) > DOOR_HALF - 0.12 - r) return true;
       return false;
     }
@@ -1703,12 +1877,13 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     focus(x, z, env) {
       const lx = x - o.origin.x;
       const lz = z - o.origin.z;
-      here.set(lx, level ? GTOP + EYE : EYE, lz);
+      here.set(lx, onStair ? stairAt(onStair.st, onStair.p).y + EYE : level ? GTOP + EYE : EYE, lz);
       const isIn = claimsLocal(lx, lz) || (lz < ANTE_Z1 + 0.5 && Math.abs(lx) < DOOR_HALF + 0.5 && lz > 0.75);
       // you can see in from the Rotunda while its door is open
       group.visible = isIn || o.doorOpen() > 0.02;
       if (!isIn) {
         level = 0;
+        onStair = null;
         hallLights.forEach((l) => (l.intensity = 0));
         if (inside && fogKept) {
           env.fog.near = fogKept.near;
@@ -1751,9 +1926,17 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       }
       spinners.forEach((g, k) => {
         g.rotation.y = t * 0.8 + k;
-        g.position.y = 1.52 + Math.sin(t * 1.6 + k) * 0.04;
+        g.position.y = g.userData.y + Math.sin(t * 1.6 + k * 2.1) * 0.05;
       });
-      if (fires.length) fires.forEach((f, k) => (f.scale.y = (k ? 0.18 : 0.3) * (0.85 + Math.sin(t * 9 + k * 2) * 0.12 + Math.sin(t * 23) * 0.05)));
+      if (fires.length && inside) {
+        // the flames: each sprite steps through its four frames (out of step with the others), stretches and sways
+        fireTex.forEach((tx, k) => (tx.offset.x = (Math.floor(t * 11 + k * 1.7) % 4) / 4));
+        fires.forEach((f) => {
+          f.m.scale.y = f.h * (0.88 + Math.sin(t * 7.3 + f.k * 1.9) * 0.1 + Math.sin(t * 17 + f.k) * 0.05);
+          f.m.position.y = FIRE_Y + 0.08 + f.m.scale.y / 2;
+          f.m.position.x = f.x + Math.sin(t * 2.6 + f.k * 2.3) * 0.02;
+        });
+      }
       if (glowBox?.visible) (glowBox.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(t * 5) * 0.3;
       if (spine) (spine.material as THREE.MeshBasicMaterial).color.setHex(Math.sin(t * 4) > 0 ? 0xffd36a : 0xffe7a0);
       if (pocket && doorT !== doorTarget) {
@@ -1810,6 +1993,43 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         d.then?.();
       }
       return f;
+    },
+    step(x, z, mx, mz) {
+      if (!ready || drive) return null;
+      const lx = x - o.origin.x;
+      const lz = z - o.origin.z;
+      const out = (q: { x: number; z: number; y: number }, turn: number): StairStep => ({ x: q.x + o.origin.x, z: q.z + o.origin.z, y: q.y + EYE, turn });
+      if (!onStair) {
+        // stepping onto one: the straight bit at its foot from the floor, or at its top from the gallery,
+        // walking the way it goes (a step across it, or away, doesn't count)
+        const nx = lx + mx;
+        const nz = lz + mz;
+        for (const st of STAIRS) {
+          const p0 = level === 0 ? 0 : STAIR_LEN - STAIR_OUT;
+          const a = stairAt(st, p0);
+          const along = (nx - a.x) * a.tx + (nz - a.z) * a.tz;
+          const across = Math.abs((nx - a.x) * a.tz - (nz - a.z) * a.tx);
+          const fwd = mx * a.tx + mz * a.tz;
+          const ok = level === 0 ? along > -0.35 && along < 0.9 && fwd > 0 : along > -0.1 && along < STAIR_OUT + 0.3 && fwd < 0;
+          if (ok && across < 0.6) {
+            onStair = { st, p: Math.max(0, Math.min(STAIR_LEN, p0 + along)) };
+            return out(stairAt(st, onStair.p), 0);
+          }
+        }
+        return null;
+      }
+      // on it: only the part of the step that runs along the stair counts; the view turns as it turns
+      const { st } = onStair;
+      const q0 = stairAt(st, onStair.p);
+      const p = onStair.p + mx * q0.tx + mz * q0.tz;
+      const q = stairAt(st, Math.max(0, Math.min(STAIR_LEN, p)));
+      const turn = Math.atan2(Math.sin(Math.atan2(q.tx, -q.tz) - Math.atan2(q0.tx, -q0.tz)), Math.cos(Math.atan2(q.tx, -q.tz) - Math.atan2(q0.tx, -q0.tz)));
+      if (p <= 0 || p >= STAIR_LEN) {
+        // off the bottom onto the floor, or off the top onto the gallery
+        level = p >= STAIR_LEN ? 1 : 0;
+        onStair = null;
+      } else onStair.p = p;
+      return out(q, turn);
     },
     dispose() {
       alive = false;
