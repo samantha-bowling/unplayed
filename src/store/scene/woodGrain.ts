@@ -11,36 +11,55 @@ import * as THREE from 'three';
 
 let shared: THREE.CanvasTexture | null = null;
 
-/** The grain: streaks along u (the board's length), a slow wave in them, a little fine noise. Grey around 0.55. */
+/**
+ * The grain: streaks along u (the board's length) that wander, split and fade the way real growth rings do,
+ * with no repeating rhythm inside the tile: every streak has its own drift (a sum of periodic noises with
+ * random phases and rates), and darker figure comes and goes along its length. Grey around 0.55.
+ */
 function grainTexture(): THREE.CanvasTexture {
   if (shared) return shared;
-  const W = 256;
-  const H = 64;
+  const W = 512;
+  const H = 128;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const g = c.getContext('2d')!;
   let seed = 9173;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  // a profile across the board: bands of early and late wood, a few darker lines
+  /** Smooth periodic noise along x (wraps at W): a few random sine terms, each a whole number of cycles. */
+  const wobble = (terms: number, maxCycles: number, amp: number) => {
+    const t = Array.from({ length: terms }, () => ({ f: 1 + Math.floor(rnd() * maxCycles), p: rnd() * Math.PI * 2, a: amp * (0.4 + rnd() * 0.6) }));
+    return (x: number) => t.reduce((sum, k) => sum + k.a * Math.sin((x / W) * Math.PI * 2 * k.f + k.p), 0);
+  };
+  // the board's profile across: bands of early and late wood at uneven spacing, some fine dark lines
   const profile = new Float32Array(H);
-  for (let y = 0; y < H; y++) profile[y] = 0.55 + 0.15 * Math.sin(y * 0.45 + rnd() * 0.8) + (rnd() - 0.5) * 0.18;
-  for (let k = 0; k < 9; k++) {
-    const y = Math.floor(rnd() * H);
-    profile[y] -= 0.26;
-    profile[(y + 1) % H] -= 0.12;
+  let y0 = 0;
+  while (y0 < H) {
+    const w = 3 + Math.floor(rnd() * 9);
+    const tone = 0.5 + (rnd() - 0.5) * 0.22;
+    for (let y = y0; y < Math.min(H, y0 + w); y++) profile[y] = tone + (y === y0 ? -0.16 * rnd() : 0);
+    y0 += w;
   }
+  // each row drifts on its own path; neighbouring rows share most of it, so streaks stay coherent
+  const drifts = Array.from({ length: 8 }, () => wobble(4, 7, 3.5));
+  const figure = Array.from({ length: 8 }, () => wobble(3, 9, 0.09));
   const img = g.createImageData(W, H);
-  for (let x = 0; x < W; x++)
+  for (let x = 0; x < W; x++) {
+    const d = drifts.map((f) => f(x));
+    const fg = figure.map((f) => f(x));
     for (let y = 0; y < H; y++) {
-      // the streaks wander a little along the board (wrapping cleanly at both ends)
-      const wave = 2.2 * Math.sin((x / W) * Math.PI * 2 * 2 + y * 0.08) + 1.2 * Math.sin((x / W) * Math.PI * 2 * 5);
-      const yy = (((y + Math.round(wave)) % H) + H) % H;
-      const v = Math.max(0, Math.min(1, profile[yy] + (rnd() - 0.5) * 0.05));
+      const band = (y / H) * 8;
+      const i = Math.floor(band) % 8;
+      const j = (i + 1) % 8;
+      const t = band - Math.floor(band);
+      const off = d[i] * (1 - t) + d[j] * t;
+      const yy = (((Math.round(y + off) % H) + H) % H);
+      const v = Math.max(0, Math.min(1, profile[yy] + (fg[i] * (1 - t) + fg[j] * t) + (rnd() - 0.5) * 0.06));
       const k = (y * W + x) * 4;
       img.data[k] = img.data[k + 1] = img.data[k + 2] = Math.round(v * 255);
       img.data[k + 3] = 255;
     }
+  }
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -65,8 +84,8 @@ export interface GrainOpts {
 export function woodGrain<T extends THREE.MeshLambertMaterial>(m: T, o: GrainOpts = {}): T {
   const map = grainTexture();
   const k = o.k ?? 0.35;
-  const along = o.along ?? 2.4;
-  const across = o.across ?? 0.9;
+  const along = o.along ?? 3.7;
+  const across = o.across ?? 1.3;
   const floor = o.floor ?? 0.22;
   m.customProgramCacheKey = () => 'woodgrain';
   m.onBeforeCompile = (sh) => {
@@ -75,7 +94,7 @@ export function woodGrain<T extends THREE.MeshLambertMaterial>(m: T, o: GrainOpt
     sh.uniforms.grainRep = { value: new THREE.Vector2(1 / along, 1 / across) };
     sh.uniforms.grainFloor = { value: floor };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vGrain;\nvarying float vGrainY;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGrain;\nvarying float vGrainY;\nvarying vec3 vGrainSeed;')
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
@@ -95,19 +114,29 @@ export function woodGrain<T extends THREE.MeshLambertMaterial>(m: T, o: GrainOpt
           vec4 gp = gm * vec4(transformed, 1.0);
           vGrain = vec2(dot(gp.xyz, normalize(al)), dot(gp.xyz, normalize(ac)));
           vGrainY = gp.y;
+          // every board its own: a random place in the grain, a slight tone of its own, flipped or not
+          vec3 o3 = gm[3].xyz + al * 0.37 + ac * 0.11;
+          vGrainSeed = fract(sin(vec3(dot(o3, vec3(12.9898, 78.233, 37.719)), dot(o3, vec3(39.346, 11.135, 83.155)), dot(o3, vec3(73.156, 52.235, 9.151)))) * 43758.5453);
         }`,
       );
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform sampler2D grainMap;\nuniform float grainK;\nuniform vec2 grainRep;\nuniform float grainFloor;\nvarying vec2 vGrain;\nvarying float vGrainY;',
+        '#include <common>\nuniform sampler2D grainMap;\nuniform float grainK;\nuniform vec2 grainRep;\nuniform float grainFloor;\nvarying vec2 vGrain;\nvarying float vGrainY;\nvarying vec3 vGrainSeed;',
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
         {
-          float gr = texture2D(grainMap, vGrain * grainRep).r;
+          vec2 uv = vGrain * grainRep;
+          uv.y *= vGrainSeed.z > 0.5 ? 1.0 : -1.0;
+          uv += vGrainSeed.xy * vec2(7.31, 3.17);
+          // two samples at unrelated scales and offsets, so no rhythm shows along a long board
+          float g1 = texture2D(grainMap, uv).r;
+          float g2 = texture2D(grainMap, uv * vec2(0.413, 0.77) + vec2(0.29, 0.61)).r;
+          float gr = mix(g1, g2, 0.38);
           diffuseColor.rgb *= mix(1.0, 0.45 + gr * 1.0, grainK);
+          diffuseColor.rgb *= 0.92 + vGrainSeed.y * 0.16;
           diffuseColor.rgb *= 1.0 - grainFloor * (1.0 - smoothstep(0.0, 0.8, vGrainY));
         }`,
       );
