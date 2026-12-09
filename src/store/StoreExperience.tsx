@@ -1415,11 +1415,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             onDirectory={() => setPanel('libdir')}
           />
         </div>
-      ) : (
-        <div className={`pointer-events-none fixed left-3 ${panel === 'galaxy' || panel === 'pizza' ? 'bottom-32 sm:bottom-16 sm:left-6' : 'top-24 sm:top-16'}`}>
-          <SpeechBubble lines={speech.lines} nonce={speech.nonce} who={speech.who} />
-        </div>
-      )}
+      ) : null}
+      {/* Always mounted, hidden while the library's conversation is up: mounting it again would replay whoever spoke last
+          (closing SAM's prompts at the library desk replayed Bob's check-in line from the lobby). */}
+      <div className={`pointer-events-none fixed left-3 ${panel === 'libtalk' ? 'hidden' : ''} ${panel === 'galaxy' || panel === 'pizza' ? 'bottom-32 sm:bottom-16 sm:left-6' : 'top-24 sm:top-16'}`}>
+        <SpeechBubble lines={speech.lines} nonce={speech.nonce} who={speech.who} />
+      </div>
     </div>
   );
 }

@@ -56,6 +56,8 @@ const PER_M = 1 / 0.0615;
 // steps straight out onto the gallery; the bottom lands wherever that puts it.
 type Stair = { s: -1 | 1; x: number; z: number };
 const STAIR_R = 0.77;
+/** The old PC model's screen faces this far round from +z (it's turned by this, then aimed at SAM). */
+const PC_TURN = 0;
 /** Where the top tread's leading edge is, in degrees round from the first tread's start. */
 const STAIR_TURN = 400;
 /** The model's own turn, so that edge faces the gallery: the left one is the mirror image. */
@@ -526,6 +528,9 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   const posts: Array<[number, number, number]> = []; // floor circles [x, z, r]
   let glowBox: THREE.Mesh | null = null;
   let samClerk: ClerkController | null = null;
+  /** Where SAM's eyes go when she isn't talking to you: her screen (library frame). */
+  const samScreen = new THREE.Vector3(1, 1.1, -3);
+  const lookW = new THREE.Vector3();
   const fires: Array<{ m: THREE.Mesh; h: number; x: number; k: number }> = [];
   const spinners: THREE.Group[] = [];
   let clockTex: THREE.CanvasTexture | null = null;
@@ -785,6 +790,14 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         z0 = a;
       }
       for (let z = -0.3; z > END + GB + 0.1; z -= 0.42) if (!gaps.some(([a, b]) => z > a && z < b)) box(hall, 0.06, 0.9, 0.06, woodM, s * (GE + 0.02), GAL + 0.55, z);
+      // a newel post at each end of an opening, so the rail stops on something; the pole end sits just
+      // clear of the stair's own pole
+      gaps.forEach(([a, b]) =>
+        [a - 0.1, b + 0.04].forEach((z) => {
+          box(hall, 0.16, 1.12, 0.16, woodM, s * (GE + 0.02), GAL + 0.66, z);
+          box(hall, 0.22, 0.06, 0.22, gold, s * (GE + 0.02), GAL + 1.25, z);
+        }),
+      );
       for (const [a, b2] of [
         [ZF - 4.3, ZS],
         [ZB, END + 2],
@@ -830,9 +843,22 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     const deskStand = box(hall, DESK_W * 0.9, 1.0, 1.0, woodM, 0, 0.5, ringZ + 0.76 * dk);
     const deskH = put(hall, 'desk', { w: DESK_W, z: deskZ, ry: Math.PI }, deskStand);
     const DTOP = 0.43 * dk;
-    put(hall, 'rug', { h: 0.03, hw: 5.8, z: ringZ, y: 0.006 });
-    [-1, 1].forEach((sx) => put(hall, 'lamp', { h: 0.5, x: sx * 0.54 * dk, y: DTOP, z: ringZ + 0.47 * dk, ry: Math.PI }));
+    // the counter's working surface is lower than the desk's raised ends: 0.767 of its height (measured off the model)
+    const COUNTER_Y = 0.767 * DTOP;
     const SAM_Z = ringZ + 0.58 * dk - 0.45; // her knees just under the counter's inside edge
+    put(hall, 'rug', { h: 0.03, hw: 5.8, z: ringZ, y: 0.006 });
+    [-1, 1].forEach((sx) => put(hall, 'lamp', { h: 0.5, x: sx * 0.54 * dk, y: COUNTER_Y, z: ringZ + 0.47 * dk, ry: Math.PI }));
+    // her computer: the store's old beige PC on the counter, front right, turned to her chair. She minds it
+    // between customers and looks up at you when you talk to her (update(), below).
+    const pcAt = { x: 0.8, z: ringZ + Math.sqrt(Math.max(0, (0.76 * dk) ** 2 - 1.05 ** 2)) };
+    void loadProp(`${import.meta.env.BASE_URL}models/props/oldpc.glb`, {
+      place: { at: [pcAt.x, pcAt.z], height: 0.42, y: COUNTER_Y, rotateY: Math.atan2(-pcAt.x, SAM_Z - pcAt.z) + PC_TURN },
+      tint: 0xeee6da,
+    }).then((m) => {
+      if (!m || !alive) return;
+      hall.add(m);
+    });
+    samScreen.set(pcAt.x, COUNTER_Y + 0.27, pcAt.z);
     put(hall, 'samChair', { h: 1.1, z: SAM_Z - 0.06 });
     const backEnd = deskZ - 0.806 * dk; // where the ring's two ends stop
     const CAT_W = 4.0;
@@ -1040,8 +1066,9 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         else wallRun(s, ZS - (k + 0.5) * PITCH, PITCH - 0.2, HI, bayN);
         pilaster(s, ZS - k * PITCH);
         // Sam's busts, no repeats, with an empty aisle end between: the marine and the cube on the left,
-        // Gordon Freeman and the plumbob on the right, at the first and last stacks
-        const who = k === 0 ? (s < 0 ? 'marine' : 'gordon') : k === NST - 1 ? (s < 0 ? 'cube' : 'plumbob') : null;
+        // Gordon Freeman and the plumbob on the right, at the second and last stacks (the first aisle is
+        // left clear, for the way round behind the card catalogue)
+        const who = k === Math.min(1, NST - 2) ? (s < 0 ? 'marine' : 'gordon') : k === NST - 1 ? (s < 0 ? 'cube' : 'plumbob') : null;
         if (who) bustSpots.push({ x: s * (SX - 0.42), z: zs, ry: (-s * Math.PI) / 2, who });
         sconces.push({ h: 0.5, x: s * 1.88, y: 2.85, z: zs, ry: (-s * Math.PI) / 2 });
       }
@@ -1908,6 +1935,11 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       return true;
     },
     update(dt, t) {
+      // SAM looks up at you while you talk to her; otherwise she minds her screen (only while you're in here)
+      if (samClerk) {
+        if (!inside) samClerk.lookAt(null);
+        else samClerk.lookAt(lookW.copy(talkingNow ? here : samScreen).add(o.origin));
+      }
       samClerk?.update(dt, t);
       // titles for the shelves around you, so pointing at a spine can name it (one call per 250 books, kept)
       prefetchT -= dt;
