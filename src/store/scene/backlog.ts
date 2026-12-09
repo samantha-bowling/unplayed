@@ -15,7 +15,7 @@ import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
-import { envelopeBackTex, envelopeFrontTex, neonTex, postmarkWallTex, sheetFor, stampSheetTex } from './mailroomArt';
+import { envelopeBackTex, envelopeFrontTex, neonTex, postmarkWallTex, sheetFor, stampSheetTex, WORM_STAMP } from './mailroomArt';
 import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
@@ -4254,6 +4254,141 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       block(sd * (OPEN_W / 2 + sideW / 2), SHOP_Z, sideW / 2, 0.14);
     });
     box(OPEN_W, WEDGE_H - OPEN_H, 0.24, partFace, 0, OPEN_H + (WEDGE_H - OPEN_H) / 2, SHOP_Z);
+    // ---- the arch over the room's door, seen from the Rotunda through the grand doorway: each room fills it with
+    // its own art (Sam picked B): the laundromat a giant porthole full of suds, the mail room a giant stamp; the
+    // rooms still to come their colours and their banner's emblem for now
+    {
+      const w = GRAND_DOOR_HALF + 0.22;
+      const yb = def.id === 'tried' ? 2.66 : def.id === 'free' ? OPEN_H + 0.2 : Math.min(ARCH_SPRING, OPEN_H + 0.95);
+      const top = (u: number) => archTop(u) + 0.12;
+      const yt = top(0);
+      const sh = new THREE.Shape();
+      sh.moveTo(-w, yb);
+      sh.lineTo(-w, ARCH_SPRING);
+      for (let k = 0; k <= 40; k++) {
+        const u = (k / 40) * 2 - 1;
+        sh.lineTo(u * w, Math.max(yb, top(u)));
+      }
+      sh.lineTo(w, yb);
+      sh.closePath();
+      const CW = 256;
+      const CH = Math.round((CW * (yt - yb)) / (2 * w));
+      const cx = (x: number) => ((x + w) / (2 * w)) * CW;
+      const cy = (y: number) => CH - ((y - yb) / (yt - yb)) * CH;
+      /** The arch's outline in canvas pixels, inset by `m` metres. */
+      const archPath = (g: CanvasRenderingContext2D, m: number) => {
+        g.beginPath();
+        g.moveTo(cx(-w + m), cy(yb));
+        g.lineTo(cx(-w + m), cy(Math.max(yb, ARCH_SPRING - m)));
+        for (let k = 0; k <= 40; k++) {
+          const u = (k / 40) * 2 - 1;
+          g.lineTo(cx(u * (w - m)), cy(Math.max(yb, top(u) - m)));
+        }
+        g.lineTo(cx(w - m), cy(yb));
+        g.closePath();
+      };
+      const art = canvasTexture(CW, CH, (g, cw, ch) => {
+        if (def.id === 'free') {
+          // a giant stamp cut to the arch: white paper, perforated edge, a pastel picture of the mail worm
+          px(g, '#' + new THREE.Color(M.wall).getHexString(), 0, 0, cw, ch);
+          g.fillStyle = '#ffffff';
+          archPath(g, 0.06);
+          g.fill();
+          // the perforations: holes round the paper's edge
+          g.fillStyle = '#' + new THREE.Color(M.wall).getHexString();
+          for (let k = 0; k <= 30; k++) {
+            const u = (k / 30) * 2 - 1;
+            g.beginPath();
+            g.arc(cx(u * (w - 0.06)), cy(Math.max(yb, top(u) - 0.06)), 4, 0, Math.PI * 2);
+            g.fill();
+          }
+          for (let y = yb + 0.05; y < ARCH_SPRING; y += 0.1)
+            [-1, 1].forEach((sd) => {
+              g.beginPath();
+              g.arc(cx(sd * (w - 0.06)), cy(y), 4, 0, Math.PI * 2);
+              g.fill();
+            });
+          // the picture: the mail worm off the mail room's own stamp sheet, drawn big, with its value
+          const worm = WORM_STAMP();
+          g.fillStyle = worm.bg;
+          archPath(g, 0.2);
+          g.fill();
+          const sz = ch * 0.72;
+          worm.draw(g, cw / 2 - sz / 2, cy(yt - 0.2) + 2, sz, sz);
+          g.fillStyle = '#1f3f8a';
+          g.font = 'bold 22px monospace';
+          g.textAlign = 'right';
+          g.textBaseline = 'alphabetic';
+          g.fillText(worm.value, cx(w - 0.32), cy(yb + 0.12));
+        } else if (def.id === 'tried') {
+          // a giant porthole full of suds: a chrome ring, the glass, a tumbling sock, bubbles drifting out
+          px(g, '#' + new THREE.Color(M.wall).getHexString(), 0, 0, cw, ch);
+          const px0 = cw / 2;
+          const py0 = cy(yb + (yt - yb) * 0.5);
+          const r = Math.min(cw * 0.36, ch * 0.44);
+          g.fillStyle = '#d8dde0';
+          g.beginPath();
+          g.arc(px0, py0, r, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = '#9aa4aa';
+          g.beginPath();
+          g.arc(px0, py0, r * 0.86, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = '#8fd8e8';
+          g.beginPath();
+          g.arc(px0, py0, r * 0.78, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = 'rgba(255,255,255,0.85)';
+          for (let i = 0; i < 26; i++) {
+            const a = rnd() * Math.PI * 2;
+            const d = rnd() * r * 0.7;
+            g.beginPath();
+            g.arc(px0 + Math.cos(a) * d, py0 + Math.sin(a) * d * 0.9 + r * 0.25, 3 + rnd() * 7, 0, Math.PI * 2);
+            g.fill();
+          }
+          // the sock
+          g.fillStyle = '#ff7ac8';
+          g.save();
+          g.translate(px0 - r * 0.15, py0 - r * 0.1);
+          g.rotate(-0.6);
+          g.fillRect(-6, -r * 0.35, 12, r * 0.45);
+          g.fillRect(-6, 0, r * 0.3, 12);
+          g.restore();
+          g.fillStyle = 'rgba(255,255,255,0.45)';
+          g.beginPath();
+          g.ellipse(px0 - r * 0.35, py0 - r * 0.35, r * 0.18, r * 0.08, -0.7, 0, Math.PI * 2);
+          g.fill();
+          // bubbles drifting out round it
+          g.strokeStyle = 'rgba(255,255,255,0.9)';
+          g.lineWidth = 2;
+          for (let i = 0; i < 14; i++) {
+            const bx = rnd() * cw;
+            const by = rnd() * ch;
+            if (Math.hypot(bx - px0, by - py0) < r + 6) continue;
+            g.beginPath();
+            g.arc(bx, by, 4 + rnd() * 8, 0, Math.PI * 2);
+            g.stroke();
+          }
+        } else {
+          // the rooms still to come: their colours, a gold rule round the arch, their banner's emblem
+          const emblem: Record<string, string> = { mood: '☾', big: '★', friends: '♥', bin: '%' };
+          px(g, signStyle[0], 0, 0, cw, ch);
+          g.strokeStyle = '#d9a73e';
+          g.lineWidth = 4;
+          archPath(g, 0.1);
+          g.stroke();
+          g.fillStyle = signStyle[1];
+          g.font = `bold ${Math.round(ch * 0.5)}px serif`;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText(emblem[def.id] ?? '✦', cw / 2, cy(yb + (yt - yb) * 0.45));
+        }
+      });
+      art.repeat.set(1 / (2 * w), 1 / (yt - yb));
+      art.offset.set(0.5, -yb / (yt - yb));
+      // faces the Rotunda, just proud of the shop front
+      add(new THREE.ShapeGeometry(sh, 4), new THREE.MeshBasicMaterial({ map: art, fog: false }), 0, 0, SHOP_Z - 0.13, Math.PI);
+    }
     // and on the room's side, the way back
     const backTex = signTex(['BACK TO THE ROTUNDA'], signStyle[0], signStyle[1], 192, 24, 13);
     add(planeGeo(1.6, 0.2), new THREE.MeshBasicMaterial({ map: backTex, fog: false }), 0, OPEN_H + 0.38, SHOP_Z + 0.13, 0);
