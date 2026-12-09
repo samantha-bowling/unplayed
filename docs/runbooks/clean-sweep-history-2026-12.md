@@ -1,5 +1,7 @@
 # Clean Sweep: SINCE YESTERDAY, December 2026
 
+**Ran 2026-12-08 (Sam): complete.** Step 1: no column yet, view options `{security_barrier=true}`, 30 snapshot days. Step 2: 38 of 38 players on the latest board filled. Step 3: function replaced. Step 4: the first paste didn't reach the database (the view had no column); the re-run did. Step 5: `{security_barrier=true}` kept, 38 on the board, 38 with yesterday.
+
 The nightly `take_leaderboard_snapshot()` (pg_cron `daily-leaderboard-calculation`, 00:00 UTC) saved
 yesterday's dust rank in `previous_ranking` but nothing for the clean rank, so CLEAN SWEEP had no change
 column. This adds `leaderboard_snapshots.previous_clean_ranking`, fills it for the latest snapshot from the
