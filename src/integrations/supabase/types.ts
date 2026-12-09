@@ -426,6 +426,7 @@ export type Database = {
           library_value_cents: number | null
           played_games: number
           previous_ranking: number | null
+          previous_clean_ranking: number | null
           rank_change: number | null
           ranking: number | null
           snapshot_date: string
@@ -444,6 +445,7 @@ export type Database = {
           library_value_cents?: number | null
           played_games?: number
           previous_ranking?: number | null
+          previous_clean_ranking?: number | null
           rank_change?: number | null
           ranking?: number | null
           snapshot_date?: string
@@ -461,6 +463,7 @@ export type Database = {
           library_value_cents?: number | null
           played_games?: number
           previous_ranking?: number | null
+          previous_clean_ranking?: number | null
           rank_change?: number | null
           ranking?: number | null
           snapshot_date?: string
@@ -1169,6 +1172,7 @@ export type Database = {
           is_anonymous: boolean | null
           library_value_cents: number | null
           previous_ranking: number | null
+          previous_clean_ranking: number | null
           rank_change: number | null
           ranking: number | null
           snapshot_date: string | null

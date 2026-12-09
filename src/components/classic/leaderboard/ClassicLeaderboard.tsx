@@ -27,7 +27,7 @@ import { PageTitle, TabPanel } from '../parts';
 /**
  * Classic v2's Leaderboard (board V2Leaderboard): DUST DYNASTY and CLEAN SWEEP, the same two boards
  * the store's arcade cabinets show. Ranks come from the daily snapshot (leaderboard_entries, latest
- * snapshot_date). Only the dust board keeps yesterday's rank, so only it has SINCE YESTERDAY.
+ * snapshot_date). Both boards keep yesterday's rank (Clean Sweep since 2026-12-08), so both have SINCE YESTERDAY.
  */
 
 const MOVE_COLOR: Record<Move['tone'], string> = {
@@ -131,7 +131,7 @@ function BoardBody({ board }: { board: Board }) {
       <td className="px-1.5 py-2.5 font-pixel text-[11px] md:px-2.5 md:text-[13px]">{userEntry.rank}</td>
       <td className="truncate px-1.5 py-2.5 font-bold md:px-2.5">{playerName(userEntry)} (YOU)</td>
       <td className="px-1.5 py-2.5 text-right font-bold md:px-2.5">{userEntry.score.toLocaleString()}</td>
-      {dust && <td className="px-1.5 py-2.5 text-right font-bold md:px-2.5">{moveCell(userEntry.move, userEntry.previous).text}</td>}
+      <td className="px-1.5 py-2.5 text-right font-bold md:px-2.5">{moveCell(userEntry.move, userEntry.previous).text}</td>
     </tr>
   );
 
@@ -155,12 +155,10 @@ function BoardBody({ board }: { board: Board }) {
               <th className="w-[52px] border-b-[3px] border-[#2E352F] px-1.5 py-2 font-normal md:w-[84px] md:px-2.5">RANK</th>
               <th className="border-b-[3px] border-[#2E352F] px-1.5 py-2 font-normal md:px-2.5">PLAYER</th>
               <th className="w-[84px] border-b-[3px] border-[#2E352F] px-1.5 py-2 text-right font-normal md:w-[120px] md:px-2.5">{dust ? 'DUST' : 'CLEAN'}</th>
-              {dust && (
-                <th className="w-[64px] border-b-[3px] border-[#2E352F] px-1.5 py-2 text-right font-normal md:w-[170px] md:px-2.5">
-                  <span className="md:hidden">±</span>
-                  <span className="hidden md:inline">SINCE YESTERDAY</span>
-                </th>
-              )}
+              <th className="w-[64px] border-b-[3px] border-[#2E352F] px-1.5 py-2 text-right font-normal md:w-[170px] md:px-2.5">
+                <span className="md:hidden">±</span>
+                <span className="hidden md:inline">SINCE YESTERDAY</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -174,7 +172,9 @@ function BoardBody({ board }: { board: Board }) {
               const you = !!user && r.user_id === user.id;
               const name = playerName(r);
               const linked = !r.is_anonymous && !!r.user_id;
-              const m = moveCell(r.rank_change ?? (r.previous_ranking != null && r.ranking != null ? r.previous_ranking - r.ranking : null), r.previous_ranking);
+              const m = dust
+                ? moveCell(r.rank_change ?? (r.previous_ranking != null && r.ranking != null ? r.previous_ranking - r.ranking : null), r.previous_ranking)
+                : moveCell(r.previous_clean_ranking != null && r.clean_ranking != null ? r.previous_clean_ranking - r.clean_ranking : null, r.previous_clean_ranking ?? null);
               return (
                 <tr key={r.id} className={you ? 'bg-unplayed-mint text-[#0B0C0B]' : ''}>
                   <td className={`border-b-2 border-dotted border-[#2E352F] px-1.5 py-2.5 font-pixel text-[11px] md:px-2.5 md:text-[13px] ${you ? '' : 'text-unplayed-amber'}`}>{rank(r, i)}</td>
@@ -198,7 +198,7 @@ function BoardBody({ board }: { board: Board }) {
                     )}
                   </td>
                   <td className={`border-b-2 border-dotted border-[#2E352F] px-1.5 py-2.5 text-right font-bold md:px-2.5 ${you ? '' : scoreColor}`}>{score(r).toLocaleString()}</td>
-                  {dust && <td className={`border-b-2 border-dotted border-[#2E352F] px-1.5 py-2.5 text-right font-bold md:px-2.5 ${you ? '' : MOVE_COLOR[m.tone]}`}>{m.text}</td>}
+                  <td className={`border-b-2 border-dotted border-[#2E352F] px-1.5 py-2.5 text-right font-bold md:px-2.5 ${you ? '' : MOVE_COLOR[m.tone]}`}>{m.text}</td>
                 </tr>
               );
             })}
@@ -283,7 +283,6 @@ function BoardBody({ board }: { board: Board }) {
           </p>
           <p className="m-0">
             <b>Schedule:</b> a new snapshot every day at {when} (midnight UTC); your own numbers refresh every 10 minutes in between.
-            {!dust && ' Clean Sweep keeps no history yet, so it has no SINCE YESTERDAY column.'}
           </p>
           <button onClick={() => refetch()} className="classic-btn mt-1 self-start bg-unplayed-amber px-4 text-sm">
             ↻ REFRESH

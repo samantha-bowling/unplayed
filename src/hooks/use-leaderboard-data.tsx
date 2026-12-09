@@ -16,6 +16,8 @@ export type LeaderboardEntry = {
   clean_ranking: number | null;
   previous_ranking: number | null;
   rank_change: number | null;
+  /** Yesterday's clean rank (saved by the nightly snapshot since 2026-12-08; null before that or when new). */
+  previous_clean_ranking?: number | null;
   snapshot_date: string;
   /** Null for anonymous players other than you (see the leaderboard_entries view). */
   user_id: string | null;
@@ -61,6 +63,7 @@ type OwnRow = {
   ranking: number | null;
   clean_ranking: number | null;
   previous_ranking: number | null;
+  previous_clean_ranking?: number | null;
   dust_score: number | null;
   clean_score: number | null;
   username?: string | null;
@@ -71,12 +74,13 @@ type OwnRow = {
 export function ownEntry(row: OwnRow, type: LeaderboardType): OwnEntry | null {
   const rank = type === 'dust' ? row.ranking : row.clean_ranking;
   if (rank == null) return null;
+  const prev = type === 'dust' ? row.previous_ranking : row.previous_clean_ranking;
   return {
     rank,
     score: (type === 'dust' ? row.dust_score : row.clean_score) ?? 0,
-    // the nightly snapshot keeps the previous dust rank only
-    move: type === 'dust' && row.previous_ranking != null && row.ranking != null ? row.previous_ranking - row.ranking : null,
-    previous: type === 'dust' ? row.previous_ranking : null,
+    // the nightly snapshot keeps yesterday's rank on both boards
+    move: prev != null ? prev - rank : null,
+    previous: prev ?? null,
     username: row.username ?? null,
     is_anonymous: !!row.is_anonymous,
   };
@@ -148,7 +152,7 @@ export const useLeaderboardData = (type: LeaderboardType, initialPageSize: numbe
   ): Promise<LeaderboardQueryResult> => {
     let query = supabase
       .from(LEADERBOARD_VIEW)
-      .select('id, username, is_anonymous, dust_score, clean_score, ranking, clean_ranking, previous_ranking, rank_change, snapshot_date, user_id, library_value_cents');
+      .select('id, username, is_anonymous, dust_score, clean_score, ranking, clean_ranking, previous_ranking, previous_clean_ranking, rank_change, snapshot_date, user_id, library_value_cents');
     
     // For all-time leaderboard, get the most recent snapshot for each user
     if (!timeframeFilter) {
@@ -253,7 +257,7 @@ export const useLeaderboardData = (type: LeaderboardType, initialPageSize: numbe
       if (!user || !lastUpdatedQuery.data) return null;
       const { data, error } = await supabase
         .from(LEADERBOARD_VIEW)
-        .select('ranking, clean_ranking, previous_ranking, dust_score, clean_score, username, is_anonymous')
+        .select('ranking, clean_ranking, previous_ranking, previous_clean_ranking, dust_score, clean_score, username, is_anonymous')
         .eq('user_id', user.id)
         .eq('snapshot_date', lastUpdatedQuery.data)
         .maybeSingle();
