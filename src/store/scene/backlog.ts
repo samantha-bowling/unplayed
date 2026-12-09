@@ -169,7 +169,7 @@ export interface BacklogStage extends Stage {
   /** Analytic collision for the Lobby, Rotunda, 8 Wedges, and Planetarium. */
   blocked(x: number, z: number, r: number): boolean;
   /** Non-Euclidean fold-seam check: wraps pos across the North/South fold and returns camera yaw delta (radians). */
-  portal(pos: THREE.Vector3): number;
+  portal(pos: THREE.Vector3, r?: number): number;
   /** Which year room index (0..N-1) the player is in, or -1 if in Lobby / Entry / Rotunda / Planetarium. */
   roomOf(x: number, z: number): number;
   /** Bob's beat in room `ri`, if that room has one. */
@@ -195,7 +195,7 @@ export interface BacklogStage extends Stage {
   /** A scripted move in progress (the library walking you somewhere): where you are this frame. Moving breaks a walk. */
   drive(dt: number, interrupt: boolean): DriveFrame | null;
   /** The library's spiral stairs take your step while you're on one (null: walk as usual). */
-  step(x: number, z: number, mx: number, mz: number): StairStep | null;
+  step(x: number, z: number, mx: number, mz: number, r?: number): StairStep | null;
 }
 
 const DUST = new THREE.Color(0xa49fb2);
@@ -2279,8 +2279,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const SECRET_PAIRS: Array<[WhyRoomId, WhyRoomId]> = [
     ['tried', 'free'],
     ['free', 'mood'],
+    ['mood', 'big'],
   ];
-  type SecretDoor = { a: number; b: number; seam: number; x: number; z: number; t: number; target: number; until: number; swing: Array<(k: number) => void> };
+  /**
+   * One doorway's secret door, open or shut for both its faces. A doorway that folds across the Rotunda has its two
+   * faces in two places (a seam in each room); any other has one seam both faces share.
+   */
+  type SecretDoor = { a: number; b: number; seams: number[]; pts: Array<[number, number]>; t: number; target: number; until: number; swing: Array<(k: number) => void> };
   const secretDoors: SecretDoor[] = [];
   /** You're this small near an open one. */
   const SMALL = 0.2;
@@ -2289,11 +2294,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   let clock = 0;
   const secretDoor = (a: number, b: number): SecretDoor | null => {
     const ids = [WHY_ROOMS[a]?.id, WHY_ROOMS[b]?.id];
-    if (!SECRET_PAIRS.some(([p, q]) => (ids[0] === p && ids[1] === q) || (ids[0] === q && ids[1] === p)) || isFold(a, b)) return null;
+    if (!SECRET_PAIRS.some(([p, q]) => (ids[0] === p && ids[1] === q) || (ids[0] === q && ids[1] === p))) return null;
     let d = secretDoors.find((sd) => (sd.a === a && sd.b === b) || (sd.a === b && sd.b === a));
     if (!d) {
-      const seam = wrapAngle(YEAR_ANGLES[a] + wrapAngle(YEAR_ANGLES[b] - YEAR_ANGLES[a]) / 2);
-      d = { a, b, seam, x: Math.sin(seam) * R_RING, z: CZ + Math.cos(seam) * R_RING, t: 0, target: 0, until: 0, swing: [] };
+      // folded: each room's own seam on the fold side (the one at ±π/8 or ±7π/8); otherwise the seam between them
+      const foldSeam = (i: number) => [YEAR_ANGLES[i] - Math.PI / 8, YEAR_ANGLES[i] + Math.PI / 8].map(wrapAngle).find((s) => Math.abs(Math.abs(s) - Math.PI / 8) < 0.01 || Math.abs(Math.abs(s) - (7 * Math.PI) / 8) < 0.01)!;
+      const seams = isFold(a, b) ? [foldSeam(a), foldSeam(b)] : [wrapAngle(YEAR_ANGLES[a] + wrapAngle(YEAR_ANGLES[b] - YEAR_ANGLES[a]) / 2)];
+      d = { a, b, seams, pts: seams.map((s) => [Math.sin(s) * R_RING, CZ + Math.cos(s) * R_RING] as [number, number]), t: 0, target: 0, until: 0, swing: [] };
       secretDoors.push(d);
     }
     return d;
@@ -2576,6 +2583,42 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           letter.rotation.z = 0.15;
           swing(pivot, 1.75);
           heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'A big P.O. box', lines: [] }, act: () => openSecret(secret) });
+        } else if (def.id === 'mood' && WHY_ROOMS[next].id !== 'free') {
+          // the other way (across the Rotunda): an orange enamel cone fireplace on the lava-lamp wall, static where
+          // the fire should be. Open its fire screen and crawl into the hearth.
+          const orange = L(0xc4561a);
+          const black = L(0x1b1410);
+          const hole = new THREE.Path();
+          hole.moveTo(-0.22, 0.12);
+          hole.lineTo(-0.22, 0.4);
+          hole.absarc(0, 0.4, 0.22, Math.PI, 0, true);
+          hole.lineTo(0.22, 0.12);
+          hole.lineTo(-0.22, 0.12);
+          add(holed(hole), wallPaint(W, H), 0, 0, 0, 0, face);
+          const FZ = 0.5;
+          // the hearth: a round black plinth on the floor
+          add(new THREE.CylinderGeometry(0.78, 0.8, 0.12, 24), black, 0, 0.06, FZ, 0, face);
+          // the firebox: an enamel drum open at the front, joined to the hole in the wall by a short tunnel
+          add(new THREE.CylinderGeometry(0.6, 0.6, 0.72, 24, 1, true, Math.PI * 0.22, Math.PI * 1.56), L(0xc4561a, { side: THREE.DoubleSide }), 0, 0.48, FZ, 0, face);
+          add(new THREE.CylinderGeometry(0.6, 0.6, 0.02, 24), black, 0, 0.13, FZ, 0, face);
+          add(new THREE.BoxGeometry(0.44, 0.5, FZ), L(0x2a1a10, { side: THREE.BackSide }), 0, 0.37, FZ / 2, 0, face);
+          // the hood: a cone narrowing up to the flue, the flue up to the ceiling
+          add(new THREE.CylinderGeometry(0.14, 0.62, 1.0, 24), orange, 0, 1.34, FZ, 0, face);
+          add(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 24), black, 0, 0.84, FZ, 0, face);
+          add(new THREE.CylinderGeometry(0.11, 0.11, WEDGE_H - 1.84, 12), black, 0, 1.84 + (WEDGE_H - 1.84) / 2, FZ, 0, face);
+          // static where the fire should be (the tell, if you look)
+          add(new THREE.CircleGeometry(0.2, 18), makeStatic(), 0, 0.36, 0.02, 0, face);
+          // the fire screen across the opening, on a hinge
+          const pivot = new THREE.Group();
+          pivot.position.set(-0.34, 0.14, FZ + 0.62);
+          face.add(pivot);
+          box(0.68, 0.5, 0.015, new THREE.MeshLambertMaterial({ color: 0x2a2a2a, transparent: true, opacity: 0.7 }), 0.34, 0.25, 0, 0, pivot);
+          box(0.7, 0.03, 0.03, L(0xd9a85a), 0.34, 0.5, 0, 0, pivot);
+          swing(pivot, 1.6);
+          const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
+          const [cx, cz] = onFace(0, FZ);
+          block(cx, cz, 0.62, 0.62, ry, true);
+          heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'The fireplace', lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'mood') {
           // more of the record wall, walnut cubes of LPs right across the doorway (Sam: blend in, no tag); the
           // bottom cube in the middle has a little louvred door instead of records, and static behind it
@@ -2969,7 +3012,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       toLocal: (wx: number, wz: number): [number, number] => [wx * cosA - (wz - CZ) * sinA, wx * sinA + (wz - CZ) * cosA],
       yawToWorld: (yLocal: number) => Math.PI - ang - yLocal,
       walk: (walkers[ri] = {}),
-      blockedAt: (wx: number, wz: number) => blocked(wx, wz, 0.25),
+      blockedAt: (wx: number, wz: number, r = 0.25) => blocked(wx, wz, r),
       labelFn,
     };
     const BUILD: Record<WhyRoomId, (kit: RoomKit) => void> = { tried: buildLaundromat, free: buildMailRoom, mood: buildMoodRoom, big: buildBigWeekend, friends: buildFriendsRoom, bin: buildUnderTen };
@@ -3962,10 +4005,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // at a secret door the inchworm shrinks to fit too, and threads through the hole
     squeeze: (x: number, z: number) => {
       let k = 0;
-      for (const d of secretDoors) {
-        const dd = Math.hypot(x - d.x, z - d.z);
-        k = Math.max(k, Math.min(1, Math.max(0, (1.3 - dd) / 0.7)));
-      }
+      for (const d of secretDoors)
+        for (const [px, pz] of d.pts) {
+          const dd = Math.hypot(x - px, z - pz);
+          k = Math.max(k, Math.min(1, Math.max(0, (1.3 - dd) / 0.7)));
+        }
       return k;
     },
     squeezeY: 0.39,
@@ -4089,7 +4133,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         // Entry Wedge (0) and Planetarium Wedge (±4) keep solid side walls from inside; Year Wedges have open ring doorways!
         const isYearRoom = sector !== 0 && Math.abs(sector) !== 4;
         const seamAng = sector * (Math.PI / 4) + Math.sign(localAng || 1) * (Math.PI / 8);
-        const secret = secretDoors.find((d) => Math.abs(wrapAngle(d.seam - seamAng)) < 0.02);
+        const secret = secretDoors.find((d) => d.seams.some((sm) => Math.abs(wrapAngle(sm - seamAng)) < 0.02));
         if (secret) {
           // a secret door: only through its hole, only while it's open, and only if you're small enough
           if (!(isYearRoom && secret.t > 0.6 && r < 0.1 && Math.abs(dist - R_RING) < HOLE_HALF - r)) return true;
@@ -4105,7 +4149,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
    * Stepping through Room 5 (SE, +45°) South doorway folds 45° straight into Room 0 (SW, -45°), skipping the Entry Wedge!
    */
   let portalCooldown = 0;
-  const portal = (pos: THREE.Vector3): number => {
+  const portal = (pos: THREE.Vector3, r = 0.25): number => {
     if (portalCooldown > 0 || N < 4) return 0;
     const dx = pos.x;
     const dz = pos.z - CZ;
@@ -4123,6 +4167,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     else if (ang < Math.PI / 8 + 0.03 && ang > Math.PI / 8 - 0.08) rot = -Math.PI / 4 - 0.08;
 
     if (rot !== 0) {
+      // a fold with a secret door in it: only through the hole, open, and small (else it's a wall, not a fold)
+      const seam = Math.sign(ang) * (Math.abs(ang) > Math.PI / 2 ? (7 * Math.PI) / 8 : Math.PI / 8);
+      const secret = secretDoors.find((d) => d.seams.some((sm) => Math.abs(wrapAngle(sm - seam)) < 0.02));
+      if (secret && !(secret.t > 0.6 && r < 0.1 && Math.abs(dist - R_RING) < HOLE_HALF)) return 0;
       const nextAng = wrapAngle(ang + rot);
       pos.x = Math.sin(nextAng) * dist;
       pos.z = CZ + Math.cos(nextAng) * dist;
@@ -4224,14 +4272,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
       return null;
     },
-    step: (x, z, mx, mz) => library?.step(x, z, mx, mz) ?? walkers[roomOf(x, z)]?.step?.(x, z, mx, mz) ?? null,
+    step: (x, z, mx, mz, r = 0.25) => library?.step(x, z, mx, mz) ?? walkers[roomOf(x, z)]?.step?.(x, z, mx, mz, r) ?? null,
     blocked,
     portal,
     roomOf,
     bobBeat: (ri: number) => beats[ri] ?? null,
     shrinkFor(x: number, z: number) {
       for (const d of secretDoors) {
-        if (d.t > 0.6 && Math.hypot(x - d.x, z - d.z) < 2.2) {
+        if (d.t > 0.6 && d.pts.some(([px, pz]) => Math.hypot(x - px, z - pz) < 2.2)) {
           // you're at it: it stays open while you are
           d.until = Math.max(d.until, clock + 1.5);
           return SMALL;
@@ -4300,7 +4348,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       clock = t;
       for (const d of secretDoors) {
         // the inchworm lets itself through
-        if (toyBox.wormNear(d.x, d.z, 1.6)) {
+        if (d.pts.some(([px, pz]) => toyBox.wormNear(px, pz, 1.6))) {
           if (d.target === 0) sfx.drawer();
           d.target = 1;
           d.until = Math.max(d.until, t + 1.2);

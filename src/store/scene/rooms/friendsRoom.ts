@@ -957,7 +957,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   rideObjs.forEach((obj) => heroToys.push({ obj, hit: { kind: 'note', label: 'Ride the slide', lines: [] }, active: () => !ride.on, act: startRide }));
 
   // ---- wading: the pit takes over your step anywhere near it, sinking you to the chest in the middle
-  kit.walk.step = (x, z, mx, mz) => {
+  kit.walk.step = (x, z, mx, mz, r) => {
     const [px, pz] = kit.toLocal(x, z);
     const [nx, nz] = kit.toLocal(x + mx, z + mz);
     if (inset(px, pz) < -0.45 && inset(nx, nz) < -0.45) {
@@ -968,9 +968,9 @@ export function buildFriendsRoom(kit: RoomKit) {
     const slow = inset(px, pz) > 0.2 ? 0.6 : 1;
     let tx = x + mx * slow;
     let tz = z + mz * slow;
-    const stuck = kit.blockedAt(x, z);
-    if (!stuck && kit.blockedAt(tx, z)) tx = x;
-    if (!stuck && kit.blockedAt(tx, tz)) tz = z;
+    const stuck = kit.blockedAt(x, z, r);
+    if (!stuck && kit.blockedAt(tx, z, r)) tx = x;
+    if (!stuck && kit.blockedAt(tx, tz, r)) tz = z;
     const [lx, lz] = kit.toLocal(tx, tz);
     wader = [lx, lz];
     return { x: tx, z: tz, y: eyeAt(lx, lz), turn: 0 };

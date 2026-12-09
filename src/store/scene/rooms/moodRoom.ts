@@ -942,7 +942,7 @@ export function buildMoodRoom(kit: RoomKit) {
   };
 
   // ---- walking: down into the pit (steps at the front), up onto the raised back; the room takes your step near them
-  kit.walk.step = (x, z, mx, mz) => {
+  kit.walk.step = (x, z, mx, mz, r) => {
     const [px, pz] = kit.toLocal(x, z);
     const [nx, nz] = kit.toLocal(x + mx, z + mz);
     hereT = clock;
@@ -953,9 +953,9 @@ export function buildMoodRoom(kit: RoomKit) {
     }
     let tx = x + mx;
     let tz = z + mz;
-    const stuck = kit.blockedAt(x, z);
-    if (!stuck && kit.blockedAt(tx, z)) tx = x;
-    if (!stuck && kit.blockedAt(tx, tz)) tz = z;
+    const stuck = kit.blockedAt(x, z, r);
+    if (!stuck && kit.blockedAt(tx, z, r)) tx = x;
+    if (!stuck && kit.blockedAt(tx, tz, r)) tz = z;
     const [lx, lz] = kit.toLocal(tx, tz);
     wader = [lx, lz];
     const want = EYE + floorAt(lx, lz);

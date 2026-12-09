@@ -8,7 +8,8 @@ import type { DriveFrame, StairStep } from '../greatLibrary';
 
 /** A room's own ground, world space: a step it takes over (null: walk as usual) and a ride it drives you on. */
 export interface RoomWalk {
-  step?: (x: number, z: number, mx: number, mz: number) => StairStep | null;
+  /** r: how wide you are right now (smaller at an open secret door), for blockedAt. */
+  step?: (x: number, z: number, mx: number, mz: number, r: number) => StairStep | null;
   drive?: (dt: number, interrupt: boolean) => DriveFrame | null;
 }
 
@@ -79,6 +80,6 @@ export interface RoomKit {
   yawToWorld: (yLocal: number) => number;
   /** Fill in to take over walking somewhere in the room (steps) or drive the player on a ride. */
   walk: RoomWalk;
-  /** Whether a spot (world space) is blocked for walking. */
-  blockedAt: (wx: number, wz: number) => boolean;
+  /** Whether a spot (world space) is blocked for walking; r is how wide you are (a step passes its own). */
+  blockedAt: (wx: number, wz: number, r?: number) => boolean;
 }
