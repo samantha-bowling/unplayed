@@ -318,10 +318,55 @@ select jobname, schedule, active from cron.job where jobname = 'refresh-library-
 
 No edge functions. Publishing before step 2 is fine: the library shows its sample shelves.
 
+## 6. Everyone's numbers by game, for the Rotunda rooms (added 2026-12-09)
+
+The Rotunda rooms measure your games against every member's (the store front is yours, this library
+everyone's, the rooms in between). The mail room's postal scale, P.O. box numbers and board line read
+each of the room's games from this table. The other functions only read by shelf place or title, so this
+adds one more that reads by game. **No new data:** the same table, the same rounding and thresholds as
+`get_library_books`; "most" says what most owners did (played it 30+ minutes or not), only from 10 owners up.
+
+**Your time:** about a minute. Paste and run once in the SQL editor (steps 2 to 4 must have run first):
+
+```sql
+-- Everyone's numbers for a handful of games, by Steam app id (at most 500). members: rounded, null under
+-- 5 owners. most: 'opened' (over half played it 30+ minutes), 'unopened' (over half didn't), 'split',
+-- or null under 10 owners.
+drop function if exists public.get_library_counts(bigint[]);
+create function public.get_library_counts(p_ids bigint[])
+returns table (id bigint, pos integer, section text, members integer, most text)
+language sql
+stable
+security definer
+set search_path = pg_temp, public
+as $$
+  select s.id, s.pos, s.section,
+         case when s.owners < 5 then null when s.owners < 100 then (round(s.owners / 5.0) * 5)::integer else (round(s.owners / 10.0) * 10)::integer end,
+         case when s.owners < 10 then null
+              when s.sealed * 2 > s.owners then 'unopened'
+              when s.sealed * 2 < s.owners then 'opened'
+              else 'split' end
+  from public.library_shelf s
+  where s.id = any ((coalesce(p_ids, '{}'::bigint[]))[1:500])
+$$;
+revoke all on function public.get_library_counts(bigint[]) from public;
+grant execute on function public.get_library_counts(bigint[]) to anon, authenticated;
+```
+
+Check it (Team Fortress 2 and Portal 2):
+
+```sql
+select * from public.get_library_counts(array[440, 620]::bigint[]);
+```
+
+Two rows, members about 300 and 370, most `opened`. Until this runs the mail room still works: its scale
+says the library hasn't counted yet and its boxes are numbered 1, 2, 3…
+
 ## Undo
 
 ```sql
 select cron.unschedule('refresh-library-shelf');
+drop function if exists public.get_library_counts(bigint[]);
 drop function if exists public.get_library_picks(text, text);
 drop function if exists public.search_library(text);
 drop function if exists public.get_library_books(integer, integer);

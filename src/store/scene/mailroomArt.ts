@@ -483,3 +483,194 @@ export function neonTex(text: string, family: string, colours: { glow: string; t
     .catch(() => {});
   return t;
 }
+
+// ---- the mail room's floor (Sam, 2026-12-09: a machine, a way to browse, a toy and a readout per room) ----
+
+/** A P.O. box door: painted, a brass number plate and a keyhole. Redraw with a new number when it's known. */
+export function poDoorTex(hex: string): { tex: THREE.CanvasTexture; number(no: string): void } {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const number = (no: string) => {
+    px(g, '#1b1c22', 0, 0, 64, 64);
+    px(g, hex, 3, 3, 58, 58);
+    // a bevel
+    px(g, 'rgba(255,255,255,0.35)', 3, 3, 58, 3);
+    px(g, 'rgba(0,0,0,0.25)', 3, 58, 58, 3);
+    // the brass plate
+    px(g, '#7a5a1e', 8, 10, 48, 20);
+    px(g, '#e8c25a', 9, 11, 46, 18);
+    g.fillStyle = '#3a2a0a';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    let sz = 15;
+    do g.font = `bold ${sz--}px monospace`;
+    while (g.measureText(no).width > 42 && sz > 7);
+    g.fillText(no, 32, 21);
+    // the keyhole
+    circle(g, '#3a2a0a', 46, 44, 4);
+    px(g, '#3a2a0a', 45, 44, 3, 8);
+    tex.needsUpdate = true;
+  };
+  number('');
+  return { tex, number };
+}
+
+/** The postal scale's dial: 0 to 400 members round the top half. */
+export function scaleDialTex(): THREE.CanvasTexture {
+  return canvasTexture(128, 128, (g, w) => {
+    circle(g, '#1b1c22', w / 2, w / 2, 63);
+    circle(g, '#fffdf6', w / 2, w / 2, 58);
+    g.strokeStyle = '#1b1c22';
+    for (let k = 0; k <= 8; k++) {
+      const a = Math.PI + (k / 8) * Math.PI;
+      const r0 = k % 2 ? 46 : 40;
+      g.lineWidth = k % 2 ? 1 : 2;
+      g.beginPath();
+      g.moveTo(w / 2 + Math.cos(a) * r0, w / 2 + Math.sin(a) * r0);
+      g.lineTo(w / 2 + Math.cos(a) * 54, w / 2 + Math.sin(a) * 54);
+      g.stroke();
+    }
+    g.fillStyle = INK;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = 'bold 13px monospace';
+    g.fillText('MEMBERS', w / 2, 88);
+    g.font = 'bold 11px monospace';
+    g.fillText('0', 20, 70);
+    g.fillText('400', 106, 70);
+    g.fillText('200', w / 2, 30);
+  });
+}
+
+export interface PostageInfo {
+  title: string;
+  /** "ROOM II · THE FREEBIE" */
+  room: string;
+  hours: string;
+  delivered: string;
+  opened: string;
+  shelf: string;
+  footer: string;
+}
+
+/** The postal scale's printed label, as the scene shows it and as it reads in your hand. */
+export function drawPostageLabel(g: CanvasRenderingContext2D, w: number, h: number, p: PostageInfo) {
+  px(g, '#ffffff', 0, 0, w, h);
+  g.strokeStyle = '#1b1c22';
+  g.lineWidth = 2;
+  g.strokeRect(1, 1, w - 2, h - 2);
+  const u = w / 100;
+  g.fillStyle = '#1b1c22';
+  g.textBaseline = 'alphabetic';
+  const row = (k: string, v: string, y: number, hi = false) => {
+    if (hi) px(g, '#ffe680', 3 * u, y - 5.5 * u, w - 6 * u, 8 * u);
+    g.fillStyle = '#1b1c22';
+    g.font = `${3.6 * u}px monospace`;
+    g.textAlign = 'left';
+    g.fillText(k, 5 * u, y);
+    g.font = `bold ${3.6 * u}px monospace`;
+    g.textAlign = 'right';
+    let sz = 3.6 * u;
+    while (g.measureText(v).width > w * 0.55 && sz > 2.2 * u) g.font = `bold ${(sz -= 0.2 * u)}px monospace`;
+    g.fillText(v, w - 5 * u, y);
+  };
+  g.font = `bold ${4 * u}px monospace`;
+  g.textAlign = 'left';
+  g.fillText('POSTAGE LABEL', 5 * u, 9 * u);
+  g.font = `${3 * u}px monospace`;
+  g.textAlign = 'right';
+  g.fillText(p.room, w - 5 * u, 9 * u);
+  g.setLineDash([2 * u, 1.5 * u]);
+  g.beginPath();
+  g.moveTo(4 * u, 13 * u);
+  g.lineTo(w - 4 * u, 13 * u);
+  g.stroke();
+  g.setLineDash([]);
+  // the title, on as many lines as it takes (at most two)
+  g.font = `bold ${5.5 * u}px monospace`;
+  g.textAlign = 'left';
+  const words = p.title.toUpperCase().split(/\s+/);
+  const lines: string[] = [''];
+  words.forEach((wd) => {
+    const t = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${wd}` : wd;
+    if (g.measureText(t).width > w - 10 * u && lines[lines.length - 1]) lines.push(wd);
+    else lines[lines.length - 1] = t;
+  });
+  lines.slice(0, 2).forEach((l, i) => g.fillText(i === 1 && lines.length > 2 ? `${l}…` : l, 5 * u, 22 * u + i * 7 * u));
+  const y0 = 22 * u + Math.min(2, lines.length) * 7 * u + 4 * u;
+  row('POSTAGE DUE', '$0.00', y0);
+  row('TIME IN IT', p.hours, y0 + 9 * u);
+  row('ALSO DELIVERED TO', p.delivered, y0 + 18 * u, true);
+  row('OPENED BY', p.opened, y0 + 27 * u, true);
+  row('LIBRARY SHELF', p.shelf, y0 + 36 * u);
+  // a barcode
+  const by = y0 + 42 * u;
+  for (let x = 5 * u, k = 0; x < w - 5 * u; k++) {
+    const bw = (k * 7) % 3 === 0 ? 2 : 1;
+    if (k % 2 === 0) px(g, '#1b1c22', x, by, bw * 0.8 * u, 10 * u);
+    x += bw * 0.8 * u;
+  }
+  g.fillStyle = '#4a4b55';
+  g.font = `${3.2 * u}px monospace`;
+  g.textAlign = 'left';
+  const fl = p.footer.split(/\s+/);
+  let line = '';
+  let ly = by + 16 * u;
+  fl.forEach((wd) => {
+    const t = line ? `${line} ${wd}` : wd;
+    if (g.measureText(t).width > w - 10 * u && line) {
+      g.fillText(line, 5 * u, ly);
+      ly += 4.6 * u;
+      line = wd;
+    } else line = t;
+  });
+  if (line) g.fillText(line, 5 * u, ly);
+}
+
+/** A fresh envelope for the stamping table: addressed, stamped, nothing else yet. */
+export function drawBlankEnvelope(g: CanvasRenderingContext2D, w: number, h: number) {
+  px(g, '#fbf6ea', 0, 0, w, h);
+  px(g, '#e9dfc6', 0, h - 3, w, 3);
+  // the stamp, top right
+  px(g, '#ffffff', w - 30, 8, 22, 26);
+  px(g, '#ff9ad0', w - 27, 11, 16, 20);
+  g.fillStyle = INK;
+  g.font = 'bold 8px monospace';
+  g.textAlign = 'left';
+  g.textBaseline = 'alphabetic';
+  ['TO WHOM IT MAY CONCERN', 'THE MAIL ROOM', 'THE ROTUNDA'].forEach((l, i) => g.fillText(l, w * 0.3, h * 0.55 + i * 11));
+}
+
+/** The stamps on the rack: what each one says, its ink and its lettering. */
+export const STAMPS: Array<{ text: string; ink: string; font: string }> = [
+  { text: 'FREE', ink: '#e0306f', font: 'bold 22px monospace' },
+  { text: 'FIRST CLASS', ink: '#1f3f8a', font: 'bold 15px monospace' },
+  { text: 'FRAGILE', ink: '#c2410c', font: 'bold 18px monospace' },
+  { text: 'Return to Sender', ink: '#7c3aed', font: 'italic bold 16px serif' },
+];
+
+/** One stamp's ink on the envelope, boxed, at (x, y), turned a little. */
+export function inkMark(g: CanvasRenderingContext2D, k: number, x: number, y: number, rot: number) {
+  const s = STAMPS[k % STAMPS.length];
+  g.save();
+  g.translate(x, y);
+  g.rotate(rot);
+  g.globalAlpha = 0.82;
+  g.font = s.font;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const tw = g.measureText(s.text).width;
+  g.strokeStyle = s.ink;
+  g.lineWidth = 2;
+  g.strokeRect(-tw / 2 - 5, -12, tw + 10, 24);
+  g.fillStyle = s.ink;
+  g.fillText(s.text, 0, 1);
+  g.restore();
+}

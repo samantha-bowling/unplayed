@@ -7,7 +7,8 @@
  *   ?fixture=<name> loads fixtures.local/<name>-library.json (exported user_games rows, UserGame shape)
  *   and, if present, fixtures.local/<name>-sales.json (a saved get-sales response) and <name>-arcade.json
  *   (sample leaderboards and clean score for the arcade cabinets), and <name>-member.json (the name, Steam
- *   avatar url and tagline for the membership card). fixtures.local/ is
+ *   avatar url and tagline for the membership card), and <name>-counts.json (everyone's numbers for its
+ *   games, `{ [appId]: CrowdCount }`, as get_library_counts answers). fixtures.local/ is
  *   gitignored (*.local): real libraries never go in the repo.
  *   ?member=new|linked|private (with a fixture) walks through a new member's first visit: the application,
  *   the delivery and a pretend import that fills the shelves with the fixture, or a private library.
@@ -23,6 +24,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { StoreExperience } from '../index';
 import type { Phase } from '../engine/timeOfDay';
 import { setPixelRows } from '../engine/pixelRenderer';
+import { setLibraryCountsSource, type CrowdCount } from '../data/libraryCounts';
 
 const params = new URLSearchParams(window.location.search);
 const mode = params.get('mode');
@@ -40,6 +42,8 @@ async function loadFixture() {
     return r.json().catch(() => undefined);
   };
   const rows = await get('library');
+  const counts = (await get('counts')) as Record<string, CrowdCount> | undefined;
+  if (counts) setLibraryCountsSource(async (ids) => new Map(ids.filter((id) => counts[id]).map((id) => [id, counts[id]])));
   const member = params.get('member');
   const newMember = member === 'new' || member === 'linked' || member === 'private' ? (member as 'new' | 'linked' | 'private') : undefined;
   return rows ? { rows, sales: await get('sales'), arcade: await get('arcade'), newMember, member: await get('member') } : undefined;
