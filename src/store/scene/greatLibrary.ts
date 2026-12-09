@@ -215,6 +215,8 @@ const MODELS = {
   square: 'librarydesksquare',
   armchair: 'greenleatherchairarms',
   leather: 'leatherchair', // Sam's big club chairs, by the fires
+  runner: 'redcarpetlong', // Sam's long red carpet (it stands on end in the file: laid flat on load)
+  rug: 'redcirclecarpet', // and the round one, under the librarian's desk
   lamp: 'vintagegreendesklab',
   globe: 'globe',
   stair: 'spiralstaircase',
@@ -233,8 +235,8 @@ const MODELS = {
 type ModelKey = keyof typeof MODELS;
 /** A model, flattened to one mesh in its own space, measured. */
 type Shape = { geo: THREE.BufferGeometry; mat: THREE.Material; box: THREE.Box3 };
-/** How to stand a model: bottom-centre at (x, y, z), sized by height, width or depth (hw: a different width). */
-type Put = { h?: number; w?: number; d?: number; hw?: number; x?: number; y?: number; z?: number; ry?: number; mx?: boolean };
+/** How to stand a model: bottom-centre at (x, y, z), sized by height, width or depth (hw: a different width, l: a different length, stretched). */
+type Put = { h?: number; w?: number; d?: number; hw?: number; l?: number; x?: number; y?: number; z?: number; ry?: number; mx?: boolean };
 
 function loadShape(key: ModelKey, glow = 0): Promise<Shape | null> {
   return loadProp(`${import.meta.env.BASE_URL}models/library/${MODELS[key]}.glb`, { tint: 0xeee6da, snapRes: 0 }).then((holder) => {
@@ -247,6 +249,7 @@ function loadShape(key: ModelKey, glow = 0): Promise<Shape | null> {
     if (!mesh) return null;
     const m = mesh as THREE.Mesh;
     const geo = m.geometry.clone().applyMatrix4(m.matrixWorld);
+    if (key === 'runner') geo.rotateX(-Math.PI / 2); // its pattern faces +z in the file: face up
     geo.computeBoundingBox();
     const mat = m.material as THREE.MeshLambertMaterial;
     if (glow && mat.map) {
@@ -265,8 +268,9 @@ function putMatrix(s: Shape, o: Put): THREE.Matrix4 {
   const c = s.box.getCenter(new THREE.Vector3());
   const sc = o.h ? o.h / size.y : o.w ? o.w / size.x : (o.d ?? 1) / size.z;
   const sxz = o.hw ? o.hw / size.x : sc;
+  const sz = o.l ? o.l / size.z : sxz;
   const m = new THREE.Matrix4().makeTranslation(-c.x, -s.box.min.y, -c.z);
-  m.premultiply(new THREE.Matrix4().makeScale(o.mx ? -sxz : sxz, sc, sxz));
+  m.premultiply(new THREE.Matrix4().makeScale(o.mx ? -sxz : sxz, sc, sz));
   m.premultiply(new THREE.Matrix4().makeRotationY(o.ry ?? 0));
   m.premultiply(new THREE.Matrix4().makeTranslation(o.x ?? 0, o.y ?? 0, o.z ?? 0));
   return m;
@@ -582,10 +586,11 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     const floorM = parquet(HW * 2, FRONT_Z - (END - 0.5));
     // the parquet stops at the front wall (it used to run on under the anteroom's tiles, both at y = 0)
     box(hall, HW * 2, 0.2, FRONT_Z - (END - 0.5), floorM, 0, -0.1, (FRONT_Z + END - 0.5) / 2);
-    const runner = lam('#7c1f24');
-    disposables.push(runner);
-    box(hall, 1.8, 0.02, 3.2, runner, 0, 0.01, -0.6);
-    box(hall, 1.8, 0.02, ZS - ZB, runner, 0, 0.01, (ZS + ZB) / 2);
+    // Sam's red carpets, drawn out long: from the Rotunda's door through the anteroom and the arch to the
+    // round one under the desk; down the stacks' middle aisle; down the reading room's aisle to the way out
+    const carpet = (z0: number, z1: number, w: number) => put(hall, 'runner', { h: 0.02, hw: w, l: z0 - z1, z: (z0 + z1) / 2, y: 0.004 });
+    carpet(ANTE_Z1 - 0.25, DZ + 3.0, 1.6);
+    carpet(ZS - 0.1, ZB + 0.1, 1.6);
     [-1, 1].forEach((s) => box(hall, 0.3, 10, L + 2, wallM, s * (HW + 0.15), 5, -L / 2 + 0.5));
     box(hall, HW * 2, 10, 0.3, wallM, 0, 5, END - 0.6);
     const vaultM = lam('#3a2315', { side: THREE.BackSide });
@@ -818,6 +823,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     const deskStand = box(hall, DESK_W * 0.9, 1.0, 1.0, woodM, 0, 0.5, ringZ + 0.76 * dk);
     const deskH = put(hall, 'desk', { w: DESK_W, z: deskZ, ry: Math.PI }, deskStand);
     const DTOP = 0.43 * dk;
+    put(hall, 'rug', { h: 0.03, hw: 5.8, z: ringZ, y: 0.006 });
     [-1, 1].forEach((sx) => put(hall, 'lamp', { h: 0.5, x: sx * 0.54 * dk, y: DTOP, z: ringZ + 0.47 * dk, ry: Math.PI }));
     const SAM_Z = ringZ + 0.58 * dk - 0.45; // her knees just under the counter's inside edge
     put(hall, 'samChair', { h: 1.1, z: SAM_Z - 0.06 });
@@ -906,6 +912,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
           colliders.push(s < 0 ? [-3.7, -1.15, rz - 1.2, rz + 1.2] : [1.15, 3.7, rz - 1.2, rz + 1.2]);
         }),
       );
+      if (READING.length) carpet(READING[READING.length - 1] + 1.6, END + 0.9, 1.4);
       put(hall, 'globe', { h: 1.3, x: -2.4, z: END + 1.75, ry: 0.5 });
       posts.push([-2.4, END + 1.75, 0.55]);
     }
