@@ -223,9 +223,9 @@ export function stampSheetTex(holes: string): THREE.CanvasTexture {
 }
 
 /** A copy of the sheet that repeats to fit a surface `w` x `h` metres, lined up from its corner. */
-export function sheetFor(sheet: THREE.Texture, w: number, h: number): THREE.Texture {
+export function sheetFor(sheet: THREE.Texture, w: number, h: number, tile: [number, number] = STAMP_TILE): THREE.Texture {
   const t = sheet.clone();
-  t.repeat.set(w / STAMP_TILE[0], h / STAMP_TILE[1]);
+  t.repeat.set(w / tile[0], h / tile[1]);
   t.needsUpdate = true;
   return t;
 }

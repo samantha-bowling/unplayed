@@ -4,6 +4,13 @@ import type { Toy } from '../backlogToys';
 import type { BobBeat } from '../backlog';
 import type { WhyRoom, WhyRoomId } from '../../lib/backlogRooms';
 import type { MoodId } from '@/lib/moods';
+import type { DriveFrame, StairStep } from '../greatLibrary';
+
+/** A room's own ground, world space: a step it takes over (null: walk as usual) and a ride it drives you on. */
+export interface RoomWalk {
+  step?: (x: number, z: number, mx: number, mz: number) => StairStep | null;
+  drive?: (dt: number, interrupt: boolean) => DriveFrame | null;
+}
 
 /** A place on a shelf, rack or table that holds one game (filled by the room's fillSlots / fillContainers). */
 export type Slot = { parent: THREE.Object3D; x: number; y: number; z: number; ry: number; flat?: boolean; moving?: boolean };
@@ -64,4 +71,14 @@ export interface RoomKit {
   real: () => boolean;
   /** How the room labels its spans of years; a room's file may replace it. */
   labelFn: (s: Slot, text: string) => void;
+  /** The room's floor, for a room that lays its own (the party room's has a hole for the ball pit). */
+  floorMat: THREE.Material;
+  /** World x, z to the room's own. */
+  toLocal: (wx: number, wz: number) => [number, number];
+  /** A heading in the room (0 faces the back wall) as the player's world yaw. */
+  yawToWorld: (yLocal: number) => number;
+  /** Fill in to take over walking somewhere in the room (steps) or drive the player on a ride. */
+  walk: RoomWalk;
+  /** Whether a spot (world space) is blocked for walking. */
+  blockedAt: (wx: number, wz: number) => boolean;
 }
