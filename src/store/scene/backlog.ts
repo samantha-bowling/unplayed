@@ -2571,7 +2571,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           sock.rotation.z = 0.5;
           swing(pivot, 1.9);
           heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'A washer door', lines: [] }, act: () => openSecret(secret) });
-        } else if (def.id === 'free') {
+        } else if (def.id === 'free' && WHY_ROOMS[next].id === 'tried') {
           // a stretch of P.O. boxes like the back wall's, one big box at the bottom whose door is the way through
           const BW = 0.72;
           const BH = 0.62;
@@ -2704,6 +2704,86 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'The playhouse', lines: [] }, act: () => openSecret(secret) });
             heroToys.push({ obj: face, hit: { kind: 'note', label: 'The playhouse', lines: [] }, act: () => openSecret(secret) });
           }
+        } else if (def.id === 'free' || def.id === 'tried' || (def.id === 'friends' && WHY_ROOMS[next].id === 'bin')) {
+          // Sam: every door different. The mail room's other way (to the 70s room) is a parcel drop chute; the
+          // laundromat's other way (to the garage sale, across the Rotunda) its lost-and-found bin; the party's way
+          // to the garage sale a little inflatable turret like the castle's, with a zip flap at the back of the room.
+          const kind = def.id === 'free' ? 'chute' : def.id === 'tried' ? 'lost' : 'turret';
+          const HW = 0.21;
+          const HH = 0.56;
+          const hole = new THREE.Path();
+          hole.moveTo(-HW, 0.02);
+          hole.lineTo(-HW, HH - HW);
+          hole.absarc(0, HH - HW, HW, Math.PI, 0, true);
+          hole.lineTo(HW, 0.02);
+          hole.lineTo(-HW, 0.02);
+          // the room's own wall across the doorway: wainscot to waist height, its paint above
+          add(holed(hole, WAINSCOT), L(M.wains), 0, 0, 0, 0, face);
+          add(planeGeo(W, H - WAINSCOT), wallPaint(W, H - WAINSCOT), 0, WAINSCOT + (H - WAINSCOT) / 2, 0, 0, face);
+          const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
+          const D = kind === 'turret' ? 0.9 : 0.7;
+          // the crawl from its hatch to the hole in the wall, static at the far end
+          add(new THREE.BoxGeometry(HW * 2 + 0.02, HH + 0.02, D), L(0x2a241c, { side: THREE.BackSide }), 0, HH / 2 + 0.01, D / 2, 0, face);
+          add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
+          // the thing itself: a body round the tunnel, open at the front where the hatch is
+          const body = (w: number, h: number, mat: THREE.Material) => {
+            [-1, 1].forEach((sd) => box((w - HW * 2) / 2, h, D, mat, sd * (HW + (w - HW * 2) / 4), h / 2, D / 2, 0, face));
+            box(HW * 2, h - HH, D, mat, 0, HH + (h - HH) / 2, D / 2, 0, face);
+          };
+          const pivot = new THREE.Group();
+          face.add(pivot);
+          let label = '';
+          if (kind === 'chute') {
+            // a big navy parcel drop: a hopper on top with its pull-down handle, the service hatch at the bottom
+            const navy = L(0x1f3f8a);
+            body(0.9, 1.25, navy);
+            add(new THREE.CylinderGeometry(0.45, 0.45, D, 18, 1, false, -Math.PI / 2, Math.PI), navy, 0, 1.25, D / 2, 0, face).rotation.x = Math.PI / 2;
+            const hopper = box(0.6, 0.08, 0.3, L(0x163066), 0, 1.4, D + 0.02, 0, face);
+            hopper.rotation.x = -0.5;
+            box(0.42, 0.04, 0.05, L(0xd8b050), 0, 1.48, D + 0.1, 0, face);
+            [-0.4, 0.4].forEach((x) => box(0.06, 0.08, D + 0.04, L(0x163066), x, 0.04, D / 2, 0, face));
+            // a parcel stuck in the hopper (the tell)
+            const parcel = box(0.24, 0.16, 0.18, L(0xffc0dc), 0.06, 1.52, D - 0.06, 0, face);
+            parcel.rotation.set(-0.5, 0.2, 0);
+            pivot.position.set(-HW - 0.02, 0.03, D + 0.01);
+            box(HW * 2 + 0.04, HH + 0.02, 0.03, L(0x2a4fa8), HW + 0.02, HH / 2, 0, 0, pivot);
+            box(0.1, 0.03, 0.03, L(0xd8b050), HW * 2 - 0.04, HH / 2, 0.025, 0, pivot);
+            label = 'The parcel drop';
+          } else if (kind === 'lost') {
+            // a lost-and-found bin: a deep plastic bin on castors, odd socks and a mitten over its rim
+            const blue = L(0x3a8ad8);
+            body(0.9, 0.78, blue);
+            box(0.94, 0.05, D + 0.04, L(0x2a6ab0), 0, 0.8, D / 2, 0, face);
+            [-0.38, 0.38].forEach((x) => [0.12, D - 0.12].forEach((z) => add(new THREE.SphereGeometry(0.04, 6, 4), L(0x2a2a2e), x, 0.03, z, 0, face)));
+            [0xe89ab8, 0xffd27a, 0x7ed957, 0xffffff, 0xff6a5a].forEach((hex, k) => {
+              const sock = box(0.07, 0.2, 0.03, L(hex), -0.34 + k * 0.17, 0.84, 0.14 + (k % 2) * 0.32, 0, face);
+              sock.rotation.set(0.3 * (k % 2 ? 1 : -1), 0, 0.6 - k * 0.3);
+            });
+            pivot.position.set(-HW - 0.02, 0.03, D + 0.01);
+            box(HW * 2 + 0.04, HH + 0.02, 0.03, L(0x2a6ab0), HW + 0.02, HH / 2, 0, 0, pivot);
+            label = 'The lost and found';
+          } else {
+            // a little inflatable turret, the castle's colours, its flap zipped up at the bottom
+            const pink = L(0xff4fa3);
+            const yellow = L(0xffd23f);
+            body(1.3, 1.3, pink);
+            box(1.34, 0.24, D + 0.04, L(0x4fc3ff), 0, 0.12, D / 2, 0, face);
+            [-0.6, 0.6].forEach((x) => {
+              add(new THREE.CylinderGeometry(0.2, 0.2, 1.7, 12), yellow, x, 0.85, D, 0, face);
+              add(new THREE.ConeGeometry(0.24, 0.4, 12), L(0x7ed957), x, 1.9, D, 0, face);
+            });
+            [-0.3, 0, 0.3].forEach((x, k) => box(0.18, 0.18, D, k === 1 ? yellow : pink, x, 1.39, D / 2, 0, face));
+            // the flap: rolls up from the bottom (it's hinged at its top)
+            pivot.position.set(0, HH + 0.02, D + 0.02);
+            box(HW * 2 + 0.06, HH, 0.03, L(0xff7ac8), 0, -HH / 2, 0, 0, pivot);
+            box(0.02, HH - 0.04, 0.035, L(0xf4f4f4), HW, -HH / 2, 0.005, 0, pivot);
+            label = 'The bouncy turret';
+          }
+          if (kind === 'turret') secret.swing.push((k) => (pivot.rotation.x = -k * k * (3 - 2 * k) * 1.5));
+          else swing(pivot, 1.7);
+          const [cx, cz] = onFace(0, D / 2);
+          block(cx, cz, kind === 'turret' ? 0.67 : 0.47, D / 2, ry, true);
+          heroToys.push({ obj: face, hit: { kind: 'note', label, lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'mood' && WHY_ROOMS[next].id !== 'free') {
           // the other way (across the Rotunda): an orange enamel cone fireplace on the lava-lamp wall, static where
           // the fire should be. Open its fire screen and crawl into the hearth.
