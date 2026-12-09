@@ -23,6 +23,9 @@ type Choice = { label: string; go: () => void };
 /** One thing SAM says, the prompts under it, a title box if she asked for one, and where B / Esc goes (else away). */
 type Beat = { lines: string[]; choices: Choice[]; input?: (q: string) => void; back?: () => void };
 
+/** SAM's prompts: small paper chips in the bubble's own type, so her conversation reads like the rest of her lines. */
+const chip = 'border-2 border-black bg-white px-2 py-0.5 text-left font-mono text-xs text-[#1b1c22] shadow-[2px_2px_0_#000] hover:bg-unplayed-pink';
+
 /** The on-screen keyboard for the title box, with a controller: ten keys a row. */
 const KEYS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', ' ', '⌫'];
 const KCOLS = 10;
@@ -334,7 +337,7 @@ export function LibraryTalk({
 
   if (!line) return null;
   return (
-    <div data-store-panels className="pointer-events-auto flex max-w-[min(92vw,520px)] flex-col gap-2" role="dialog" aria-label="Talking to SAM">
+    <div data-store-panels className="pointer-events-auto flex max-w-[min(90vw,440px)] flex-col gap-2" role="dialog" aria-label="Talking to SAM">
       <div className="flex items-end gap-2">
         <div className="relative shrink-0">
           <img src={SAM.portrait} alt="" width={64} height={64} className="block h-16 w-16 border-2 border-black shadow-[3px_3px_0_#000] [image-rendering:pixelated]" style={{ background: SAM.bg }} />
@@ -350,10 +353,10 @@ export function LibraryTalk({
         </p>
       </div>
       {typed && (beat.choices.length > 0 || beat.input) && (
-        <div className="ml-[72px] flex flex-wrap gap-1.5">
+        <div className="ml-[72px] flex flex-wrap gap-1">
           {beat.input && (
             <form
-              className="flex w-full gap-1.5"
+              className="flex w-full gap-1"
               onSubmit={(e) => {
                 e.preventDefault();
                 beat.input?.(query);
@@ -366,19 +369,19 @@ export function LibraryTalk({
                 onKeyDown={(e) => e.stopPropagation()}
                 placeholder="A title…"
                 aria-label="Title to find"
-                className="min-w-0 flex-1 border-2 border-black bg-white px-2 py-1 font-mono text-sm text-[#1b1c22] shadow-[3px_3px_0_#000]"
+                className="min-w-0 flex-1 border-2 border-black bg-white px-2 py-0.5 font-mono text-xs text-[#1b1c22] shadow-[2px_2px_0_#000]"
               />
-              <button type="submit" className={paperPrimary}>
+              <button type="submit" className={`${chip} !bg-unplayed-mint hover:!bg-unplayed-amber`}>
                 Find
               </button>
             </form>
           )}
           {beat.input && pad && keys && (
-            <div className="grid w-full gap-1" style={{ gridTemplateColumns: `repeat(${KCOLS}, minmax(0, 1fr))` }} aria-hidden>
+            <div className="grid w-full gap-0.5" style={{ gridTemplateColumns: `repeat(${KCOLS}, minmax(0, 1fr))` }} aria-hidden>
               {KEYS.map((k, i) => (
                 <span
                   key={k}
-                  className={`grid h-7 place-items-center border-2 border-black font-vt text-lg leading-none text-black ${i === kbd ? 'bg-unplayed-amber outline outline-[3px] outline-offset-1 outline-[#ffd866]' : 'bg-white'} ${k === ' ' ? 'col-span-2' : ''}`}
+                  className={`grid h-5 place-items-center border border-black font-mono text-[11px] leading-none text-black ${i === kbd ? 'bg-unplayed-amber outline outline-2 outline-[#ffd866]' : 'bg-white'} ${k === ' ' ? 'col-span-2' : ''}`}
                 >
                   {k === ' ' ? 'space' : k}
                 </span>
@@ -390,7 +393,7 @@ export function LibraryTalk({
               key={`${c.label}-${i}`}
               ref={(el) => (buttons.current[i] = el)}
               onClick={c.go}
-              className={`${paperSecondary} !text-lg ${pad && !beat.input && i === sel ? '!bg-unplayed-amber outline outline-[3px] outline-offset-2 outline-[#ffd866]' : ''}`}
+              className={`${chip} ${pad && !beat.input && i === sel ? '!bg-unplayed-amber outline outline-2 outline-offset-1 outline-[#ffd866]' : ''}`}
             >
               {!pad && i < 9 ? `${i + 1}. ` : ''}
               {c.label}
