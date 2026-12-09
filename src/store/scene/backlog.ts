@@ -3476,7 +3476,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           pool(x, NZ - 1.4, w * 0.35, glowHex, 0.4);
         };
         const rts = neonTex('Return to Sender', "'Cedarville Cursive', 'Brush Script MT', 'Segoe Script', cursive", { glow: '#ff3fa4', tube: '#ff9ad0', core: '#fff0f8' }, 1024, 346);
-        neon(rts, -6.4, 2.95, 8.0, 2.7, 0xff7ac8);
+        // nearer the middle and a size up (Sam), its inner end just behind the chute
+        neon(rts, -5.6, 2.95, 9.0, 3.04, 0xff7ac8);
         const fc0 = neonTex('FIRST CLASS', "'Space Grotesk', 'Arial Black', sans-serif", { glow: '#1fb8ff', tube: '#7ae0ff', core: '#effcff' }, 1024, 260);
         neon(fc0, 6.4, 3.05, 8.0, 2.03, 0x5ac8fa);
       }
