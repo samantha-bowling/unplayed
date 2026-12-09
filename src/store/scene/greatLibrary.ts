@@ -555,7 +555,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         2 * 2 * ROWS * 10 * PER_M
       );
     };
-    // at least five back bays: the long tables, the fires, the reading room, the globe and the back stairs
+    // at least five back bays: the long tables, the fires, the reading room and the back stairs
     let LB = 16; // five back bays: the fires, the long tables and the reading room by the way out
     while (capFor(LB) < need && LB < 80) LB += 3.2;
     const bb = Math.max(2, Math.round(LB / 3.2));
@@ -866,7 +866,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
 
     // the back: two long tables down the middle (an armchair at each head); by each fireplace Sam's two big
     // leather chairs turned to the fire, the square table behind them; nearer the way out a reading room,
-    // rows of long tables either side of a middle aisle, green lamps and four chairs to a table; the globe
+    // rows of long tables either side of a middle aisle, green lamps and four chairs to a table; the globe on a fireside table
     {
       const tz = ZB - 2.1;
       [-1, 1].forEach((sx) => {
@@ -882,7 +882,9 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         const zf = FIRE_Z;
         [-1, 1].forEach((sz) => put(hall, 'leather', { h: 1.05, x: s * 5.05, z: zf + sz * 1.05, ry: Math.atan2(s * 0.64, -sz * 0.77) }));
         put(hall, 'square', { h: 0.78, x: s * 4.15, z: zf });
-        put(hall, 'lamp', { h: 0.4, x: s * 4.15, y: 0.78, z: zf, ry: (-s * Math.PI) / 2 });
+        // the globe on the left fire's table (it's a desk globe), a green lamp on the right one's
+        if (s < 0) put(hall, 'globe', { h: 0.55, x: s * 4.15, y: 0.78, z: zf, ry: 0.5 });
+        else put(hall, 'lamp', { h: 0.4, x: s * 4.15, y: 0.78, z: zf, ry: (-s * Math.PI) / 2 });
         colliders.push(s < 0 ? [-6.3, -3.65, zf - 1.55, zf + 1.55] : [3.65, 6.3, zf - 1.55, zf + 1.55]);
       });
       READING.forEach((rz) =>
@@ -897,8 +899,6 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         }),
       );
       if (READING.length) carpet(READING[READING.length - 1] + 1.6, END + 0.9, 1.4);
-      put(hall, 'globe', { h: 1.3, x: -2.4, z: END + 1.75, ry: 0.5 });
-      posts.push([-2.4, END + 1.75, 0.55]);
     }
 
     // ---- shelving: carcasses first, books once every run is known ----
