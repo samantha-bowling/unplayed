@@ -215,6 +215,8 @@ const MODELS = {
   square: 'librarydesksquare',
   armchair: 'greenleatherchairarms',
   leather: 'leatherchair', // Sam's big club chairs, by the fires
+  runner: 'redcarpetlong', // Sam's long red carpet (it stands on end in the file: laid flat on load)
+  rug: 'redcirclecarpet', // and the round one, under the librarian's desk
   lamp: 'vintagegreendesklab',
   globe: 'globe',
   stair: 'spiralstaircase',
@@ -233,8 +235,8 @@ const MODELS = {
 type ModelKey = keyof typeof MODELS;
 /** A model, flattened to one mesh in its own space, measured. */
 type Shape = { geo: THREE.BufferGeometry; mat: THREE.Material; box: THREE.Box3 };
-/** How to stand a model: bottom-centre at (x, y, z), sized by height, width or depth (hw: a different width). */
-type Put = { h?: number; w?: number; d?: number; hw?: number; x?: number; y?: number; z?: number; ry?: number; mx?: boolean };
+/** How to stand a model: bottom-centre at (x, y, z), sized by height, width or depth (hw: a different width, l: a different length, stretched). */
+type Put = { h?: number; w?: number; d?: number; hw?: number; l?: number; x?: number; y?: number; z?: number; ry?: number; mx?: boolean };
 
 function loadShape(key: ModelKey, glow = 0): Promise<Shape | null> {
   return loadProp(`${import.meta.env.BASE_URL}models/library/${MODELS[key]}.glb`, { tint: 0xeee6da, snapRes: 0 }).then((holder) => {
@@ -247,6 +249,7 @@ function loadShape(key: ModelKey, glow = 0): Promise<Shape | null> {
     if (!mesh) return null;
     const m = mesh as THREE.Mesh;
     const geo = m.geometry.clone().applyMatrix4(m.matrixWorld);
+    if (key === 'runner') geo.rotateX(-Math.PI / 2); // its pattern faces +z in the file: face up
     geo.computeBoundingBox();
     const mat = m.material as THREE.MeshLambertMaterial;
     if (glow && mat.map) {
@@ -265,8 +268,9 @@ function putMatrix(s: Shape, o: Put): THREE.Matrix4 {
   const c = s.box.getCenter(new THREE.Vector3());
   const sc = o.h ? o.h / size.y : o.w ? o.w / size.x : (o.d ?? 1) / size.z;
   const sxz = o.hw ? o.hw / size.x : sc;
+  const sz = o.l ? o.l / size.z : sxz;
   const m = new THREE.Matrix4().makeTranslation(-c.x, -s.box.min.y, -c.z);
-  m.premultiply(new THREE.Matrix4().makeScale(o.mx ? -sxz : sxz, sc, sxz));
+  m.premultiply(new THREE.Matrix4().makeScale(o.mx ? -sxz : sxz, sc, sz));
   m.premultiply(new THREE.Matrix4().makeRotationY(o.ry ?? 0));
   m.premultiply(new THREE.Matrix4().makeTranslation(o.x ?? 0, o.y ?? 0, o.z ?? 0));
   return m;
@@ -521,6 +525,8 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   let samClerk: ClerkController | null = null;
   const fires: Array<{ m: THREE.Mesh; h: number; x: number; k: number }> = [];
   const spinners: THREE.Group[] = [];
+  let clockTex: THREE.CanvasTexture | null = null;
+  let clockMin = -1;
   let doorT = 0;
   let doorTarget = 0;
   let pocket: THREE.Group | null = null;
@@ -549,7 +555,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         2 * 2 * ROWS * 10 * PER_M
       );
     };
-    // at least five back bays: the long tables, the fires, the reading room, the globe and the back stairs
+    // at least five back bays: the long tables, the fires, the reading room and the back stairs
     let LB = 16; // five back bays: the fires, the long tables and the reading room by the way out
     while (capFor(LB) < need && LB < 80) LB += 3.2;
     const bb = Math.max(2, Math.round(LB / 3.2));
@@ -582,10 +588,11 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     const floorM = parquet(HW * 2, FRONT_Z - (END - 0.5));
     // the parquet stops at the front wall (it used to run on under the anteroom's tiles, both at y = 0)
     box(hall, HW * 2, 0.2, FRONT_Z - (END - 0.5), floorM, 0, -0.1, (FRONT_Z + END - 0.5) / 2);
-    const runner = lam('#7c1f24');
-    disposables.push(runner);
-    box(hall, 1.8, 0.02, 3.2, runner, 0, 0.01, -0.6);
-    box(hall, 1.8, 0.02, ZS - ZB, runner, 0, 0.01, (ZS + ZB) / 2);
+    // Sam's red carpets, drawn out long: from the Rotunda's door through the anteroom and the arch to the
+    // round one under the desk; down the stacks' middle aisle; down the reading room's aisle to the way out
+    const carpet = (z0: number, z1: number, w: number) => put(hall, 'runner', { h: 0.02, hw: w, l: z0 - z1, z: (z0 + z1) / 2, y: 0.004 });
+    carpet(ANTE_Z1 - 0.25, DZ + 3.0, 1.6);
+    carpet(ZS - 0.1, ZB + 0.1, 1.6);
     [-1, 1].forEach((s) => box(hall, 0.3, 10, L + 2, wallM, s * (HW + 0.15), 5, -L / 2 + 0.5));
     box(hall, HW * 2, 10, 0.3, wallM, 0, 5, END - 0.6);
     const vaultM = lam('#3a2315', { side: THREE.BackSide });
@@ -818,6 +825,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     const deskStand = box(hall, DESK_W * 0.9, 1.0, 1.0, woodM, 0, 0.5, ringZ + 0.76 * dk);
     const deskH = put(hall, 'desk', { w: DESK_W, z: deskZ, ry: Math.PI }, deskStand);
     const DTOP = 0.43 * dk;
+    put(hall, 'rug', { h: 0.03, hw: 5.8, z: ringZ, y: 0.006 });
     [-1, 1].forEach((sx) => put(hall, 'lamp', { h: 0.5, x: sx * 0.54 * dk, y: DTOP, z: ringZ + 0.47 * dk, ry: Math.PI }));
     const SAM_Z = ringZ + 0.58 * dk - 0.45; // her knees just under the counter's inside edge
     put(hall, 'samChair', { h: 1.1, z: SAM_Z - 0.06 });
@@ -827,28 +835,10 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     const catTop = (1.34 * CAT_W) / 1.9;
     put(hall, 'catalog', { w: CAT_W, z: catZ });
     {
-      const clockFace = canvasTexture(64, 64, (g, w, h) => {
-        g.fillStyle = '#f4ecd8';
-        g.beginPath();
-        g.arc(w / 2, h / 2, w / 2 - 1, 0, 7);
-        g.fill();
-        g.strokeStyle = '#2a1a08';
-        g.lineWidth = 2;
-        for (let i = 0; i < 12; i++) {
-          const a = (i / 12) * Math.PI * 2;
-          g.beginPath();
-          g.moveTo(w / 2 + Math.sin(a) * 26, h / 2 - Math.cos(a) * 26);
-          g.lineTo(w / 2 + Math.sin(a) * 30, h / 2 - Math.cos(a) * 30);
-          g.stroke();
-        }
-        g.lineWidth = 3;
-        g.beginPath();
-        g.moveTo(w / 2, h / 2);
-        g.lineTo(w / 2 + 10, h / 2 - 12); // ten to two: always
-        g.moveTo(w / 2, h / 2);
-        g.lineTo(w / 2 - 17, h / 2 - 9);
-        g.stroke();
-      });
+      // the player's own time, redrawn when the minute turns (update(), below)
+      const clockFace = canvasTexture(64, 64, (g, w, h) => drawClock(g, w, h, new Date()));
+      clockTex = clockFace;
+      clockMin = new Date().getMinutes();
       disposables.push(clockFace);
       const clk = new THREE.Mesh(new THREE.CircleGeometry(0.4, 16), lam('#ffffff', { map: clockFace }));
       clk.position.set(0, catTop + 0.5, catZ + (0.57 * CAT_W) / 1.9 / 2 - 0.12);
@@ -876,7 +866,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
 
     // the back: two long tables down the middle (an armchair at each head); by each fireplace Sam's two big
     // leather chairs turned to the fire, the square table behind them; nearer the way out a reading room,
-    // rows of long tables either side of a middle aisle, green lamps and four chairs to a table; the globe
+    // rows of long tables either side of a middle aisle, green lamps and four chairs to a table; the globe on a fireside table
     {
       const tz = ZB - 2.1;
       [-1, 1].forEach((sx) => {
@@ -892,7 +882,9 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         const zf = FIRE_Z;
         [-1, 1].forEach((sz) => put(hall, 'leather', { h: 1.05, x: s * 5.05, z: zf + sz * 1.05, ry: Math.atan2(s * 0.64, -sz * 0.77) }));
         put(hall, 'square', { h: 0.78, x: s * 4.15, z: zf });
-        put(hall, 'lamp', { h: 0.4, x: s * 4.15, y: 0.78, z: zf, ry: (-s * Math.PI) / 2 });
+        // the globe on the left fire's table (it's a desk globe), a green lamp on the right one's
+        if (s < 0) put(hall, 'globe', { h: 0.55, x: s * 4.15, y: 0.78, z: zf, ry: 0.5 });
+        else put(hall, 'lamp', { h: 0.4, x: s * 4.15, y: 0.78, z: zf, ry: (-s * Math.PI) / 2 });
         colliders.push(s < 0 ? [-6.3, -3.65, zf - 1.55, zf + 1.55] : [3.65, 6.3, zf - 1.55, zf + 1.55]);
       });
       READING.forEach((rz) =>
@@ -906,8 +898,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
           colliders.push(s < 0 ? [-3.7, -1.15, rz - 1.2, rz + 1.2] : [1.15, 3.7, rz - 1.2, rz + 1.2]);
         }),
       );
-      put(hall, 'globe', { h: 1.3, x: -2.4, z: END + 1.75, ry: 0.5 });
-      posts.push([-2.4, END + 1.75, 0.55]);
+      if (READING.length) carpet(READING[READING.length - 1] + 1.6, END + 0.9, 1.4);
     }
 
     // ---- shelving: carcasses first, books once every run is known ----
@@ -1937,6 +1928,15 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
           f.m.position.x = f.x + Math.sin(t * 2.6 + f.k * 2.3) * 0.02;
         });
       }
+      if (clockTex && inside) {
+        const now = new Date();
+        if (now.getMinutes() !== clockMin) {
+          clockMin = now.getMinutes();
+          const c = clockTex.image as HTMLCanvasElement;
+          drawClock(c.getContext('2d')!, c.width, c.height, now);
+          clockTex.needsUpdate = true;
+        }
+      }
       if (glowBox?.visible) (glowBox.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(t * 5) * 0.3;
       if (spine) (spine.material as THREE.MeshBasicMaterial).color.setHex(Math.sin(t * 4) > 0 ? 0xffd36a : 0xffe7a0);
       if (pocket && doorT !== doorTarget) {
@@ -2049,6 +2049,35 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     return { x: w.x, y: w.y, z: w.z, yaw: Math.atan2(dx, -dz), pitch: Math.max(-0.7, Math.min(0.6, Math.atan2(dy, Math.hypot(dx, dz)))) };
   }
   return lib;
+}
+
+/** The desk clock's face at `now` (the player's own clock): hour and minute hands, no seconds. */
+function drawClock(g: CanvasRenderingContext2D, w: number, h: number, now: Date) {
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = '#f4ecd8';
+  g.beginPath();
+  g.arc(w / 2, h / 2, w / 2 - 1, 0, 7);
+  g.fill();
+  g.strokeStyle = '#2a1a08';
+  g.lineWidth = 2;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(w / 2 + Math.sin(a) * 26, h / 2 - Math.cos(a) * 26);
+    g.lineTo(w / 2 + Math.sin(a) * 30, h / 2 - Math.cos(a) * 30);
+    g.stroke();
+  }
+  const min = now.getMinutes();
+  const hand = (turn: number, len: number, width: number) => {
+    const a = turn * Math.PI * 2;
+    g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(w / 2, h / 2);
+    g.lineTo(w / 2 + Math.sin(a) * len, h / 2 - Math.cos(a) * len);
+    g.stroke();
+  };
+  hand(((now.getHours() % 12) + min / 60) / 12, 15, 3);
+  hand(min / 60, 22, 2);
 }
 
 const rngOf = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
