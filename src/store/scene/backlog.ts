@@ -16,6 +16,7 @@ import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary } from './greatLibrary';
 import { envelopeBackTex, envelopeFrontTex, postmarkWallTex, sheetFor, stampSheetTex } from './mailroomArt';
+import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
  * The Backlog (Phase 2 Architecture):
@@ -1156,12 +1157,19 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       let coins = 0;
       const SNACK_COLORS = [0x2ed3b7, 0xff9f43, 0xef5dff];
       const SNACK_LINES = [['Ooh! Good pick!'], ["That one's been in there since we opened! Vintage!"], ['Share? No? Fair!']];
-      // three slots in the tray at the bottom of its front (it faces into the lobby, +x), empty until something drops
-      // (made up front: the Backlog's list of things to click is fixed once it's built)
+      // three slots in the push flap at the bottom of its front (it faces into the lobby, +x), empty until something drops
+      // (made up front: the Backlog's list of things to click is fixed once it's built). Each slot is a pivot on the
+      // flap's lip; what drops is the next of Sam's snack models, stuck halfway out and drooping, or a coloured box
+      // if the models haven't loaded
+      let snackModels: (THREE.Group | null)[] = [];
+      void loadSnackModels().then((m) => (snackModels = m));
+      let dropped = 0;
       const tray = SNACK_COLORS.map((color, i) => {
-        const snack = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.035, 0.13), new THREE.MeshLambertMaterial({ color }));
-        snack.position.set(-3.34, 0.37, -1.12 + i * 0.11);
+        const snack = new THREE.Group();
+        snack.position.set(-3.425, 0.34, -0.7 - i * 0.15);
+        snack.rotation.z = -0.32;
         snack.visible = false;
+        snack.userData.color = color;
         lobby.add(snack);
         heroToys.push({
           obj: snack,
@@ -1175,6 +1183,21 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         });
         return snack;
       });
+      const fillSlot = (slot: THREE.Group) => {
+        slot.clear();
+        const model = snackModels[dropped % SNACK_FILES.length];
+        if (model) {
+          const m = cloneSnack(model);
+          m.rotation.y = Math.PI / 2;
+          m.position.x = 0.05;
+          slot.add(m);
+        } else {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.035, 0.05), new THREE.MeshLambertMaterial({ color: slot.userData.color as number }));
+          box.position.set(0.06, 0.018, 0);
+          slot.add(box);
+        }
+        dropped++;
+      };
       const vendLines: string[] = [];
       heroToys.push({
         obj: vendHit,
@@ -1187,6 +1210,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           window.setTimeout(() => {
             if (!alive) return;
             sfx.vend();
+            fillSlot(slot);
             slot.visible = true;
             speak(['It worked! It never works for me!'], 'bob');
           }, 300);
