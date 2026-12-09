@@ -41,6 +41,8 @@ export interface ClerkController {
   react(clip: ClerkClip): void;
   /** Aim her right arm at a world point; null lowers it. */
   pointAt(target: THREE.Vector3 | null): void;
+  /** Turn her head (and a little of her neck) toward a world point, within a natural reach; null lets the clip lead. */
+  lookAt(target: THREE.Vector3 | null): void;
   update(dt: number, t: number): void;
   /** Switch her base loop. Reactions play over it and return to it. */
   setMode(mode: ClerkMode): void;
@@ -57,7 +59,7 @@ interface Rig {
   /** `instant`: straight into the pose, no blend (catching up on a mode asked for before the model loaded). */
   setMode(mode: ClerkMode, instant?: boolean): void;
   react(clip: ClerkClip): void;
-  update(dt: number, t: number, point: THREE.Vector3 | null, w: number): void;
+  update(dt: number, t: number, point: THREE.Vector3 | null, w: number, look?: THREE.Vector3 | null, lw?: number): void;
   dispose(): void;
 }
 
@@ -78,6 +80,23 @@ function aimBone(bone: THREE.Object3D, target: THREE.Vector3, w: number) {
   const wanted = delta.multiply(world); // delta * world
   const parentWorld = bone.parent.getWorldQuaternion(tmpQ2).invert();
   const local = parentWorld.multiply(wanted);
+  bone.quaternion.slerp(local, w);
+}
+
+const FWD = new THREE.Vector3(0, 0, 1);
+/** Turn a bone so its face (+z) points at a target, by at most `max` radians and `w` of the way. */
+function faceBone(bone: THREE.Object3D, target: THREE.Vector3, w: number, max: number) {
+  if (!bone.parent) return;
+  bone.updateWorldMatrix(true, false);
+  const from = new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld);
+  const world = bone.getWorldQuaternion(new THREE.Quaternion());
+  const fwd = FWD.clone().applyQuaternion(world);
+  const dir = target.clone().sub(from).normalize();
+  const delta = new THREE.Quaternion().setFromUnitVectors(fwd, dir);
+  const angle = 2 * Math.acos(Math.min(1, Math.abs(delta.w)));
+  if (angle > max) delta.slerp(new THREE.Quaternion(), 1 - max / angle); // as far as a neck goes, no further
+  const wanted = delta.multiply(world);
+  const local = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wanted);
   bone.quaternion.slerp(local, w);
 }
 
@@ -163,6 +182,8 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
     }
   });
   const arm = root.getObjectByName('mixamorigRightArm') ?? root.getObjectByName('mixamorig:RightArm');
+  const neck = root.getObjectByName('mixamorigNeck') ?? root.getObjectByName('mixamorig:Neck');
+  const head = root.getObjectByName('mixamorigHead') ?? root.getObjectByName('mixamorig:Head');
   const fore = root.getObjectByName('mixamorigRightForeArm') ?? root.getObjectByName('mixamorig:RightForeArm');
   return {
     root,
@@ -208,12 +229,17 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
       current?.crossFadeTo(a, 0.25, false);
       current = a;
     },
-    update(dt, _t, point, w) {
+    update(dt, _t, point, w, look, lw = 0) {
       mixer.update(dt);
       if (point && w > 0.001 && arm && fore) {
         root.updateMatrixWorld(true);
         aimBone(arm, point, w);
         aimBone(fore, point, w);
+      }
+      if (look && lw > 0.001 && head) {
+        root.updateMatrixWorld(true);
+        if (neck) faceBone(neck, look, lw * 0.4, 0.5);
+        faceBone(head, look, lw, 1.1);
       }
     },
     dispose() {
@@ -242,6 +268,9 @@ export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): Cle
   let point: THREE.Vector3 | null = null;
   let lastPoint: THREE.Vector3 | null = null; // keeps aiming while the arm lowers
   let w = 0;
+  let look: THREE.Vector3 | null = null;
+  let lastLook: THREE.Vector3 | null = null; // keeps turning while the head goes back to the clip
+  let lw = 0;
 
   // with no stand-in, a failed download would leave the counter empty: try once more after a moment
   const land = (m: Rig) => {
@@ -276,9 +305,15 @@ export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): Cle
       point = target ? target.clone() : null;
       if (point) lastPoint = point;
     },
+    lookAt(target) {
+      if (target) look = (look ?? new THREE.Vector3()).copy(target);
+      else look = null;
+      if (look) lastLook = (lastLook ?? new THREE.Vector3()).copy(look);
+    },
     update(dt, t) {
       w += ((point ? 1 : 0) - w) * Math.min(1, dt * 6);
-      rig.update(dt, t, w > 0.001 ? (point ?? lastPoint) : null, w);
+      lw += ((look ? 1 : 0) - lw) * Math.min(1, dt * 4);
+      rig.update(dt, t, w > 0.001 ? (point ?? lastPoint) : null, w, lw > 0.001 ? (look ?? lastLook) : null, lw);
     },
     dispose() {
       disposed = true;
