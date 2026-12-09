@@ -1483,23 +1483,37 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         [-1, 1].forEach((sd) => fAdd(boxGeo(0.09, oH + 0.09, 0.08), gold, sd * (oW / 2 + 0.045), (oH + 0.09) / 2, APOTHEM_IN - 0.03));
         fAdd(boxGeo(oW + 0.18, 0.09, 0.08), gold, 0, oH + 0.045, APOTHEM_IN - 0.03);
       } else if (arched) {
-        // gold architrave that follows the arch, on the Rotunda side (and a slimmer one on the room side)
-        [
-          [APOTHEM_IN - 0.05, 0.14, 0.28],
-          [APOTHEM_IN + WT + 0.03, 0.07, 0.14],
-        ].forEach(([z, half, wdt]) => {
-          [-1, 1].forEach((sd) => fAdd(boxGeo(wdt, ARCH_SPRING, half * 1.4), gold, sd * (oW / 2 + wdt / 2), ARCH_SPRING / 2, z));
-          const pts: THREE.Vector3[] = [];
-          for (let k = 0; k <= 40; k++) {
-            const u = (k / 40) * 2 - 1;
-            pts.push(new THREE.Vector3(u * (oW / 2 + wdt / 2), archTop(u) + wdt / 2, z));
+        // gold architrave that follows the arch: one piece from the floor up one jamb, round the arch and down the
+        // other (Sam: the jambs and the arch didn't meet), with a chamfered edge like a moulding and a plinth block
+        // at each foot; on the Rotunda side, and a slimmer one on the room side
+        const architrave = (wdt: number, z0: number, depth: number) => {
+          const sh = new THREE.Shape();
+          const ow = oW / 2 + wdt;
+          sh.moveTo(-ow, 0);
+          sh.lineTo(-ow, ARCH_SPRING);
+          for (let k = 0; k <= 48; k++) {
+            const u = (k / 48) * 2 - 1;
+            sh.lineTo(u * ow, archTop(u) + wdt);
           }
-          const trim = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, wdt / 2, 4, false);
-          customGeos.push(trim);
-          fAdd(trim, gold, 0, 0, 0);
-        });
-        const key = fAdd(boxGeo(0.5, 0.6, 0.3), gold, 0, archTop(0) + 0.3, APOTHEM_IN - 0.08);
-        key.rotation.z = Math.PI / 4;
+          sh.lineTo(ow, 0);
+          sh.lineTo(oW / 2, 0);
+          for (let k = 48; k >= 0; k--) {
+            const u = (k / 48) * 2 - 1;
+            sh.lineTo(u * (oW / 2), archTop(u));
+          }
+          sh.lineTo(-oW / 2, 0);
+          sh.closePath();
+          const bev = Math.min(0.03, wdt * 0.15);
+          const geo = new THREE.ExtrudeGeometry(sh, { depth: depth - bev * 2, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 1, curveSegments: 4 });
+          customGeos.push(geo);
+          fAdd(geo, gold, 0, 0, z0 + bev);
+          // plinth blocks the jambs stand on
+          [-1, 1].forEach((sd) => fAdd(boxGeo(wdt + 0.08, 0.36, depth + 0.04), gold, sd * (oW / 2 + wdt / 2), 0.18, z0 + depth / 2));
+        };
+        architrave(0.28, APOTHEM_IN - 0.16, 0.2);
+        architrave(0.14, APOTHEM_IN + WT - 0.02, 0.1);
+        // the keystone, sat into the top of the arch
+        const key = fAdd(boxGeo(0.46, 0.62, 0.28), gold, 0, archTop(0) + 0.22, APOTHEM_IN - 0.12);
       } else if (info.kind !== 'sealed') {
         [-1, 1].forEach((sd) => fAdd(boxGeo(0.28, doorH + 0.3, 0.2), gold, sd * (doorW / 2 + 0.14), (doorH + 0.3) / 2, APOTHEM_IN - 0.05));
         fAdd(boxGeo(doorW + 0.56, 0.32, 0.22), gold, 0, doorH + 0.15, APOTHEM_IN - 0.05);
@@ -1725,11 +1739,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
               pivot.add(m);
             });
           });
-          // an astragal down the meeting edge, both faces, on the right leaf, so the seam reads as made
-          const depth = whole.max.z - whole.min.z;
-          const astragal = new THREE.Mesh(boxGeo(0.05, GRAND_DOOR_H - 0.06, depth + 0.02), astragalM);
-          astragal.position.set(-GRAND_DOOR_HALF, GRAND_DOOR_H / 2, (whole.min.z + whole.max.z) / 2);
-          right.add(astragal);
+          // an astragal down the meeting edge, on the right leaf, so the seam reads as made: a slim strip on each
+          // face (Sam: the full-depth board looked like a thick plank when the door swung open)
+          [whole.min.z, whole.max.z].forEach((fz) => {
+            const astragal = new THREE.Mesh(boxGeo(0.045, GRAND_DOOR_H * ARCH_PROFILE[9] - 0.1, 0.025), astragalM);
+            astragal.position.set(-GRAND_DOOR_HALF, (GRAND_DOOR_H * ARCH_PROFILE[9] - 0.1) / 2 + 0.03, fz + (fz === whole.min.z ? -0.008 : 0.008));
+            right.add(astragal);
+          });
         });
       });
     }
