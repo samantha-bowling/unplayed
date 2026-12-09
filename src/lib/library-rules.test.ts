@@ -26,6 +26,11 @@ describe('extras: demos, soundtracks, test servers and the like', () => {
     (title) => expect(isExtraTitle(title)).toBe(false),
   );
 
+  // Postgres's \m…\M count accented letters as part of a word; so does this rule now (finding 11 of
+  // the 2026-12-09 review: JavaScript's \b doesn't, and the two disagreed on these).
+  it.each(['Pokédemo', 'Ñdemo', 'DEMOüber', 'Ultimate SDKé', 'démo_2'])('%s is a game, as in the database', (title) => expect(isExtraTitle(title)).toBe(false));
+  it.each(['Café Demo', 'Über Soundtrack', 'Демо demo', 'Ölfeld (Demo)', 'Demo: Ève'])('%s is an extra, as in the database', (title) => expect(isExtraTitle(title)).toBe(true));
+
   it('no title is not an extra', () => {
     expect(isExtraTitle(null)).toBe(false);
     expect(isExtraTitle('')).toBe(false);

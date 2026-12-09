@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildInventory } from '@/store/data/inventory';
+import { dustBonuses } from '@/store/lib/arcade';
+import { dustGrade } from '@/store/lib/dustGrade';
 import { seeded } from '@/store/lib/picker';
 import { mixedLibrary, row } from '@/test/library-rows';
 import {
@@ -122,6 +124,27 @@ describe('gamesToNextGrade', () => {
 
   it('is null at an A', () => {
     expect(gamesToNextGrade(buildInventory([row('A', { dust_score: 5 })]))).toBeNull();
+  });
+
+  it('counts what 30 minutes really does: the game keeps 60% of its dust', () => {
+    // 10 sealed games at 44 (average 44, D). Opening one for 30 min takes it to 26, so each
+    // takes 18 off; reaching C (total ≤ 350) takes 5, not 3.
+    const inv = buildInventory(Array.from({ length: 10 }, (_, i) => row(`G${i}`, { dust_score: 44, game: { id: i + 1 } })));
+    expect(gamesToNextGrade(inv)).toEqual({ n: 5, grade: 'C' });
+  });
+
+  it('follows its own advice to the promised grade (same formula and grade as the store)', () => {
+    const NOW = Date.UTC(2026, 11, 9);
+    const g = (i: number, minutes: number) => {
+      const game = { releaseDate: '2015-06-01', metacritic: null, priceCents: 1999, genres: ['Action'], playtimeMinutes: minutes };
+      return row(`Game ${i}`, { playtime_minutes: minutes, dust_score: dustBonuses(game, NOW).score, game: { id: i, release_date: '2015-06-01', price_cents: 1999, genres: ['Action'] } });
+    };
+    const before = buildInventory(Array.from({ length: 10 }, (_, i) => g(i + 1, 0)));
+    const next = gamesToNextGrade(before)!;
+    const after = buildInventory(Array.from({ length: 10 }, (_, i) => g(i + 1, i < next.n ? 30 : 0)));
+    expect(dustGrade(after).grade).toBe(next.grade);
+    const short = buildInventory(Array.from({ length: 10 }, (_, i) => g(i + 1, i < next.n - 1 ? 30 : 0)));
+    expect(dustGrade(short).grade).not.toBe(next.grade);
   });
 });
 

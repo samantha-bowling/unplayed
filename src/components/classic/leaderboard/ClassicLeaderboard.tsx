@@ -303,7 +303,7 @@ function VisibilityPanel() {
     if (v === current) return;
     try {
       await updateProfileAsync({ leaderboard_visibility: v, leaderboard_prompt_shown: true, ...(v === 'off' ? { leaderboard_opted_out_explicitly: true } : {}) });
-      toast('Saved', { description: v === 'off' ? "You're off the board from the next snapshot." : 'You show up from the next daily snapshot.' });
+      toast('Saved', { description: v === 'off' ? "You're off the board now." : v === 'anonymous' && current === 'public' ? 'Your name comes off the board now.' : 'You show up from the next daily snapshot.' });
     } catch {
       toast.error("Couldn't save that", { description: 'Try again in a moment.' });
     }
