@@ -1855,16 +1855,16 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     scene.add(model);
   });
   // stocked with Sam's own snacks (the rack's texture stock is nonsense colour): one kind per shelf, lying on
-  // it label up, long side front to back. In the rack's own frame, metres: x across, y up from the counter
-  // top, z toward the customer. Shelf tops measured from snackdisplay.glb at 0.5 m.
-  const RACK_Z = -0.02;
-  const RACK_TILT = 0.25; // the shelves dip toward the customer
-  const RACK_STOCK: { file: number; y: number; z?: number; xs: number[] }[] = [
-    { file: 3, y: 0.07, z: 0.045, xs: [-0.115, 0, 0.115] }, // cookies (the bottom shelf sits further forward)
-    { file: 1, y: 0.15, xs: [-0.115, 0, 0.115] }, // chips
-    { file: 0, y: 0.25, xs: [-0.13, -0.065, 0, 0.065, 0.13] }, // milk chocolate
-    { file: 2, y: 0.355, xs: [-0.13, -0.065, 0, 0.065, 0.13] }, // dark chocolate
-    { file: 0, y: 0.485, xs: [-0.1, -0.033, 0.033, 0.1] }, // milk chocolate again (the top shelf is narrower)
+  // it label up and side to side like the rack's own stock, two across, the bars a few rows deep. In the rack's
+  // own frame, metres: x across, y up from the counter top, z toward the customer. Shelf tops measured from
+  // snackdisplay.glb at 0.5 m; each shelf dips toward the customer.
+  const RACK_TILT = 0.25;
+  const RACK_STOCK: { file: number; y: number; zs: number[] }[] = [
+    { file: 3, y: 0.07, zs: [0.045] }, // cookies (the bottom shelf sits further forward)
+    { file: 1, y: 0.15, zs: [-0.02] }, // chips
+    { file: 0, y: 0.25, zs: [-0.07, -0.025, 0.02] }, // milk chocolate
+    { file: 2, y: 0.355, zs: [-0.07, -0.025, 0.02] }, // dark chocolate
+    { file: 0, y: 0.485, zs: [-0.06, -0.015] }, // milk chocolate again (the top shelf is narrower)
   ];
   void loadSnackModels(0.13).then((models) => {
     if (!alive) return models.forEach((m) => m && disposeScene(m));
@@ -1874,12 +1874,17 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     for (const shelf of RACK_STOCK) {
       const model = models[shelf.file];
       if (!model) continue;
-      for (const x of shelf.xs) {
-        const s = cloneSnack(model);
-        s.position.set(x, shelf.y, shelf.z ?? RACK_Z);
-        s.rotation.x = RACK_TILT;
-        stock.add(s);
-      }
+      const tray = new THREE.Group();
+      tray.position.set(0, shelf.y, 0);
+      tray.rotation.x = RACK_TILT;
+      for (const z of shelf.zs)
+        for (const x of [-0.07, 0.07]) {
+          const s = cloneSnack(model);
+          s.rotation.y = -Math.PI / 2; // long side across, label the right way up for the customer
+          s.position.set(x, 0, z);
+          tray.add(s);
+        }
+      stock.add(tray);
     }
     if (!stock.children.length) return;
     egg(stock, 'snacks');
