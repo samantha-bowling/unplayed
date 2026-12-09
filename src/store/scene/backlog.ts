@@ -3711,7 +3711,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         heroBox.visible = false;
         badge.visible = false;
         // the empty pedestal starts the machine too, so nobody is stuck wondering
-        const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Post a letter', friends: 'Pull the piñata rope', mood: 'Turn the dial' };
+        const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Post a letter', friends: 'Pull the piñata rope', mood: 'Press RETURN' };
         const pedToy: (typeof heroToys)[number] = { obj: standGroup, hit: { kind: 'note', label: startLabel[def.id] ?? 'Start it', lines: [] }, act: () => pedGate.start?.() };
         let popT = -1;
         // Sam's big green button, full size on the floor beside the pedestal (Sam: not on the pedestal): press it
