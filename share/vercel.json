@@ -4,6 +4,12 @@
   "installCommand": "echo 'no dependencies: share-card.ts has no imports'",
   "buildCommand": "echo 'nothing to build'",
   "outputDirectory": "public",
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true
+    }
+  },
   "rewrites": [
     {
       "source": "/:path*",

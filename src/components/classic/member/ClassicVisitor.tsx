@@ -18,6 +18,7 @@ import type { AnimationPackId } from '@/lib/profile-animation-packs';
 import SteamLoader from '@/components/SteamLoader';
 import { MemberCard } from './ClassicMember';
 import TempCard from './TempCard';
+import GiftListPanel from './GiftListPanel';
 import { memberNumber } from '@/lib/store-visit';
 import { TabPanel } from '../parts';
 
@@ -127,6 +128,8 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
                 })}
               </div>
             </div>
+
+            <GiftListPanel userId={userId} name={profile.steam_name || profile.profile_username || 'Member'} steamId={profile.steam_id ?? null} />
 
             {(stats?.dustiestGame || stats?.topPlayedGame) && (
               <div className="grid gap-8 md:grid-cols-2">
