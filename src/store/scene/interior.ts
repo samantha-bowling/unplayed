@@ -49,6 +49,7 @@ import { ShelfArt } from '../engine/shelfArt';
 import { seeded } from '../lib/picker';
 import { lifetimeReceipt } from '../lib/receipt';
 import type { LibraryStats } from '../lib/libraryStats';
+import { cloneSnack, loadSnackModels } from './snackModels';
 
 /**
  * The store interior: a tight 12 x 14 m rental store, first person, Pixel 3D.
@@ -1852,6 +1853,37 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     candyBox.visible = false;
     egg(model, 'snacks');
     scene.add(model);
+  });
+  // stocked with Sam's own snacks (the rack's texture stock is nonsense colour): one kind per shelf, lying on
+  // it label up, long side front to back. In the rack's own frame, metres: x across, y up from the counter
+  // top, z toward the customer. Shelf tops measured from snackdisplay.glb at 0.5 m.
+  const RACK_Z = -0.02;
+  const RACK_TILT = 0.25; // the shelves dip toward the customer
+  const RACK_STOCK: { file: number; y: number; xs: number[] }[] = [
+    { file: 3, y: 0.065, xs: [-0.115, 0, 0.115] }, // cookies
+    { file: 1, y: 0.15, xs: [-0.115, 0, 0.115] }, // chips
+    { file: 0, y: 0.25, xs: [-0.13, -0.065, 0, 0.065, 0.13] }, // milk chocolate
+    { file: 2, y: 0.355, xs: [-0.13, -0.065, 0, 0.065, 0.13] }, // dark chocolate
+    { file: 0, y: 0.485, xs: [-0.1, -0.033, 0.033, 0.1] }, // milk chocolate again (the top shelf is narrower)
+  ];
+  void loadSnackModels(0.13).then((models) => {
+    if (!alive) return models.forEach((m) => m && disposeScene(m));
+    const stock = new THREE.Group();
+    stock.position.set(SNACKS.x, 1.11, SNACKS.z);
+    stock.rotation.y = SNACKS.ry;
+    for (const shelf of RACK_STOCK) {
+      const model = models[shelf.file];
+      if (!model) continue;
+      for (const x of shelf.xs) {
+        const s = cloneSnack(model);
+        s.position.set(x, shelf.y, RACK_Z);
+        s.rotation.x = RACK_TILT;
+        stock.add(s);
+      }
+    }
+    if (!stock.children.length) return;
+    egg(stock, 'snacks');
+    scene.add(stock);
   });
   // the UNPLAYED neon behind SAM: bare magenta tube held off the wall on standoffs (engine/neon)
   const neonSign = new THREE.Group();

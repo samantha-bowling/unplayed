@@ -10,6 +10,7 @@ import type { Phase } from './engine/timeOfDay';
 import { buildExterior, type ExteriorStage } from './scene/exterior';
 import { buildInterior, type EggId, type InteriorHit, type InteriorStage, type ViewName } from './scene/interior';
 import { BACK_STOPS, type BackArea } from './scene/backroom';
+import { preloadClerk } from './scene/clerkRig';
 import { checkout } from './lib/checkout';
 import { hiddenGems } from './lib/picker';
 import { useLeaderboardData } from '@/hooks/use-leaderboard-data';
@@ -1239,6 +1240,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         {panel === 'galaxy' && (
           <GalaxyView
             inventory={inventory}
+            skyKey={visit ? `visit:${visit.name.trim().toLowerCase()}` : isDemo ? 'demo' : `own:${user?.id ?? ''}`}
             onClose={() => setPanel('none')}
             onPick={(item) => {
               setPanel('none');
@@ -1579,13 +1581,18 @@ function GameCanvas({
     if (!canvas) return;
     const r = new PixelRenderer(canvas);
     rendererRef.current = r;
+    let preloadTimer = 0;
     if (!startInside) {
       const ext = buildExterior({ phase, onEntered: () => setFade(true), placard });
       exteriorRef.current = ext;
       r.setStage(ext);
+      // SAM's model is the biggest thing inside: start it while you're still on the sidewalk, once the
+      // storefront has had a moment to load its own
+      preloadTimer = window.setTimeout(() => preloadClerk(), 1500);
     }
     r.start();
     return () => {
+      window.clearTimeout(preloadTimer);
       apiRef.current = null;
       exteriorRef.current = null;
       r.dispose();
