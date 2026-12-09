@@ -525,6 +525,8 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   let samClerk: ClerkController | null = null;
   const fires: Array<{ m: THREE.Mesh; h: number; x: number; k: number }> = [];
   const spinners: THREE.Group[] = [];
+  let clockTex: THREE.CanvasTexture | null = null;
+  let clockMin = -1;
   let doorT = 0;
   let doorTarget = 0;
   let pocket: THREE.Group | null = null;
@@ -833,28 +835,10 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     const catTop = (1.34 * CAT_W) / 1.9;
     put(hall, 'catalog', { w: CAT_W, z: catZ });
     {
-      const clockFace = canvasTexture(64, 64, (g, w, h) => {
-        g.fillStyle = '#f4ecd8';
-        g.beginPath();
-        g.arc(w / 2, h / 2, w / 2 - 1, 0, 7);
-        g.fill();
-        g.strokeStyle = '#2a1a08';
-        g.lineWidth = 2;
-        for (let i = 0; i < 12; i++) {
-          const a = (i / 12) * Math.PI * 2;
-          g.beginPath();
-          g.moveTo(w / 2 + Math.sin(a) * 26, h / 2 - Math.cos(a) * 26);
-          g.lineTo(w / 2 + Math.sin(a) * 30, h / 2 - Math.cos(a) * 30);
-          g.stroke();
-        }
-        g.lineWidth = 3;
-        g.beginPath();
-        g.moveTo(w / 2, h / 2);
-        g.lineTo(w / 2 + 10, h / 2 - 12); // ten to two: always
-        g.moveTo(w / 2, h / 2);
-        g.lineTo(w / 2 - 17, h / 2 - 9);
-        g.stroke();
-      });
+      // the player's own time, redrawn when the minute turns (update(), below)
+      const clockFace = canvasTexture(64, 64, (g, w, h) => drawClock(g, w, h, new Date()));
+      clockTex = clockFace;
+      clockMin = new Date().getMinutes();
       disposables.push(clockFace);
       const clk = new THREE.Mesh(new THREE.CircleGeometry(0.4, 16), lam('#ffffff', { map: clockFace }));
       clk.position.set(0, catTop + 0.5, catZ + (0.57 * CAT_W) / 1.9 / 2 - 0.12);
@@ -1944,6 +1928,15 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
           f.m.position.x = f.x + Math.sin(t * 2.6 + f.k * 2.3) * 0.02;
         });
       }
+      if (clockTex && inside) {
+        const now = new Date();
+        if (now.getMinutes() !== clockMin) {
+          clockMin = now.getMinutes();
+          const c = clockTex.image as HTMLCanvasElement;
+          drawClock(c.getContext('2d')!, c.width, c.height, now);
+          clockTex.needsUpdate = true;
+        }
+      }
       if (glowBox?.visible) (glowBox.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(t * 5) * 0.3;
       if (spine) (spine.material as THREE.MeshBasicMaterial).color.setHex(Math.sin(t * 4) > 0 ? 0xffd36a : 0xffe7a0);
       if (pocket && doorT !== doorTarget) {
@@ -2056,6 +2049,35 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     return { x: w.x, y: w.y, z: w.z, yaw: Math.atan2(dx, -dz), pitch: Math.max(-0.7, Math.min(0.6, Math.atan2(dy, Math.hypot(dx, dz)))) };
   }
   return lib;
+}
+
+/** The desk clock's face at `now` (the player's own clock): hour and minute hands, no seconds. */
+function drawClock(g: CanvasRenderingContext2D, w: number, h: number, now: Date) {
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = '#f4ecd8';
+  g.beginPath();
+  g.arc(w / 2, h / 2, w / 2 - 1, 0, 7);
+  g.fill();
+  g.strokeStyle = '#2a1a08';
+  g.lineWidth = 2;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(w / 2 + Math.sin(a) * 26, h / 2 - Math.cos(a) * 26);
+    g.lineTo(w / 2 + Math.sin(a) * 30, h / 2 - Math.cos(a) * 30);
+    g.stroke();
+  }
+  const min = now.getMinutes();
+  const hand = (turn: number, len: number, width: number) => {
+    const a = turn * Math.PI * 2;
+    g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(w / 2, h / 2);
+    g.lineTo(w / 2 + Math.sin(a) * len, h / 2 - Math.cos(a) * len);
+    g.stroke();
+  };
+  hand(((now.getHours() % 12) + min / 60) / 12, 15, 3);
+  hand(min / 60, 22, 2);
 }
 
 const rngOf = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
