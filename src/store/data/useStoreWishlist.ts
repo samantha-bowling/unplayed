@@ -71,3 +71,25 @@ export function useStoreWishlist(isDemo: boolean, fixture?: GetWishlistResponse,
   }, [fixture, isDemo, query.data, off]);
 }
 
+
+/**
+ * Someone else's gift list (a visit, or their member page): their Steam wishlist, when their page is
+ * public and their Gift list switch is on. get-wishlist looks up their Steam id itself; it never comes
+ * to this browser. Works signed out. Null member: nothing asked.
+ */
+export function useGiftList(memberId: string | null): StoreWishlist & { loading: boolean } {
+  const query = useQuery({
+    queryKey: ['giftList', memberId],
+    enabled: Boolean(memberId),
+    staleTime: KEEP_MS,
+    gcTime: KEEP_MS,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: async (): Promise<GetWishlistResponse> => {
+      const { data, error } = await supabase.functions.invoke('get-wishlist', { body: { for: memberId } });
+      if (error) throw error;
+      return data as GetWishlistResponse;
+    },
+  });
+  return useMemo(() => ({ ...(query.data ? toWishlist(query.data) : EMPTY_WISHLIST), loading: query.isLoading }), [query.data, query.isLoading]);
+}

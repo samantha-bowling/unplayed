@@ -38,7 +38,7 @@ export default function VisitStorePage() {
     const card = snapshot ? { ...membershipFrom(snapshot, `${window.location.origin}/u/${userId}`), theme: s.member.theme ?? snapshot.theme } : null;
     // your own library, for YOU OWN THIS TOO (not when you're looking at your own store as a visitor)
     const mine = user && !own && mineQ.data ? new Map(mineQ.data.filter((r) => isCounted(r)).map((r) => [r.game_id, r.playtime_minutes ?? 0])) : null;
-    return { name: s.member.name, rows: s.rows, show: s.show, card, mine, onLeave: () => navigate(`/u/${userId}`) };
+    return { memberId: s.member.id, name: s.member.name, steamId: s.member.steamId, rows: s.rows, show: s.show, card, mine, onLeave: () => navigate(`/u/${userId}`) };
   }, [store.data, userId, user, own, mineQ.data, navigate]);
 
   if (!open) return <Navigate to={`/u/${userId}`} replace />;

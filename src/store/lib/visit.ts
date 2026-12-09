@@ -9,8 +9,12 @@ import type { Membership } from './membership';
  * (receipt, the counter computer, checkouts) and nothing of the visitor's own changes.
  */
 export interface StoreVisit {
+  /** Their member id (their gift list is asked for by it). */
+  memberId: string;
   /** Their name, as the store says it ("◀ LEAVE ROSA'S STORE"). */
   name: string;
+  /** Their Steam id, sent only with their Gift list on (ADD THEM ON STEAM: Steam gifts only to friends). */
+  steamId: string | null;
   /** Their shelf: counted rows only, with switched-off fields already blank. */
   rows: UserGame[];
   /** What they let visitors see. */

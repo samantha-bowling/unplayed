@@ -1,6 +1,10 @@
-// get-wishlist: the signed-in user's Steam wishlist, for the store's WISHLISTS rack and COMING SOON wall.
+// get-wishlist: the signed-in user's Steam wishlist, for the store's WISHLISTS rack and COMING SOON wall,
+// or (body { for: <member id> }) someone else's, as their gift list.
 //
-// - Signed-in users only (requireUser); the public anon key gets 401.
+// - Your own list: signed-in users only (requireUser); the public anon key gets 401.
+// - Someone else's ({ for }): anyone, signed in or not, but only when that member's page is public and
+//   their Gift list switch (users.store_show_wishlist) is on; otherwise an empty list, never an error that
+//   says why. Their Steam id is looked up here and never sent back.
 // - Reads users.steam_id, then Steam's public wishlist (IWishlistService/GetWishlist) and store data
 //   (IStoreBrowseService/GetItems, 100 ids a call). Both are keyless. A private wishlist reads as empty.
 // - Games only; anything already in the user's library is left out (Steam usually drops a game from the
@@ -61,21 +65,52 @@ async function storeItems(ids: number[]): Promise<unknown[]> {
   return out;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const nothing = () => json({ checked_at: new Date().toISOString(), currency: "USD", total: 0, truncated: false, items: [] });
+
+/** The member a gift list was asked for, or null for your own list. A bad id reads as "nobody". */
+async function askedFor(req: Request): Promise<string | null | false> {
+  if (req.method !== "POST") return null;
+  try {
+    const body = await req.json();
+    const f = (body as { for?: unknown })?.for;
+    if (f === undefined || f === null) return null;
+    return typeof f === "string" && UUID.test(f) ? f.toLowerCase() : false;
+  } catch {
+    return null; // no body: your own list
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  const caller = await requireUser(req, corsHeaders);
-  if (!caller.ok) return caller.response;
+  const forMember = await askedFor(req);
+  if (forMember === false) return nothing();
+
+  let userId: string;
+  if (forMember) {
+    userId = forMember;
+  } else {
+    const caller = await requireUser(req, corsHeaders);
+    if (!caller.ok) return caller.response;
+    userId = caller.userId;
+  }
 
   const supabase = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
   try {
-    const { data: user, error } = await supabase.from("users").select("steam_id").eq("id", caller.userId).maybeSingle();
+    const { data: user, error } = await supabase
+      .from("users")
+      .select("steam_id, profile_visibility, store_show_wishlist")
+      .eq("id", userId)
+      .maybeSingle();
     if (error) throw new Error(`users: ${error.message}`);
+    // someone else's list: only theirs to share (public page, Gift list on)
+    if (forMember && (user?.profile_visibility !== "public" || user?.store_show_wishlist !== true)) return nothing();
     const steamId = typeof user?.steam_id === "string" && /^\d{17}$/.test(user.steam_id) ? user.steam_id : null;
-    if (!steamId) return json({ checked_at: new Date().toISOString(), currency: "USD", total: 0, truncated: false, items: [] });
+    if (!steamId) return nothing();
 
     const hit = cache.get(steamId);
     if (hit && Date.now() - hit.at < CACHE_MS) return json(hit.reply);
@@ -89,7 +124,7 @@ Deno.serve(async (req) => {
       const { data, error: ugError } = await supabase
         .from("user_games")
         .select("game_id")
-        .eq("user_id", caller.userId)
+        .eq("user_id", userId)
         .is("removed_at", null)
         .in("game_id", ids.slice(i, i + IN_CHUNK));
       if (ugError) throw new Error(`user_games: ${ugError.message}`);
@@ -108,7 +143,7 @@ Deno.serve(async (req) => {
       items,
     };
     cache.set(steamId, { at: Date.now(), reply });
-    console.log(`[get-wishlist] ${caller.userId}: ${entries.length} wishlisted, ${owned.size} owned, ${items.length} games`);
+    console.log(`[get-wishlist] ${forMember ? "gift list " : ""}${userId}: ${entries.length} wishlisted, ${owned.size} owned, ${items.length} games`);
     return json(reply);
   } catch (err) {
     console.error("[get-wishlist] failed:", (err as Error).message);

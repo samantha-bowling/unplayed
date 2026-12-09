@@ -21,6 +21,8 @@ export interface Wish {
   price: WishPrice;
   capsuleUrl: string | null;
   headerUrl: string | null;
+  /** Steam's own ranking of the list, as the member sorted it (see topOfList). */
+  priority: number;
 }
 
 export interface StoreWishlist {
@@ -70,6 +72,7 @@ export function toWishlist(res: GetWishlistResponse): StoreWishlist {
     price: i.price,
     capsuleUrl: i.capsule,
     headerUrl: i.header,
+    priority: Number.isFinite(i.priority) ? i.priority : 0,
   }));
   return {
     out: all.filter((w) => !w.comingSoon).sort((a, b) => b.addedAt - a.addedAt),
@@ -77,6 +80,18 @@ export function toWishlist(res: GetWishlistResponse): StoreWishlist {
     total: res.total ?? all.length,
     available: true,
   };
+}
+
+/**
+ * A gift list, the way the member ranked it on Steam: their top picks first, then everything they never
+ * ranked, newest first. Steam numbers a ranked list from 1; an unranked game reads 0. (A list whose only
+ * 0 sits among ranked games is numbered from 0, so that 0 is the top.)
+ */
+export function topOfList(wishes: Wish[]): Wish[] {
+  const zeros = wishes.filter((w) => w.priority === 0).length;
+  const zeroIsTop = zeros === 1 && wishes.some((w) => w.priority > 0);
+  const rank = (w: Wish) => (w.priority > 0 || zeroIsTop ? w.priority : Infinity);
+  return [...wishes].sort((a, b) => rank(a) - rank(b) || b.addedAt - a.addedAt || a.appId - b.appId);
 }
 
 const DAY = 86400;
@@ -97,6 +112,7 @@ export function releaseTag(w: Wish, now = Date.now() / 1000): { text: string; ur
 }
 
 export const steamStoreUrl = (appId: number) => `https://store.steampowered.com/app/${appId}/`;
+export const steamProfileUrl = (steamId: string) => `https://steamcommunity.com/profiles/${steamId}`;
 
 /** Box art and labels reuse the shelf's: a wish dressed as a (not owned) StoreItem. */
 export const wishAsItem = (w: Wish): StoreItem => ({

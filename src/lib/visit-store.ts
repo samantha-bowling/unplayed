@@ -15,8 +15,9 @@ export interface StoreVisibility {
   /** Today's price on each box back. (The bargain bin stays roped off for visitors either way.) */
   worth: boolean;
   /**
-   * Kept in the database, but not offered (Sam, 2026-12-08): showing a member's wishlist to visitors needs
-   * get-wishlist to answer for someone else. The WISHLISTS rack is always on hold in a visit.
+   * Gift list (board GiftList, Sam 2026-12-08): their Steam wishlist on the rack in their store (and on
+   * their page), for gifting. get-wishlist answers for them only while this is on and the page is public.
+   * Off: the rack is HOLD FOR STAFF.
    */
   wishlist: boolean;
 }
@@ -47,6 +48,7 @@ export const VISIBILITY_SWITCHES: Array<{ key: keyof StoreVisibility; label: str
   { key: 'playtime', label: 'Playtime on the boxes', line: 'Hours played and "never checked out". Off: just sealed or played.' },
   { key: 'backlog', label: 'The Backlog rooms', line: 'The year rooms, the rotunda and beyond. Off: STAFF ONLY TODAY.' },
   { key: 'worth', label: 'Prices on the boxes', line: "Today's price on the back of each box." },
+  { key: 'wishlist', label: 'Gift list', line: 'Your Steam wishlist on the rack in your store, so people know what to get you.' },
 ];
 
 /** Where someone's store is. */
