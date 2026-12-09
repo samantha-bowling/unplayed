@@ -1019,7 +1019,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         ['RECEPTION (BOB)', 'DESK'],
         ['MADAME POUSSIÈRE', 'LOBBY'],
         ['LIBRARY ROTUNDA', 'CENTER'],
-        // each room by the numeral over its door in the Rotunda, not its game count
+        // each room by the numeral on its banners in the Rotunda, not its game count
         ...WHY_ROOMS.map((r, idx) => [r.name.toUpperCase(), roman(idx + 1)] as [string, string]),
         ['PLANETARIUM', 'BELOW'],
       ];
@@ -1491,29 +1491,89 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.fillText(info.label, w / 2, 32);
       });
       if (info.kind === 'door' && info.yi >= 0) {
-        // the room's number, I to VI round the Rotunda, in gold Roman numerals straight over its door
-        // (no banners or counts either side: Sam, the room's own board says what's inside once you're in)
-        const numTex = canvasTexture(256, 104, (g, w, h) => {
-          g.clearRect(0, 0, w, h);
-          const t = roman(info.yi + 1);
-          let size = 92;
-          g.font = `bold ${size}px serif`;
-          while (g.measureText(t).width > w - 20 && size > 24) g.font = `bold ${(size -= 2)}px serif`;
-          g.textAlign = 'center';
-          g.textBaseline = 'middle';
-          g.lineJoin = 'round';
-          g.lineWidth = 5;
-          g.strokeStyle = '#5a3c0e';
-          g.strokeText(t, w / 2, h / 2 + 2);
-          g.fillStyle = '#d9a73e';
-          g.fillText(t, w / 2, h / 2 + 2);
-          g.fillStyle = 'rgba(255, 236, 170, 0.6)';
-          g.fillText(t, w / 2 - 1, h / 2);
-        });
-        const num = fAdd(planeGeo(2.6, 1.06), new THREE.MeshBasicMaterial({ map: numTex, transparent: true, fog: false }), 0, archTop(0) + 1.3, APOTHEM_IN - 0.04, Math.PI);
-        num.renderOrder = 1;
+        // nothing over the rooms' doors (Sam): their banners either side say which room it is
       } else if (info.kind !== 'exit' && info.yi !== -3) fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
-      // the library's door: its name in gilt over the arch, like the rooms' numerals
+      // heraldic banners either side of each room's grand door (Sam asked for them back, without the counts):
+      // velvet in the room's colour on a gilt rod, the room's numeral and emblem, its name, a point and a tassel
+      if (info.kind === 'door' && info.yi >= 0) {
+        const col = new THREE.Color(PALETTE[(info.yi * 3) % PALETTE.length]);
+        const deep = col.clone().lerp(new THREE.Color(0x120c18), 0.45).getStyle();
+        const dark = col.clone().lerp(new THREE.Color(0x120c18), 0.72).getStyle();
+        const room = WHY_ROOMS[info.yi];
+        const emblem: Record<string, string> = { tried: '1×', free: '$0', mood: '☾', big: '★', friends: '♥', bin: '%' };
+        const BW = 120;
+        const BH = 320;
+        const banTex = canvasTexture(BW, BH, (g, w, h) => {
+          g.clearRect(0, 0, w, h);
+          const vel = g.createLinearGradient(0, 0, w, 0);
+          vel.addColorStop(0, dark);
+          vel.addColorStop(0.45, deep);
+          vel.addColorStop(1, dark);
+          // the cloth, cut to a point at the foot
+          const tip = h - 34;
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.lineTo(w, 0);
+          g.lineTo(w, tip);
+          g.lineTo(w / 2, h);
+          g.lineTo(0, tip);
+          g.closePath();
+          g.fillStyle = vel;
+          g.fill();
+          // gold border, inset, following the point
+          g.strokeStyle = '#d9a73e';
+          g.lineWidth = 5;
+          g.beginPath();
+          g.moveTo(8, 6);
+          g.lineTo(w - 8, 6);
+          g.lineTo(w - 8, tip - 3);
+          g.lineTo(w / 2, h - 12);
+          g.lineTo(8, tip - 3);
+          g.closePath();
+          g.stroke();
+          g.textAlign = 'center';
+          g.textBaseline = 'alphabetic';
+          const gold = (t: string, font: string, y: number) => {
+            g.font = font;
+            g.fillStyle = '#4a2c0c';
+            g.fillText(t, w / 2 + 1, y + 2);
+            g.fillStyle = '#f3cf72';
+            g.fillText(t, w / 2, y);
+          };
+          gold(roman(info.yi + 1), 'bold 40px serif', 58);
+          px(g, '#d9a73e', w / 2 - 22, 70, 44, 3);
+          gold(emblem[room?.id ?? ''] ?? '✦', 'bold 34px serif', 118);
+          // the name, in serif capitals, as many lines as it takes
+          const lines = info.label.toUpperCase().split(' ').reduce<string[]>((ls, wd) => {
+            const last = ls[ls.length - 1];
+            if (last && `${last} ${wd}`.length <= 8) ls[ls.length - 1] = `${last} ${wd}`;
+            else ls.push(wd);
+            return ls;
+          }, []);
+          lines.slice(0, 5).forEach((l, i) => gold(l, 'bold 19px serif', 154 + i * 22));
+        });
+        const goldM = lam(0xd9a73e);
+        [-1, 1].forEach((sd) => {
+          const BWm = 1.8;
+          const BHm = 4.8;
+          const bTop = archTop(0) + 2.05;
+          const bx = sd * (doorW / 2 + 0.43 + BWm / 2);
+          const b = fAdd(planeGeo(BWm, BHm), new THREE.MeshBasicMaterial({ map: banTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), bx, bTop - BHm / 2, APOTHEM_IN - 0.12, Math.PI);
+          b.renderOrder = 1;
+          // the gilt rod and its finials, on two brackets into the wall
+          const rod = fAdd(new THREE.CylinderGeometry(0.035, 0.035, BWm + 0.36, 8), goldM, bx, bTop + 0.04, APOTHEM_IN - 0.14);
+          rod.rotation.z = Math.PI / 2;
+          [-1, 1].forEach((e) => {
+            fAdd(new THREE.SphereGeometry(0.075, 8, 6), goldM, bx + e * (BWm / 2 + 0.2), bTop + 0.04, APOTHEM_IN - 0.14);
+            fAdd(boxGeo(0.05, 0.05, 0.14), goldM, bx + e * (BWm / 2 - 0.1), bTop + 0.04, APOTHEM_IN - 0.07);
+          });
+          // the tassel under the point
+          fAdd(boxGeo(0.02, 0.14, 0.02), goldM, bx, bTop - BHm - 0.05, APOTHEM_IN - 0.12);
+          const tassel = fAdd(new THREE.ConeGeometry(0.07, 0.22, 8), goldM, bx, bTop - BHm - 0.22, APOTHEM_IN - 0.12);
+          tassel.rotation.x = Math.PI;
+        });
+      }
+      // the library's door: its name in gilt over the arch, like the rooms' banners' gilt
       if (info.kind === 'door' && info.yi === -3) {
         const nameTex = canvasTexture(512, 64, (g, w, h) => {
           g.clearRect(0, 0, w, h);
