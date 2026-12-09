@@ -1367,6 +1367,16 @@ export type Database = {
           steam_review_score: number
         }[]
       }
+      get_library_counts: {
+        Args: { p_ids: number[] }
+        Returns: {
+          id: number
+          members: number
+          most: string
+          pos: number
+          section: string
+        }[]
+      }
       get_library_picks: {
         Args: { p_kind: string; p_section?: string }
         Returns: {
@@ -1416,14 +1426,13 @@ export type Database = {
       get_public_user_metrics: {
         Args: { p_user_id: string }
         Returns: {
-          clean_band: number
-          clean_score: number | null
+          average_dust_score: number
+          clean_score: number
           clean_score_tier: string
           clean_streak: number
-          dust_band: number
           recently_played_count: number
-          total_dust_score: number | null
-          total_playtime_hours: number | null
+          total_dust_score: number
+          total_playtime_hours: number
         }[]
       }
       get_stale_prices_for_refresh: {
