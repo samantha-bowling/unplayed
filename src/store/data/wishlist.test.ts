@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { releaseTag, toWishlist, type GetWishlistResponse, type Wish } from './wishlist';
+import { releaseTag, topOfList, toWishlist, type GetWishlistResponse, type Wish } from './wishlist';
 
 const NOW = Date.UTC(2026, 11, 7) / 1000;
 const DAY = 86400;
@@ -13,6 +13,7 @@ const wish = (over: Partial<Wish>): Wish => ({
   price: { status: 'not_sold', initialCents: null, finalCents: null, discountPercent: 0 },
   capsuleUrl: null,
   headerUrl: null,
+  priority: 0,
   ...over,
 });
 
@@ -50,5 +51,19 @@ describe('toWishlist', () => {
     expect(w.out.map((x) => x.appId)).toEqual([2, 1]);
     expect(w.soon.map((x) => x.appId)).toEqual([6, 5, 4, 3]);
     expect(w).toMatchObject({ total: 6, available: true });
+  });
+});
+
+describe('topOfList', () => {
+  const w = (appId: number, priority: number, addedAt = 0) => wish({ appId, priority, addedAt, comingSoon: false });
+  it("puts the member's ranked games first, then the unranked ones newest first", () => {
+    const list = [w(1, 0, 10), w(2, 2), w(3, 0, 30), w(4, 1)];
+    expect(topOfList(list).map((x) => x.appId)).toEqual([4, 2, 3, 1]);
+  });
+  it('reads a lone 0 among ranked games as the top (a list numbered from 0)', () => {
+    expect(topOfList([w(1, 2), w(2, 0), w(3, 1)]).map((x) => x.appId)).toEqual([2, 3, 1]);
+  });
+  it('falls back to newest first when nothing is ranked', () => {
+    expect(topOfList([w(1, 0, 5), w(2, 0, 9)]).map((x) => x.appId)).toEqual([2, 1]);
   });
 });

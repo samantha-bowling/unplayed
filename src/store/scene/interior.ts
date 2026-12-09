@@ -38,7 +38,8 @@ import { gradeCardTexture } from '../engine/gradeCard';
 import { sfx } from '../engine/sfx';
 import { assetUrl } from '../engine/assets';
 import type { DustGrade } from '../lib/dustGrade';
-import { releaseTag, WISH_COLOR, wishAsItem, type StoreWishlist, type Wish } from '../data/wishlist';
+import { releaseTag, topOfList, WISH_COLOR, wishAsItem, type StoreWishlist, type Wish } from '../data/wishlist';
+import { possessive } from '../lib/visit';
 import type { AttractTables } from '../lib/arcade';
 import { neonOpenTexture, neonWordTexture, standoffs } from '../engine/neon';
 import { CRT_GLASS, loadProp } from '../engine/props';
@@ -133,10 +134,11 @@ export interface InteriorOptions {
   /** A new member's Steam library, still on the pallet: the shipping label's name. */
   delivery?: { shipTo: string };
   /**
-   * Someone else's store (a visit): the bargain bin is roped off, the WISHLISTS rack is on hold, and with
-   * `backlog` off the EMPLOYEES ONLY door says STAFF ONLY TODAY.
+   * Someone else's store (a visit): the bargain bin is roped off, and with `backlog` off the EMPLOYEES ONLY
+   * door says STAFF ONLY TODAY. The WISHLISTS rack is on hold, unless they turned their Gift list on:
+   * then `gift` is their name and the rack is <NAME>'S GIFT LIST (board GiftList), top of their list first.
    */
-  visitor?: { backlog: boolean; owns?: (appId: number) => boolean };
+  visitor?: { backlog: boolean; owns?: (appId: number) => boolean; gift?: string };
   /** False while the Backlog rooms are still being built: the back hall's EMERGENCY EXIT stays shut. */
   backlogOpen?: boolean;
 }
@@ -2194,7 +2196,16 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   [-0.6, 0.6].forEach((dz) => box(0.32, 1.9, 0.04, lamM, OH.x, 0.95, OH.z + dz));
   box(0.32, 0.04, 1.24, lamM, OH.x, 1.9, OH.z);
   block(OH.x, OH.z, 0.36, 1.26);
-  sign('WISHLISTS', 1.2, 0.26, '#ef5dff', '#0b0c0b', OH.x - 0.17, 2.12, OH.z, -Math.PI / 2, 22);
+  const GIFT = opts.visitor?.gift;
+  if (GIFT) {
+    // ROSA'S GIFT LIST, in mint; a long name is cut so the sign still reads
+    const who = GIFT.trim().length > 14 ? GIFT.trim().slice(0, 14).trimEnd() : GIFT;
+    add(
+      new THREE.PlaneGeometry(1.3, 0.26),
+      new THREE.MeshBasicMaterial({ map: fittedLabelTexture(`${possessive(who)} GIFT LIST`, 260, 52, '#a3f7bf', '#0b0c0b', 30) }),
+      OH.x - 0.17, 2.12, OH.z, -Math.PI / 2,
+    );
+  } else sign('WISHLISTS', 1.2, 0.26, '#ef5dff', '#0b0c0b', OH.x - 0.17, 2.12, OH.z, -Math.PI / 2, 22);
   const BOARDS = [1.4, 0.96, 0.52, 0.08];
   BOARDS.forEach((y) => box(0.3, 0.03, 1.16, wishDark, OH.x, y - 0.015, OH.z));
   const SPINE_COLS = ['#2e2a36', '#3d2c4a', '#1f3a3d', '#4a2d2d', '#2d3a4a', '#3a3a2a', '#24323a', '#402a3a'];
@@ -2238,9 +2249,11 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
         hit: {
           kind: 'note',
           label: 'Coming soon',
-          lines: list.available
-            ? ['Nothing on your wishlist is still waiting to come out.']
-            : ['Games you wishlisted on Steam that aren’t out yet go up here.', 'Members only. And your wishlist has to be public.'],
+          lines: GIFT
+            ? [`Nothing on ${GIFT}'s list is still waiting to come out.`]
+            : list.available
+              ? ['Nothing on your wishlist is still waiting to come out.']
+              : ['Games you wishlisted on Steam that aren’t out yet go up here.', 'Members only. And your wishlist has to be public.'],
         },
       });
     }
@@ -2251,7 +2264,8 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       list.available ? `${list.total - soon.length} TITLES · ${onSale.length} ON SALE` : 'MEMBERS ONLY',
       1.2, 0.1, '#0b0c0b', '#ef5dff', OH.x - 0.17, 1.955, OH.z, -Math.PI / 2, 12,
     );
-    const newest = out.slice(0, 4);
+    // a gift list leads with what they ranked highest; your own rack, with what you added last
+    const newest = (GIFT ? topOfList(out) : out).slice(0, 4);
     const deals = onSale.filter((w) => !newest.includes(w)).sort((p, q) => q.price.discountPercent - p.price.discountPercent).slice(0, 4);
     // no sales on: the second shelf takes the next four newest
     const second = deals.length ? deals : out.slice(4, 8);
@@ -2267,9 +2281,9 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
         if (sale) stockSign(`-${w.price.discountPercent}% ${price}`, 0.17, 0.045, '#d7392f', '#f6f3ea', OH.x - 0.048, y + 0.3, OH.z + dz + 0.035, -Math.PI / 2, 11);
         else stockSign(price, 0.1, 0.04, '#ffd866', '#0b0c0b', OH.x - 0.048, y + 0.3, OH.z + dz + 0.06, -Math.PI / 2, 11);
       });
-    if (newest.length) talker('NEW ON YOUR LIST', BOARDS[0]);
+    if (newest.length) talker(GIFT ? 'TOP OF THEIR LIST' : 'NEW ON YOUR LIST', BOARDS[0]);
     if (second.length) talker(deals.length ? 'ON SALE NOW' : 'ALSO NEW', BOARDS[1]);
-    if (rest.length) talker('THE REST · NEWEST FIRST', BOARDS[2]);
+    if (rest.length) talker(GIFT ? 'THE REST OF THE LIST' : 'THE REST · NEWEST FIRST', BOARDS[2]);
     faceRow(newest, BOARDS[0]);
     faceRow(second, BOARDS[1]);
     const spineTex = (w: Wish, i: number) =>
@@ -2306,7 +2320,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       g.fillStyle = '#0b0c0b';
       g.textAlign = 'center';
       g.font = 'bold 9px monospace';
-      g.fillText('THE LIST', cw / 2, 22);
+      g.fillText(GIFT ? 'GIFT LIST' : 'THE LIST', cw / 2, 22);
       g.font = 'bold 7px monospace';
       g.fillText(list.available ? `${list.total} TITLES` : 'MEMBERS', cw / 2, 31);
       g.textAlign = 'left';
@@ -2323,7 +2337,9 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
         hit: {
           kind: 'note',
           label: 'The list',
-          lines: list.available
+          lines: GIFT
+            ? [`Nothing on ${GIFT}'s list right now.`, 'Or Steam is keeping it private. Ask them.']
+            : list.available
             ? ['Your Steam wishlist is empty. Or private.', 'Set it to public on Steam and this rack fills itself.']
             : ['Members get their Steam wishlist stocked here.', 'What’s out on the rack, what isn’t on the wall across the way.'],
         },
@@ -2331,7 +2347,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   };
   setWishlist(opts.wishlist ?? { out: [], soon: [], total: 0, available: false });
   // a visit: the rack's on hold (a tag across the front shelves), and the clipboard says so too
-  if (opts.visitor) {
+  if (opts.visitor && !GIFT) {
     sign('HOLD FOR STAFF', 0.9, 0.2, '#ffd866', '#0b0c0b', OH.x - 0.18, 1.18, OH.z, -Math.PI / 2, 16);
     const hold = box(0.02, 0.5, 1.16, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), OH.x - 0.16, 1.0, OH.z);
     clickables.push({ obj: hold, hit: { kind: 'wishlist' } });

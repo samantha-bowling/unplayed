@@ -162,3 +162,9 @@ Turn `VISIT_STORES` off first if it's on: the switches panel and the walk-in lin
   The wishlist switch left the Member file; the column stays (harmless). The bargain bin is roped off
   and the WISHLISTS rack is on hold in every visit.
 
+- **2026-12-08, the Gift list (board GiftList).** `store_show_wishlist` is offered again, as **Gift list**:
+  visitors see the member's Steam wishlist on the rack (<NAME>'S GIFT LIST), with how to gift on Steam and
+  ADD <NAME> ON STEAM. No SQL change: `get_visitor_store` already sends `steam_id` only with this switch on
+  (and a public page shows the Steam profile link anyway). `get-wishlist` answers `{ for: <member id> }`
+  only while their page is public and the switch is on. **Deploy `get-wishlist` before publishing** the
+  site: an old function ignores `for` and would hand a signed-in visitor their own wishlist.

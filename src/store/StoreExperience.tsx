@@ -34,7 +34,7 @@ import { WishBack, WishlistPanel } from './ui/WishBack';
 import { ReadPanel } from './ui/ReadPanel';
 import { onSpeech, type Speaker } from './engine/speech';
 import { onHandOver, type Readable } from './engine/readable';
-import { useStoreWishlist, type GetWishlistResponse, type StoreWishlist, type Wish } from './data/useStoreWishlist';
+import { topOfList, useGiftList, useStoreWishlist, type GetWishlistResponse, type StoreWishlist, type Wish } from './data/useStoreWishlist';
 import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
 import { Catalog } from './ui/Catalog';
 import { prefersReducedMotion } from './engine/timeOfDay';
@@ -167,7 +167,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     [inventory, user?.id, profile, fixture?.member, visit],
   );
   const sales = useStoreSales(inventory, isDemo, fixture?.sales, guest);
-  const wishlist = useStoreWishlist(isDemo, fixture?.wishlist, guest);
+  const ownWishlist = useStoreWishlist(isDemo, fixture?.wishlist, guest);
+  // a visit with their Gift list on: their Steam wishlist on the rack (board GiftList); off, the rack is on hold
+  const giftFor = visit?.show.wishlist ? visit : null;
+  const giftList = useGiftList(giftFor ? giftFor.memberId : null);
+  const wishlist = giftFor ? giftList : ownWishlist;
   // the Dust page's two tables (signed in only): the back of house's cleaning log and dust jars
   const cleanQ = useCleanScoreBreakdowns();
   const dustQ = useDustBreakdowns();
@@ -675,7 +679,15 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         api.current?.spotlight(null);
         setWish(hit.wish);
         const w = hit.wish;
-        if (Math.random() < 0.5)
+        if (giftFor && Math.random() < 0.6)
+          say([
+            w.comingSoon
+              ? pick(['Not out yet. You can still get it to them early.', `${giftFor.name} wants it the day it comes out.`])
+              : w.price.discountPercent > 0
+                ? pick([`${w.price.discountPercent}% off. ${giftFor.name} would never know.`, 'On sale. Generous and thrifty. Rare combo.'])
+                : pick(['Their list. Your wallet. I just work here.', `${giftFor.name} put it on the list. I'm just saying.`, 'Gift it on Steam. We only shelve the wanting.']),
+          ]);
+        else if (!giftFor && Math.random() < 0.5)
           say([
             w.comingSoon
               ? pick(['Not out yet. You can look.', "That one's still a promise.", 'Display copy. The real one ships later.'])
@@ -688,7 +700,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       if (hit.kind === 'wishlist') {
         setHeld(null);
         api.current?.spotlight(null);
-        if (visit) {
+        if (visit && !giftFor) {
           api.current?.react('shake-no');
           say([pick(["That rack's on hold for staff.", "Wishlists are for members. Their wish is that you don't touch it."])]);
           return;
@@ -914,7 +926,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         ]);
       }
     },
-    [inventory, say, sales, poke, closedUp, stage, importer.phase, importer.shelved, importer.before, unpack, visit, visitHit],
+    [inventory, say, sales, poke, closedUp, stage, importer.phase, importer.shelved, importer.before, unpack, visit, visitHit, giftFor],
   );
 
 
@@ -1031,6 +1043,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           placard={placard}
           onPlacard={onPlacard}
           visitorBacklog={visit ? visit.show.backlog : undefined}
+          visitorGift={giftFor ? giftFor.name : undefined}
           visitorMine={visit ? visit.mine : undefined}
           onPickForThem={visit ? pickForThem : undefined}
           muted={muted}
@@ -1355,9 +1368,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         {panel === 'read' && reading && <ReadPanel read={reading} onClose={() => setPanel('none')} />}
         {panel === 'wishlist' && (
           <WishlistPanel
-            out={wishlist.out}
+            out={giftFor ? topOfList(wishlist.out) : wishlist.out}
             soon={wishlist.soon}
             total={wishlist.total}
+            gift={giftFor ? { name: giftFor.name, steamId: giftFor.steamId } : undefined}
             onChoose={(w) => {
               setPanel('none');
               setWish(w);
@@ -1365,7 +1379,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             onClose={() => setPanel('none')}
           />
         )}
-        {wish && <WishBack wish={wish} onClose={() => setWish(null)} />}
+        {wish && <WishBack wish={wish} gift={giftFor?.name} onClose={() => setWish(null)} />}
         {held && (
           <BoxBack
             sale={sales.byAppId.get(held.item.appId)}
@@ -1457,6 +1471,7 @@ function GameCanvas({
   placard,
   onPlacard,
   visitorBacklog,
+  visitorGift,
   visitorMine,
   onPickForThem,
 }: {
@@ -1465,6 +1480,8 @@ function GameCanvas({
   onPlacard?: () => void;
   /** A visit: whether their Backlog rooms are open (the interior's visitor signs). */
   visitorBacklog?: boolean;
+  /** A visit with their Gift list on: their name on the rack (WISHLISTS becomes <NAME>'S GIFT LIST). */
+  visitorGift?: string;
   /** A visit: the visitor's own games (signed in), so the library's "you own" means them, not the host. */
   visitorMine?: Map<number, number> | null;
   /** A visit: PICK ONE FOR THEM, where PICK FOR ME would be. */
@@ -1632,7 +1649,7 @@ function GameCanvas({
       overdue: overdue(inventory),
       openBox: openBox(inventory),
       delivery: delivery ? { shipTo: delivery } : undefined,
-      visitor: visitorBacklog === undefined ? undefined : { backlog: visitorBacklog, owns: (appId) => !!mineRef.current?.has(appId) },
+      visitor: visitorBacklog === undefined ? undefined : { backlog: visitorBacklog, gift: visitorGift, owns: (appId) => !!mineRef.current?.has(appId) },
       backlogOpen: FEATURE_FLAGS.BACKLOG_ROOMS,
       onSay: (l) => latest.current.onSay(l),
       onView: (v) => setView(v),

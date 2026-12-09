@@ -5,6 +5,7 @@ import { TabPanel } from '@/components/classic/parts';
 import { VISIBILITY_COLUMNS, VISIBILITY_SWITCHES, visibilityFrom, visitStorePath, type StoreVisibility } from '@/lib/visit-store';
 import { isDesktop } from '@/store';
 import { storeShareUrl } from '@/lib/member-link';
+import { useStoreWishlist } from '@/store/data/useStoreWishlist';
 
 /**
  * YOUR STORE, FOR VISITORS (board VisitStore, section 6): the four switches for what other people see
@@ -13,6 +14,9 @@ import { storeShareUrl } from '@/lib/member-link';
  */
 export function StoreVisitorsPanel({ compact = false }: { compact?: boolean }) {
   const { profile, updateProfileAsync, isUpdating } = useProfile();
+  const giftOn = !!profile && visibilityFrom(profile as Parameters<typeof visibilityFrom>[0]).wishlist;
+  // with the gift list on: what Steam is actually showing (a private wishlist reads as empty)
+  const own = useStoreWishlist(false, undefined, !giftOn);
   if (!profile) return null;
   const isPublic = profile.profile_visibility !== 'private';
   const show = visibilityFrom(profile as Parameters<typeof visibilityFrom>[0]);
@@ -38,6 +42,7 @@ export function StoreVisitorsPanel({ compact = false }: { compact?: boolean }) {
       <span className="flex flex-col">
         <span className="text-sm font-bold text-[#E8EDE8]">{label}</span>
         <span className="text-xs text-[#A8B2A8]">{line}</span>
+        {key === 'wishlist' && show.wishlist && isPublic && own.available && <GiftStatus count={own.out.length + own.soon.length} />}
       </span>
       <span aria-hidden="true" className={`relative h-7 w-12 flex-none border-2 border-black ${show[key] ? 'bg-unplayed-mint' : 'bg-[#2E352F]'}`}>
         <span className={`absolute top-0.5 h-[20px] w-[20px] border-2 border-black bg-[#E8EDE8] transition-[left] ${show[key] ? 'left-[22px]' : 'left-0.5'}`} />
@@ -90,5 +95,18 @@ export function StoreVisitorsPanel({ compact = false }: { compact?: boolean }) {
         <p className="m-0 text-[#A8B2A8]">Make your page public and the doors open. Private, the store link shows FACE DOWN, like the page.</p>
       )}
     </TabPanel>
+  );
+}
+
+/** Under the Gift list switch: whether Steam is actually showing their wishlist. */
+function GiftStatus({ count }: { count: number }) {
+  return count > 0 ? (
+    <span className="mt-1 self-start bg-unplayed-mint px-1.5 py-0.5 text-[11px] font-bold text-[#0B0C0B]">
+      ON THE RACK · {count} {count === 1 ? 'GAME' : 'GAMES'} FROM YOUR STEAM WISHLIST
+    </span>
+  ) : (
+    <span className="mt-1 self-start bg-[#d7392f] px-1.5 py-0.5 text-[11px] font-bold text-unplayed-amber">
+      STEAM SHOWS NOTHING: SET GAME DETAILS TO PUBLIC IN STEAM'S PRIVACY SETTINGS (OR WISHLIST SOMETHING)
+    </span>
   );
 }
