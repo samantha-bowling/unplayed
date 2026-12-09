@@ -1,0 +1,67 @@
+import * as THREE from 'three';
+import type { StoreItem } from '../../data/inventory';
+import type { Toy } from '../backlogToys';
+import type { BobBeat } from '../backlog';
+import type { WhyRoom, WhyRoomId } from '../../lib/backlogRooms';
+import type { MoodId } from '@/lib/moods';
+
+/** A place on a shelf, rack or table that holds one game (filled by the room's fillSlots / fillContainers). */
+export type Slot = { parent: THREE.Object3D; x: number; y: number; z: number; ry: number; flat?: boolean; moving?: boolean };
+
+/**
+ * What a Backlog room is built with: the room's own group and helpers (backlog.ts's buildWhyRoom makes them, one
+ * set per room) and the Backlog's shared ones. Each room's file (rooms/<room>.ts) takes this and builds its scene.
+ */
+export interface RoomKit {
+  APOTHEM_OUT: number;
+  DOOR_SIZE: Record<WhyRoomId, [number, number]>;
+  L: (hex: number, extra?: THREE.MeshLambertMaterialParameters) => THREE.MeshLambertMaterial;
+  PALETTE_HEX: number[];
+  SHOP_Z: number;
+  T8: number;
+  WEDGE_H: number;
+  add: (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry?: number, parent?: THREE.Object3D<THREE.Object3DEventMap>) => THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[], THREE.Object3DEventMap>;
+  aisleColorByGenre: Map<string, number>;
+  alongWall: (sd: number, zA: number, zB: number, pitch: number, inset: number) => [number, number][];
+  beats: BobBeat[];
+  block: (lx: number, lz: number, hw: number, hd: number, ry?: number, bigOnly?: boolean) => void;
+  box: (w: number, h: number, d: number, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry?: number, parent?: THREE.Object3D<THREE.Object3DEventMap>) => THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[], THREE.Object3DEventMap>;
+  boxGeo: (w: number, h: number, d: number) => THREE.BoxGeometry;
+  containers: Slot[][];
+  coverTint: number;
+  def: WhyRoom;
+  dress: (file: string, parent: THREE.Object3D<THREE.Object3DEventMap>, size: [number, number, number], at: [number, number, number], ry?: number, standIn?: THREE.Object3D<THREE.Object3DEventMap>[], opts?: { uniform?: boolean; tint?: number; onModel?: (m: THREE.Object3D<THREE.Object3DEventMap>) => void; }) => Promise<void>;
+  f: number;
+  fc: (hex: number, f: number) => number;
+  flapBoard: (rows: string[], at: [number, number, number], opts?: { width?: number; hang?: boolean; }) => { flapTo(rows: string[]): void; readonly seen: boolean; };
+  gameBox: (item: StoreItem, x: number, y: number, z: number, ry: number, scale?: number, parent?: THREE.Object3D<THREE.Object3DEventMap>) => THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[], THREE.Object3DEventMap>;
+  getCoverMat: (item: StoreItem, f: number, tintHex: number) => THREE.MeshLambertMaterial;
+  glow: (hex: number) => THREE.MeshBasicMaterial;
+  group: (x: number, y: number, z: number, ry: number) => THREE.Group<THREE.Object3DEventMap>;
+  halfAt: (z: number) => number;
+  heroToys: Toy[];
+  inward: (sd: number) => number;
+  items: StoreItem[];
+  labelOn: (parent: THREE.Object3D<THREE.Object3DEventMap>, text: string, x: number, y: number, z: number, ry: number, w?: number) => void;
+  mood: MoodId | null;
+  overflow: [number, number, number][];
+  pedGate: { on: boolean; start?: () => void; reveal?: (item: StoreItem) => void; sink?: () => void; };
+  planeGeo: (w: number, h: number) => THREE.PlaneGeometry;
+  pool: (x: number, z: number, r: number, hex: number, strength?: number) => THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[], THREE.Object3DEventMap>;
+  purposeRows: () => string[];
+  ri: number;
+  rnd: () => number;
+  roman: (n: number) => string;
+  room: THREE.Group<THREE.Object3DEventMap>;
+  roomTicks: { room: THREE.Object3D<THREE.Object3DEventMap>; tick: (dt: number, t: number) => void; }[];
+  sharedFlagGeo: THREE.ConeGeometry;
+  signStyle: [string, string];
+  signTex: (lines: string[], bg: string, fg: string, w?: number, h?: number, size?: number) => THREE.CanvasTexture;
+  spinners: THREE.Object3D<THREE.Object3DEventMap>[];
+  tmpO: THREE.Object3D<THREE.Object3DEventMap>;
+  toWorld: (lx: number, lz: number) => [number, number];
+  /** True for every Nth game: those get a real cover, the rest a plain box (REAL_COVERS per room). */
+  real: () => boolean;
+  /** How the room labels its spans of years; a room's file may replace it. */
+  labelFn: (s: Slot, text: string) => void;
+}
