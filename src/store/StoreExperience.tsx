@@ -1030,6 +1030,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           placard={placard}
           onPlacard={onPlacard}
           visitorBacklog={visit ? visit.show.backlog : undefined}
+          visitorMine={visit ? visit.mine : undefined}
           onPickForThem={visit ? pickForThem : undefined}
           muted={muted}
           onMuted={setMuted}
@@ -1454,6 +1455,7 @@ function GameCanvas({
   placard,
   onPlacard,
   visitorBacklog,
+  visitorMine,
   onPickForThem,
 }: {
   /** A visit: THIS LOCATION on the pillar outside, and what clicking it does. */
@@ -1461,6 +1463,8 @@ function GameCanvas({
   onPlacard?: () => void;
   /** A visit: whether their Backlog rooms are open (the interior's visitor signs). */
   visitorBacklog?: boolean;
+  /** A visit: the visitor's own games (signed in), so the library's "you own" means them, not the host. */
+  visitorMine?: Map<number, number> | null;
   /** A visit: PICK ONE FOR THEM, where PICK FOR ME would be. */
   onPickForThem?: () => void;
   /** Someone else's store: whose (the storefront's words, the card's label, no PICK FOR ME). */
@@ -1560,6 +1564,9 @@ function GameCanvas({
     };
   }, [place]);
   const deals = useMemo(() => sales.items.map((d) => ({ item: d.item, discountPercent: d.sale.discountPercent })), [sales]);
+  // a visitor's own games, read when the library asks (a ref: a new map mustn't rebuild the store)
+  const mineRef = useRef(visitorMine);
+  mineRef.current = visitorMine;
   const latest = useRef({ onSay, onHit, inputBlocked, deals, wishlist, membership, highScores, onEntered });
   latest.current = { onSay, onHit, inputBlocked, deals, wishlist, membership, highScores, onEntered };
   const builtTotal = useRef<number | null>(null);
@@ -1618,7 +1625,7 @@ function GameCanvas({
       overdue: overdue(inventory),
       openBox: openBox(inventory),
       delivery: delivery ? { shipTo: delivery } : undefined,
-      visitor: visitorBacklog === undefined ? undefined : { backlog: visitorBacklog },
+      visitor: visitorBacklog === undefined ? undefined : { backlog: visitorBacklog, owns: (appId) => !!mineRef.current?.has(appId) },
       backlogOpen: FEATURE_FLAGS.BACKLOG_ROOMS,
       onSay: (l) => latest.current.onSay(l),
       onView: (v) => setView(v),
