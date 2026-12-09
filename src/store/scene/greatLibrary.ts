@@ -35,6 +35,8 @@ const SX = 1.95; // stacks start this far out from the middle
 const SROWS = 10;
 const SRH = 0.42;
 const GAL = 4.8; // the gallery floor's middle
+const GE = 4.7; // the side galleries' inner edge (the balustrade), from the middle: 2.1 m of gallery to the wall
+const GB = 2.1; // the back gallery's depth, from the back wall
 const GTOP = 4.9; // the gallery floor you stand on
 const EYE = 1.6;
 const FRONT_Z = 0.6; // the front wall (the anteroom side is at 0.75)
@@ -217,6 +219,7 @@ const MODELS = {
   leather: 'leatherchair', // Sam's big club chairs, by the fires
   runner: 'redcarpetlong', // Sam's long red carpet (it stands on end in the file: laid flat on load)
   rug: 'redcirclecarpet', // and the round one, under the librarian's desk
+  painting: 'painting', // Sam's painting, over each mantel
   lamp: 'vintagegreendesklab',
   globe: 'globe',
   stair: 'spiralstaircase',
@@ -767,42 +770,44 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
 
     // the gallery: a U along both walls and across the back, with gaps where the four stairs land
     STAIRS = ([-1, 1] as const).flatMap((s) => [
-      { s, x: s * 5.2, z: ZF - 2.2 },
-      { s, x: s * 5.2, z: END + 3.6 },
+      { s, x: s * GE, z: ZF - 2.2 },
+      { s, x: s * GE, z: END + 3.6 },
     ]);
     // the balustrade opens where each top tread meets the gallery: from the pole forward
     const gaps = STAIRS.filter((st) => st.s > 0).map((st) => [st.z - 0.05, st.z + 1.32] as [number, number]);
     [-1, 1].forEach((s) => {
-      box(hall, 1.6, 0.2, L - 0.4, onTop(parquet(1.6, L - 0.4)), s * 6.0, GAL, (0.3 + END + 0.3) / 2);
-      box(hall, 0.14, 0.3, L - 1.6, woodM, s * 5.22, GAL - 0.05, (0.3 + END + 1.6) / 2);
+      const gw = 6.8 - GE;
+      box(hall, gw, 0.2, L - 0.4, onTop(parquet(gw, L - 0.4)), s * (GE + gw / 2), GAL, (0.3 + END + 0.3) / 2);
+      box(hall, 0.14, 0.3, L - GB, woodM, s * (GE + 0.02), GAL - 0.05, (0.3 + END + GB) / 2);
       let z0 = 0.3;
-      for (const [a, b] of gaps.concat([[END + 1.6 - 9, END + 1.6]]).sort((p2, q) => q[1] - p2[1])) {
-        if (z0 > b) box(hall, 0.1, 0.1, z0 - b, gold, s * 5.22, GAL + 1.05, (z0 + b) / 2);
+      for (const [a, b] of gaps.concat([[END + GB - 9, END + GB]]).sort((p2, q) => q[1] - p2[1])) {
+        if (z0 > b) box(hall, 0.1, 0.1, z0 - b, gold, s * (GE + 0.02), GAL + 1.05, (z0 + b) / 2);
         z0 = a;
       }
-      for (let z = -0.3; z > END + 1.7; z -= 0.42) if (!gaps.some(([a, b]) => z > a && z < b)) box(hall, 0.06, 0.9, 0.06, woodM, s * 5.22, GAL + 0.55, z);
+      for (let z = -0.3; z > END + GB + 0.1; z -= 0.42) if (!gaps.some(([a, b]) => z > a && z < b)) box(hall, 0.06, 0.9, 0.06, woodM, s * (GE + 0.02), GAL + 0.55, z);
       for (const [a, b2] of [
         [ZF - 4.3, ZS],
         [ZB, END + 2],
       ])
         for (let z = a; z > b2 - 0.1; z -= 3.2) {
           if (STAIRS.some((st) => Math.abs(st.z - z) < 1.7)) continue; // the stair holds the gallery up there
+          if (Math.abs(z - FIRE_Z) < 1.75) continue; // nor in the fireside chairs
           const c = new THREE.Mesh(colGeo, woodM);
-          c.position.set(s * 5.3, (GAL - 0.1) / 2, z);
+          c.position.set(s * (GE + 0.1), (GAL - 0.1) / 2, z);
           hall.add(c);
-          box(hall, 0.5, 0.16, 0.5, gold, s * 5.3, GAL - 0.18, z);
-          posts.push([s * 5.3, z, 0.24]);
+          box(hall, 0.5, 0.16, 0.5, gold, s * (GE + 0.1), GAL - 0.18, z);
+          posts.push([s * (GE + 0.1), z, 0.24]);
         }
     });
-    box(hall, 13.2, 0.2, 1.3, onTop(parquet(13.2, 1.3)), 0, GAL, END + 0.95);
-    box(hall, 10.6, 0.3, 0.14, woodM, 0, GAL - 0.05, END + 1.6);
-    box(hall, 10.6, 0.1, 0.1, gold, 0, GAL + 1.05, END + 1.6);
-    for (let x = -5.0; x < 5.1; x += 0.42) box(hall, 0.06, 0.9, 0.06, woodM, x, GAL + 0.55, END + 1.6);
-    [-5.3, 5.3].forEach((x) => {
+    box(hall, 13.2, 0.2, GB - 0.3, onTop(parquet(13.2, GB - 0.3)), 0, GAL, END + 0.3 + (GB - 0.3) / 2);
+    box(hall, GE * 2, 0.3, 0.14, woodM, 0, GAL - 0.05, END + GB);
+    box(hall, GE * 2, 0.1, 0.1, gold, 0, GAL + 1.05, END + GB);
+    for (let x = -(GE - 0.2); x < GE - 0.1; x += 0.42) box(hall, 0.06, 0.9, 0.06, woodM, x, GAL + 0.55, END + GB);
+    [-1, 1].forEach((s) => {
       const c = new THREE.Mesh(colGeo, woodM);
-      c.position.set(x, (GAL - 0.1) / 2, END + 1.6);
+      c.position.set(s * (GE + 0.1), (GAL - 0.1) / 2, END + GB);
       hall.add(c);
-      posts.push([x, END + 1.6, 0.24]);
+      posts.push([s * (GE + 0.1), END + GB, 0.24]);
     });
     STAIRS.forEach((st) => {
       // a stand-in spiral until Sam's stair lands
@@ -831,7 +836,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     put(hall, 'samChair', { h: 1.1, z: SAM_Z - 0.06 });
     const backEnd = deskZ - 0.806 * dk; // where the ring's two ends stop
     const CAT_W = 4.0;
-    const catZ = backEnd - 0.8 - (0.57 * CAT_W) / 1.9 / 2; // a walk-behind gap between desk and catalogue
+    const catZ = backEnd - 0.4 - (0.57 * CAT_W) / 1.9 / 2; // a hand's breadth between desk and catalogue
     const catTop = (1.34 * CAT_W) / 1.9;
     put(hall, 'catalog', { w: CAT_W, z: catZ });
     {
@@ -1005,7 +1010,11 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         fires.push({ m, h: f.h, x: f.x, k: k + fires.length });
       });
       put(g, 'hearth', { w: 2.6, z: 0.24 }, stand);
-      framed(g, 1.6, 1.0, 3.55, -0.12);
+      // Sam's painting over the mantel (the drawn landscape stands in until it lands)
+      const art = new THREE.Group();
+      g.add(art);
+      framed(art, 1.6, 1.0, 3.55, -0.12);
+      put(g, 'painting', { w: 2.0, y: 3.55 - 0.74, z: -0.1, ry: Math.PI }, art); // its canvas faces -z in the file
       colliders.push(s < 0 ? [-6.9, -6.25, z - 1.5, z + 1.5] : [6.25, 6.9, z - 1.5, z + 1.5]);
     };
     const bustSpots: Array<Put & { who: 'marine' | 'cube' | 'gordon' | 'plumbob' }> = [];
@@ -1269,7 +1278,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       const zc = (b.z0 + b.z1) / 2;
       ([-1, 1] as const).forEach((s) => press(n, s * 5.13, GAL - 0.04, zc, (-s * Math.PI) / 2));
     }
-    press(BACKBAY, 0, GAL - 0.04, END + 1.68, 0);
+    press(BACKBAY, 0, GAL - 0.04, END + GB + 0.08, 0);
     // each section's name across the frieze, over the stretch of wall it fills on that side
     {
       const span = new Map<string, { name: string; s: number; a: number; b: number }>();
@@ -1643,8 +1652,8 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     [0, ZB + 0.6],
     [s * 2.75, ZB - 0.8],
     [s * 2.75, GAP_Z],
-    [s * 4.45, GAP_Z - 0.5],
-    [s * 4.45, END + 5.0],
+    [s * 4.15, GAP_Z - 0.5],
+    [s * 4.15, END + 5.0],
   ];
   const floorRoute = (from: THREE.Vector3, to: THREE.Vector3, s: number) => {
     const out: THREE.Vector3[] = [];
@@ -1720,10 +1729,10 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         stand = V(p.x, EYE, END + 1.9);
       } else {
         const inStacks = p.z < ZS && p.z > ZB;
-        const lane = inStacks ? 0 : p.z > ZS ? s * 2.4 : s * 4.45;
+        const lane = inStacks ? 0 : p.z > ZS ? s * 2.4 : s * 4.15;
         pts.push(...floorRoute(fz, V(lane, EYE, p.z), s), V(lane, EYE, p.z));
         const st = STAIRS.find((q2) => q2.s === s && Math.abs(q2.z - p.z) < 1.7);
-        stand = st ? V(s * 4.9, EYE, st.z + (p.z > st.z ? 1.75 : -1.75)) : V(s * 5.3, EYE, p.z);
+        stand = st ? V(s * 4.9, EYE, st.z + (p.z > st.z ? 1.75 : -1.75)) : V(s * 5.6, EYE, p.z);
       }
     }
     pts.push(stand);
@@ -1834,7 +1843,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       // the gallery: along both walls and across the back, behind the balustrade
       const ax = Math.abs(x);
       if (z < END + 0.45 + r || z > 0.3 - r || ax > 6.42 - r) return true;
-      return !(ax > 5.36 + r || z < END + 1.55 - r);
+      return !(ax > GE + 0.16 + r || z < END + GB - 0.05 - r);
     }
     // the anteroom, and the Rotunda wall's thickness at its door
     if (z > 0.75 + r) {
