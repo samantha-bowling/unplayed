@@ -180,6 +180,7 @@ const MODELS = {
   chandelier: 'chandelier1-lit',
   sconce: 'wallsconce-lit',
   hearth: 'hearth',
+  window: 'stainedglass', // Sam's stained glass for the rose window
   // Sam's four busts, one each, at alternate aisle ends
   marine: 'marinebust',
   cube: 'companioncubebust',
@@ -295,7 +296,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   // ---- the models, loaded once each ----
   const shapes = new Map<ModelKey, Promise<Shape | null>>();
   const shape = (k: ModelKey) => {
-    if (!shapes.has(k)) shapes.set(k, loadShape(k, k === 'chandelier' ? 0.55 : k === 'sconce' ? 0.6 : 0));
+    if (!shapes.has(k)) shapes.set(k, loadShape(k, k === 'chandelier' ? 0.55 : k === 'sconce' ? 0.6 : k === 'window' ? 0.95 : 0));
     return shapes.get(k)!;
   };
   /** One model, placed; `standIn` hides when it lands. Returns the holder (empty until then). */
@@ -652,6 +653,8 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       const rw = new THREE.Mesh(roseGeo, roseM);
       rw.position.set(0, 13, END - 0.44);
       hall.add(rw);
+      // Sam's stained glass fills the window, lit from behind; the genre rose stands in until it lands
+      put(hall, 'window', { w: 4.6, y: 13 - 2.3, z: END - 0.43 }, rw);
       const rt = new THREE.Mesh(roseRing, gold);
       rt.position.set(0, 13, END - 0.42);
       hall.add(rt);
