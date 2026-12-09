@@ -188,11 +188,6 @@ function Drawer({ item, row, onClose }: { item: StoreItem; row: UserGame | undef
           <button onClick={() => setNoteOpen((o) => !o)} aria-expanded={noteOpen} className={btn}>
             ✎ NOTE
           </button>
-          {!item.played && (
-            <button disabled={busy} onClick={() => run(() => actions.markAsPlayed(item.key), `Marked ${item.title} as played`, "Couldn't mark it played")} className={btn}>
-              MARK PLAYED
-            </button>
-          )}
           <button
             disabled={busy}
             onClick={() =>

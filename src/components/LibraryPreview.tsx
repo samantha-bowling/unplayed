@@ -104,18 +104,6 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
   }, [currentPageGames]);
 
   // Same actions as Library › Games. Demo mode has no real library to change.
-  const handleMarkAsPlayed = async (userGameId: string) => {
-    if (isDemo) {
-      devLog('Demo mode: Mark as played:', userGameId);
-      return;
-    }
-    try {
-      await libraryDataResult.markAsPlayed.mutateAsync({ userGameId });
-    } catch {
-      toast.error("Couldn't mark it played", { description: 'Please try again.' });
-    }
-  };
-
   const handleToggleHidden = async (userGameId: string, currentHidden: boolean) => {
     if (isDemo) {
       devLog('Demo mode: Toggle hidden:', userGameId, !currentHidden);
@@ -285,7 +273,6 @@ const LibraryPreview: React.FC<LibraryPreviewProps> = ({ zenModeFullScreen = fal
                 playtimeMinutes={game.userGame.playtime_minutes}
                 isHidden={game.userGame.hidden}
                 notes={game.userGame.notes}
-                onMarkAsPlayed={() => handleMarkAsPlayed(game.userGame.id)}
                 onToggleHidden={() => handleToggleHidden(game.userGame.id, game.userGame.hidden || false)}
                 onSaveNote={(note) => handleSaveNote(game.userGame.id, note)}
               />
