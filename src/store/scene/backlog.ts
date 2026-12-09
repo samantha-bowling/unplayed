@@ -2276,7 +2276,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
    * its things, with a hole too small to walk through. Open it and you shrink to fit; walk away and you
    * grow back. The inchworm opens it as it crawls through. One entry per doorway, shared by its two faces.
    */
-  const SECRET_PAIRS: Array<[WhyRoomId, WhyRoomId]> = [['tried', 'free']];
+  const SECRET_PAIRS: Array<[WhyRoomId, WhyRoomId]> = [
+    ['tried', 'free'],
+    ['free', 'mood'],
+  ];
   type SecretDoor = { a: number; b: number; seam: number; x: number; z: number; t: number; target: number; until: number; swing: Array<(k: number) => void> };
   const secretDoors: SecretDoor[] = [];
   /** You're this small near an open one. */
@@ -2573,6 +2576,66 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           letter.rotation.z = 0.15;
           swing(pivot, 1.75);
           heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'A big P.O. box', lines: [] }, act: () => openSecret(secret) });
+        } else if (def.id === 'mood') {
+          // more of the record wall, walnut cubes of LPs right across the doorway (Sam: blend in, no tag); the
+          // bottom cube in the middle has a little louvred door instead of records, and static behind it
+          const CUBE = 0.48;
+          const ROWS = 6;
+          const DEPTH = 0.42;
+          const ZC = 0.24;
+          const hole = new THREE.Path();
+          hole.moveTo(-0.2, 0.04);
+          hole.lineTo(-0.2, 0.47);
+          hole.lineTo(0.2, 0.47);
+          hole.lineTo(0.2, 0.04);
+          hole.lineTo(-0.2, 0.04);
+          add(holed(hole), wallPaint(W, H), 0, 0, 0, 0, face);
+          const wood = L(0x6b3e1e);
+          const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
+          const SPINE = [0x2a1a10, 0x5a3420, 0xa8460f, 0xe0a526, 0xefe0c2, 0x8a8f2c, 0x3a3a4a, 0x7a2a2a];
+          // three full columns of cubes, and a narrow one either side to meet the rest of the wall
+          (
+            [
+              [-0.87, 0.3],
+              [-0.48, CUBE],
+              [0, CUBE],
+              [0.48, CUBE],
+              [0.87, 0.3],
+            ] as Array<[number, number]>
+          ).forEach(([u, cw], ci) => {
+            [-1, 1].forEach((sx) => box(0.03, ROWS * CUBE + 0.04, DEPTH, wood, u + (sx * cw) / 2, (ROWS * CUBE) / 2 + 0.02, ZC, 0, face));
+            for (let r = 0; r <= ROWS; r++) box(cw, 0.03, DEPTH, wood, u, 0.02 + r * CUBE, ZC, 0, face);
+            for (let r = 0; r < ROWS; r++) {
+              if (ci === 2 && r === 0) continue;
+              let x = u - cw / 2 + 0.03;
+              const n = Math.floor((cw - 0.06) / 0.03);
+              for (let k = 0; k < n; k++) {
+                const wd = 0.012 + ((k * 7 + r * 3 + ci) % 5) * 0.003;
+                if (x + wd > u + cw / 2 - 0.03) break;
+                const sp = box(wd, 0.36, 0.36, L(SPINE[(ci * 5 + r * 3 + k) % SPINE.length]), x + wd / 2, 0.035 + r * CUBE + 0.19, ZC - 0.02, 0, face);
+                if (k === n - 1) sp.rotation.z = -0.12;
+                x += wd + 0.004;
+              }
+            }
+            const [cx, cz] = onFace(u, ZC);
+            // the middle column you can crawl into when you're small
+            block(cx, cz, cw / 2, DEPTH / 2, ry, ci === 2);
+          });
+          // the little louvred door on the bottom middle cube, hinged on its left
+          const pivot = new THREE.Group();
+          pivot.position.set(-0.22, 0.04, ZC + DEPTH / 2 + 0.01);
+          face.add(pivot);
+          box(0.03, 0.43, 0.02, wood, 0.015, 0.215, 0, 0, pivot);
+          box(0.03, 0.43, 0.02, wood, 0.425, 0.215, 0, 0, pivot);
+          box(0.44, 0.03, 0.02, wood, 0.22, 0.015, 0, 0, pivot);
+          box(0.44, 0.03, 0.02, wood, 0.22, 0.415, 0, 0, pivot);
+          for (let k = 0; k < 7; k++) {
+            const slat = box(0.38, 0.045, 0.012, L(0x8a5a2a), 0.22, 0.06 + k * 0.05, 0, 0, pivot);
+            slat.rotation.x = 0.6;
+          }
+          add(new THREE.SphereGeometry(0.018, 8, 6), L(0xd9a85a), 0.39, 0.22, 0.02, 0, pivot);
+          swing(pivot, 1.9);
+          heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'A little cupboard', lines: [] }, act: () => openSecret(secret) });
         } else {
           // any other room: its wall, with a mouse-sized door at the bottom
           const hole = new THREE.Path();
