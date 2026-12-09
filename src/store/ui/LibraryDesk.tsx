@@ -10,6 +10,8 @@ import { formatPrice } from '../data/useStoreSales';
 import { steamCoverUrl, steamHeaderUrl, type StoreItem } from '../data/inventory';
 import type { LibraryControls } from '../scene/greatLibrary';
 import { membersLine, pickUnowned, sectionColor, shelfMark } from '../lib/greatLibrary';
+import { connectedPads, PAD, type PadFrame } from '../engine/gamepad';
+import { takePad } from '../engine/padTarget';
 
 /**
  * The Great Unplayed Library's HUD, in the store's own look: SAM at the desk (her speech bubble with
@@ -18,7 +20,16 @@ import { membersLine, pickUnowned, sectionColor, shelfMark } from '../lib/greatL
  */
 
 type Choice = { label: string; go: () => void };
-type Beat = { lines: string[]; choices: Choice[]; input?: (q: string) => void };
+/** One thing SAM says, the prompts under it, a title box if she asked for one, and where B / Esc goes (else away). */
+type Beat = { lines: string[]; choices: Choice[]; input?: (q: string) => void; back?: () => void };
+
+/** The on-screen keyboard for the title box, with a controller: ten keys a row. */
+const KEYS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', ' ', '⌫'];
+const KCOLS = 10;
+/** Small button glyphs for the hints (Xbox letters; the same buttons on any standard pad). */
+const Glyph = ({ k }: { k: string }) => (
+  <span className="mx-0.5 inline-grid h-4 w-4 place-items-center rounded-full border border-black bg-white font-mono text-[9px] font-bold leading-none">{k}</span>
+);
 
 const SAM = SPEAKERS.sam;
 
@@ -27,6 +38,11 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
   const [li, setLi] = useState(0);
   const [chars, setChars] = useState(0);
   const [query, setQuery] = useState('');
+  // the controller: in use or not (the mouse moving hands it back), which prompt is picked, which key
+  const [pad, setPad] = useState(() => connectedPads().length > 0);
+  const [sel, setSel] = useState(0);
+  const [kbd, setKbd] = useState(0);
+  const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   const reduce = prefersReducedMotion();
   const alive = useRef(true);
   useEffect(
@@ -36,12 +52,14 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
     [],
   );
 
-  const say = useCallback((lines: string[], choices: Choice[] = [], input?: (q: string) => void) => {
+  const say = useCallback((lines: string[], choices: Choice[] = [], input?: (q: string) => void, back?: () => void) => {
     if (!alive.current) return;
-    setBeat({ lines, choices, input });
+    setBeat({ lines, choices, input, back });
     setLi(0);
     setChars(0);
     setQuery('');
+    setSel(0);
+    setKbd(0);
   }, []);
   const line = beat.lines[li] ?? '';
   const typed = chars >= line.length && li >= beat.lines.length - 1;
@@ -67,16 +85,16 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
     say(['Hang on.']);
     try {
       const list = pickUnowned(await lib.picks(kind, section), lib.owns, 3, shuffle);
-      if (!list.length) return say(["You've got everything I'd pick. Show-off."], [{ label: 'Something else', go: menu }]);
-      say(intro(list), [...list.map((b) => ({ label: b.name, go: () => offer(b) })), { label: 'Something else', go: menu }]);
+      if (!list.length) return say(["You've got everything I'd pick. Show-off."], [{ label: 'Something else', go: menu }], undefined, menu);
+      say(intro(list), [...list.map((b) => ({ label: b.name, go: () => offer(b) })), { label: 'Something else', go: menu }], undefined, menu);
     } catch {
-      say(["The card catalogue's jammed. Try me again in a bit."], [{ label: 'OK', go: menu }]);
+      say(["The card catalogue's jammed. Try me again in a bit."], [{ label: 'OK', go: menu }], undefined, menu);
     }
   }
 
   function offer(b: LibBook) {
     const sp = lib.spot(b.pos);
-    if (!sp) return say(["I can't find where I put that one."], [{ label: 'Something else', go: menu }]);
+    if (!sp) return say(["I can't find where I put that one."], [{ label: 'Something else', go: menu }], undefined, menu);
     lib.glow(b.pos);
     const walk = () => {
       onClose();
@@ -89,7 +107,7 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
         {
           label: 'Fetch it',
           go: () => {
-            if (!sp.fetchable) return say(["It's right there. You have legs."], [{ label: "Fine, I'll walk", go: walk }, { label: 'Something else', go: menu }]);
+            if (!sp.fetchable) return say(["It's right there. You have legs."], [{ label: "Fine, I'll walk", go: walk }, { label: 'Something else', go: menu }], undefined, menu);
             onClose();
             lib.fetch(b.pos, () => onCard(b.pos, true));
           },
@@ -103,6 +121,11 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
           },
         },
       ],
+      undefined,
+      () => {
+        lib.glow(null);
+        menu();
+      },
     );
   }
 
@@ -127,6 +150,8 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
                 })),
                 { label: 'Never mind', go: menu },
               ],
+              undefined,
+              menu,
             ),
         },
         { label: "What's everyone got?", go: () => void ask('popular', undefined, (l) => ["The most-owned stuff around here that you're missing.", `${l[0].name} tops it. ${membersLine(l[0].members, false)}`], false) },
@@ -138,27 +163,32 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
             try {
               const [b] = pickUnowned(await lib.picks('surprise'), lib.owns, 1, true);
               if (b) window.setTimeout(() => alive.current && offer(b), 700);
-              else say(['Nothing. You own everything. Congratulations?'], [{ label: 'Something else', go: menu }]);
+              else say(['Nothing. You own everything. Congratulations?'], [{ label: 'Something else', go: menu }], undefined, menu);
             } catch {
-              say(["The card catalogue's jammed. Try me again in a bit."], [{ label: 'OK', go: menu }]);
+              say(["The card catalogue's jammed. Try me again in a bit."], [{ label: 'OK', go: menu }], undefined, menu);
             }
           },
         },
         {
           label: "I'm looking for something",
           go: () =>
-            say(['Title? Close enough is fine.'], [{ label: 'Never mind', go: menu }], async (q) => {
-              if (q.trim().length < 2) return;
-              say(['Checking the cards.']);
-              try {
-                const found = await lib.search(q);
-                if (!found.length) return say(["Not on my shelves. If nobody here owns it, it isn't here."], [{ label: 'Try another', go: () => menu() }, { label: 'Never mind', go: menu }]);
-                if (found.length === 1) return offer(found[0]);
-                say(['A few of those.'], [...found.slice(0, 6).map((b) => ({ label: b.name, go: () => offer(b) })), { label: 'None of these', go: menu }]);
-              } catch {
-                say(["The card catalogue's jammed. Try me again in a bit."], [{ label: 'OK', go: menu }]);
-              }
-            }),
+            say(
+              ['Title? Close enough is fine.'],
+              [{ label: 'Never mind', go: menu }],
+              async (q) => {
+                if (q.trim().length < 2) return;
+                say(['Checking the cards.']);
+                try {
+                  const found = await lib.search(q);
+                  if (!found.length) return say(["Not on my shelves. If nobody here owns it, it isn't here."], [{ label: 'Try another', go: () => menu() }, { label: 'Never mind', go: menu }], undefined, menu);
+                  if (found.length === 1) return offer(found[0]);
+                  say(['A few of those.'], [...found.slice(0, 6).map((b) => ({ label: b.name, go: () => offer(b) })), { label: 'None of these', go: menu }], undefined, menu);
+                } catch {
+                  say(["The card catalogue's jammed. Try me again in a bit."], [{ label: 'OK', go: menu }], undefined, menu);
+                }
+              },
+              menu,
+            ),
         },
         {
           label: 'Where is everything?',
@@ -167,7 +197,7 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
             onDirectory();
           },
         },
-        { label: 'Just browsing', go: () => say(['Cool. Genres run front to back, A to Z. Way out is at the back.', 'Pull the oldest one.'], [{ label: 'OK', go: onClose }]) },
+        { label: 'Just browsing', go: () => say(['Cool. Genres run front to back, A to Z. Way out is at the back.', 'Pull the oldest one.'], [{ label: 'OK', go: onClose }], undefined, menu) },
       ],
     );
   }
@@ -183,28 +213,105 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // number keys pick a prompt, Escape walks off
+  // number keys pick a prompt; Esc goes back a step where there is one (else the store closes the talk)
   const choices = typed ? beat.choices : [];
-  const latest = useRef(choices);
-  latest.current = choices;
+  const latest = useRef({ choices, beat, typed, line, li, sel, kbd, query, pad });
+  latest.current = { choices, beat, typed, line, li, sel, kbd, query, pad };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
+      if (e.key === 'Escape' && latest.current.beat.back) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        latest.current.beat.back();
+        return;
+      }
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       const n = Number(e.key);
-      if (n >= 1 && n <= 9 && latest.current[n - 1]) {
+      if (n >= 1 && n <= 9 && latest.current.choices[n - 1]) {
         e.preventDefault();
         e.stopPropagation();
-        latest.current[n - 1].go();
+        latest.current.choices[n - 1].go();
       }
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, []);
 
+  // the controller, while SAM's talking: the d-pad or the left stick moves through her prompts (or the
+  // keyboard's keys), A picks (or hurries her along), B goes back a step or walks off
+  const skip = useCallback(() => {
+    const { line: l, li: i, beat: b } = latest.current;
+    if (chars < l.length) setChars(l.length);
+    else if (i < b.lines.length - 1) {
+      setLi(i + 1);
+      setChars(0);
+    }
+  }, [chars]);
+  const skipRef = useRef(skip);
+  skipRef.current = skip;
+  useEffect(() => {
+    let flick = 0; // the stick has to come back to the middle before it moves again
+    return takePad((f: PadFrame) => {
+      const c = latest.current;
+      if (f.active && !c.pad) setPad(true);
+      const sx = Math.abs(f.move.x) > Math.abs(f.move.y) ? f.move.x : 0;
+      const sy = Math.abs(f.move.y) >= Math.abs(f.move.x) ? f.move.y : 0;
+      let dx = (f.pressed(PAD.RIGHT) ? 1 : 0) - (f.pressed(PAD.LEFT) ? 1 : 0);
+      let dy = (f.pressed(PAD.DOWN) ? 1 : 0) - (f.pressed(PAD.UP) ? 1 : 0);
+      if (Math.hypot(f.move.x, f.move.y) < 0.3) flick = 0;
+      else if (!flick && Math.hypot(f.move.x, f.move.y) > 0.6) {
+        flick = 1;
+        dx += Math.sign(sx);
+        dy += Math.sign(sy);
+      }
+      if (f.pressed(PAD.B)) {
+        if (c.beat.back) c.beat.back();
+        else onClose();
+        return;
+      }
+      if (!c.typed) {
+        if (f.pressed(PAD.A)) skipRef.current();
+        return;
+      }
+      if (c.beat.input) {
+        // the title box: a key grid; X deletes, Y finds, A types the key under the cursor
+        const n = KEYS.length;
+        if (dx || dy) setKbd((k) => Math.max(0, Math.min(n - 1, k + dx + dy * KCOLS)));
+        if (f.pressed(PAD.X)) setQuery((q) => q.slice(0, -1));
+        if (f.pressed(PAD.Y)) c.beat.input(c.query);
+        if (f.pressed(PAD.A)) {
+          const k = KEYS[c.kbd];
+          setQuery((q) => (k === '⌫' ? q.slice(0, -1) : (q + k).slice(0, 40)));
+        }
+        return;
+      }
+      const n = c.choices.length;
+      if (!n) return;
+      const step = dx || dy;
+      if (step) setSel((i) => (i + step + n) % n);
+      if (f.pressed(PAD.A)) c.choices[Math.min(c.sel, n - 1)]?.go();
+    });
+  }, [onClose]);
+  // the mouse moving again hands the screen back to it (hides the controller's cursor and hints)
+  useEffect(() => {
+    if (!pad) return;
+    let travel = 0;
+    const move = (e: MouseEvent) => {
+      travel += Math.abs(e.movementX) + Math.abs(e.movementY);
+      if (travel > 12) setPad(false);
+    };
+    window.addEventListener('mousemove', move);
+    return () => window.removeEventListener('mousemove', move);
+  }, [pad]);
+  // keep the picked prompt focused, so screen readers follow it too
+  useEffect(() => {
+    if (pad && typed && !beat.input) buttons.current[sel]?.focus({ preventScroll: true });
+  }, [pad, typed, sel, beat]);
+
   if (!line) return null;
   return (
-    <div className="pointer-events-auto flex max-w-[min(92vw,520px)] flex-col gap-2" role="dialog" aria-label="Talking to SAM">
+    <div data-store-panels className="pointer-events-auto flex max-w-[min(92vw,520px)] flex-col gap-2" role="dialog" aria-label="Talking to SAM">
       <div className="flex items-end gap-2">
         <div className="relative shrink-0">
           <img src={SAM.portrait} alt="" width={64} height={64} className="block h-16 w-16 border-2 border-black shadow-[3px_3px_0_#000] [image-rendering:pixelated]" style={{ background: SAM.bg }} />
@@ -230,7 +337,7 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
               }}
             >
               <input
-                autoFocus
+                autoFocus={!pad}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => e.stopPropagation()}
@@ -243,13 +350,47 @@ export function LibraryTalk({ lib, onClose, onCard, onDirectory }: { lib: Librar
               </button>
             </form>
           )}
+          {beat.input && pad && (
+            <div className="grid w-full gap-1" style={{ gridTemplateColumns: `repeat(${KCOLS}, minmax(0, 1fr))` }} aria-hidden>
+              {KEYS.map((k, i) => (
+                <span
+                  key={k}
+                  className={`grid h-7 place-items-center border-2 border-black font-vt text-lg leading-none text-black ${i === kbd ? 'bg-unplayed-amber outline outline-[3px] outline-offset-1 outline-[#ffd866]' : 'bg-white'} ${k === ' ' ? 'col-span-2' : ''}`}
+                >
+                  {k === ' ' ? 'space' : k}
+                </span>
+              ))}
+            </div>
+          )}
           {beat.choices.map((c, i) => (
-            <button key={`${c.label}-${i}`} onClick={c.go} className={`${paperSecondary} !text-lg`}>
-              {i < 9 ? `${i + 1}. ` : ''}
+            <button
+              key={`${c.label}-${i}`}
+              ref={(el) => (buttons.current[i] = el)}
+              onClick={c.go}
+              className={`${paperSecondary} !text-lg ${pad && !beat.input && i === sel ? '!bg-unplayed-amber outline outline-[3px] outline-offset-2 outline-[#ffd866]' : ''}`}
+            >
+              {!pad && i < 9 ? `${i + 1}. ` : ''}
               {c.label}
             </button>
           ))}
         </div>
+      )}
+      {pad && (
+        <p className="ml-[72px] font-mono text-[10px] uppercase text-white [text-shadow:1px_1px_0_#000]">
+          {!typed ? (
+            <>
+              <Glyph k="A" /> next · <Glyph k="B" /> {beat.back ? 'back' : 'leave'}
+            </>
+          ) : beat.input ? (
+            <>
+              <Glyph k="A" /> type · <Glyph k="X" /> delete · <Glyph k="Y" /> find · <Glyph k="B" /> back
+            </>
+          ) : (
+            <>
+              ✚ choose · <Glyph k="A" /> pick · <Glyph k="B" /> {beat.back ? 'back' : 'leave'}
+            </>
+          )}
+        </p>
       )}
     </div>
   );
@@ -302,6 +443,13 @@ export function LibraryCard({ lib, pos, here, onClose, onWalk, onFetch }: { lib:
   const [book, setBook] = useState<LibBook | null>(null);
   const [details, setDetails] = useState<LibDetails | null>(null);
   const [failed, setFailed] = useState(false);
+  // with a controller plugged in, start on the first thing you'd press (Walk there, or Steam once you're here)
+  const actions = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!connectedPads().length) return;
+    const id = window.setTimeout(() => actions.current?.querySelector<HTMLElement>('button, a')?.focus({ preventScroll: true }), 0);
+    return () => window.clearTimeout(id);
+  }, [pos, here, book]);
   useEffect(() => {
     let on = true;
     setBook(null);
@@ -374,7 +522,7 @@ export function LibraryCard({ lib, pos, here, onClose, onWalk, onFetch }: { lib:
           {failed && <Row label="Card">Couldn't read it. Try again in a bit.</Row>}
         </dl>
         {book && book.id > 0 && <RequirementsPanel appId={book.id} />}
-        <div className="mt-auto flex flex-wrap gap-2 pt-3">
+        <div ref={actions} className="mt-auto flex flex-wrap gap-2 pt-3">
           {!here && (
             <button onClick={onWalk} className={paperPrimary}>
               Walk there
@@ -403,6 +551,11 @@ export function LibraryCard({ lib, pos, here, onClose, onWalk, onFetch }: { lib:
 /** The directory: every section and its bays. Pick one and you're walked to where it starts. */
 export function LibraryDirectory({ lib, onClose, onGo }: { lib: LibraryControls; onClose: () => void; onGo: (pos: number, name: string) => void }) {
   const sections = lib.sections();
+  // with a controller plugged in, start on the first section
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (connectedPads().length) list.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  }, []);
   return (
     <div role="dialog" aria-label="Library directory" className="pointer-events-auto w-[min(92vw,340px)] border-2 border-black bg-[#f6f3ea] p-3 text-[#1b1c22] shadow-[6px_6px_0_#000]">
       <div className="flex items-start justify-between gap-2">
@@ -412,7 +565,7 @@ export function LibraryDirectory({ lib, onClose, onGo }: { lib: LibraryControls;
         </button>
       </div>
       <p className="mt-1 font-mono text-[10px] uppercase opacity-70">Front to back, A–Z in each. Pick one to walk there.</p>
-      <ul className="mt-2 space-y-1">
+      <ul ref={list} className="mt-2 space-y-1">
         {sections.map((s) => (
           <li key={s.name}>
             <button onClick={() => onGo(s.first, s.name)} className="flex w-full items-center gap-2 border-2 border-black bg-white px-2 py-1 text-left font-mono text-xs shadow-[2px_2px_0_#000] hover:bg-unplayed-pink">
