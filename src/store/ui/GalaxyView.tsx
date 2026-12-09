@@ -5,6 +5,7 @@ import { prefersReducedMotion } from '../engine/timeOfDay';
 import { PAD, type PadFrame } from '../engine/gamepad';
 import { takePad } from '../engine/padTarget';
 import { sfx } from '../engine/sfx';
+import { loadFound, saveFound } from '../lib/foundStars';
 
 /**
  * The Backlog's coin-op viewer, looked into: your library as a night sky, and you have to find the
@@ -27,8 +28,13 @@ const FIND_R = 0.2; // its middle this close to the crosshair (a fraction of the
 const FIND_T = 0.9; // held for this long (seconds)
 const DRAW_IN = 1.4; // seconds for a found constellation's lines to draw themselves
 
-/** Constellations found, by genre: they stay found for the rest of the visit. */
-const foundThisVisit = new Set<string>();
+/** Constellations found, by genre, per sky: they stay found (and this browser remembers them for next time). */
+const foundBySky = new Map<string, Set<string>>();
+const foundIn = (sky: string) => {
+  let set = foundBySky.get(sky);
+  if (!set) foundBySky.set(sky, (set = loadFound(sky)));
+  return set;
+};
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 const mix = (c: number, w: number, f: number) => {
@@ -67,12 +73,24 @@ interface Seen {
   at: number;
 }
 
-export function GalaxyView({ inventory, onPick, onClose }: { inventory: Inventory; onPick: (item: StoreItem) => void; onClose: () => void }) {
+export function GalaxyView({
+  inventory,
+  skyKey,
+  onPick,
+  onClose,
+}: {
+  inventory: Inventory;
+  /** Whose sky this is, for remembering what's been found: 'own', or one per store you visit. */
+  skyKey: string;
+  onPick: (item: StoreItem) => void;
+  onClose: () => void;
+}) {
   const sky = useMemo(() => telescopeSky(inventory), [inventory]);
+  const found = useMemo(() => foundIn(skyKey), [skyKey]);
   const reduce = useMemo(() => prefersReducedMotion(), []);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const view = useRef({ x: 0, y: 0, z: ZSTART, tx: 0, ty: 0, tz: ZSTART });
-  const seen = useMemo(() => new Map<Constellation, Seen>(sky.cons.map((c) => [c, { found: foundThisVisit.has(c.genre), dwell: 0, at: -Infinity }])), [sky]);
+  const seen = useMemo(() => new Map<Constellation, Seen>(sky.cons.map((c) => [c, { found: found.has(c.genre), dwell: 0, at: -Infinity }])), [sky, found]);
   const hoverRef = useRef<SkyStar | null>(null);
   const [hover, setHover] = useState<SkyStar | null>(null);
   const [left, setLeft] = useState(SECONDS);
@@ -224,9 +242,10 @@ export function GalaxyView({ inventory, onPick, onClose }: { inventory: Inventor
           if (sn.dwell >= FIND_T) {
             sn.found = true;
             sn.at = t;
-            foundThisVisit.add(con.genre);
+            found.add(con.genre);
+            saveFound(skyKey, con.genre);
             sfx.twinkle();
-            setFoundCount(foundThisVisit.size);
+            setFoundCount(found.size);
             setPlaque({ c: con, fresh: true });
           }
         }
