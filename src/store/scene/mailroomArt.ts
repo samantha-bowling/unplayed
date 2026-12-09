@@ -147,19 +147,32 @@ const ARTS: Array<{ bg: string; value: string; art: Art }> = [
     },
   },
   {
-    // a game pad
+    // a keyboard and mouse (it's a PC library, Sam: no game pads)
     bg: '#ffb3c8',
     value: '50¢',
     art: (g, x, y, w, h) => {
-      const cx = x + w / 2;
-      const cy = y + h * 0.5;
-      circle(g, '#4a3a66', cx - w * 0.2, cy + 4, w * 0.16);
-      circle(g, '#4a3a66', cx + w * 0.2, cy + 4, w * 0.16);
-      px(g, '#4a3a66', cx - w * 0.24, cy - w * 0.12, w * 0.48, w * 0.24);
-      px(g, '#ffffff', cx - w * 0.27, cy - 1, 11, 3);
-      px(g, '#ffffff', cx - w * 0.27 + 4, cy - 5, 3, 11);
-      circle(g, '#ffd23f', cx + w * 0.18, cy - 2, 3);
-      circle(g, '#7af0d8', cx + w * 0.26, cy + 3, 3);
+      const kx = x + w * 0.08;
+      const ky = y + h * 0.5;
+      const kw = w * 0.58;
+      const kh = h * 0.3;
+      px(g, '#4a3a66', kx, ky, kw, kh);
+      for (let r = 0; r < 3; r++)
+        for (let c = 0; c < 6; c++) px(g, '#f6f2e8', kx + 3 + c * ((kw - 4) / 6), ky + 3 + r * ((kh - 4) / 3), (kw - 4) / 6 - 2, (kh - 4) / 3 - 2);
+      px(g, '#f6f2e8', kx + kw * 0.25, ky + kh - 6, kw * 0.5, 3);
+      // the mouse, on its cord
+      const mx = x + w * 0.8;
+      const my = y + h * 0.62;
+      g.fillStyle = '#4a3a66';
+      g.beginPath();
+      g.ellipse(mx, my, w * 0.09, h * 0.13, 0, 0, Math.PI * 2);
+      g.fill();
+      px(g, '#f6f2e8', mx - 1, my - h * 0.11, 2, h * 0.08);
+      g.strokeStyle = '#4a3a66';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(mx, my - h * 0.13);
+      g.quadraticCurveTo(mx, y + h * 0.25, kx + kw * 0.7, ky);
+      g.stroke();
     },
   },
 ];

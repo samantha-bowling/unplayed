@@ -112,5 +112,5 @@ export function memberFile(dna: DNAProfile, ticket: number, date = new Date()): 
     g.font = '5px monospace';
     g.fillText('PLEASE HAVE A SEAT. YOU WILL BE CALLED.', 6, 210);
   };
-  return { title: 'Member file', w: W, h: H, draw };
+  return { title: 'Member file', w: W, h: H, draw, holder: 'clipboard' };
 }
