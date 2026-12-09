@@ -217,6 +217,9 @@ export function sheetFor(sheet: THREE.Texture, w: number, h: number): THREE.Text
   return t;
 }
 
+/** The mail worm's stamp picture, its ground and its value, for drawing it big (over the mail room's door). */
+export const WORM_STAMP = (): { bg: string; value: string; draw: Art } => ({ bg: ARTS[2].bg, value: ARTS[2].value, draw: ARTS[2].art });
+
 /** One loose stamp (for the ones peeling off round the worm's hole). */
 export function oneStampTex(k: number): THREE.CanvasTexture {
   return canvasTexture(SW + 6, SH + 6, (g) => {
