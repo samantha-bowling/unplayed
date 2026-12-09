@@ -179,6 +179,16 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
       if (topPlayedGameResult.error) throw topPlayedGameResult.error;
 
       const safeMetricsRow = Array.isArray(metricsResult.data) ? metricsResult.data[0] : null;
+      // The tier floors (dust_band / clean_band) only exist once the privacy runbook's
+      // SQL is applied (docs/runbooks/privacy-fixes-2026-12.md step 2). The generated
+      // database types still describe the pre-SQL shape, so the two columns are read
+      // through this narrow local type instead of editing the generated file. The
+      // guard below keeps both answers working: while the database function sends the
+      // old shape the columns are absent, so they stay undefined and the page keeps
+      // showing the exact scores.
+      const bandColumns = safeMetricsRow as
+        | { dust_band?: number | null; clean_band?: number | null }
+        | null;
       const metrics = safeMetricsRow
         ? {
             // Safe fields from RPC
@@ -188,8 +198,8 @@ export function useProfileStats(userId: string | undefined, isOwner: boolean = t
             clean_score_tier: safeMetricsRow.clean_score_tier ?? 'dusty',
             clean_streak: safeMetricsRow.clean_streak ?? 0,
             total_playtime_hours: safeMetricsRow.total_playtime_hours == null ? null : Number(safeMetricsRow.total_playtime_hours),
-            dust_band: typeof safeMetricsRow.dust_band === 'number' ? safeMetricsRow.dust_band : undefined,
-            clean_band: typeof safeMetricsRow.clean_band === 'number' ? safeMetricsRow.clean_band : undefined,
+            dust_band: typeof bandColumns?.dust_band === 'number' ? bandColumns?.dust_band : undefined,
+            clean_band: typeof bandColumns?.clean_band === 'number' ? bandColumns?.clean_band : undefined,
             recently_played_count: safeMetricsRow.recently_played_count ?? 0,
             // Restricted fields — never exposed to visitors
             total_games: 0,
