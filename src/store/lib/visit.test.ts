@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildInventory } from '../data/inventory';
 import { row } from '@/test/library-rows';
-import { bothOwn, possessive, steamStorePage, visitWelcome } from './visit';
+import { bothOwn, LETTERING_MAX, possessive, steamStorePage, visitWelcome, windowLettering } from './visit';
 
 describe('possessive', () => {
   it('adds the apostrophe the way a sign would', () => {
@@ -36,4 +36,23 @@ describe('visitWelcome', () => {
 
 it('steamStorePage', () => {
   expect(steamStorePage(813230)).toBe('https://store.steampowered.com/app/813230/');
+});
+
+describe('windowLettering', () => {
+  it('names the location and store number when it fits', () => {
+    expect(windowLettering('Rosa', '20 70')).toBe("ROSA'S LOCATION · STORE #2070");
+    expect(windowLettering('Rosa', null)).toBe("ROSA'S LOCATION");
+  });
+  it('drops the store number before the name gets small', () => {
+    const line = windowLettering('fourzerofive', '1234');
+    expect(line).toBe("FOURZEROFIVE'S LOCATION");
+  });
+  it('cuts a very long name short so it always fits the glass', () => {
+    const line = windowLettering('TheExtremelyLongDisplayNameOfSomeoneOnline', '9999');
+    expect(line.length).toBeLessThanOrEqual(LETTERING_MAX);
+    expect(line).toBe("THEEXTREMELYLONGDISPLAY'S LOCATION");
+  });
+  it('never exceeds the shrink limit', () => {
+    for (let n = 1; n < 80; n++) expect(windowLettering('x'.repeat(n), '1').length).toBeLessThanOrEqual(LETTERING_MAX);
+  });
 });

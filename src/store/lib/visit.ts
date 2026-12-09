@@ -29,6 +29,26 @@ export function possessive(name: string): string {
   return /S$/.test(n) ? `${n}'` : `${n}'S`;
 }
 
+/** Characters the window vinyl holds at full size, and at the smallest size it shrinks to. */
+export const LETTERING_FULL = 30;
+export const LETTERING_MAX = 34;
+
+/**
+ * The visited store's line on the right-hand window, where NEW ARRIVALS WEEKLY usually goes:
+ * ROSA'S LOCATION · STORE #2070. A long name drops the store number first (the card still has it),
+ * then gets cut short so the line always fits the glass at a size you can still read.
+ */
+export function windowLettering(name: string, number: string | null): string {
+  const num = number?.replace(/\s+/g, '').slice(0, 4);
+  const short = `${possessive(name)} LOCATION`;
+  const full = num ? `${short} · STORE #${num}` : short;
+  if (full.length <= LETTERING_FULL) return full;
+  if (short.length <= LETTERING_MAX) return short;
+  // signs abbreviate; an ellipsis smears at this size, so the name is just cut
+  const room = LETTERING_MAX - " LOCATION".length - 2; // the 'S
+  return `${possessive(name.trim().slice(0, room).trimEnd())} LOCATION`;
+}
+
 /** Games on their counted shelf that the visitor owns too. */
 export function bothOwn(mine: Map<number, number> | null, inv: Inventory): number {
   if (!mine?.size) return 0;
