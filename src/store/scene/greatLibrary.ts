@@ -5,6 +5,8 @@ import { sfx } from '../engine/sfx';
 import { createClerk, SAM_MODEL_URL, type ClerkController } from './clerkRig';
 import type { Toy, ToyHit } from './backlogToys';
 import { loadLibrary, type LibBook, type LibraryPlan, type LibrarySource, type PickKind } from '../data/library';
+import { libraryNow } from '../lib/librarySky';
+import { buildLibraryCeiling, type Ceiling } from './libraryCeiling';
 import { sectionColor, sectionShort, shelfHash, shelfMark, whereSaid, type ShelfKind, type ShelfLevel } from '../lib/greatLibrary';
 
 /**
@@ -534,6 +536,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   const fires: Array<{ m: THREE.Mesh; h: number; x: number; k: number }> = [];
   const spinners: THREE.Group[] = [];
   let clockTex: THREE.CanvasTexture | null = null;
+  let ceiling: Ceiling | null = null;
   let clockMin = -1;
   let doorT = 0;
   let doorTarget = 0;
@@ -625,51 +628,16 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     });
     const ribGeo = new THREE.TorusGeometry(HW, 0.12, 4, 28, Math.PI);
     disposables.push(ribGeo);
+    const ribZ: number[] = [];
     for (let z = ZF; z > END; z -= 3.2) {
       const rb = new THREE.Mesh(ribGeo, gold);
       rb.position.set(0, 10, z);
       hall.add(rb);
+      ribZ.push(z);
     }
-    // three ceiling panels: a sky with figures in it (generic, painted here)
-    [0, 1, 2].forEach((k) => {
-      const r = rngOf(11 + k * 9);
-      const fresco = tex(128, 256, (g, W, H) => {
-        const gr = g.createLinearGradient(0, 0, 0, H);
-        gr.addColorStop(0, '#fff1c8');
-        gr.addColorStop(0.4, '#9cc0e6');
-        gr.addColorStop(1, '#5d7fb6');
-        g.fillStyle = gr;
-        g.fillRect(0, 0, W, H);
-        for (let i = 0; i < 40; i++) {
-          g.fillStyle = `rgba(255,248,236,${0.25 + r() * 0.4})`;
-          g.beginPath();
-          g.arc(r() * W, r() * H, 4 + r() * 15, 0, 7);
-          g.fill();
-        }
-        for (let i = 0; i < 7; i++) {
-          const cx = r() * W;
-          const cy = r() * H;
-          g.fillStyle = ['#c96f5a', '#3d5a9c', '#d9b45f', '#7a3d6b'][i % 4];
-          g.beginPath();
-          g.ellipse(cx, cy, 3, 8, r() * 3, 0, 7);
-          g.fill();
-          g.fillStyle = '#f0d2b4';
-          g.beginPath();
-          g.arc(cx, cy - 8, 2, 0, 7);
-          g.fill();
-        }
-        g.strokeStyle = '#c9a24a';
-        g.lineWidth = 6;
-        g.strokeRect(0, 0, W, H);
-      });
-      const fm = lam('#ffffff', { map: fresco, side: THREE.BackSide, emissive: new THREE.Color('#3a3020') });
-      const fg = new THREE.CylinderGeometry(HW - 0.05, HW - 0.05, L / 4.2, 16, 1, true, Math.PI - 0.5, 1.0);
-      disposables.push(fm, fg);
-      const f = new THREE.Mesh(fg, fm);
-      f.rotation.x = Math.PI / 2;
-      f.position.set(0, 10, (-L * (k + 0.5)) / 3);
-      hall.add(f);
-    });
+    // the painted sky over the whole vault (the player's own time of day and of year), the cove and cornice
+    // under it, and the great clock and the name over the door
+    ceiling = buildLibraryCeiling({ hall, HW, z0: FRONT_Z - 0.15, z1: END - 0.45, ribs: ribZ, ARCH_HALF, END, woodM, gold, disposables, colliders });
     {
       // the rose window over the back wall, in stained glass: a petal for every genre section in its
       // spines' colour, round an open book (ours, not anyone's logo)
@@ -867,9 +835,9 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     put(hall, 'catalog', { w: CAT_W, z: catZ });
     {
       // the player's own time, redrawn when the minute turns (update(), below)
-      const clockFace = canvasTexture(64, 64, (g, w, h) => drawClock(g, w, h, new Date()));
+      const clockFace = canvasTexture(64, 64, (g, w, h) => drawClock(g, w, h, libraryNow()));
       clockTex = clockFace;
-      clockMin = new Date().getMinutes();
+      clockMin = libraryNow().getMinutes();
       disposables.push(clockFace);
       const clk = new THREE.Mesh(new THREE.CircleGeometry(0.4, 16), lam('#ffffff', { map: clockFace }));
       clk.position.set(0, catTop + 0.5, catZ + (0.57 * CAT_W) / 1.9 / 2 - 0.12);
@@ -1969,8 +1937,9 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
           f.m.position.x = f.x + Math.sin(t * 2.6 + f.k * 2.3) * 0.02;
         });
       }
+      if (inside) ceiling?.update(dt);
       if (clockTex && inside) {
-        const now = new Date();
+        const now = libraryNow();
         if (now.getMinutes() !== clockMin) {
           clockMin = now.getMinutes();
           const c = clockTex.image as HTMLCanvasElement;
@@ -2120,8 +2089,6 @@ function drawClock(g: CanvasRenderingContext2D, w: number, h: number, now: Date)
   hand(((now.getHours() % 12) + min / 60) / 12, 15, 3);
   hand(min / 60, 22, 2);
 }
-
-const rngOf = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 /** Hover text for the library's hits. */
 export type LibraryHit = Extract<ToyHit, { kind: 'lib-book' | 'lib-sam' | 'lib-directory' }>;
