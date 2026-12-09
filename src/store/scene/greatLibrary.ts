@@ -6,7 +6,7 @@ import { createClerk, SAM_MODEL_URL, type ClerkController } from './clerkRig';
 import type { Toy, ToyHit } from './backlogToys';
 import { loadLibrary, type LibBook, type LibraryPlan, type LibrarySource, type PickKind } from '../data/library';
 import { libraryNow } from '../lib/librarySky';
-import { buildLibraryCeiling, type Ceiling } from './libraryCeiling';
+import { BEAM_UNDERSIDE, buildLibraryCeiling, type Ceiling } from './libraryCeiling';
 import { sectionColor, sectionShort, shelfHash, shelfMark, whereSaid, type ShelfKind, type ShelfLevel } from '../lib/greatLibrary';
 
 /**
@@ -521,6 +521,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   let ZS = -9;
   let ZB = -18.2;
   let DZ = -5.1;
+  const CHANDELIERS = () => [DZ + 0.5, (ZS + ZB) / 2, (ZB + END) / 2 + 1];
   let FIRE_Z = -20;
   let GAP_Z = -22;
   const READING: number[] = [];
@@ -637,7 +638,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     }
     // the painted sky over the whole vault (the player's own time of day and of year), the cove and cornice
     // under it, and the great clock and the name over the door
-    ceiling = buildLibraryCeiling({ hall, HW, z0: FRONT_Z - 0.15, z1: END - 0.45, ribs: ribZ, ARCH_HALF, END, woodM, gold, disposables, colliders });
+    ceiling = buildLibraryCeiling({ hall, HW, z0: FRONT_Z - 0.15, z1: END - 0.45, ribs: ribZ, hangers: CHANDELIERS(), ARCH_HALF, END, woodM, gold, disposables, colliders });
     {
       // the rose window over the back wall, in stained glass: a petal for every genre section in its
       // spines' colour, round an open book (ours, not anyone's logo)
@@ -939,10 +940,21 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       const r = w / 2;
       const rect = H - 0.45 - r;
       box(g, len, H, 0.06, woodM, 0, H / 2, -0.12);
-      box(g, w, rect, 0.02, glassM, 0, 0.2 + rect / 2, -0.08);
-      const a = new THREE.Mesh(new THREE.CircleGeometry(r, 16, 0, Math.PI), glassM);
-      a.position.set(0, 0.2 + rect, -0.08);
-      g.add(a);
+      // the glass: one arched pane, the view out (under the library's own sky) spread over all of it
+      const pane = new THREE.Shape();
+      pane.moveTo(-r, 0);
+      pane.lineTo(r, 0);
+      pane.lineTo(r, rect);
+      pane.absarc(0, rect, r, 0, Math.PI, false);
+      pane.lineTo(-r, 0);
+      const paneGeo = new THREE.ShapeGeometry(pane, 12);
+      const uv = paneGeo.attributes.uv as THREE.BufferAttribute;
+      const pos = paneGeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) + r) / (2 * r), pos.getY(i) / (rect + r));
+      disposables.push(paneGeo);
+      const glass = new THREE.Mesh(paneGeo, ceiling?.windowGlass(s) ?? glassM);
+      glass.position.set(0, 0.2, -0.08);
+      g.add(glass);
       [-1, 1].forEach((sx) => box(g, 0.16, H - 0.1, 0.22, woodM, sx * (w / 2 + 0.08), (H - 0.1) / 2, 0));
       box(g, w + 0.3, 0.14, 0.32, woodM, 0, 0.14, 0.04);
       box(g, 0.05, rect + r - 0.1, 0.04, gold, 0, 0.2 + (rect + r) / 2, -0.06);
@@ -1331,11 +1343,13 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     });
 
     // ---- chandeliers: three down the middle; the Backlog's pool light follows you in, the two here stay put ----
-    [DZ + 0.5, (ZS + ZB) / 2, (ZB + END) / 2 + 1].forEach((z) => {
+    // each on a rod up to its boss on the ridge beam (libraryCeiling)
+    CHANDELIERS().forEach((z) => {
       const g = new THREE.Group();
       g.position.set(0, 7.3, z);
       hall.add(g);
-      box(g, 0.05, 9.6, 0.05, gold, 0, 4.8, 0);
+      const rod = BEAM_UNDERSIDE - 0.3 - 7.3;
+      box(g, 0.05, rod, 0.05, gold, 0, rod / 2, 0);
       put(g, 'chandelier', { w: 2.1, y: -1.1 });
     });
     hallLights[0].position.set(0, 6.6, DZ + 0.5);
