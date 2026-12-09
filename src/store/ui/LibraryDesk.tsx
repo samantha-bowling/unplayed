@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { prefersReducedMotion } from '../engine/timeOfDay';
 import { SPEAKERS } from '../engine/speech';
-import { paperPrimary, paperSecondary } from './buttons';
+import { paperBuy, paperPrimary, paperSecondary } from './buttons';
 import { ratingView, TONE_COLOR } from '@/lib/steam-rating';
 import { steamStoreUrl } from '../data/wishlist';
 import { libraryDetails, type LibBook, type LibDetails, type PickKind } from '../data/library';
@@ -386,8 +386,9 @@ export function LibraryCard({ lib, pos, here, onClose, onWalk, onFetch }: { lib:
             </button>
           )}
           {book && book.id > 0 && (
-            <a href={steamStoreUrl(book.id)} target="_blank" rel="noopener noreferrer" className={`${paperPrimary} !bg-[#9b8cff] hover:!bg-unplayed-mint`}>
-              Steam page
+            // not yours yet: off to Steam to buy it, the way the wishlist's boxes do
+            <a href={steamStoreUrl(book.id)} target="_blank" rel="noopener noreferrer" className={owned ? `${paperPrimary} !bg-[#9b8cff] hover:!bg-unplayed-mint` : paperBuy}>
+              {owned ? 'Steam page' : 'Buy on Steam'}
             </a>
           )}
           <button onClick={onClose} className={paperSecondary}>
