@@ -74,8 +74,8 @@ export const moonPhase = (d: Date) => {
   return f < 0 ? f + 1 : f;
 };
 
-export function skyAt(d: Date, zone?: string): SkyState {
-  const south = southern(d, zone);
+/** The sky at `d`. The hemisphere is guessed from the player's clock unless `south` says which. */
+export function skyAt(d: Date, south = southern(d)): SkyState {
   const lat = south ? -LAT : LAT;
   const n = dayOfYear(d);
   const decl = -23.44 * Math.cos((2 * Math.PI * (n + 10)) / 365);
