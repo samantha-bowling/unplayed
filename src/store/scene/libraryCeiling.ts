@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three';
 import { canvasTexture } from '../engine/textures';
-import { cloudinessOn, css, libraryNow, mix, seeded, skyAt, skyColours, type SkyColours, type SkyState } from '../lib/librarySky';
+import { cloudinessOn, css, hex, libraryNow, mix, seeded, skyAt, skyColours, type SkyColours, type SkyState } from '../lib/librarySky';
 
 export interface CeilingOpts {
   hall: THREE.Group;
@@ -20,6 +20,8 @@ export interface CeilingOpts {
   z1: number;
   /** Where the gilt ribs stand (z of each). */
   ribs: number[];
+  /** Where the chandeliers hang from the ridge beam (z of each). */
+  hangers: number[];
   ARCH_HALF: number;
   END: number;
   woodM: THREE.Material;
@@ -29,7 +31,12 @@ export interface CeilingOpts {
   colliders: Array<[number, number, number, number]>;
 }
 
+/** How far down the ridge beam's underside is: the chandeliers' rods run up to here. */
+export const BEAM_UNDERSIDE = 16.25;
+
 export interface Ceiling {
+  /** The glass for an upper window on the east (+1) or west (−1) wall: the view out, under the same sky. */
+  windowGlass(side: -1 | 1): THREE.Material;
   /** Call every frame while the player is in the library. */
   update(dt: number): void;
   /** Repaint now (the clock was changed). */
@@ -157,6 +164,50 @@ export function buildLibraryCeiling(o: CeilingOpts): Ceiling {
     );
   }
 
+  // ---------- the ridge beam: one oak beam down the crown, under the ribs, that the chandeliers hang from ----------
+  {
+    const BH = 0.75;
+    const BW = 0.9;
+    const y = BEAM_UNDERSIDE + BH / 2;
+    const beam = new THREE.Mesh(keep(new THREE.BoxGeometry(BW, BH, len)), o.woodM);
+    beam.position.set(0, y, zMid);
+    hall.add(beam);
+    // a gilt fillet along both lower edges and a gilt line along each side, a lighter panel in the soffit
+    [-1, 1].forEach((s) => {
+      const f = new THREE.Mesh(keep(new THREE.BoxGeometry(0.07, 0.07, len)), o.gold);
+      f.position.set((s * BW) / 2, BEAM_UNDERSIDE + 0.04, zMid);
+      hall.add(f);
+      const line = new THREE.Mesh(keep(new THREE.BoxGeometry(0.03, 0.05, len)), o.gold);
+      line.position.set((s * (BW + 0.02)) / 2, BEAM_UNDERSIDE + 0.36, zMid);
+      hall.add(line);
+    });
+    const soffit = new THREE.Mesh(keep(new THREE.BoxGeometry(BW - 0.24, 0.02, len)), stileM);
+    soffit.position.set(0, BEAM_UNDERSIDE - 0.005, zMid);
+    hall.add(soffit);
+    // where each rib crosses it, a gilt strap round the beam
+    const strap = keep(new THREE.BoxGeometry(BW + 0.08, BH + 0.08, 0.18));
+    o.ribs.forEach((z) => {
+      const m = new THREE.Mesh(strap, o.gold);
+      m.position.set(0, y, z);
+      hall.add(m);
+    });
+    // and a carved boss with a gilt ring where each chandelier hangs
+    const boss = keep(new THREE.CylinderGeometry(0.5, 0.3, 0.2, 14));
+    const ring = keep(new THREE.TorusGeometry(0.52, 0.05, 4, 18));
+    o.hangers.forEach((z) => {
+      const b = new THREE.Mesh(boss, o.woodM);
+      b.position.set(0, BEAM_UNDERSIDE - 0.1, z);
+      hall.add(b);
+      const r = new THREE.Mesh(ring, o.gold);
+      r.rotation.x = Math.PI / 2;
+      r.position.set(0, BEAM_UNDERSIDE - 0.08, z);
+      hall.add(r);
+      const eye = new THREE.Mesh(keep(new THREE.TorusGeometry(0.07, 0.02, 4, 10)), o.gold);
+      eye.position.set(0, BEAM_UNDERSIDE - 0.27, z);
+      hall.add(eye);
+    });
+  }
+
   // ---------- the sky ----------
   const skyCanvas = document.createElement('canvas');
   skyCanvas.width = SKY_W;
@@ -188,6 +239,17 @@ export function buildLibraryCeiling(o: CeilingOpts): Ceiling {
     bead.position.set(0, VY, z + (front ? -0.04 : 0.04));
     hall.add(bead);
     return { front, canvas: c, tex: t };
+  });
+
+  // the upper windows: the view out, fuzzy, under the same sky (hills, a tree line, a few lights at night)
+  const views = ([1, -1] as const).map((side) => {
+    const c = document.createElement('canvas');
+    c.width = 96;
+    c.height = 160;
+    const t = soft(new THREE.CanvasTexture(c));
+    t.colorSpace = THREE.SRGBColorSpace;
+    const m = keep(new THREE.MeshBasicMaterial({ map: t, color: 0xdcd8d0 }));
+    return { side, canvas: c, tex: t, m };
   });
 
   // ---------- over the door: the great clock, the name, the cases ----------
@@ -475,6 +537,77 @@ export function buildLibraryCeiling(o: CeilingOpts): Ceiling {
     e.tex.needsUpdate = true;
   };
 
+  const paintView = (v: (typeof views)[number], s: SkyState, c: SkyColours) => {
+    const g = v.canvas.getContext('2d')!;
+    const w = v.canvas.width;
+    const h = v.canvas.height;
+    const land = h * 0.7;
+    const night = Math.max(0, Math.min(1, (-s.elev - 1) / 9));
+    const sky = g.createLinearGradient(0, 0, 0, land);
+    sky.addColorStop(0, css(mix(c.horizon, c.zenith, 0.75)));
+    sky.addColorStop(1, css(c.horizon));
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h);
+    // the low sun on its own side
+    const flat = Math.cos((s.elev * Math.PI) / 180);
+    const toward = Math.max(0, s.east * v.side) * flat;
+    if (s.elev > -6 && s.elev < 35 && toward > 0.05) {
+      const y = land - (Math.max(0, s.elev) / 35) * land;
+      const glow = g.createRadialGradient(w / 2, y, 0, w / 2, y, w * 1.1);
+      glow.addColorStop(0, css(c.glow, 0.8 * c.glowK * toward));
+      glow.addColorStop(1, css(c.glow, 0));
+      g.fillStyle = glow;
+      g.fillRect(0, 0, w, h);
+    }
+    const r = seeded(v.side > 0 ? 101 : 202);
+    if (c.stars > 0.02)
+      for (let i = 0; i < 26; i++) {
+        g.fillStyle = `rgba(255,248,226,${c.stars * (0.2 + r() * 0.5)})`;
+        g.fillRect(r() * w, r() * land * 0.8, 1, 1);
+      }
+    try {
+      g.filter = 'blur(3px)';
+    } catch {
+      /* fine without */
+    }
+    // a couple of soft clouds from the same day's weather
+    const rc = seeded(s.day * 17 + (v.side > 0 ? 3 : 4));
+    for (let i = 0; i < Math.round(2 + c.cover * 5); i++) {
+      g.fillStyle = css(c.cloud, 0.12 + rc() * 0.2);
+      g.beginPath();
+      g.ellipse(rc() * w, land * (0.2 + rc() * 0.55), 10 + rc() * 22, 3 + rc() * 5, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    // far hills, hazy with distance; a nearer, darker ridge of trees; dimmer at night
+    const dark = (k: number, base: string) => css(mix(mix(c.horizon, hex(base), k), hex('#0b0f1c'), night * 0.75));
+    const ridge = (y0: number, amp: number, bumps: number, fill: string) => {
+      g.fillStyle = fill;
+      g.beginPath();
+      g.moveTo(0, h);
+      for (let x = 0; x <= w; x += 4) {
+        const yy = y0 - amp * (0.5 + 0.5 * Math.sin(x * 0.05 + r() * 0.3)) - (r() < bumps ? 2 + r() * 4 : 0);
+        g.lineTo(x, yy);
+      }
+      g.lineTo(w, h);
+      g.fill();
+    };
+    ridge(land - 4, 10, 0, dark(0.35, '#5d6b80'));
+    g.filter = 'blur(1.5px)';
+    ridge(land + 6, 6, 0.6, dark(0.7, '#33452f'));
+    g.fillStyle = dark(0.85, '#2a3624');
+    g.fillRect(0, land + 14, w, h);
+    g.filter = 'none';
+    // a few lit windows far off, after dark
+    if (night > 0.3) {
+      const rl = seeded(v.side > 0 ? 7 : 8);
+      for (let i = 0; i < 7; i++) {
+        g.fillStyle = `rgba(255,206,120,${0.35 + rl() * 0.5})`;
+        g.fillRect(rl() * w, land + 4 + rl() * 14, 1, 1);
+      }
+    }
+    v.tex.needsUpdate = true;
+  };
+
   const paintClock = (now: Date) => {
     const g = faceCanvas.getContext('2d')!;
     const w = 128;
@@ -547,6 +680,7 @@ export function buildLibraryCeiling(o: CeilingOpts): Ceiling {
       colours = skyColours(state, cloudinessOn(state.day));
       paintSky(state, colours);
       ends.forEach((e) => paintEnd(e, state!, colours!));
+      views.forEach((v) => paintView(v, state!, colours!));
       if (state.day !== cloudDay) {
         cloudDay = state.day;
         paintClouds(state);
@@ -561,6 +695,7 @@ export function buildLibraryCeiling(o: CeilingOpts): Ceiling {
   let checked = 0;
   return {
     refresh,
+    windowGlass: (side) => views.find((v) => v.side === side)!.m,
     update(dt) {
       cloudTex.offset.y = (cloudTex.offset.y + dt * 0.0012) % 1;
       // look at the clock every couple of seconds of real time (frames can be slow or far apart)
