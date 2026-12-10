@@ -2993,8 +2993,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           block(cx, cz, kind === 'turret' ? 0.67 : 0.47, D / 2, ry, true);
           heroToys.push({ obj: face, hit: { kind: 'note', label, lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'mood' && WHY_ROOMS[next].id !== 'free') {
-          // the other way (across the Rotunda): an orange enamel cone fireplace on the lava-lamp wall, static where
-          // the fire should be. Open its fire screen and crawl into the hearth.
+          // the other way (across the Rotunda): Sam's orange enamel cone fireplace on the lava-lamp wall, static
+          // where the fire should be. Open its fire screen and crawl into the hearth.
           const orange = L(0xc4561a);
           const black = L(0x1b1410);
           const hole = new THREE.Path();
@@ -3005,16 +3005,24 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           hole.lineTo(-0.22, 0.12);
           add(holed(hole), wallPaint(W, H), 0, 0, 0, 0, face);
           const FZ = 0.5;
-          // the hearth: a round black plinth on the floor
-          add(new THREE.CylinderGeometry(0.78, 0.8, 0.12, 24), black, 0, 0.06, FZ, 0, face);
-          // the firebox: an enamel drum open at the front, joined to the hole in the wall by a short tunnel
-          add(new THREE.CylinderGeometry(0.6, 0.6, 0.72, 24, 1, true, Math.PI * 0.22, Math.PI * 1.56), L(0xc4561a, { side: THREE.DoubleSide }), 0, 0.48, FZ, 0, face);
-          add(new THREE.CylinderGeometry(0.6, 0.6, 0.02, 24), black, 0, 0.13, FZ, 0, face);
-          add(new THREE.BoxGeometry(0.44, 0.5, FZ), L(0x2a1a10, { side: THREE.BackSide }), 0, 0.37, FZ / 2, 0, face);
-          // the hood: a cone narrowing up to the flue, the flue up to the ceiling
-          add(new THREE.CylinderGeometry(0.14, 0.62, 1.0, 24), orange, 0, 1.34, FZ, 0, face);
-          add(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 24), black, 0, 0.84, FZ, 0, face);
-          add(new THREE.CylinderGeometry(0.11, 0.11, WEDGE_H - 1.84, 12), black, 0, 1.84 + (WEDGE_H - 1.84) / 2, FZ, 0, face);
+          // the code-built fireplace stands in till Sam's (70s-fireplace) loads: a round black plinth, an enamel
+          // firebox open at the front, a short dark crawl to the wall, the hood narrowing up to the flue
+          const fire = [
+            add(new THREE.CylinderGeometry(0.78, 0.8, 0.12, 24), black, 0, 0.06, FZ, 0, face),
+            add(new THREE.CylinderGeometry(0.6, 0.6, 0.72, 24, 1, true, Math.PI * 0.22, Math.PI * 1.56), L(0xc4561a, { side: THREE.DoubleSide }), 0, 0.48, FZ, 0, face),
+            add(new THREE.CylinderGeometry(0.6, 0.6, 0.02, 24), black, 0, 0.13, FZ, 0, face),
+            add(new THREE.BoxGeometry(0.44, 0.5, FZ), L(0x2a1a10, { side: THREE.BackSide }), 0, 0.37, FZ / 2, 0, face),
+            add(new THREE.CylinderGeometry(0.14, 0.62, 1.0, 24), orange, 0, 1.34, FZ, 0, face),
+            add(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 24), black, 0, 0.84, FZ, 0, face),
+          ];
+          // the flue up to the ceiling (over hers too: her flue stops short of it)
+          add(new THREE.CylinderGeometry(0.1, 0.1, WEDGE_H - 2.2, 12), black, 0, 2.2 + (WEDGE_H - 2.2) / 2, FZ, 0, face);
+          // Sam's fireplace, its firebox open to the room; a crawl-way through the back of it to the hole, so the
+          // static shows where the fire should be (the tell, if you look). It's its own inside: no tunnel
+          dress('70s-fireplace', face, [1.0, 2.4, 1.0], [0, 0, FZ], 0, fire, {
+            uniform: true,
+            onModel: (m) => carve(m, [{ test: (p) => p.z < FZ && Math.abs(p.x) < 0.25 && p.y > 0.1 && p.y < 0.66 }]),
+          });
           // static where the fire should be (the tell, if you look)
           add(new THREE.CircleGeometry(0.2, 18), makeStatic(), 0, 0.36, 0.02, 0, face);
           // the fire screen across the opening, on a hinge
