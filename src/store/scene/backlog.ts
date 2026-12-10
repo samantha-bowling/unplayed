@@ -1822,6 +1822,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           });
           geo.dispose();
         });
+        // how deep the right leaf is right at its meeting edge: low down, under the handles (which stand proud
+        // of the face and would push the strips out into the air)
+        const edgeZ = { min: Infinity, max: -Infinity };
+        halves[1].forEach(({ geo }) => {
+          const p = geo.getAttribute('position') as THREE.BufferAttribute;
+          for (let i = 0; i < p.count; i++)
+            if (p.getX(i) < -GRAND_DOOR_HALF + 0.08 && p.getY(i) > 0.25 && p.getY(i) < 0.75) {
+              edgeZ.min = Math.min(edgeZ.min, p.getZ(i));
+              edgeZ.max = Math.max(edgeZ.max, p.getZ(i));
+            }
+        });
+        if (!Number.isFinite(edgeZ.min)) Object.assign(edgeZ, { min: whole.min.z, max: whole.max.z });
         // fit the model's width to the doorway
         const box = new THREE.Box3().setFromObject(model);
         const sx = (GRAND_DOOR_HALF * 2) / Math.max(0.01, box.max.x - box.min.x);
@@ -1836,10 +1848,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             });
           });
           // an astragal down the meeting edge, on the right leaf, so the seam reads as made: a slim strip on each
-          // face (Sam: the full-depth board looked like a thick plank when the door swung open)
-          [whole.min.z, whole.max.z].forEach((fz) => {
+          // face (Sam: the full-depth board looked like a thick plank when the door swung open). The strips sit on
+          // the leaf's own faces at that edge, not at the model's overall depth (its frame is deeper than the leaf),
+          // or they hang off the leaf in mid-air once it swings open (Sam: "lingering pieces")
+          [edgeZ.min, edgeZ.max].forEach((fz, k) => {
             const astragal = new THREE.Mesh(boxGeo(0.045, GRAND_DOOR_H * ARCH_PROFILE[9] - 0.1, 0.025), astragalM);
-            astragal.position.set(-GRAND_DOOR_HALF, (GRAND_DOOR_H * ARCH_PROFILE[9] - 0.1) / 2 + 0.03, fz + (fz === whole.min.z ? -0.008 : 0.008));
+            astragal.position.set(-GRAND_DOOR_HALF + 0.03, (GRAND_DOOR_H * ARCH_PROFILE[9] - 0.1) / 2 + 0.03, fz + (k === 0 ? -0.012 : 0.012));
             right.add(astragal);
           });
         });
