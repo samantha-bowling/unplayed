@@ -39,11 +39,11 @@ const ON_TRAIL = 60;
  * hammock; the back wall rises into a mountain with a switchback trail to a flag at the summit, every game waiting on
  * the trail under its own little light. Machine: ring the camp triangle; a hiker climbs, plants the flag, and the game
  * comes down a zipline in a backpack. Browse: the trail map, a pin per game. Readout: the game's signpost. Toys: roast
- * a marshmallow; lie in the hammock. The way in (a tent flap) and the side doors (a sleeping bag, a hollow stump) are
+ * a marshmallow; lie in the hammock. The way in (a tent flap) and the side doors (an outhouse, a hollow stump) are
  * in backlog.ts.
  *
  * Sam's models (adventure-*.glb, 2026-12-09): the mountain (one relief on the back wall), campfire, tents, evergreens, lamp posts, picnic table,
- * log, hiking gear and outhouse, each over a code stand-in. The way to the party is her hollow stump (backlog.ts).
+ * log and hiking gear, each over a code stand-in. Her outhouse and hollow stump are the side doors (backlog.ts).
  */
 export function buildBigWeekend(kit: RoomKit) {
   const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, beats, block, box, def, dress, gameBox, glow, group, halfAt, heroToys, items, pedGate, planeGeo, pool, ri, rnd, room, roomTicks, toWorld } = kit;
@@ -336,7 +336,7 @@ export function buildBigWeekend(kit: RoomKit) {
     block(x, z, 0.3, 0.3);
     return g;
   };
-  // in clumps, not rows (Sam, 2026-12-09: more organic): a few by each wall, clear of the side doors, the outhouse and
+  // in clumps, not rows (Sam, 2026-12-09: more organic): a few by each wall, clear of the side doors and
   // the hammock (whose two pines are placed by hand)
   {
     const r = seeded(5);
@@ -475,15 +475,11 @@ export function buildBigWeekend(kit: RoomKit) {
       dress('adventure-log', seatG, [1.5, 0.4, 0.43], [0, 0, 0], i % 2 ? Math.PI : 0, [seat], { uniform: true });
       block(x, z, 0.75, 0.22, a);
     });
-    // the trailhead: everybody's packs in a heap by the map, and an outhouse off in the trees
+    // the trailhead: everybody's packs in a heap by the map
     const packs = group(-3.4, 0, 15.2, 0.7);
     const packStand = box(1.2, 0.6, 1.0, L(0x5a6a3a), 0, 0.3, 0, 0, packs);
     dress('adventure-hikinggear', packs, [1.3, 0.72, 1.4], [0, 0, 0], 0, [packStand], { uniform: true });
     block(-3.4, 15.2, 0.65, 0.6, 0.7);
-    const loo = group(-7.4, 0, 23.6, 0.9);
-    const looStand = box(1.0, 2.0, 1.1, wood, 0, 1.0, 0, 0, loo);
-    dress('adventure-outhouse', loo, [1.2, 2.1, 1.5], [0, 0, 0], 0, [looStand], { uniform: true });
-    block(-7.4, 23.6, 0.6, 0.65, 0.9);
   }
   // the camp triangle on its tripod: the machine
   const TRI: [number, number] = [-CAMPSITE.ped[0], CAMPSITE.ped[1]];

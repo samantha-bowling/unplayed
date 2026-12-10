@@ -2731,9 +2731,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             heroToys.push({ obj: face, hit: { kind: 'note', label: 'The playhouse', lines: [] }, act: () => openSecret(secret) });
           }
         } else if (def.id === 'big' || (def.id === 'friends' && WHY_ROOMS[next].id === 'big')) {
-          // the campground's two (Sam: every door different): a sleeping bag to the 70s room (across the Rotunda), a
-          // hollow stump to the party (Sam's model); and the party's side of it, a present at the bottom of a stack
-          const kind = def.id === 'friends' ? 'present' : WHY_ROOMS[next].id === 'mood' ? 'bag' : 'log';
+          // the campground's two (Sam: every door different; her models): the outhouse to the 70s room (across the
+          // Rotunda), a hollow stump to the party; and the party's side of the stump, a present at the bottom of a stack
+          const kind = def.id === 'friends' ? 'present' : WHY_ROOMS[next].id === 'mood' ? 'loo' : 'log';
           const HW = 0.21;
           const HH = 0.5;
           const hole = new THREE.Path();
@@ -2745,30 +2745,73 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
           add(planeGeo(W, H - WAINSCOT), wallPaint(W, H - WAINSCOT), 0, WAINSCOT + (H - WAINSCOT) / 2, 0, 0, face);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
-          const D = kind === 'bag' ? 1.7 : kind === 'log' ? 0.55 : 0.75;
+          const D = kind === 'loo' ? 1.5 : kind === 'log' ? 0.55 : 0.75;
           add(new THREE.BoxGeometry(HW * 2 + 0.02, HH + 0.02, D), L(0x1a1410, { side: THREE.BackSide }), 0, HH / 2 + 0.01, D / 2, 0, face);
           add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
           let label = '';
-          if (kind === 'bag' || kind === 'log') {
-            // a tube lying out from the wall: the bag's quilted nylon, or the log's bark with a pale cut end
-            const R = kind === 'bag' ? 0.33 : 0.44;
-            const outer = L(kind === 'bag' ? 0xe8742a : 0x6b4a2a);
-            const tube = add(new THREE.CylinderGeometry(R, R, D, 14, 1, true), outer, 0, R - 0.02, D / 2, 0, face);
+          if (kind === 'loo') {
+            // Sam's outhouse (adventure-outhouse), its back to the wall and its door already standing open (Sam: it has
+            // one). Inside, a little crawl-way is cut low through the seat and the back to the hole in the wall, with
+            // boards across it until it opens
+            const OW = 1.27;
+            const OH = 2.1;
+            const DW = 0.7;
+            const DH = 1.7;
+            const plank = L(0x76634c);
+            const stand = [
+              box(0.05, OH, D, plank, -OW / 2, OH / 2, D / 2, 0, face),
+              box(0.05, OH, D, plank, OW / 2, OH / 2, D / 2, 0, face),
+              box(OW + 0.12, 0.06, D + 0.12, L(0x4a3420), 0, OH, D / 2, 0, face),
+              box((OW - DW) / 2, DH, 0.05, plank, -(DW / 2 + (OW - DW) / 4), DH / 2, D, 0, face),
+              box((OW - DW) / 2, DH, 0.05, plank, DW / 2 + (OW - DW) / 4, DH / 2, D, 0, face),
+              box(OW, OH - DH, 0.05, plank, 0, DH + (OH - DH) / 2, D, 0, face),
+              box(OW, OH, 0.05, plank, 0, OH / 2, 0.06, 0, face),
+            ];
+            /** Clear the crawl-way: every triangle of the model low in the middle, from its door to its back. */
+            const clearCrawl = (m: THREE.Object3D) => {
+              face.updateMatrixWorld(true);
+              const v = new THREE.Vector3();
+              m.traverse((o) => {
+                const mesh = o as THREE.Mesh;
+                if (!mesh.isMesh) return;
+                const geo = mesh.geometry.clone();
+                const pos = geo.attributes.position;
+                const idx = geo.index ? Array.from(geo.index.array) : Array.from({ length: pos.count }, (_, i) => i);
+                const local = Array.from({ length: pos.count }, (_, i) => face.worldToLocal(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)).clone());
+                const keep: number[] = [];
+                for (let t = 0; t < idx.length; t += 3) {
+                  const c = local[idx[t]].clone().add(local[idx[t + 1]]).add(local[idx[t + 2]]).multiplyScalar(1 / 3);
+                  if (!(Math.abs(c.x) < HW + 0.06 && c.y < HH + 0.06)) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+                }
+                geo.setIndex(keep);
+                mesh.geometry = geo;
+              });
+            };
+            dress('adventure-outhouse', face, [OW, OH, D], [0, 0, D / 2], 0, stand, { uniform: true, onModel: clearCrawl });
+            // the boards across the crawl-way, in the back of the outhouse: they drop away when it opens
+            const boards = new THREE.Group();
+            boards.position.set(0, 0, 0.12);
+            face.add(boards);
+            [0.08, 0.24, 0.4].forEach((y, i) => box(HW * 2 + 0.16, 0.13, 0.03, L(i % 2 ? 0x6f5d47 : 0x7d6a52), 0, y, 0, 0, boards).rotation.z = (i - 1) * 0.05);
+            secret.swing.push((k) => {
+              const e = k * k * (3 - 2 * k);
+              boards.position.y = -0.7 * e;
+              boards.visible = e < 0.99;
+            });
+            const [cx, cz] = onFace(0, D / 2);
+            block(cx, cz, OW / 2, D / 2, ry, true);
+            label = 'The outhouse';
+          } else if (kind === 'log') {
+            // a tube lying out from the wall: bark with a pale cut end (stands in for Sam's stump till it loads)
+            const R = 0.44;
+            const tube = add(new THREE.CylinderGeometry(R, R, D, 14, 1, true), L(0x6b4a2a), 0, R - 0.02, D / 2, 0, face);
             tube.rotation.x = Math.PI / 2;
-            const inside = add(new THREE.CylinderGeometry(R - 0.03, R - 0.03, D, 14, 1, true), L(kind === 'bag' ? 0x2e6fa8 : 0x2a1a10, { side: THREE.BackSide }), 0, R - 0.02, D / 2, 0, face);
+            const inside = add(new THREE.CylinderGeometry(R - 0.03, R - 0.03, D, 14, 1, true), L(0x2a1a10, { side: THREE.BackSide }), 0, R - 0.02, D / 2, 0, face);
             inside.rotation.x = Math.PI / 2;
-            const rim = add(new THREE.RingGeometry(R - 0.04, R + 0.01, 14), L(kind === 'bag' ? 0x2e6fa8 : 0xc8a46a, { side: THREE.DoubleSide }), 0, R - 0.02, D, 0, face);
+            const rim = add(new THREE.RingGeometry(R - 0.04, R + 0.01, 14), L(0xc8a46a, { side: THREE.DoubleSide }), 0, R - 0.02, D, 0, face);
             const logParts: THREE.Object3D[] = [tube, inside, rim];
-            if (kind === 'bag') {
-              // quilting rings, and its stuff sack beside it
-              for (let k = 1; k < 6; k++) {
-                const q = add(new THREE.TorusGeometry(R + 0.005, 0.012, 4, 14), L(0xc85a1a), 0, R - 0.02, (k * D) / 6, 0, face);
-                void q;
-              }
-              add(new THREE.CylinderGeometry(0.13, 0.13, 0.36, 10), L(0x2e6fa8), R + 0.3, 0.18, D - 0.2, 0, face);
-              label = 'The sleeping bag';
-            } else {
-              // moss on top, a shelf fungus, a sprig
+            {
+              // moss on top, a shelf fungus
               const moss = add(new THREE.CylinderGeometry(R + 0.02, R + 0.02, D * 0.6, 14, 1, true, -0.7, 1.4), L(0x4a7a3a, { side: THREE.DoubleSide }), 0, R - 0.02, D / 2, 0, face);
               moss.rotation.x = Math.PI / 2;
               const fungus = add(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 10), L(0xd8b070), R - 0.02, R * 0.9, D * 0.4, 0, face);
@@ -2776,9 +2819,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
               logParts.push(moss, fungus);
               label = 'The hollow stump';
             }
-            // the cover over its mouth (the bag's top flap, or the log's dark inside) slides away when it opens
-            const cover = add(new THREE.CircleGeometry(R - 0.03, 14), L(kind === 'bag' ? 0xc85a1a : 0x140e0a, { side: THREE.DoubleSide }), 0, R - 0.02, D - 0.01, 0, face);
-            if (kind === 'log') {
+            // the cover over its mouth (the log's dark inside) goes when it opens
+            const cover = add(new THREE.CircleGeometry(R - 0.03, 14), L(0x140e0a, { side: THREE.DoubleSide }), 0, R - 0.02, D - 0.01, 0, face);
+            {
               // Sam's hollow stump (adventure-stumpdoor), its mouth out to the room. Pressed flat against the wall so
               // its hollow ends at the hole: the back of the hollow is the cover, which goes when it opens
               dress('adventure-stumpdoor', face, [1.5, 1.1, D], [0, 0, D / 2], 0, logParts, {
