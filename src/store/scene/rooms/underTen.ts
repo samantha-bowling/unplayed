@@ -189,10 +189,116 @@ export function buildUnderTen(kit: RoomKit) {
     );
   }
 
+  // ---- privacy trees along the fence (Sam: more of them, and varied): arborvitae columns, cypress spires, tiered
+  // leylands and broad laurels, never two alike side by side. Down both side fences behind the doors' aisle, and
+  // along the back fence either side of the garage. Each is its own thing in arrange mode.
+  {
+    const greens = {
+      arbor: [L(0x2f6e2b, { flatShading: true }), L(0x387a30, { flatShading: true })],
+      cypress: [L(0x2a5c3c, { flatShading: true }), L(0x31674a, { flatShading: true })],
+      leyland: [L(0x3f7a35, { flatShading: true }), L(0x346b2d, { flatShading: true })],
+      laurel: [L(0x2f7a22, { flatShading: true }), L(0x3f8f2f, { flatShading: true }), L(0x4a9a36, { flatShading: true })],
+    };
+    const bark = L(0x6b4a2e);
+    type Kind = keyof typeof greens;
+    /** A turned shape (radius by height), its rings nudged in and out so no two come out the same. */
+    const lathe = (prof: Array<[number, number]>, sides: number, jit: number) => {
+      const geo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+      const a = geo.attributes.position;
+      for (let i = 0; i < a.count; i++) {
+        const k = 1 + (rnd() - 0.5) * jit;
+        a.setX(i, a.getX(i) * k);
+        a.setZ(i, a.getZ(i) * k);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    };
+    const build: Record<Kind, (x: number, z: number, h: number, w: number) => void> = {
+      // emerald arborvitae: a dense column, rounded shoulders, a soft point
+      arbor: (x, z, h, w) => {
+        const r = w / 2;
+        add(lathe([[0, 0.05], [r * 0.8, 0.12], [r, h * 0.3], [r * 0.92, h * 0.6], [r * 0.6, h * 0.85], [0, h]], 8, 0.18), greens.arbor[Math.floor(rnd() * 2)], x, 0, z);
+      },
+      // Italian cypress: tall, thin, dark, a little wider a third of the way up
+      cypress: (x, z, h, w) => {
+        const r = w / 2;
+        add(lathe([[0, 0.05], [r * 0.7, 0.2], [r, h * 0.35], [r * 0.8, h * 0.7], [r * 0.35, h * 0.92], [0, h]], 7, 0.14), greens.cypress[Math.floor(rnd() * 2)], x, 0, z);
+      },
+      // leyland: a trunk, then cones stacked in tiers, the two greens taking turns
+      leyland: (x, z, h, w) => {
+        add(new THREE.CylinderGeometry(0.08, 0.11, 0.5, 6), bark, x, 0.25, z);
+        const tiers = 3 + Math.floor(rnd() * 2);
+        for (let t = 0; t < tiers; t++) {
+          const k = t / tiers;
+          const r = (w / 2) * (1 - k * 0.62);
+          const th = (h - 0.3) * (0.5 - k * 0.08);
+          const m = add(new THREE.ConeGeometry(r, th, 7), greens.leyland[t % 2], x, 0.3 + (h - 0.3) * k * 0.78 + th / 2, z);
+          m.rotation.y = rnd() * Math.PI;
+        }
+      },
+      // cherry laurel: a broad, rounded mass of leaves, taller than wide only just
+      laurel: (x, z, h, w) => {
+        const geo = new THREE.IcosahedronGeometry(1, 1);
+        const n = 6 + Math.floor(rnd() * 3);
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * Math.PI * 2 + rnd();
+          const up = k < 2 ? h * (0.55 + k * 0.2) : h * (0.25 + rnd() * 0.35);
+          const s = (w / 2) * (k < 2 ? 0.62 : 0.45 + rnd() * 0.15);
+          const out = k < 2 ? 0 : (w / 2) * (0.35 + rnd() * 0.15);
+          const m = add(geo, greens.laurel[(k + Math.floor(x * 3)) % 3], x + Math.cos(a) * out, up, z + Math.sin(a) * out * 0.7);
+          m.scale.set(s, s * 1.05, s);
+          m.rotation.set(rnd() * 3, rnd() * 3, 0);
+        }
+      },
+    };
+    const size: Record<Kind, () => [number, number]> = {
+      arbor: () => [3.0 + rnd() * 0.9, 1.0 + rnd() * 0.2],
+      cypress: () => [3.8 + rnd() * 0.6, 0.7 + rnd() * 0.12],
+      leyland: () => [3.3 + rnd() * 0.8, 1.45 + rnd() * 0.25],
+      laurel: () => [2.3 + rnd() * 0.5, 1.7 + rnd() * 0.3],
+    };
+    let n = 0;
+    const plant = (kind: Kind, at: (w: number) => [number, number], side: string) => {
+      const [h, w] = size[kind]();
+      const [x, z] = at(w);
+      n++;
+      prop(`privacy-${n}`, `privacy tree ${n} (${side}, ${kind === 'arbor' ? 'arborvitae' : kind})`, () => {
+        build[kind](x, z, h, w);
+        block(x, z, w * 0.4, w * 0.4);
+      });
+    };
+    // down the side fences behind the doors' aisle, in the gaps Sam's layout leaves (her bushes, beds and gnome stay
+    // where she put them), each one's far side at the fence; then the back fence beside the garage. Never two alike
+    // side by side.
+    const SIDES: Array<[number, number, Kind]> = [
+      [1, 17.95, 'arbor'],
+      [1, 20.45, 'cypress'],
+      [1, 23.95, 'leyland'],
+      [-1, 17.3, 'cypress'],
+      [-1, 18.6, 'laurel'],
+      [-1, 21.35, 'arbor'],
+      [-1, 23.3, 'cypress'],
+      [-1, 25.8, 'leyland'],
+    ];
+    SIDES.forEach(([sd, z, kind]) =>
+      plant(kind, (w) => [sd * (halfAt(z) - (w / 2 + 0.08) / Math.cos(Math.PI / 8)), z], sd > 0 ? 'left fence' : 'right fence'),
+    );
+    (
+      [
+        [1, 5.3, 'laurel'],
+        [-1, 5.3, 'arbor'],
+      ] as Array<[number, number, Kind]>
+    ).forEach(([sd, ax, kind]) => plant(kind, (w) => [sd * ax, APOTHEM_OUT - 0.08 - w / 2], sd > 0 ? 'back fence, left' : 'back fence, right'));
+  }
+
   // ---- the garage (Sam's garage-garage, its depth cut down to fit): its door rolled up into the header, a full-size
   // car parked nose out, a big workbench on the back wall under a pegboard, steel shelving down the sides, a bare bulb.
   // The code-built shell stands in until the model arrives.
   const garageDoor = new THREE.Group();
+  // the string lights (Sam: on the garage's trim): round bulbs, twinkling slowly, chasing during a run
+  const bulbs: THREE.Mesh[] = [];
+  const bulbOn = new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false });
+  const bulbDim = new THREE.MeshBasicMaterial({ color: 0xb8a878, fog: false });
   const rows = kit.purposeRows();
   rows[1] = 'UNDER $10. PRICED TO GO';
   let board!: ReturnType<typeof kit.flapBoard>;
@@ -222,6 +328,31 @@ export function buildUnderTen(kit: RoomKit) {
     box(DH * 2 - 0.1, 0.06, 1.6, L(0xffffff, { map: rt }), 0, 0.05, 0.8, 0, garageDoor);
     [-1, 1].forEach((sd) => box(0.05, 0.05, 2.0, L(0x9aa0a4), sd * (DH - 0.03), 0.02, 1.0, 0, garageDoor));
     board = kit.flapBoard(rows, [0, GARAGE.doorH + 0.36, GZ - 0.1], { width: 3.0, hang: false });
+    // the lights along the trim: up the front gable's two edges to the ridge, and down both eaves to the back. The
+    // cord runs under the bargeboard; the bulbs hang off it in shallow loops (Sam's garage: the gable's edge drops
+    // 0.33 a metre from the ridge at 4.78 to the eaves at 3.33, its face at z 21.16; the eaves are at 3.38)
+    {
+      const cord = L(0x2a2622);
+      const bulbGeo = new THREE.SphereGeometry(0.055, 6, 4);
+      const run = (a: THREE.Vector3, b: THREE.Vector3, gap: number) => {
+        const len = a.distanceTo(b);
+        const seg = box(len, 0.014, 0.014, cord, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+        seg.rotation.set(0, -Math.atan2(b.z - a.z, b.x - a.x), Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z)), 'YZX');
+        const n = Math.max(1, Math.round(len / gap));
+        for (let i = 0; i < n; i++) {
+          const k = (i + 0.5) / n;
+          bulbs.push(add(bulbGeo, bulbOn, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k - 0.09, a.z + (b.z - a.z) * k));
+        }
+      };
+      const FZ = 21.08;
+      const EX = 4.36;
+      const ridge = new THREE.Vector3(0, GARAGE.ridge - 0.1, FZ);
+      [-1, 1].forEach((sd) => {
+        const eave = new THREE.Vector3(sd * EX, 3.24, FZ);
+        run(ridge, eave, 0.32);
+        run(new THREE.Vector3(sd * 4.41, 3.27, FZ + 0.12), new THREE.Vector3(sd * 4.41, 3.27, APOTHEM_OUT - 0.2), 0.34);
+      });
+    }
     });
     // the bare bulb on its pull chain from the ridge, and its light on the floor
     const BZ = GZ + D * 0.55;
@@ -266,8 +397,8 @@ export function buildUnderTen(kit: RoomKit) {
     );
   }
 
-  // ---- the sky: fair-weather clouds drifting overhead (the same cloud as the ones painted low on the walls), the sun
-  // near the back; bunting and string lights across
+  // ---- the sky: fair-weather clouds drifting overhead, the sun
+  // near the back; bunting across
   const clouds: Array<{ m: THREE.Mesh; mat: THREE.MeshBasicMaterial; z: number; sp: number; w: number }> = [];
   {
     (
@@ -301,10 +432,7 @@ export function buildUnderTen(kit: RoomKit) {
     const sun = add(planeGeo(2.6, 2.6), new THREE.MeshBasicMaterial({ map: sunT, transparent: true, depthWrite: false, fog: false }), 6.0, WEDGE_H - 0.02, 24.5);
     sun.rotation.x = Math.PI / 2;
   }
-  // bunting: strings of flags from wall to wall; string lights with round bulbs; both sag a little
-  const bulbs: THREE.Mesh[] = [];
-  const bulbOn = new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false });
-  const bulbDim = new THREE.MeshBasicMaterial({ color: 0xb8a878, fog: false });
+  // bunting: strings of flags from wall to wall, sagging a little
   {
     const flagGeo = new THREE.ShapeGeometry(
       (() => {
@@ -318,10 +446,10 @@ export function buildUnderTen(kit: RoomKit) {
     );
     const flagMs = [C.red, C.yellow, C.blue, C.green, C.pink, C.orange].map((h) => new THREE.MeshLambertMaterial({ color: h, side: THREE.DoubleSide }));
     const cord = L(0x3a3530);
-    const string = (z0: number, z1: number, y: number, flags: boolean) => {
+    const string = (z0: number, z1: number, y: number) => {
       const xa = halfAt(z0) - 0.1;
       const xb = -(halfAt(z1) - 0.1);
-      const n = Math.round(Math.hypot(xb - xa, z1 - z0) / (flags ? 0.42 : 0.6));
+      const n = Math.round(Math.hypot(xb - xa, z1 - z0) / 0.42);
       for (let i = 0; i <= n; i++) {
         const k = i / n;
         const x = xa + (xb - xa) * k;
@@ -335,18 +463,14 @@ export function buildUnderTen(kit: RoomKit) {
           const seg = box(Math.hypot(nx - x, nz - z, ny - yy), 0.012, 0.012, cord, (x + nx) / 2, (yy + ny) / 2, (z + nz) / 2);
           seg.rotation.set(0, -Math.atan2(nz - z, nx - x), Math.atan2(ny - yy, Math.hypot(nx - x, nz - z)), 'YZX');
         }
-        if (flags) {
-          const f = add(flagGeo, flagMs[i % flagMs.length], x, yy, z);
-          f.rotation.y = -Math.atan2(z1 - z0, xb - xa);
-        } else bulbs.push(add(new THREE.SphereGeometry(0.06, 6, 4), bulbOn, x, yy - 0.08, z));
+        const f = add(flagGeo, flagMs[i % flagMs.length], x, yy, z);
+        f.rotation.y = -Math.atan2(z1 - z0, xb - xa);
       }
     };
     // (all in front of the garage, clear of its roof)
-    prop('bunting-1', 'bunting 1', () => string(14.2, 16.4, 4.45, true));
-    prop('bunting-2', 'bunting 2', () => string(18.4, 17.0, 4.6, true));
-    prop('bunting-3', 'bunting 3', () => string(19.9, 20.6, 4.5, true));
-    prop('lights-1', 'string lights 1', () => string(15.6, 15.0, 4.1, false));
-    prop('lights-2', 'string lights 2', () => string(18.6, 19.4, 4.0, false));
+    prop('bunting-1', 'bunting 1', () => string(14.2, 16.4, 4.45));
+    prop('bunting-2', 'bunting 2', () => string(18.4, 17.0, 4.6));
+    prop('bunting-3', 'bunting 3', () => string(19.9, 20.6, 4.5));
   }
   // the morning sun on the lawn
   [
@@ -1106,7 +1230,7 @@ export function buildUnderTen(kit: RoomKit) {
           c.m.rotation.set(-Math.PI / 2, 0, c.m.rotation.z);
         }
       });
-      // the string lights: a slow twinkle, chasing during a run
+      // the string lights on the garage: a slow twinkle, chasing during a run
       const rate = run ? 10 : 0.6;
       if (Math.floor(t * rate) !== Math.floor((t - d) * rate)) bulbs.forEach((b, i) => (b.material = (i + Math.floor(t * rate)) % (run ? 3 : 7) === 0 ? bulbDim : bulbOn));
       // the clouds drift across, fading out at one wall and back in at the other

@@ -4335,7 +4335,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
       case 'bin': {
         // the garage sale is built in rooms/underTen.ts; the pedestal stands in a big cardboard box on the driveway
-        sceneLight(0, 20.0, 0xfff4d6, 3.4);
+        sceneLight(0, GARAGE.ped[1] + 0.1, 0xfff4d6, 3.4);
         ped = B(GARAGE.ped[0], GARAGE.ped[1]);
         break;
       }
