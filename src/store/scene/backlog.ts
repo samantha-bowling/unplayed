@@ -17,6 +17,7 @@ import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibra
 import { envelopeBackTex, envelopeFrontTex, sheetFor, stampSheetTex, WORM_STAMP } from './mailroomArt';
 import { cakeSideTex, frostingDripsTex, PARTY_STRIPE_TILE, partyStripesTex, spongeTex } from './partyArt';
 import { beadStrandTex, entryWallTex, MOOD_BAND_Y, MOOD_PIT, MOOD_PIT_FLOOR, SEVENTIES, WALNUT_TILE, walnutSlatsTex } from './moodArt';
+import { FENCE_TILE, fenceTex, GARAGE, gardenFrontTex, SKY_TILE, skyTex, streetWallTex, STICKERS, YARD, YARD_HEX } from './garageArt';
 import type { RoomKit, RoomWalk, Slot } from './rooms/kit';
 import { buildLaundromat } from './rooms/laundromat';
 import { buildMailRoom } from './rooms/mailroom';
@@ -2118,7 +2119,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     mood: [1.5, 2.6], // a round-topped doorway hung with a beaded curtain (Sam picked A)
     big: [2.4, 2.7], // barn door on a rail
     friends: [1.6, 2.4], // a slice cut out of a layer cake (Sam)
-    bin: [2.7, 2.3], // single-car garage door
+    bin: [1.4, 2.4], // a picket gate under a rose arbor (Sam picked A)
   };
   /** Sam's models for the rooms, loaded once each and cloned (keyed by file and tint). */
   const roomProps = new Map<string, Promise<THREE.Group | null>>();
@@ -2150,7 +2151,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     big: { wall: 0x3e4a30, wains: 0x5a4428, floor: ['#6a5236', '#54412a'], floorKind: 'planks', ceil: 0x2a2620, light: 0xffb04a, frame: 0x9a7a4a, shelf: 0x8a6a3a, sign: ['#7a5a32', '#fff3d0'], back: { wall: 0x4a5a3a, floor: 0x5a4a38, ceil: 0x2a2620 }, fog: 0x24281c },
     // Sam: a kids' birthday party. Sky party stripes, a pink wainscot, a confetti terrazzo floor, a pink ceiling.
     friends: { wall: 0xbfe9ff, wains: 0xff7ac8, floor: ['#fff3d6', '#f3e6c4'], floorKind: 'confetti', ceil: 0xffe3f1, light: 0xfff4e6, frame: 0xff7ac8, shelf: 0xffffff, sign: ['#ff4fa3', '#fff7e6'], back: { wall: 0xffd9ec, floor: 0xfff3d6, ceil: 0xffe3f1 }, fog: 0xffd9ec },
-    bin: { wall: 0xc8c0ae, wains: 0x8a8478, floor: ['#8e8c86', '#84827c'], floorKind: 'planks', ceil: 0x6a6660, light: 0xfff0c8, frame: 0xeeeeee, shelf: 0xffffff, sign: ['#c01818', '#ffffff'], back: { wall: 0xd8d6c8, floor: 0x8c8a80, ceil: 0xe8e6dc, floorKind: 'check' }, fog: 0x8a8a80 },
+    // a garage sale on a sunny Saturday (Sam, 2026-12-09): sky over a wooden fence, lawn and a driveway, an open garage
+    bin: { wall: 0x8fd3ff, wains: 0xb98a52, floor: ['#5fb43f', '#6cc84a'], floorKind: 'planks', ceil: 0x8fd3ff, light: 0xfff4d6, frame: 0xf6f4ee, shelf: 0xffffff, sign: ['#d62828', '#ffffff'], back: { wall: 0x8fd3ff, floor: 0x5fb43f, ceil: 0x8fd3ff }, fog: 0xcfeaff },
   };
   const MOOD_LIGHT: Record<string, number> = {
     cozy: 0xffc98a,
@@ -2280,6 +2282,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     ['tried', 'free'],
     ['free', 'mood'],
     ['mood', 'big'],
+    ['friends', 'bin'],
+    ['bin', 'tried'],
   ];
   /**
    * One doorway's secret door, open or shut for both its faces. A doorway that folds across the Rotunda has its two
@@ -2354,6 +2358,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const stripes = def.id === 'friends' ? partyStripesTex() : null;
     // the mood room's walls are walnut slat panelling
     const walnut = def.id === 'mood' ? walnutSlatsTex() : null;
+    // the garage sale's walls are sky (a fence runs along their foot, built with the room)
+    const sky = def.id === 'bin' ? skyTex() : null;
     const wallPaint = (w: number, h: number) =>
       stampSheet
         ? L(0xffffff, { map: sheetFor(stampSheet, w, h) })
@@ -2361,7 +2367,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           ? L(0xffffff, { map: sheetFor(stripes, w, h, PARTY_STRIPE_TILE) })
           : walnut
             ? L(0xffffff, { map: sheetFor(walnut, w, h, WALNUT_TILE) })
-            : L(M.wall);
+            : sky
+              ? new THREE.MeshBasicMaterial({ map: sheetFor(sky, w, h, SKY_TILE) })
+              : L(M.wall);
     const glow = (hex: number) => new THREE.MeshBasicMaterial({ color: fc(hex, f * 0.5), fog: false });
     /**
      * One of Sam's models in place of a code-built stand-in: sized to w x h x d (or to height h,
@@ -2427,13 +2435,21 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
 
     // ---- floors, ceilings, the outer wall
     // (the party room lays its own floor, with a hole for the sunken ball pit)
-    if (def.id !== 'friends' && def.id !== 'mood') add(stacksFloorGeo, L(0xffffff, { map: floorTex(M) }), 0, 0, 0);
-    add(stacksCeilGeo, L(M.ceil), 0, WEDGE_H, 0);
+    // (the garage sale lays its own too: lawn and a driveway; and its ceiling is sky)
+    const ownFloor = def.id === 'friends' || def.id === 'mood' || def.id === 'bin';
+    const ceilM = sky ? new THREE.MeshBasicMaterial({ map: (() => {
+      const t = sky.clone();
+      t.repeat.set(1 / SKY_TILE[0], 1 / SKY_TILE[1]);
+      t.needsUpdate = true;
+      return t;
+    })() }) : L(M.ceil);
+    if (!ownFloor) add(stacksFloorGeo, L(0xffffff, { map: floorTex(M) }), 0, 0, 0);
+    add(stacksCeilGeo, ceilM, 0, WEDGE_H, 0);
     // one room front to back (Sam): the Stacks' floor and ceiling run all the way
-    if (def.id !== 'friends' && def.id !== 'mood') add(backFloorGeo, L(0xffffff, { map: floorTex(M) }), 0, 0, 0);
-    add(backCeilGeo, L(M.ceil), 0, WEDGE_H, 0);
+    if (!ownFloor) add(backFloorGeo, L(0xffffff, { map: floorTex(M) }), 0, 0, 0);
+    add(backCeilGeo, ceilM, 0, WEDGE_H, 0);
     const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
-    add(planeGeo(outW, WEDGE_H - WAINSCOT), L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, APOTHEM_OUT, Math.PI);
+    add(planeGeo(outW, WEDGE_H - WAINSCOT), sky ? wallPaint(outW, WEDGE_H - WAINSCOT) : L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, APOTHEM_OUT, Math.PI);
     add(planeGeo(outW, WAINSCOT), L(M.wains), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
 
     // ---- side walls: Stacks colours up to the partition, the room's beyond; a framed side door on the ring
@@ -2514,7 +2530,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           return new THREE.ShapeGeometry(sh, 24);
         };
         const swing = (pivot: THREE.Object3D, max: number) => secret.swing.push((k) => (pivot.rotation.y = -k * k * (3 - 2 * k) * max));
-        if (def.id === 'tried') {
+        if (def.id === 'tried' && WHY_ROOMS[next].id === 'free') {
           // one more of the room's own washers in the line of machines (Sam: use the existing asset so it
           // blends in), with a washer-dryer stack and a washer either side to close the gap. Its drum is full of
           // static; open its door and you shrink, crawl through the drum and out the other side.
@@ -2555,7 +2571,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           sock.rotation.z = 0.5;
           swing(pivot, 1.9);
           heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'A washer door', lines: [] }, act: () => openSecret(secret) });
-        } else if (def.id === 'free') {
+        } else if (def.id === 'free' && WHY_ROOMS[next].id === 'tried') {
           // a stretch of P.O. boxes like the back wall's, one big box at the bottom whose door is the way through
           const BW = 0.72;
           const BH = 0.62;
@@ -2583,6 +2599,191 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           letter.rotation.z = 0.15;
           swing(pivot, 1.75);
           heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'A big P.O. box', lines: [] }, act: () => openSecret(secret) });
+        } else if (def.id === 'bin') {
+          // the garage sale's lawn (Sam picked both, every door different): a doghouse against the fence to the party,
+          // and an outgrown plastic playhouse to the laundromat (across the Rotunda). Click it and the inside goes to
+          // static; shrink, crawl in, out the other side.
+          const toParty = WHY_ROOMS[next].id === 'friends';
+          const HW = toParty ? 0.2 : 0.22;
+          const HH = toParty ? 0.48 : 0.62;
+          const hole = new THREE.Path();
+          hole.moveTo(-HW, 0.02);
+          hole.lineTo(-HW, HH - HW);
+          hole.absarc(0, HH - HW, HW, Math.PI, 0, true);
+          hole.lineTo(HW, 0.02);
+          hole.lineTo(-HW, 0.02);
+          // the fence carries on across the doorway, sky above it
+          const fenceT = fenceTex();
+          add(holed(hole, GARAGE.fenceH), L(0xffffff, { map: sheetFor(fenceT, W, GARAGE.fenceH, FENCE_TILE) }), 0, 0, 0, 0, face);
+          add(planeGeo(W, H - GARAGE.fenceH), wallPaint(W, H - GARAGE.fenceH), 0, GARAGE.fenceH + (H - GARAGE.fenceH) / 2, 0, 0, face);
+          const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
+          // a house front: walls hw either side, wh tall, a gable up to peak, its door (dw either side, dh tall) cut in it
+          const house = (hw: number, wh: number, peak: number, dw: number, dh: number) => {
+            const sh = new THREE.Shape();
+            sh.moveTo(-hw, 0);
+            sh.lineTo(hw, 0);
+            sh.lineTo(hw, wh);
+            sh.lineTo(0, peak);
+            sh.lineTo(-hw, wh);
+            sh.closePath();
+            const dr = new THREE.Path();
+            dr.moveTo(-dw, 0.02);
+            dr.lineTo(-dw, dh - dw);
+            dr.absarc(0, dh - dw, dw, Math.PI, 0, true);
+            dr.lineTo(dw, 0.02);
+            dr.lineTo(-dw, 0.02);
+            sh.holes.push(dr);
+            return new THREE.ShapeGeometry(sh, 12);
+          };
+          // the crawl from its door to the hole in the fence: a short dark tunnel, static at the far end
+          const tunnel = (d: number) => {
+            add(new THREE.BoxGeometry(HW * 2 + 0.02, HH + 0.02, d), L(0x2a241c, { side: THREE.BackSide }), 0, HH / 2 + 0.01, d / 2, 0, face);
+            add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
+          };
+          if (toParty) {
+            const D = 0.9;
+            const wood = L(0xa06a3a, { side: THREE.DoubleSide });
+            add(house(0.5, 0.62, 1.0, 0.2, 0.48), wood, 0, 0, D, 0, face);
+            [-1, 1].forEach((sd) => box(0.03, 0.62, D, L(0xa06a3a), sd * 0.5, 0.31, D / 2, 0, face));
+            // the red roof: two slopes meeting at the ridge
+            const slope = Math.hypot(0.5, 0.38) + 0.08;
+            [-1, 1].forEach((sd) => {
+              const r = box(slope, 0.04, D + 0.14, L(0xd62828), sd * 0.25, 0.81, D / 2, 0, face);
+              r.rotation.z = -sd * Math.atan2(0.38, 0.5);
+            });
+            box(0.06, 0.06, D + 0.16, L(0xa81c1c), 0, 1.0, D / 2, 0, face);
+            tunnel(D);
+            // the water bowl out front, nobody's name on it
+            add(new THREE.CylinderGeometry(0.12, 0.1, 0.07, 14), L(0x1f6fd1), 0.36, 0.035, D + 0.3, 0, face);
+            add(new THREE.CylinderGeometry(0.1, 0.1, 0.01, 14), new THREE.MeshLambertMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.8 }), 0.36, 0.065, D + 0.3, 0, face);
+            // a canvas flap over the door, hinged at the top: it lifts when it opens
+            const flap = new THREE.Group();
+            flap.position.set(0, 0.48, D + 0.02);
+            face.add(flap);
+            box(0.42, 0.46, 0.012, L(0x8a6a4a), 0, -0.23, 0, 0, flap);
+            secret.swing.push((k) => (flap.rotation.x = -k * k * (3 - 2 * k) * 1.35));
+            const [cx, cz] = onFace(0, D / 2);
+            block(cx, cz, 0.52, D / 2, ry, true);
+            heroToys.push({ obj: flap, hit: { kind: 'note', label: 'The doghouse', lines: [] }, act: () => openSecret(secret) });
+            heroToys.push({ obj: face, hit: { kind: 'note', label: 'The doghouse', lines: [] }, act: () => openSecret(secret) });
+          } else {
+            const D = 1.1;
+            const walls = L(0xfff3b0, { side: THREE.DoubleSide });
+            add(house(0.72, 1.2, 1.7, 0.22, 0.62), walls, 0, 0, D, 0, face);
+            [-1, 1].forEach((sd) => {
+              box(0.04, 1.2, D, L(0xfff3b0), sd * 0.72, 0.6, D / 2, 0, face);
+              // a side window with sky-blue shutters
+              box(0.05, 0.3, 0.3, L(0x9fdcff), sd * 0.73, 0.82, D / 2, 0, face);
+              [-1, 1].forEach((k) => box(0.06, 0.32, 0.1, L(0x7cc6f0), sd * 0.74, 0.82, D / 2 + k * 0.21, 0, face));
+            });
+            const slope = Math.hypot(0.72, 0.5) + 0.1;
+            [-1, 1].forEach((sd) => {
+              const r = box(slope, 0.06, D + 0.18, L(0xff5fa2), sd * 0.36, 1.47, D / 2, 0, face);
+              r.rotation.z = -sd * Math.atan2(0.5, 0.72);
+            });
+            // the front: a round window up in the gable, a flower box, a bit sun-faded
+            add(new THREE.CircleGeometry(0.11, 16), L(0x9fdcff), 0, 1.36, D + 0.01, 0, face);
+            box(0.34, 0.08, 0.1, L(0x6cbf4a), 0.44, 0.62, D + 0.05, 0, face);
+            [0.36, 0.44, 0.52].forEach((x, k) => add(new THREE.IcosahedronGeometry(0.04, 0), L([0xff5fa2, 0xffd60a, 0xd62828][k]), x, 0.7, D + 0.06, 0, face));
+            tunnel(D);
+            // its little front door, hinged on the left
+            const pivot = new THREE.Group();
+            pivot.position.set(-0.22, 0.02, D + 0.02);
+            face.add(pivot);
+            const dshape = new THREE.Shape();
+            dshape.moveTo(0, 0);
+            dshape.lineTo(0.44, 0);
+            dshape.lineTo(0.44, 0.38);
+            dshape.absarc(0.22, 0.38, 0.22, 0, Math.PI, false);
+            dshape.closePath();
+            add(new THREE.ShapeGeometry(dshape, 10), L(0x1f6fd1, { side: THREE.DoubleSide }), 0, 0, 0, 0, pivot);
+            add(new THREE.SphereGeometry(0.02, 6, 4), L(0xffd60a), 0.38, 0.26, 0.02, 0, pivot);
+            swing(pivot, 1.7);
+            const [cx, cz] = onFace(0, D / 2);
+            block(cx, cz, 0.74, D / 2, ry, true);
+            heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'The playhouse', lines: [] }, act: () => openSecret(secret) });
+            heroToys.push({ obj: face, hit: { kind: 'note', label: 'The playhouse', lines: [] }, act: () => openSecret(secret) });
+          }
+        } else if (def.id === 'free' || def.id === 'tried' || (def.id === 'friends' && WHY_ROOMS[next].id === 'bin')) {
+          // Sam: every door different. The mail room's other way (to the 70s room) is a parcel drop chute; the
+          // laundromat's other way (to the garage sale, across the Rotunda) its lost-and-found bin; the party's way
+          // to the garage sale a little inflatable turret like the castle's, with a zip flap at the back of the room.
+          const kind = def.id === 'free' ? 'chute' : def.id === 'tried' ? 'lost' : 'turret';
+          const HW = 0.21;
+          const HH = 0.56;
+          const hole = new THREE.Path();
+          hole.moveTo(-HW, 0.02);
+          hole.lineTo(-HW, HH - HW);
+          hole.absarc(0, HH - HW, HW, Math.PI, 0, true);
+          hole.lineTo(HW, 0.02);
+          hole.lineTo(-HW, 0.02);
+          // the room's own wall across the doorway: wainscot to waist height, its paint above
+          add(holed(hole, WAINSCOT), L(M.wains), 0, 0, 0, 0, face);
+          add(planeGeo(W, H - WAINSCOT), wallPaint(W, H - WAINSCOT), 0, WAINSCOT + (H - WAINSCOT) / 2, 0, 0, face);
+          const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
+          const D = kind === 'turret' ? 0.9 : 0.7;
+          // the crawl from its hatch to the hole in the wall, static at the far end
+          add(new THREE.BoxGeometry(HW * 2 + 0.02, HH + 0.02, D), L(0x2a241c, { side: THREE.BackSide }), 0, HH / 2 + 0.01, D / 2, 0, face);
+          add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
+          // the thing itself: a body round the tunnel, open at the front where the hatch is
+          const body = (w: number, h: number, mat: THREE.Material) => {
+            [-1, 1].forEach((sd) => box((w - HW * 2) / 2, h, D, mat, sd * (HW + (w - HW * 2) / 4), h / 2, D / 2, 0, face));
+            box(HW * 2, h - HH, D, mat, 0, HH + (h - HH) / 2, D / 2, 0, face);
+          };
+          const pivot = new THREE.Group();
+          face.add(pivot);
+          let label = '';
+          if (kind === 'chute') {
+            // a big navy parcel drop: a hopper on top with its pull-down handle, the service hatch at the bottom
+            const navy = L(0x1f3f8a);
+            body(0.9, 1.25, navy);
+            add(new THREE.CylinderGeometry(0.45, 0.45, D, 18, 1, false, -Math.PI / 2, Math.PI), navy, 0, 1.25, D / 2, 0, face).rotation.x = Math.PI / 2;
+            const hopper = box(0.6, 0.08, 0.3, L(0x163066), 0, 1.4, D + 0.02, 0, face);
+            hopper.rotation.x = -0.5;
+            box(0.42, 0.04, 0.05, L(0xd8b050), 0, 1.48, D + 0.1, 0, face);
+            [-0.4, 0.4].forEach((x) => box(0.06, 0.08, D + 0.04, L(0x163066), x, 0.04, D / 2, 0, face));
+            // a parcel stuck in the hopper (the tell)
+            const parcel = box(0.24, 0.16, 0.18, L(0xffc0dc), 0.06, 1.52, D - 0.06, 0, face);
+            parcel.rotation.set(-0.5, 0.2, 0);
+            pivot.position.set(-HW - 0.02, 0.03, D + 0.01);
+            box(HW * 2 + 0.04, HH + 0.02, 0.03, L(0x2a4fa8), HW + 0.02, HH / 2, 0, 0, pivot);
+            box(0.1, 0.03, 0.03, L(0xd8b050), HW * 2 - 0.04, HH / 2, 0.025, 0, pivot);
+            label = 'The parcel drop';
+          } else if (kind === 'lost') {
+            // a lost-and-found bin: a deep plastic bin on castors, odd socks and a mitten over its rim
+            const blue = L(0x3a8ad8);
+            body(0.9, 0.78, blue);
+            box(0.94, 0.05, D + 0.04, L(0x2a6ab0), 0, 0.8, D / 2, 0, face);
+            [-0.38, 0.38].forEach((x) => [0.12, D - 0.12].forEach((z) => add(new THREE.SphereGeometry(0.04, 6, 4), L(0x2a2a2e), x, 0.03, z, 0, face)));
+            [0xe89ab8, 0xffd27a, 0x7ed957, 0xffffff, 0xff6a5a].forEach((hex, k) => {
+              const sock = box(0.07, 0.2, 0.03, L(hex), -0.34 + k * 0.17, 0.84, 0.14 + (k % 2) * 0.32, 0, face);
+              sock.rotation.set(0.3 * (k % 2 ? 1 : -1), 0, 0.6 - k * 0.3);
+            });
+            pivot.position.set(-HW - 0.02, 0.03, D + 0.01);
+            box(HW * 2 + 0.04, HH + 0.02, 0.03, L(0x2a6ab0), HW + 0.02, HH / 2, 0, 0, pivot);
+            label = 'The lost and found';
+          } else {
+            // a little inflatable turret, the castle's colours, its flap zipped up at the bottom
+            const pink = L(0xff4fa3);
+            const yellow = L(0xffd23f);
+            body(1.3, 1.3, pink);
+            box(1.34, 0.24, D + 0.04, L(0x4fc3ff), 0, 0.12, D / 2, 0, face);
+            [-0.6, 0.6].forEach((x) => {
+              add(new THREE.CylinderGeometry(0.2, 0.2, 1.7, 12), yellow, x, 0.85, D, 0, face);
+              add(new THREE.ConeGeometry(0.24, 0.4, 12), L(0x7ed957), x, 1.9, D, 0, face);
+            });
+            [-0.3, 0, 0.3].forEach((x, k) => box(0.18, 0.18, D, k === 1 ? yellow : pink, x, 1.39, D / 2, 0, face));
+            // the flap: rolls up from the bottom (it's hinged at its top)
+            pivot.position.set(0, HH + 0.02, D + 0.02);
+            box(HW * 2 + 0.06, HH, 0.03, L(0xff7ac8), 0, -HH / 2, 0, 0, pivot);
+            box(0.02, HH - 0.04, 0.035, L(0xf4f4f4), HW, -HH / 2, 0.005, 0, pivot);
+            label = 'The bouncy turret';
+          }
+          if (kind === 'turret') secret.swing.push((k) => (pivot.rotation.x = -k * k * (3 - 2 * k) * 1.5));
+          else swing(pivot, 1.7);
+          const [cx, cz] = onFace(0, D / 2);
+          block(cx, cz, kind === 'turret' ? 0.67 : 0.47, D / 2, ry, true);
+          heroToys.push({ obj: face, hit: { kind: 'note', label, lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'mood' && WHY_ROOMS[next].id !== 'free') {
           // the other way (across the Rotunda): an orange enamel cone fireplace on the lava-lamp wall, static where
           // the fire should be. Open its fire screen and crawl into the hearth.
@@ -3037,7 +3238,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       [4.2, 20.6],
     ].forEach(([x, z]) => {
       // the mood room hangs its own (globes, a chandelier, an arc lamp)
-      if (def.id === 'mood') return;
+      if (def.id === 'mood' || def.id === 'bin') return;
       if (def.id === 'tried') box(1.2, 0.06, 0.22, glow(0xf0fff4), x, WEDGE_H - 0.04, z, Math.atan2(x, z));
       else if (def.id === 'big') {
         box(0.18, 0.26, 0.18, glow(0xffd27a), x, WEDGE_H - 1.1, z);
@@ -3090,7 +3291,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const shopM = L(def.id === 'free' ? M.wall : shopHex);
     // the front wall stays the room's plain paint (the mail room's stamps are on the side walls only, Sam)
     // the party room's front is a cake: where it's cut (the door's sides and head) it's sponge
-    const cutM = def.id === 'friends' ? L(0xffe7b0) : def.id === 'mood' ? L(0x3a2214) : wallM;
+    const cutM = def.id === 'friends' ? L(0xffe7b0) : def.id === 'mood' ? L(0x3a2214) : def.id === 'bin' ? L(YARD_HEX.white) : wallM;
     const partFace = [cutM, cutM, cutM, cutM, wallM, shopM];
     [-1, 1].forEach((sd) => {
       box(sideW, WEDGE_H, 0.24, partFace, sd * (OPEN_W / 2 + sideW / 2), WEDGE_H / 2, SHOP_Z);
@@ -3145,6 +3346,75 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const outer = walnutSlatsTex();
       outer.repeat.set(1 / WALNUT_TILE[0], 1 / WALNUT_TILE[1]);
       add(faceGeo, L(0xffffff, { map: outer }), 0, 0, SHOP_Z - 0.125, Math.PI);
+    }
+    if (def.id === 'bin') {
+      // the garage sale's front (Sam picked A): a white picket fence with a gate under a rose arbor. Rotunda side:
+      // sky over a hedge. Room side: the street, the houses across the road, a telephone pole with a flyer.
+      const face = new THREE.Shape();
+      face.moveTo(-wHalf, 0);
+      face.lineTo(-OPEN_W / 2, 0);
+      face.lineTo(-OPEN_W / 2, OPEN_H);
+      face.lineTo(OPEN_W / 2, OPEN_H);
+      face.lineTo(OPEN_W / 2, 0);
+      face.lineTo(wHalf, 0);
+      face.lineTo(wHalf, WEDGE_H);
+      face.lineTo(-wHalf, WEDGE_H);
+      face.closePath();
+      const faceGeo = new THREE.ShapeGeometry(face, 1);
+      const inner = streetWallTex(2 * wHalf, WEDGE_H, OPEN_W, OPEN_H);
+      inner.repeat.set(1 / (2 * wHalf), 1 / WEDGE_H);
+      inner.offset.set(0.5, 0);
+      add(faceGeo, new THREE.MeshBasicMaterial({ map: inner, transparent: true, alphaTest: 0.5 }), 0, 0, SHOP_Z + 0.125, 0);
+      const outer = gardenFrontTex(2 * wHalf, WEDGE_H);
+      outer.repeat.set(1 / (2 * wHalf), 1 / WEDGE_H);
+      outer.offset.set(0.5, 0);
+      add(faceGeo, new THREE.MeshBasicMaterial({ map: outer }), 0, 0, SHOP_Z - 0.125, Math.PI);
+      // real pickets along both faces, either side of the gate, and their rails
+      const white = L(YARD_HEX.white);
+      const pickets = new THREE.InstancedMesh(boxGeo(0.09, 1.0, 0.03), white, 160);
+      const caps = new THREE.InstancedMesh(boxGeo(0.064, 0.064, 0.03), white, 160);
+      let n = 0;
+      const o = new THREE.Object3D();
+      [-1, 1].forEach((zs) =>
+        [-1, 1].forEach((sd) => {
+          const x0 = OPEN_W / 2 + 0.22;
+          for (let x = x0; x < wHalf - 0.05 && n < 160; x += 0.17) {
+            o.position.set(sd * x, 0.5, SHOP_Z + zs * 0.17);
+            o.rotation.set(0, 0, 0);
+            o.updateMatrix();
+            pickets.setMatrixAt(n, o.matrix);
+            o.position.y = 1.0;
+            o.rotation.z = Math.PI / 4;
+            o.updateMatrix();
+            caps.setMatrixAt(n, o.matrix);
+            n++;
+          }
+          [0.3, 0.8].forEach((y) => box(wHalf - OPEN_W / 2 - 0.2, 0.06, 0.03, white, sd * (OPEN_W / 2 + 0.2 + (wHalf - OPEN_W / 2 - 0.2) / 2), y, SHOP_Z + zs * 0.14));
+        }),
+      );
+      pickets.count = caps.count = n;
+      room.add(pickets, caps);
+      // the arbor over the gate: four posts, a beam each side, rafters across, climbing roses
+      const ax = OPEN_W / 2 + 0.08;
+      [-1, 1].forEach((sd) =>
+        [-1, 1].forEach((zs) => {
+          box(0.1, OPEN_H + 0.1, 0.1, white, sd * ax, (OPEN_H + 0.1) / 2, SHOP_Z + zs * 0.32);
+          box(0.03, OPEN_H - 0.2, 0.42, white, sd * ax, OPEN_H / 2, SHOP_Z + zs * 0.18);
+        }),
+      );
+      [-1, 1].forEach((zs) => box(OPEN_W + 0.5, 0.1, 0.08, white, 0, OPEN_H + 0.12, SHOP_Z + zs * 0.32));
+      for (let k = 0; k < 7; k++) box(0.05, 0.08, 0.86, white, -OPEN_W / 2 - 0.1 + (k * (OPEN_W + 0.2)) / 6, OPEN_H + 0.2, SHOP_Z);
+      const leaf = L(0x3f8f2f);
+      const rose = [L(0xff5fa2), L(0xd62828), L(0xffb3d1)];
+      for (let k = 0; k < 26; k++) {
+        const sd = k % 2 ? 1 : -1;
+        const zs = k % 4 < 2 ? 1 : -1;
+        const up = (k * 0.37) % 1;
+        const y = up < 0.7 ? 0.3 + up * 3.0 : OPEN_H + 0.2;
+        const x = up < 0.7 ? sd * ax : sd * ((up - 0.7) / 0.3) * ax;
+        add(new THREE.IcosahedronGeometry(0.09, 0), leaf, x + ((k * 13) % 7) * 0.01, y, SHOP_Z + zs * (0.38 + ((k * 7) % 5) * 0.01));
+        if (k % 3 === 0) add(new THREE.IcosahedronGeometry(0.05, 0), rose[k % 3], x + 0.04, y + 0.05, SHOP_Z + zs * 0.45);
+      }
     }
     // ---- the arch over the room's door, seen from the Rotunda through the grand doorway: each room fills it with
     // its own art (Sam picked B): the laundromat a giant porthole full of suds, the mail room a giant stamp; the
@@ -3338,6 +3608,38 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           g.lineTo(lx + H * 0.2, bot);
           g.lineTo(lx - H * 0.2, bot);
           g.fill();
+        } else if (def.id === 'bin') {
+          // a hand-lettered SALE sign slapped with dot stickers, on sky (Sam picked the gate; this is its arch)
+          px(g, YARD.sky, 0, 0, cw, ch);
+          g.fillStyle = '#ffffff';
+          archPath(g, 0.12);
+          g.fill();
+          g.strokeStyle = YARD.ink;
+          g.lineWidth = 4;
+          archPath(g, 0.12);
+          g.stroke();
+          g.save();
+          g.translate(cw / 2, cy(yb + (yt - yb) * 0.42));
+          g.rotate(-0.05);
+          g.fillStyle = YARD.red;
+          g.font = `bold ${Math.round(ch * 0.42)}px "Comic Sans MS", "Marker Felt", sans-serif`;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText('SALE', 0, 0);
+          g.restore();
+          [
+            [0.2, 0.25, STICKERS[0]],
+            [0.78, 0.55, STICKERS[2]],
+            [0.66, 0.2, STICKERS[3]],
+          ].forEach(([u, v, c]) => {
+            g.fillStyle = c as string;
+            g.beginPath();
+            g.arc(cw * (u as number), cy(yb + (yt - yb) * (v as number)), ch * 0.09, 0, Math.PI * 2);
+            g.fill();
+            g.strokeStyle = YARD.ink;
+            g.lineWidth = 2;
+            g.stroke();
+          });
         } else {
           // the rooms still to come: their colours, a gold rule round the arch, their banner's emblem
           const emblem: Record<string, string> = { mood: '☾', big: '★', friends: '♥', bin: '%' };
@@ -3573,26 +3875,40 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           sfx.rumble();
           window.setTimeout(() => sfx.knock(), 1100);
         };
+      } else if (def.id === 'bin') {
+        // a white picket gate (Sam picked A): it swings in as you come up, and the latch clicks shut behind you
+        right = null;
+        const lw = W2 * 2 - 0.04;
+        const white = L(YARD_HEX.white);
+        const n = Math.round(lw / 0.15);
+        for (let i = 0; i < n; i++) {
+          const x = 0.06 + (i * (lw - 0.12)) / (n - 1);
+          gBox(0.09, 1.05, 0.03, white, x, 0.6, 0, left);
+          gAdd(boxGeo(0.064, 0.064, 0.03), white, x, 1.12, 0, left).rotation.z = Math.PI / 4;
+        }
+        [0.32, 0.92].forEach((y) => gBox(lw, 0.07, 0.04, white, lw / 2, y, -0.03, left));
+        const brace = gBox(0.06, Math.hypot(lw, 0.6), 0.04, white, lw / 2, 0.62, -0.03, left);
+        brace.rotation.z = Math.atan2(lw, 0.6);
+        gBox(0.04, 0.12, 0.06, L(0x3a3530), lw - 0.05, 0.92, 0.03, left);
+        sound = () => {
+          sfx.tick(0.7);
+          window.setTimeout(() => sfx.knock(), 380);
+        };
       } else {
-        // a roller shutter (mail room) or a roll-up garage door (garage sale): rolls up into its coil
-        const garage = def.id === 'bin';
-        if (garage) word(['YARD SALE'], '#f5e6c8', '#c0392b', 1.3, 0.34, 30).rotation.z = -0.06;
-        else word(['CLAIMS  -  WINDOW 3'], '#2a4a5a', '#eef4f8', 1.9, 0.28, 20);
-        const coil = gAdd(new THREE.CylinderGeometry(0.15, 0.15, W2 * 2, 12), L(garage ? 0xd8d0bc : 0x9aa0a4), 0, SP - 0.12, -0.16);
+        // a roller shutter: rolls up into its coil
+        word(['CLAIMS  -  WINDOW 3'], '#2a4a5a', '#eef4f8', 1.9, 0.28, 20);
+        const coil = gAdd(new THREE.CylinderGeometry(0.15, 0.15, W2 * 2, 12), L(0x9aa0a4), 0, SP - 0.12, -0.16);
         coil.rotation.z = Math.PI / 2;
         right = null;
         const roll = new THREE.Group();
         roll.position.y = SP - 0.12;
         group.add(roll);
-        const step = garage ? 0.5 : 0.11;
-        for (let y = 0; y < SP - 0.1; y += step) {
-          gBox(W2 * 2 - 0.02, step - 0.015, 0.05, L(garage ? 0xe8e2d0 : 0xb4b2a9), 0, -y - step / 2, -0.04, roll);
-          if (garage) gBox(W2 * 2 - 0.1, 0.02, 0.06, L(0xb4b2a9), 0, -y - step + 0.01, -0.04, roll);
-        }
+        const step = 0.11;
+        for (let y = 0; y < SP - 0.1; y += step) gBox(W2 * 2 - 0.02, step - 0.015, 0.05, L(0xb4b2a9), 0, -y - step / 2, -0.04, roll);
         gBox(0.4, 0.05, 0.08, L(0x5f5e5a), 0, -(SP - 0.2), -0.07, roll);
         left = roll;
         apply = (e) => roll.scale.set(1, Math.max(0.04, 1 - e * 0.96), 1);
-        sound = () => (garage ? sfx.garage() : sfx.shutter());
+        sound = () => sfx.shutter();
       }
       if (!apply) {
         // swing doors open into the room
@@ -3655,20 +3971,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         break;
       }
       case 'bin': {
-        [B(-2.6, 22.2), B(2.6, 22.2), B(-1.3, 25.1), B(1.6, 25.3)].forEach(([x, z], k) => {
-          box(1.6, 0.8, 1.0, L(0xb0b6bc, { wireframe: true }), x, 0.4, z);
-          box(1.6, 0.02, 1.0, L(0x777777), x, 0.05, z);
-          block(x, z, 0.82, 0.52);
-          items.slice(k * 12, k * 12 + 12).forEach((it, i) => {
-            const m = gameBox(it, x + (rnd() - 0.5) * 1.3, 0.45 + rnd() * 0.25, z + (rnd() - 0.5) * 0.7, rnd() * 3);
-            m.rotation.z = (rnd() - 0.5) * 1.2;
-            void i;
-          });
-        });
-        wallSign(['EVERYTHING UNDER $10'], '#ffe14d', '#c01818', 3.2, 0.6, 3.6);
-        box(3, 0.06, 0.3, glow(0xf0fff4), 0, WEDGE_H - 0.04, 23.5);
-        sceneLight(0, 23.5, 0xf0fff4, 3.2);
-        ped = B(0, 23.6);
+        // the garage sale is built in rooms/underTen.ts; the pedestal stands in a big cardboard box on the driveway
+        sceneLight(0, 20.0, 0xfff4d6, 3.4);
+        ped = B(GARAGE.ped[0], GARAGE.ped[1]);
         break;
       }
       case 'free': {
@@ -3817,7 +4122,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         heroBox.visible = false;
         badge.visible = false;
         // the empty pedestal starts the machine too, so nobody is stuck wondering
-        const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Post a letter', friends: 'Pull the piñata rope', mood: 'Press RETURN' };
+        const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Post a letter', friends: 'Pull the piñata rope', mood: 'Press RETURN', bin: 'Spin the wheel' };
         const pedToy: (typeof heroToys)[number] = { obj: standGroup, hit: { kind: 'note', label: startLabel[def.id] ?? 'Start it', lines: [] }, act: () => pedGate.start?.() };
         let popT = -1;
         // Sam's big green button, full size on the floor beside the pedestal (Sam: not on the pedestal): press it
