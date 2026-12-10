@@ -42,7 +42,7 @@ const ON_TRAIL = 60;
  * a marshmallow; lie in the hammock. The way in (a tent flap) and the side doors (an outhouse, a hollow stump) are
  * in backlog.ts.
  *
- * Sam's models (adventure-*.glb, 2026-12-09): the mountain (one relief on the back wall), campfire, tents, evergreens, lamp posts, picnic table,
+ * Sam's models (adventure-*.glb, 2026-12-09): the mountain (one relief on the back wall), campfire, tents, pines (from her tree collection), dead evergreens, lamp posts, picnic table,
  * log and hiking gear, each over a code stand-in. Her outhouse and hollow stump are the side doors (backlog.ts).
  */
 export function buildBigWeekend(kit: RoomKit) {
@@ -316,25 +316,34 @@ export function buildBigWeekend(kit: RoomKit) {
   room.add(flies);
   const flySeeds = Array.from({ length: 24 }, (_, k) => ({ x: (rnd() - 0.5) * 10, y: 0.6 + rnd() * 1.6, z: 15 + rnd() * 7, p: rnd() * 6, s: 0.4 + rnd() * 0.5, k }));
 
-  // ---- Sam's evergreens along the walls (clear of the side doors); two on the right hold the hammock. Her model's
-  // needles only (no texture), so it's given its green here; stacked cones stand in till it loads
+  // ---- Sam's pines (cut from her tree collection, adventure-treecollection: twelve kinds, adventure-pine0..11) along
+  // the walls, clear of the side doors; two on the right hold the hammock; small ones at the mountain's foot; a couple
+  // of her dead evergreens among them. Stacked cones stand in till they load
   const pineM = [L(C.pine), L(C.pineLight), L(0x26452a)];
-  const PINE_HEX = [0x3a6a40, 0x335e3a, 0x2f5a3a];
-  const evergreen = (m: THREE.Object3D) =>
+  const PINES = 12;
+  const night = (glow: number) => (m: THREE.Object3D) =>
     m.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (mesh.isMesh && !mesh.geometry.attributes.normal) mesh.geometry.computeVertexNormals();
+      if (!mesh.isMesh) return;
+      const mat = (mesh.material as THREE.MeshLambertMaterial).clone();
+      mat.emissive?.setHex(glow);
+      mesh.material = mat;
     });
-  const pine = (x: number, z: number, h: number, k: number) => {
+  const pine = (x: number, z: number, h: number, k: number, kind = k % PINES) => {
     const g = group(x, 0, z, rnd() * 3);
     const stand = [box(0.16, h * 0.35, 0.16, woodDark, 0, h * 0.17, 0, 0, g)];
     [0.25, 0.5, 0.72].forEach((t, i) => {
       const r = (1 - t) * h * 0.38 + 0.25;
       stand.push(add(new THREE.ConeGeometry(r, h * 0.42, 7), pineM[(i + k) % 3], 0, h * t + h * 0.1, 0, 0, g));
     });
-    dress('adventure-evergreen', g, [h * 0.6, h, h * 0.6], [0, 0, 0], 0, stand, { uniform: true, tint: PINE_HEX[k % 3], onModel: evergreen });
+    dress(`adventure-pine${kind}`, g, [h, h, h], [0, 0, 0], 0, stand, { uniform: true, tint: 0xffffff, onModel: night(0x0c1a10) });
     block(x, z, 0.3, 0.3);
     return g;
+  };
+  const deadTree = (x: number, z: number, h: number) => {
+    const g = group(x, 0, z, rnd() * 3);
+    dress('adventure-deadevergreen', g, [h, h, h], [0, 0, 0], 0, [box(0.14, h, 0.14, woodDark, 0, h / 2, 0, 0, g)], { uniform: true, tint: 0xffffff, onModel: night(0x141008) });
+    block(x, z, 0.2, 0.2);
   };
   // in clumps, not rows (Sam, 2026-12-09: more organic): a few by each wall, clear of the side doors and
   // the hammock (whose two pines are placed by hand)
@@ -345,6 +354,7 @@ export function buildBigWeekend(kit: RoomKit) {
       [
         [-1, 17.7, 2],
         [-1, 21.2, 2],
+        [-1, 24.4, 2],
         [1, 23.3, 2],
       ] as Array<[number, number, number]>
     ).forEach(([sd, zc, n]) => {
@@ -357,8 +367,20 @@ export function buildBigWeekend(kit: RoomKit) {
   }
   const HAM_A = new THREE.Vector3(6.3, 1.0, 18.3);
   const HAM_B = new THREE.Vector3(7.2, 1.0, 20.9);
-  pine(HAM_A.x, HAM_A.z, 4.0, 1);
-  pine(HAM_B.x, HAM_B.z, 4.3, 2);
+  pine(HAM_A.x, HAM_A.z, 4.0, 1, 4);
+  pine(HAM_B.x, HAM_B.z, 4.3, 2, 9);
+  // small ones at the mountain's foot, and two dead evergreens
+  (
+    [
+      [-7.6, 25.7, 1.6, 2],
+      [-5.9, 26.0, 2.1, 6],
+      [-4.9, 25.5, 1.3, 11],
+      [5.4, 25.8, 1.8, 0],
+      [7.3, 25.4, 2.3, 8],
+    ] as Array<[number, number, number, number]>
+  ).forEach(([x, z, h, kind], i) => pine(x, z, h, 20 + i, kind));
+  deadTree(-(halfAt(19.6) - 0.9), 19.6, 4.3);
+  deadTree(9.0, 24.3, 3.8);
 
   // ---- tents, a picnic table with a lantern, lantern posts round the camp
   (
