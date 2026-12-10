@@ -252,6 +252,98 @@ export function createBackroom(deps: BackroomDeps) {
    */
   let beat: BobBeat | null = null;
   let beatI = 0;
+  /** The leg he's walking now: the turns round whatever's in the way, then the loop's next corner. */
+  let leg: Array<[number, number]> = [];
+  let legFor = -1;
+  /**
+   * His way from one corner of his loop to the next: straight if nothing's in the way; otherwise round it (Sam's
+   * layouts can put a table on his loop). A grid search over the floor between the two, a cell every 20 cm, each
+   * cell asked of the Backlog's own collision as he reaches it; then pulled taut.
+   */
+  const beatRoute = (from: [number, number], to: [number, number]): Array<[number, number]> => {
+    if (!stage) return [to];
+    const R = 0.18;
+    const st = stage;
+    const clear = (x: number, z: number) => !st.blocked(x, z, R);
+    const sees = (a: [number, number], b: [number, number]) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1));
+      for (let k = 1; k <= n; k++) if (!clear(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n)) return false;
+      return true;
+    };
+    if (sees(from, to)) return [to];
+    const C = 0.2;
+    const x0 = Math.min(from[0], to[0]) - 5;
+    const z0 = Math.min(from[1], to[1]) - 5;
+    const W = Math.ceil((Math.max(from[0], to[0]) + 5 - x0) / C);
+    const H = Math.ceil((Math.max(from[1], to[1]) + 5 - z0) / C);
+    const at = (k: number): [number, number] => [x0 + ((k % W) + 0.5) * C, z0 + (Math.floor(k / W) + 0.5) * C];
+    const known = new Int8Array(W * H); // 0 unknown, 1 free, -1 blocked
+    const free = (k: number) => (known[k] ||= clear(...at(k)) ? 1 : -1) > 0;
+    const cellOf = ([x, z]: [number, number]) => Math.min(H - 1, Math.max(0, Math.floor((z - z0) / C))) * W + Math.min(W - 1, Math.max(0, Math.floor((x - x0) / C)));
+    // the goal: its corner, or the nearest free spot to it (something may be standing on it now)
+    let goal = cellOf(to);
+    for (let r = 0; r < 12 && !free(goal); r++) {
+      const gi = goal % W;
+      const gj = Math.floor(goal / W);
+      let found = -1;
+      for (let dj = -r; dj <= r && found < 0; dj++)
+        for (let di = -r; di <= r && found < 0; di++) {
+          const i = gi + di;
+          const j = gj + dj;
+          if (i >= 0 && j >= 0 && i < W && j < H && free(j * W + i)) found = j * W + i;
+        }
+      if (found >= 0) goal = found;
+    }
+    const start = cellOf(from);
+    const cost = new Float32Array(W * H).fill(Infinity);
+    const came = new Int32Array(W * H).fill(-1);
+    const open: number[] = [start];
+    cost[start] = 0;
+    const h = (k: number) => Math.hypot((k % W) - (goal % W), Math.floor(k / W) - Math.floor(goal / W));
+    let found = false;
+    for (let guard = 0; open.length && guard < 20000; guard++) {
+      let bi = 0;
+      for (let i = 1; i < open.length; i++) if (cost[open[i]] + h(open[i]) < cost[open[bi]] + h(open[bi])) bi = i;
+      const k = open.splice(bi, 1)[0];
+      if (k === goal) {
+        found = true;
+        break;
+      }
+      const i = k % W;
+      const j = Math.floor(k / W);
+      for (let dj = -1; dj <= 1; dj++)
+        for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue;
+          const ni = i + di;
+          const nj = j + dj;
+          if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+          const n = nj * W + ni;
+          if (!free(n)) continue;
+          const c = cost[k] + (di && dj ? 1.414 : 1);
+          if (c < cost[n]) {
+            if (cost[n] === Infinity) open.push(n);
+            cost[n] = c;
+            came[n] = k;
+          }
+        }
+    }
+    if (!found) return [to]; // boxed in: walk it as before
+    const cells: Array<[number, number]> = [];
+    for (let k = goal; k >= 0 && k !== start; k = came[k]) cells.unshift(at(k));
+    if (cells.length && goal === cellOf(to) && clear(...to)) cells[cells.length - 1] = to;
+    // pulled taut: from each point, as far along as he can see
+    const out: Array<[number, number]> = [];
+    let a: [number, number] = from;
+    let i = 0;
+    while (i < cells.length) {
+      let j = cells.length - 1;
+      while (j > i && !sees(a, cells[j])) j--;
+      out.push(cells[j]);
+      a = cells[j];
+      i = j + 1;
+    }
+    return out.length ? out : [to];
+  };
   let beatWait = 0;
   let beatLastRun = -1;
   let beatCheered = false;
@@ -305,6 +397,7 @@ export function createBackroom(deps: BackroomDeps) {
       beat = roomBeat;
       bob.holder.add(beat.prop);
       beatI = (i + 1) % roomBeat.path.length;
+      leg = [];
       beatWait = 0.5;
       beatLastRun = -1;
       bobRoom = r;
@@ -665,7 +758,11 @@ export function createBackroom(deps: BackroomDeps) {
       } else if (beatWait > 0) {
         if ((beatWait -= dt) <= 0) bob.setMode('walk');
       } else {
-        const [tx, tz] = beat.path[beatI];
+        if (legFor !== beatI || !leg.length) {
+          leg = beatRoute([bobAt.x, bobAt.y], beat.path[beatI]);
+          legFor = beatI;
+        }
+        const [tx, tz] = leg[0];
         const dx = tx - bobAt.x;
         const dz = tz - bobAt.y;
         const d = Math.hypot(dx, dz);
@@ -674,9 +771,13 @@ export function createBackroom(deps: BackroomDeps) {
           bob.setMode('counter');
           bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
           beatWait = 1.5;
+        } else if (d < 0.08 && leg.length > 1) {
+          // round something in his way: on to the next turn, no stopping
+          leg.shift();
         } else if (d < 0.08) {
           // a corner of the loop: a look round before the next leg
           beatI = (beatI + 1) % beat.path.length;
+          leg = [];
           beatWait = 1.5 + Math.random() * 2.5;
           bob.setMode('counter');
           if (!deps.reduce && Math.random() < 0.5) bob.react(pick<ClerkClip>(['thoughtful', 'look-away', 'sigh', 'whatever']));
