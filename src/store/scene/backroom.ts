@@ -7,7 +7,7 @@ import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
 import type { FortuneStep, ToyHit } from './backlogToys';
 import { sfx } from '../engine/sfx';
-import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_LIBRARY, BACKLOG_PALLET, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
+import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_LOBBY_D, BACKLOG_LIBRARY, BACKLOG_PALLET, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
 import type { LibraryStats } from '../lib/libraryStats';
 import { speak } from '../engine/speech';
 import { handOver } from '../engine/readable';
@@ -431,6 +431,10 @@ export function createBackroom(deps: BackroomDeps) {
   type Desk = 'arriving' | 'sitting' | 'closed' | 'open' | 'serving' | 'done' | 'regular';
   let desk: Desk = 'closed';
   let deskT = 0;
+  /** He's coming back to the desk from his rounds (you're checked in): no window, no ticket, just a word. */
+  let deskBack = false;
+  /** Were you in the Lobby (this side of the desk) last frame? */
+  let wasLobby = true;
   let queue = 4;
   let queueT = 0;
   let hasTicket = false;
@@ -465,6 +469,8 @@ export function createBackroom(deps: BackroomDeps) {
     const rec = stage.reception;
     rec.on = onReception;
     seat = null;
+    deskBack = false;
+    wasLobby = true;
     queue = 4;
     queueT = 0;
     hasTicket = false;
@@ -517,6 +523,29 @@ export function createBackroom(deps: BackroomDeps) {
     receptionDone = true;
     stage.checkIn();
     bobSays(pick(["Seven. Door's buzzed. Don't feed the inchworm.", "That's you! Archives door's open. Mind the loop.", 'Number seven! Clipped. Door on the left.']));
+  };
+  /**
+   * You've walked back into the Lobby while he's off on his rounds: he comes back to his desk. Through his office
+   * door if you can see the chair (like the first time, minus the ticket), or already sat there if you can't.
+   */
+  const bobBackToDesk = () => {
+    if (!stage || !bob || !receptionDone || bobRoom < 0) return;
+    endBeat();
+    bobRoom = -1;
+    youRoom = -1;
+    const [cx, cz] = stage.reception.chair;
+    if (!bob.loaded || !inView(cx, cz)) {
+      sitBobDown(true);
+      bob.holder.visible = bob.loaded;
+      showWhenSafe = !bob.loaded;
+      desk = 'done';
+      return;
+    }
+    bob.holder.visible = false;
+    showWhenSafe = false;
+    desk = 'arriving';
+    deskBack = true;
+    deskT = 0;
   };
   /** The bell (or a word with Bob through the glass). */
   const deskBell = () => {
@@ -606,6 +635,13 @@ export function createBackroom(deps: BackroomDeps) {
         sitBobDown(false);
         desk = 'sitting';
         deskT = 0;
+      }
+    } else if (desk === 'sitting' && deskBack) {
+      // back from his rounds: the window's still open, you're still checked in
+      if (deskT > 0.8) {
+        desk = 'done';
+        deskBack = false;
+        bobSays(pick(['Back! The rooms are a lot. I know.', "Hi again! Your file's still on the ledge.", 'Back so soon? Door is still open.']));
       }
     } else if (desk === 'sitting') {
       // settled: the window slides open and a ticket pops out
@@ -1283,6 +1319,10 @@ export function createBackroom(deps: BackroomDeps) {
         youRoom = r;
         bobMaybeTurnsUp(r);
       }
+      // back in the Lobby: he comes back to his desk
+      const inLobby = pos.z > -BACKLOG_LOBBY_D;
+      if (inLobby && !wasLobby) bobBackToDesk();
+      wasLobby = inLobby;
       // found him: one line, about the room (the deepest one gets the almost-sincere one)
       if (bob && bob.holder.visible && !greeted && bobRoom === youRoom && Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 2.6) {
         greeted = true;
