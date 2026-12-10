@@ -14,11 +14,11 @@ import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
-import { envelopeBackTex, envelopeFrontTex, sheetFor, stampSheetTex, WORM_STAMP } from './mailroomArt';
+import { envelopeBackTex, envelopeFrontTex, sheetFor, STAMP_TILE, stampSheetTex, WORM_STAMP } from './mailroomArt';
 import { cakeSideTex, frostingDripsTex, PARTY_STRIPE_TILE, partyStripesTex, spongeTex } from './partyArt';
 import { beadStrandTex, entryWallTex, MOOD_BAND_Y, MOOD_PIT, MOOD_PIT_FLOOR, SEVENTIES, WALNUT_TILE, walnutSlatsTex } from './moodArt';
 import { CAMP, CAMPSITE, FOREST_TILE, forestEntryTex, forestWallTex, STARS_TILE, starsTex, tentFrontTex } from './campArt';
-import { FENCE_TILE, fenceTex, GARAGE, gardenFrontTex, SKY_TILE, skyTex, streetWallTex, STICKERS, YARD, YARD_HEX } from './garageArt';
+import { FENCE_TILE, fenceTex, GARAGE, gardenFrontTex, SKY_TILE, SKY_ZENITH, skyTex, streetWallTex, STICKERS, YARD, YARD_HEX } from './garageArt';
 import type { RoomKit, RoomWalk, Slot } from './rooms/kit';
 import { buildLaundromat } from './rooms/laundromat';
 import { buildMailRoom } from './rooms/mailroom';
@@ -2391,27 +2391,37 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const forest = def.id === 'big' ? forestWallTex() : null;
     /** The campground's painted forest: each stretch of wall starts somewhere else along it, so no two match. */
     let forestAt = 0.13;
-    const forestSheet = (w: number, h: number) => {
-      const t = sheetFor(forest!, w, h, FOREST_TILE);
-      t.offset.x = forestAt;
-      forestAt = (forestAt + 0.37) % 1;
-      return t;
-    };
     /** The campground's wainscot: the foot of the painted forest, unlit like the forest above it. */
     const wainsM = forest ? new THREE.MeshBasicMaterial({ color: 0x132a19 }) : null;
     const wainsOf = (hex: number) => (wainsM && hex === M.wains ? wainsM : L(hex));
-    const wallPaint = (w: number, h: number) =>
-      stampSheet
-        ? L(0xffffff, { map: sheetFor(stampSheet, w, h) })
-        : stripes
-          ? L(0xffffff, { map: sheetFor(stripes, w, h, PARTY_STRIPE_TILE) })
-          : walnut
-            ? L(0xffffff, { map: sheetFor(walnut, w, h, WALNUT_TILE) })
-            : sky
-              ? new THREE.MeshBasicMaterial({ map: sheetFor(sky, w, h, SKY_TILE) })
-              : forest
-                ? new THREE.MeshBasicMaterial({ map: forestSheet(w, h) })
-                : L(M.wall);
+    /**
+     * The room's wall paint for a w x h patch whose foot is y0 up. `along`: how far along its wall the patch's left
+     * edge is (metres), so the paint carries straight on across neighbouring patches and the side doors' faces
+     * without a seam; without it a patch starts the paint afresh (the campground's forest somewhere new each time).
+     */
+    const wallPaint = (w: number, h: number, y0 = WAINSCOT, along?: number) => {
+      const sheet = stampSheet ?? stripes ?? walnut ?? sky ?? forest;
+      if (!sheet) return L(M.wall);
+      const tile = stampSheet ? STAMP_TILE : stripes ? PARTY_STRIPE_TILE : walnut ? WALNUT_TILE : sky ? SKY_TILE : FOREST_TILE;
+      const t = sheetFor(sheet, w, h, tile);
+      // (the sky is painted for the whole wall, floor to ceiling; the rest from the wainscot up)
+      t.offset.set(along !== undefined ? along / tile[0] : forest ? forestAt : 0, (sky ? y0 : y0 - WAINSCOT) / tile[1]);
+      if (forest && along === undefined) forestAt = (forestAt + 0.37) % 1;
+      return sky || forest ? new THREE.MeshBasicMaterial({ map: t }) : L(0xffffff, { map: t });
+    };
+    /**
+     * A paint made for a w x h plane, put on a shape instead (a door face with its hole cut: its UVs are in metres,
+     * x from -faceW/2): per metre, and `along` (metres along the wall) at the face's left edge.
+     */
+    const onShape = (m: THREE.Material, w: number, h: number, faceW: number, along: number) => {
+      const t = (m as THREE.MeshBasicMaterial).map;
+      if (t) {
+        const rx = t.repeat.x / w;
+        t.repeat.set(rx, t.repeat.y / h);
+        t.offset.x = (along + faceW / 2) * rx;
+      }
+      return m;
+    };
     const glow = (hex: number) => new THREE.MeshBasicMaterial({ color: fc(hex, f * 0.5), fog: false });
     /**
      * One of Sam's models in place of a code-built stand-in: sized to w x h x d (or to height h,
@@ -2480,12 +2490,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // (the garage sale lays its own too: lawn and a driveway; and its ceiling is sky)
     const ownFloor = def.id === 'friends' || def.id === 'mood' || def.id === 'bin' || def.id === 'big';
     const ceilM = sky
-      ? new THREE.MeshBasicMaterial({ map: (() => {
-          const t = sky.clone();
-          t.repeat.set(1 / SKY_TILE[0], 1 / SKY_TILE[1]);
-          t.needsUpdate = true;
-          return t;
-        })() })
+      ? new THREE.MeshBasicMaterial({ color: SKY_ZENITH })
       : forest
         ? new THREE.MeshBasicMaterial({ map: (() => {
             const t = starsTex();
@@ -2510,12 +2515,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const d0 = R_RING - RING_DOOR_HALF;
       const d1 = R_RING + RING_DOOR_HALF;
       const at = (r: number) => [Math.sin(a) * r, Math.cos(a) * r] as const;
+      /** How far along this wall a patch from rA to rB starts, the way its paint runs (out from the Rotunda on one wall, in on the other). */
+      const alongOf = (rA: number, rB: number) => (sd > 0 ? rA : -rB);
       const seg = (rA: number, rB: number, wallHex: number, wainsHex: number | null) => {
         const len = rB - rA;
         const [wx, wz] = at((rA + rB) / 2);
         if (wainsHex === null) add(planeGeo(len, WEDGE_H), L(wallHex), wx, WEDGE_H / 2, wz, ry);
         else {
-          add(planeGeo(len, WEDGE_H - WAINSCOT), wallHex === M.wall ? wallPaint(len, WEDGE_H - WAINSCOT) : L(wallHex), wx, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, wz, ry);
+          add(planeGeo(len, WEDGE_H - WAINSCOT), wallHex === M.wall ? wallPaint(len, WEDGE_H - WAINSCOT, WAINSCOT, alongOf(rA, rB)) : L(wallHex), wx, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, wz, ry);
           add(planeGeo(len, WAINSCOT), wainsOf(wainsHex), wx, WAINSCOT / 2, wz, ry);
         }
       };
@@ -2523,7 +2530,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       seg(d1, rMid, M.wall, M.wains);
       seg(rMid, R_OUT, M.wall, M.wains);
       const [mx, mz] = at(R_RING);
-      add(planeGeo(d1 - d0, WEDGE_H - 2.15), wallPaint(d1 - d0, WEDGE_H - 2.15), mx, 2.15 + (WEDGE_H - 2.15) / 2, mz, ry);
+      add(planeGeo(d1 - d0, WEDGE_H - 2.15), wallPaint(d1 - d0, WEDGE_H - 2.15, 2.15, alongOf(d0, d1)), mx, 2.15 + (WEDGE_H - 2.15) / 2, mz, ry);
       // every side door is a TV set full of static (Sam): walk through and the channel changes.
       // The two that fold across the Rotunda say so under the name.
       const next = (ri + (sd < 0 ? 1 : N - 1)) % N;
@@ -2565,17 +2572,24 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         // the disguise, a hair further into this room than the static; local +z is into the room, x along the wall
         const W = d1 - d0;
         const H = 2.15;
+        // the face's flat parts reach a little past the doorway each side and over its top, so no edge of it shows
+        // against what's behind from an angle (Sam saw the seams); their paint runs on from the wall's
+        const E = 0.06;
+        const WF = W + 2 * E;
+        const u0 = alongOf(d0, d1);
+        /** The face's wall paint for its part from y0 up to the top (and a little over). */
+        const faceWall = (y0: number) => add(planeGeo(WF, H + E - y0), wallPaint(WF, H + E - y0, y0, u0 - E), 0, y0 + (H + E - y0) / 2, 0, 0, face);
         const face = new THREE.Group();
         face.position.set(mx - Math.cos(a) * sd * 0.035, 0, mz + Math.sin(a) * sd * 0.035);
         face.rotation.y = ry;
         room.add(face);
-        const holed = (hole: THREE.Path, h = H) => {
+        const holed = (hole: THREE.Path, h = H + E) => {
           const sh = new THREE.Shape();
-          sh.moveTo(-W / 2, 0);
-          sh.lineTo(W / 2, 0);
-          sh.lineTo(W / 2, h);
-          sh.lineTo(-W / 2, h);
-          sh.lineTo(-W / 2, 0);
+          sh.moveTo(-WF / 2, 0);
+          sh.lineTo(WF / 2, 0);
+          sh.lineTo(WF / 2, h);
+          sh.lineTo(-WF / 2, h);
+          sh.lineTo(-WF / 2, 0);
           sh.holes.push(hole);
           return new THREE.ShapeGeometry(sh, 24);
         };
@@ -2631,7 +2645,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           hole.absarc(0, PY, PR, 0, Math.PI * 2, true);
           // the wall behind, the room's own colours, with the drum's far end cut through it
           add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
-          add(planeGeo(W, H - WAINSCOT), L(M.wall), 0, WAINSCOT + (H - WAINSCOT) / 2, 0, 0, face);
+          add(planeGeo(WF, H + E - WAINSCOT), L(M.wall), 0, WAINSCOT + (H + E - WAINSCOT) / 2, 0, 0, face);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const machine = (u: number, stack: boolean, bigOnly: boolean) => {
             const h = stack ? 1.66 : MH_;
@@ -2702,8 +2716,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           hole.lineTo(-HW, 0.02);
           // the fence carries on across the doorway, sky above it
           const fenceT = fenceTex();
-          add(holed(hole, GARAGE.fenceH), L(0xffffff, { map: sheetFor(fenceT, W, GARAGE.fenceH, FENCE_TILE) }), 0, 0, 0, 0, face);
-          add(planeGeo(W, H - GARAGE.fenceH), wallPaint(W, H - GARAGE.fenceH), 0, GARAGE.fenceH + (H - GARAGE.fenceH) / 2, 0, 0, face);
+          add(holed(hole, GARAGE.fenceH), onShape(L(0xffffff, { map: sheetFor(fenceT, W, GARAGE.fenceH, FENCE_TILE) }), W, GARAGE.fenceH, W, u0), 0, 0, 0, 0, face);
+          faceWall(GARAGE.fenceH);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           // a house front: walls hw either side, wh tall, a gable up to peak, its door (dw either side, dh tall) cut in it
           const house = (hw: number, wh: number, peak: number, dw: number, dh: number) => {
@@ -2830,7 +2844,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           hole.lineTo(HW, 0.02);
           hole.lineTo(-HW, 0.02);
           add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
-          add(planeGeo(W, H - WAINSCOT), wallPaint(W, H - WAINSCOT), 0, WAINSCOT + (H - WAINSCOT) / 2, 0, 0, face);
+          faceWall(WAINSCOT);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const D = kind === 'loo' ? 1.5 : kind === 'log' ? 0.55 : 0.75;
           // the crawl from the mouth to the hole in the wall (the outhouse has its own inside, so it needs none)
@@ -2951,7 +2965,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           hole.lineTo(-HW, 0.02);
           // the room's own wall across the doorway: wainscot to waist height, its paint above
           add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
-          add(planeGeo(W, H - WAINSCOT), wallPaint(W, H - WAINSCOT), 0, WAINSCOT + (H - WAINSCOT) / 2, 0, 0, face);
+          faceWall(WAINSCOT);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const D = kind === 'turret' ? 0.9 : 0.7;
           // the crawl from its hatch to the hole in the wall, static at the far end
@@ -3027,7 +3041,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           hole.absarc(0, 0.4, 0.22, Math.PI, 0, true);
           hole.lineTo(0.22, 0.12);
           hole.lineTo(-0.22, 0.12);
-          add(holed(hole), wallPaint(W, H), 0, 0, 0, 0, face);
+          add(holed(hole), onShape(wallPaint(W, H, 0), W, H, W, u0), 0, 0, 0, 0, face);
           const FZ = 0.5;
           // the code-built fireplace stands in till Sam's (70s-fireplace) loads: a round black plinth, an enamel
           // firebox open at the front, a short dark crawl to the wall, the hood narrowing up to the flue
@@ -3073,7 +3087,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           hole.lineTo(0.2, 0.47);
           hole.lineTo(0.2, 0.04);
           hole.lineTo(-0.2, 0.04);
-          add(holed(hole), wallPaint(W, H), 0, 0, 0, 0, face);
+          add(holed(hole), onShape(wallPaint(W, H, 0), W, H, W, u0), 0, 0, 0, 0, face);
           const wood = L(0x6b3e1e);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const SPINE = [0x2a1a10, 0x5a3420, 0xa8460f, 0xe0a526, 0xefe0c2, 0x8a8f2c, 0x3a3a4a, 0x7a2a2a];
@@ -3634,16 +3648,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       );
       pickets.count = caps.count = n;
       room.add(pickets, caps);
-      // the arbor over the gate: four posts, a beam each side, rafters across, climbing roses
+      // the arbor over the gate: four posts, a beam each side, rafters across, climbing roses. All of it just inside
+      // the room (Sam: it poked out through the grand doors when they shut)
+      const AZ = SHOP_Z + 0.55;
       const ax = OPEN_W / 2 + 0.08;
       [-1, 1].forEach((sd) =>
         [-1, 1].forEach((zs) => {
-          box(0.1, OPEN_H + 0.1, 0.1, white, sd * ax, (OPEN_H + 0.1) / 2, SHOP_Z + zs * 0.32);
-          box(0.03, OPEN_H - 0.2, 0.42, white, sd * ax, OPEN_H / 2, SHOP_Z + zs * 0.18);
+          box(0.1, OPEN_H + 0.1, 0.1, white, sd * ax, (OPEN_H + 0.1) / 2, AZ + zs * 0.32);
+          box(0.03, OPEN_H - 0.2, 0.42, white, sd * ax, OPEN_H / 2, AZ + zs * 0.18);
         }),
       );
-      [-1, 1].forEach((zs) => box(OPEN_W + 0.5, 0.1, 0.08, white, 0, OPEN_H + 0.12, SHOP_Z + zs * 0.32));
-      for (let k = 0; k < 7; k++) box(0.05, 0.08, 0.86, white, -OPEN_W / 2 - 0.1 + (k * (OPEN_W + 0.2)) / 6, OPEN_H + 0.2, SHOP_Z);
+      [-1, 1].forEach((zs) => box(OPEN_W + 0.5, 0.1, 0.08, white, 0, OPEN_H + 0.12, AZ + zs * 0.32));
+      for (let k = 0; k < 7; k++) box(0.05, 0.08, 0.86, white, -OPEN_W / 2 - 0.1 + (k * (OPEN_W + 0.2)) / 6, OPEN_H + 0.2, AZ);
       const leaf = L(0x3f8f2f);
       const rose = [L(0xff5fa2), L(0xd62828), L(0xffb3d1)];
       for (let k = 0; k < 26; k++) {
@@ -3652,8 +3668,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const up = (k * 0.37) % 1;
         const y = up < 0.7 ? 0.3 + up * 3.0 : OPEN_H + 0.2;
         const x = up < 0.7 ? sd * ax : sd * ((up - 0.7) / 0.3) * ax;
-        add(new THREE.IcosahedronGeometry(0.09, 0), leaf, x + ((k * 13) % 7) * 0.01, y, SHOP_Z + zs * (0.38 + ((k * 7) % 5) * 0.01));
-        if (k % 3 === 0) add(new THREE.IcosahedronGeometry(0.05, 0), rose[k % 3], x + 0.04, y + 0.05, SHOP_Z + zs * 0.45);
+        add(new THREE.IcosahedronGeometry(0.09, 0), leaf, x + ((k * 13) % 7) * 0.01, y, AZ + zs * (0.38 + ((k * 7) % 5) * 0.01));
+        if (k % 3 === 0) add(new THREE.IcosahedronGeometry(0.05, 0), rose[k % 3], x + 0.04, y + 0.05, AZ + zs * 0.45);
       }
     }
     // ---- the arch over the room's door, seen from the Rotunda through the grand doorway: each room fills it with
