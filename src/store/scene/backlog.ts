@@ -792,6 +792,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       pivot.add(slab);
       standardDoor(pivot, -1, [slab], 0xe6dfd0);
       bobDoorPivot = pivot;
+      // its frame, like the hall door's: jambs, head, stop bead and casing, so the opening's edges don't show past
+      // the door into the dark behind it
+      doorFrame((dX0 + dX1) / 2, backZ, 0, dX1 - dX0, dH, 0);
 
       // Sam's office furniture (each with a code stand-in until it lands)
       const officeProp = (file: string, x: number, z: number, height: number, rotateY: number, y = 0, standIn?: THREE.Mesh) => {
