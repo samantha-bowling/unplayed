@@ -17,11 +17,11 @@ export const FEATURE_FLAGS = {
   STORE_MODE: true,
 
   /**
-   * The Backlog rooms behind the back hall's EMERGENCY EXIT (year rooms, rotunda, Bob's room). Off while
-   * they're still being built: the door just doesn't open (clicking it or walking into it). The hall,
-   * break room, restroom and stockroom stay open.
+   * The Backlog rooms behind the back hall's EMERGENCY EXIT (the Rotunda, its six rooms, the Great Library, Bob's
+   * room). On since 2026-12-09 (Sam). Set to false to close them again: the door just doesn't open (clicking it or
+   * walking into it); the hall, break room, restroom and stockroom stay open.
    */
-  BACKLOG_ROOMS: false,
+  BACKLOG_ROOMS: true,
 
   /**
    * Member link previews (src/lib/share-card.ts): SHARE and COPY LINK hand out
