@@ -82,4 +82,13 @@ export interface RoomKit {
   walk: RoomWalk;
   /** Whether a spot (world space) is blocked for walking; r is how wide you are (a step passes its own). */
   blockedAt: (wx: number, wz: number, r?: number) => boolean;
+  /**
+   * Name a thing so Sam can move it in arrange mode: what `build` adds to the room, its collision boxes and its
+   * models go in one group. `id` is its name in the room's layout file (keep it once it's in use), `label` what
+   * arrange mode shows. Returns what `build` returns.
+   */
+  prop: <T>(id: string, label: string, build: () => T) => T;
+  /** prop() for a stretch of straight-line code: everything built between propStart and propEnd is the thing. */
+  propStart: (id: string, label: string) => void;
+  propEnd: () => void;
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BacklogStage } from './backlog';
 import type { FortuneStep } from './backlogToys';
 import { walkStep, type WalkInput } from '../engine/walk';
 import { disposeScene, HI_RES_LAYER, hiResUniforms, type Stage } from '../engine/pixelRenderer';
@@ -146,7 +147,17 @@ export interface InteriorOptions {
   backlogOpen?: boolean;
 }
 
+/** What arrange mode works on: the Backlog, its camera, and where you were standing. */
+export interface ArrangeTarget {
+  camera: THREE.PerspectiveCamera;
+  backlog: BacklogStage;
+  eye: () => { x: number; y: number; z: number; yaw: number; pitch: number };
+  setEditing: (on: boolean, at?: { x: number; z: number }) => void;
+}
+
 export interface InteriorStage extends Stage {
+  /** Arrange mode's handle on the Backlog, while you're in it (null anywhere else). */
+  arrangeTarget(): ArrangeTarget | null;
   setView(view: ViewName): void;
   /** SAM points at a nearby game (it lights up) or walks you to a far one. */
   askFor(item: StoreItem): AskResult;
@@ -3048,6 +3059,10 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     },
     get inBacklog() {
       return backroom.active;
+    },
+    arrangeTarget() {
+      const backlog = backroom.backlog;
+      return backlog ? { camera: backroom.camera, backlog, eye: backroom.eye, setEditing: backroom.setEditing } : null;
     },
     enterBacklog,
     leaveBacklog,
