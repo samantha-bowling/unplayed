@@ -60,7 +60,7 @@ export const GARAGE = {
   /** The driveway's half-width. */
   drive: 2.6,
   /** The pedestal's box, on the driveway. */
-  ped: [0, 19.9] as [number, number],
+  ped: [0, 18.6] as [number, number],
   /** The fence along the side walls. */
   fenceH: 1.8,
 };
@@ -95,7 +95,7 @@ const seeded = (seed: number) => {
   };
 };
 /**
- * One fair-weather cloud, the same drawing everywhere (the painted ones low on the walls, the ones drifting overhead):
+ * One fair-weather cloud, the same drawing everywhere (the ones drifting overhead, the garden front's):
  * a flat grey-blue base, puffs piled up on it, lit white from above. Centred on (cx, base), `w` pixels wide.
  */
 export function drawCloud(g: CanvasRenderingContext2D, cx: number, base: number, w: number, seed: number) {
@@ -129,22 +129,10 @@ export function drawCloud(g: CanvasRenderingContext2D, cx: number, base: number,
   blob(-w * 0.06, -w * 0.035);
   g.restore();
 }
-/** The walls above the fence: the sky, and a few far-off clouds low down. One tile = 10 m wide, the walls' full 5 m. */
+/** The walls above the fence: just the sky (Sam: no clouds on the walls; the privacy trees stand in front). One tile = 10 m wide, the walls' full 5 m. */
 export function skyTex(): THREE.CanvasTexture {
   const S = 24;
-  return wrap(
-    canvasTexture(10 * S, 5 * S, (g, W, H) => {
-      paintSky(g, W, H, S, 5);
-      // low, small and far: they sit just over the fence and the shrubs, and wrap round the tile's edge
-      (
-        [
-          [0.12, 2.45, 1.6, 3],
-          [0.47, 2.75, 1.1, 8],
-          [0.74, 2.35, 2.0, 13],
-        ] as Array<[number, number, number, number]>
-      ).forEach(([u, m, wm, seed]) => [-W, 0, W].forEach((dx) => drawCloud(g, u * W + dx, H - m * S, wm * S, seed)));
-    }),
-  );
+  return wrap(canvasTexture(10 * S, 5 * S, (g, W, H) => paintSky(g, W, H, S, 5)));
 }
 export const SKY_TILE: [number, number] = [10, 5];
 /** A cloud on its own (see-through round it), for the ones drifting overhead. */
@@ -383,14 +371,8 @@ export function streetWallTex(w: number, h: number, openW: number, openH: number
   return canvasTexture(W, H, (g) => {
     const y = (m: number) => H - m * S;
     const x = (m: number) => W / 2 + m * S;
-    // the same sky as the walls, and the same clouds
+    // the same sky as the walls (no clouds on the walls)
     paintSky(g, W, H, S, h);
-    (
-      [
-        [-3.4, 2.7, 1.7, 21],
-        [2.6, 2.4, 1.3, 5],
-      ] as Array<[number, number, number, number]>
-    ).forEach(([cx, m, wm, seed]) => drawCloud(g, x(cx), y(m), wm * S, seed));
     // across the road, softened by the distance (mixed towards the sky's haze): a line of trees, two houses in front
     const haze = (hex: string, k = 0.32) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#d6ecf6'), k).getHexString();
     const r = seeded(7);
