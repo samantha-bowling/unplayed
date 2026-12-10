@@ -105,6 +105,10 @@ export function startArrange(o: { canvas: HTMLCanvasElement; renderer: THREE.Web
       const c = ctx();
       lookFrom(roomWorld(0, 3.4, c.z0 + 0.6), roomWorld(0, 0.4, (c.z0 + c.z1) / 2 + 1.5));
     },
+    back: () => {
+      const c = ctx();
+      lookFrom(roomWorld(0, 3.4, c.z1 - 0.6), roomWorld(0, 0.4, (c.z0 + c.z1) / 2 - 1.5));
+    },
     left: () => {
       const c = ctx();
       const z = (c.z0 + c.z1) / 2;
@@ -477,6 +481,7 @@ export function startArrange(o: { canvas: HTMLCanvasElement; renderer: THREE.Web
   viewsRow.style.padding = '6px 8px';
   btn('Top', () => views.top(), viewsRow, 'Top-down plan of the room (1)');
   btn('Front', () => views.front(), viewsRow, 'From the entrance (2)');
+  btn('Back', () => views.back(), viewsRow, 'From the back wall, looking at the entrance (5)');
   btn('Left', () => views.left(), viewsRow, 'From the left wall (3)');
   btn('Right', () => views.right(), viewsRow, 'From the right wall (4)');
   btn('Me', () => views.me(), viewsRow, 'Back to where you were standing (0)');
@@ -570,7 +575,7 @@ export function startArrange(o: { canvas: HTMLCanvasElement; renderer: THREE.Web
   Object.assign(bottom.style, { position: 'absolute', left: '10px', right: '290px', bottom: '10px', display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'flex-end', pointerEvents: 'none' });
   const keys = el('div', '', '', bottom);
   Object.assign(keys.style, { display: 'flex', flexWrap: 'wrap', gap: '4px', flex: '1 1 300px' });
-  ['Right-drag + WASD fly · Q/E down/up · Shift faster', 'Alt+drag orbit · middle-drag pan · wheel zoom', 'F frame · 1–4 views · 0 me', 'W/E/R move/turn/size · X axes · G snap', 'H hide · Ctrl+D copy · Del · Shift+R reset · Ctrl+Z/Y', 'Arrows nudge · PgUp/PgDn raise · [ ] turn'].forEach((t) => el('span', 'am-chip', t, keys));
+  ['Right-drag + WASD fly · Q/E down/up · Shift faster', 'Alt+drag orbit · middle-drag pan · wheel zoom', 'F frame · 1–5 views · 0 me', 'W/E/R move/turn/size · X axes · G snap', 'H hide · Ctrl+D copy · Del · Shift+R reset · Ctrl+Z/Y', 'Arrows nudge · PgUp/PgDn raise · [ ] turn'].forEach((t) => el('span', 'am-chip', t, keys));
   const acts = el('div', '', '', bottom);
   Object.assign(acts.style, { display: 'flex', gap: '6px', pointerEvents: 'auto' });
   const undoBtn = btn('Undo', () => void step(undoStack, redoStack, 'undo'), acts, 'Ctrl+Z');
@@ -903,6 +908,8 @@ export function startArrange(o: { canvas: HTMLCanvasElement; renderer: THREE.Web
         return views.left();
       case 'Digit4':
         return views.right();
+      case 'Digit5':
+        return views.back();
       case 'Digit0':
         return views.me();
       case 'ArrowLeft':
