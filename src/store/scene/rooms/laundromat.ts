@@ -31,7 +31,8 @@ export function buildLaundromat(kit: RoomKit) {
   [
     [-2.6, 18.0],
     [2.6, 18.0],
-  ].forEach(([x, z]) => {
+  ].forEach(([x, z], i) => {
+    kit.propStart(`counter-${i + 1}`, `folding counter ${i + 1}`);
     const stand = [box(1.4, 0.04, 0.7, L(0xdcd8cc), x, 0.76, z), ...[-0.6, 0.6].map((dx) => box(0.04, 0.76, 0.6, L(0x9a9ea2), x + dx, 0.38, z))];
     dress('foldingtable', room, [1.5, 0.76, 0.7], [x, 0, z], 0, stand);
     block(x, z, 0.76, 0.37);
@@ -39,26 +40,32 @@ export function buildLaundromat(kit: RoomKit) {
     dress('laundrybasket', room, [0.4, 0.42, 0.38], [x - 0.3, 0.76, z], 0.4, [basket], { uniform: true });
     // a folded pile beside it
     [0x5aa0d8, 0xe89ab8, 0xe8c84a].forEach((c, k) => box(0.34, 0.06, 0.26, L(c), x + 0.4, 0.79 + k * 0.06, z + 0.05, k * 0.2));
+    kit.propEnd();
   });
   // laundry carts left wherever, Sam's model
   ([
     [2.3, 22.1, 0.5],
     [-5.0, 21.4, -0.3],
     [5.0, 20.7, 1.9],
-  ] as Array<[number, number, number]>).forEach(([x, z, ry]) => {
+  ] as Array<[number, number, number]>).forEach(([x, z, ry], i) => {
+    kit.propStart(`cart-${i + 1}`, `laundry cart ${i + 1}`);
     const stand = box(0.86, 0.85, 0.68, L(0x9aa0a8), x, 0.42, z, ry);
     dress('laundrycart', room, [0.86, 0.85, 0.68], [x, 0, z], ry, [stand], { uniform: true });
     block(x, z, 0.45, 0.36, ry);
     // somebody's wash, still in it
     [0x6ab87a, 0xd8604a].forEach((c, k) => box(0.3, 0.1, 0.24, L(c), x + (k - 0.5) * 0.2, 0.82, z, ry + k));
+    kit.propEnd();
   });
   // a row of plastic chairs facing the big machine, for the wait
+  kit.propStart('chairs', 'row of chairs');
   [-1.95, -2.6, -3.25, -3.9].forEach((x, k) => {
     const stand = box(0.46, 0.85, 0.5, L([0xe8604a, 0xe8c84a, 0x5aa0d8, 0x6ab87a][k]), x, 0.42, 14.0);
     dress('chair', room, [0.48, 0.85, 0.6], [x, 0, 14.0], 0, [stand], { uniform: true, tint: [0xff9a8a, 0xffe08a, 0x9ac8ff, 0xa8e8b0][k] });
   });
   block(-2.92, 14.0, 1.32, 0.32);
+  kit.propEnd();
   // a spill by the big machine: the sign and the mop
+  kit.propStart('spill', 'wet floor sign, mop and puddle');
   dress('wetfloor', room, [0.34, 0.62, 0.28], [-2.4, 0, 22.5], 0.5, [], { uniform: true });
   dress('mop', room, [0.62, 1.25, 0.64], [-3.1, 0, 23.1], -0.4, [], { uniform: true });
   block(-2.75, 22.8, 0.75, 0.5);
@@ -67,7 +74,9 @@ export function buildLaundromat(kit: RoomKit) {
     puddle.rotation.x = -Math.PI / 2;
     puddle.scale.set(1.3, 0.8, 1);
   }
+  kit.propEnd();
   // LOST SOCKS: a bin of odd ones, spilling over (no sign: it's obvious)
+  kit.propStart('lost-socks', 'lost socks bin');
   {
     const stand = box(0.48, 0.75, 0.4, L(0x8a9aa8), 4.0, 0.37, 13.9);
     dress('smalltrashcan', room, [0.48, 0.75, 0.4], [4.0, 0, 13.9], 0, [stand], { uniform: true, tint: 0x9ad0ff });
@@ -78,6 +87,7 @@ export function buildLaundromat(kit: RoomKit) {
     [0, 1, 2].forEach((k) => box(0.09, 0.04, 0.24, L(clothes[(k + 3) % clothes.length]), 3.3 + k * 0.25, 0.02, 14.15 + (k % 2) * 0.15, k * 1.3));
     block(4.0, 13.9, 0.3, 0.26);
   }
+  kit.propEnd();
 
   // ---- the drum: Sam's washer, 4.6 m tall, at the back
   const MZ = 24.4;

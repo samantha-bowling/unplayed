@@ -52,7 +52,7 @@ const smooth = (k: number) => {
  * and the mirror ball (from the party) over the pit. The way in (a beaded curtain) is in backlog.ts's shop front.
  */
 export function buildMoodRoom(kit: RoomKit) {
-  const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, alongWall, beats, block, box, def, dress, gameBox, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, pool, ri, rnd, room, roomTicks, toWorld } = kit;
+  const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, alongWall, beats, block, box, def, dress, gameBox, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, pool, propEnd, propStart, ri, rnd, room, roomTicks, toWorld } = kit;
   const [PCX, PCZ, PRX, PRZ] = MOOD_PIT;
   const PF = MOOD_PIT_FLOOR;
   const RH = MOOD_RAISE_H;
@@ -239,6 +239,7 @@ export function buildMoodRoom(kit: RoomKit) {
   // toggles with the mood knob, a big amber screen on top, a keyboard with keys like footstools, a printer feeding
   // paper onto the floor. The look of the era; no real makes or models.
   const HZ = 26.3;
+  propStart('xl-pc', 'the XL PC');
   const pc = group(0, RH, HZ, 0);
   const beige = L(0xe9dcc0);
   const reels: THREE.Mesh[] = [];
@@ -366,12 +367,16 @@ export function buildMoodRoom(kit: RoomKit) {
     block(-2.5, HZ, 0.9, 0.4);
     block(0.1, HZ, 1.32, 0.46);
     block(2.85, HZ - 0.15, 0.46, 0.33);
+    propEnd();
     // the sunburst mirror over it (Sam's, 70s-sunburstmirror; the painted one stands in)
+    propStart('mirror', 'sunburst mirror');
     const sunPaint = add(planeGeo(2.0, 2.0), new THREE.MeshLambertMaterial({ map: sunburstMirrorTex(SEVENTIES.mustard, '#cfd8dc'), transparent: true, alphaTest: 0.5 }), 0, RH + 2.85, APOTHEM_OUT - 0.07, Math.PI);
     dress('70s-sunburstmirror', group(0, RH + 1.85, APOTHEM_OUT - 0.12, Math.PI), [2.1, 2.1, 0.12], [0, 0, 0], 0, [sunPaint], { uniform: true });
+    propEnd();
     // a chair either side, turned to look over the pit (Sam's): the lounge chair and its ottoman on the left, the
     // orange armchair on the right. Code-built lounge chairs stand in
     [-1, 1].forEach((sx) => {
+      propStart(sx < 0 ? 'lounge-chair' : 'armchair', sx < 0 ? 'lounge chair and ottoman' : 'orange armchair');
       const c = group(sx * 3.6, RH, 25.0, Math.PI + sx * 0.45);
       const shell = L(C.dark);
       const leather = L(sx < 0 ? C.orange : C.mustard);
@@ -388,33 +393,42 @@ export function buildMoodRoom(kit: RoomKit) {
         dress('70s-eameslounger', c, [0.95, 1.0, 1.72], [0, 0, 0.4], 0, stand, { uniform: true });
         block(wx + Math.sin(Math.PI + sx * 0.45) * 0.95, wz + Math.cos(Math.PI + sx * 0.45) * 0.95, 0.32, 0.27, sx * 0.45);
       } else dress('70s-sidechair', c, [0.86, 0.9, 1.0], [0, 0, 0], 0, stand, { uniform: true });
+      propEnd();
     });
     // either side of the XL PC, against the back wall: a walnut sideboard under an abstract print, the orbit
     // chandelier over it; and a two-seat bench under the sputnik chandelier (all Sam's)
     {
+      propStart('sideboard', 'sideboard');
       const sb = group(-6.4, RH, APOTHEM_OUT - 0.45, Math.PI);
       dress('70s-sideboard', sb, [2.2, 0.57, 0.68], [0, 0, 0], 0, [box(2.1, 0.5, 0.5, walnut, 0, 0.3, 0, 0, sb)], { uniform: true });
       block(-6.4, APOTHEM_OUT - 0.45, 1.1, 0.35);
+      propEnd();
       // the print: Sam's model lies flat, so it's stood up on the wall
+      propStart('wall-art', 'abstract print');
       const art = group(-6.4, RH + 1.75, APOTHEM_OUT - 0.08, Math.PI);
       const artUp = new THREE.Group();
       artUp.rotation.x = Math.PI / 2;
       art.add(artUp);
       dress('70s-wallart', artUp, [1.4, 0.02, 1.2], [0, 0, 0], 0, [], {});
+      propEnd();
+      propStart('bench', 'two-seat bench');
       const bench = group(6.4, RH, APOTHEM_OUT - 0.55, Math.PI);
       dress('70s-entryseat', bench, [1.7, 1.0, 0.83], [0, 0, 0], 0, [box(1.5, 0.45, 0.5, L(C.avocado), 0, 0.3, 0, 0, bench)], { uniform: true });
       block(6.4, APOTHEM_OUT - 0.55, 0.85, 0.4);
+      propEnd();
       (
         [
           ['70s-orbitchandelier', -6.4, 1.3],
           ['70s-chanedlier', 6.4, 1.6],
         ] as Array<[string, number, number]>
       ).forEach(([file, x, h]) => {
+        propStart(x < 0 ? 'orbit-chandelier' : 'sputnik-chandelier', x < 0 ? 'orbit chandelier' : 'sputnik chandelier');
         const top = WEDGE_H;
         const hang = group(x, top - h, APOTHEM_OUT - 1.4, 0);
         dress(file, hang, [h, h, h], [0, 0, 0], 0, [], { uniform: true });
         // and its light on the wall and the floor
         pool(x, APOTHEM_OUT - 1.4, 2.2, C.mustard, 0.2).position.y = RH + 0.012;
+        propEnd();
       });
     }
   }
@@ -426,6 +440,7 @@ export function buildMoodRoom(kit: RoomKit) {
   const globeM = new THREE.MeshBasicMaterial({ color: 0xfff3dc, fog: false });
   {
     // chandelier
+    propStart('starburst-chandelier', 'starburst chandelier');
     const ch = group(0, WEDGE_H - 0.9, 14.6, 0);
     box(0.03, 0.9, 0.03, brass, 0, 0.45, 0, 0, ch);
     add(new THREE.SphereGeometry(0.16, 12, 8), brass, 0, 0, 0, 0, ch);
@@ -438,6 +453,7 @@ export function buildMoodRoom(kit: RoomKit) {
       rod.rotation.set(-Math.asin(dir.y), Math.atan2(dir.x, dir.z), 0, 'YXZ');
       add(new THREE.SphereGeometry(0.05, 8, 6), globeM, dir.x * 0.8, dir.y * 0.8, dir.z * 0.8, 0, ch);
     }
+    propEnd();
     // globes
     (
       [
@@ -448,12 +464,15 @@ export function buildMoodRoom(kit: RoomKit) {
         [-6.4, 19.0, 0.9],
         [6.2, 21.0, 1.4],
       ] as Array<[number, number, number]>
-    ).forEach(([x, z, drop]) => {
+    ).forEach(([x, z, drop], k) => {
+      propStart(`globe-${k + 1}`, `globe pendant ${k + 1}`);
       box(0.012, drop, 0.012, L(0x2a1a10), x, WEDGE_H - drop / 2, z);
       add(new THREE.SphereGeometry(0.26, 14, 10), globeM, x, WEDGE_H - drop - 0.24, z);
       add(new THREE.CylinderGeometry(0.05, 0.08, 0.08, 10), brass, x, WEDGE_H - drop + 0.02, z);
+      propEnd();
     });
     // the arc lamp: a marble foot by the record wall, a long chrome arc over the sofa, a dome
+    propStart('arc-lamp', 'arc lamp');
     const foot = [5.6, 22.9];
     const head = new THREE.Vector3(2.9, 2.55, 21.9);
     add(new THREE.CylinderGeometry(0.22, 0.24, 0.3, 4), L(0xe8e2d8), foot[0], 0.15, foot[1], Math.PI / 4);
@@ -462,10 +481,12 @@ export function buildMoodRoom(kit: RoomKit) {
     add(new THREE.SphereGeometry(0.34, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), L(0xd8dde4, { side: THREE.DoubleSide }), head.x, head.y, head.z);
     add(new THREE.SphereGeometry(0.12, 10, 8), globeM, head.x, head.y - 0.06, head.z);
     block(foot[0], foot[1], 0.26, 0.26);
+    propEnd();
   }
   // the mirror ball: parked up over the pit; it comes down and spins for a run, sparkles sweeping the walls
   const BALL_UP = WEDGE_H - 0.55;
   const BALL_DOWN = 3.1;
+  propStart('mirror-ball', 'mirror ball');
   const ball = new THREE.Group();
   ball.position.set(PCX, BALL_UP, PCZ);
   room.add(ball);
@@ -510,6 +531,7 @@ export function buildMoodRoom(kit: RoomKit) {
   placeBall(BALL_UP);
   // Sam's mirror ball model, the sphere standing in till it loads
   dress('discoball', ball, [0.9, 0.9, 0.9], [0, -0.45, 0], 0, [ballMesh], { uniform: true, tint: 0xffffff });
+  propEnd();
 
   // ---- giant lava lamps down the other wall: tap one and its wax lets go and its colour shifts
   const LAVA: Array<[number, number]> = [
@@ -531,6 +553,7 @@ export function buildMoodRoom(kit: RoomKit) {
     ];
     spots.forEach(([z, H], k) => {
       const x = -(halfAt(z) - 0.75);
+      propStart(`lava-lamp-${k + 1}`, `lava lamp ${k + 1}`);
       const g = group(x, 0, z, 0);
       const R = 0.17 + H * 0.06;
       add(new THREE.CylinderGeometry(R * 0.7, R * 1.25, H * 0.24, 14), chrome, 0, H * 0.12, 0, 0, g);
@@ -561,6 +584,7 @@ export function buildMoodRoom(kit: RoomKit) {
           sfx.pour();
         },
       });
+      propEnd();
     });
   }
 
@@ -571,6 +595,7 @@ export function buildMoodRoom(kit: RoomKit) {
   const ROWS = 6;
   const CUBE = 0.48;
   const cols: Array<{ x: number; z: number; ry: number; g: THREE.Group }> = [];
+  propStart('record-wall', 'the record wall');
   alongWall(1, SHOP_Z + 0.7, RZ - 0.6, 0.52, 0.24).forEach(([x, z]) => {
     const ry = inward(1);
     cols.push({ x, z, ry, g: group(x, 0, z, ry) });
@@ -669,6 +694,7 @@ export function buildMoodRoom(kit: RoomKit) {
     }
   });
   spines.count = si;
+  propEnd();
   roomTicks.push({
     room,
     tick: (dt) => {
@@ -691,6 +717,7 @@ export function buildMoodRoom(kit: RoomKit) {
     },
   });
   // a mustard shag rug by the record wall
+  propStart('rug-records', 'shag rug (by the records)');
   {
     const rug = shagTex(SEVENTIES.mustard, '#f0b83a', '#c98a1e');
     rug.repeat.set(1.5, 1.5);
@@ -698,10 +725,12 @@ export function buildMoodRoom(kit: RoomKit) {
     m.rotation.x = -Math.PI / 2;
     m.scale.set(1.1, 1.9, 1);
   }
+  propEnd();
 
   // ---- by the way in (canvas "Inside: the entry wall"): the phone bench, the coat stand, the console TV, the clock
   const EZ = SHOP_Z + 0.14;
   // the phone bench
+  propStart('phone-bench', 'phone bench');
   const phone = new THREE.Group();
   const phoneHit = { kind: 'note' as const, label: 'The phone', lines: [] as string[] };
   {
@@ -749,6 +778,7 @@ export function buildMoodRoom(kit: RoomKit) {
     box(1.12, 0.86, 0.04, darkWood, -3.4, 1.9, EZ + 0.02);
     add(planeGeo(1.0, 0.75), L(0xffffff, { map: at }), -3.4, 1.9, EZ + 0.045);
   }
+  propEnd();
   const LINES = ["Hello? Is the mood there? No? I'll hold.", 'Your backlog called. It says no rush.', 'Wrong number. Unless you fancy a story.', "It's the lamps. They want to know what you're playing.", 'Just checking in. Take your time.'];
   let ringT = -1;
   let nextRing = 40;
@@ -767,6 +797,7 @@ export function buildMoodRoom(kit: RoomKit) {
     },
   });
   // the coat stand
+  propStart('coat-stand', 'coat stand');
   {
     const cs = group(-1.75, 0, EZ + 0.4, 0);
     box(0.05, 1.8, 0.05, darkWood, 0, 0.9, 0, 0, cs);
@@ -780,6 +811,7 @@ export function buildMoodRoom(kit: RoomKit) {
     box(0.08, 0.7, 0.02, L(C.avocado), 0.08, 1.35, 0.03, 0, cs).rotation.z = 0.1;
     block(-1.75, EZ + 0.4, 0.18, 0.18);
   }
+  propEnd();
   // the console TV
   let tvCh = 0;
   let tvMood = moodLabel(mood);
@@ -794,6 +826,7 @@ export function buildMoodRoom(kit: RoomKit) {
     tvTex.needsUpdate = true;
   };
   drawTvNow(0);
+  propStart('console-tv', 'console TV');
   {
     const tv = group(3.4, 0, EZ + 0.4, 0);
     box(1.6, 0.8, 0.55, walnut, 0, 0.6, 0, 0, tv);
@@ -824,6 +857,7 @@ export function buildMoodRoom(kit: RoomKit) {
         }
     });
   }
+  propEnd();
   // the starburst clock over the door
   const clockCv = document.createElement('canvas');
   clockCv.width = 64;
@@ -835,12 +869,15 @@ export function buildMoodRoom(kit: RoomKit) {
     clockTex.needsUpdate = true;
   };
   tickClock();
+  propStart('clock', 'starburst clock');
   {
     const cy = kit.DOOR_SIZE[def.id][1] + 1.45;
     add(planeGeo(1.2, 1.2), new THREE.MeshLambertMaterial({ map: sunburstMirrorTex(SEVENTIES.mustard, '#fff3dc'), transparent: true, alphaTest: 0.5 }), 0, cy, EZ + 0.02);
     add(new THREE.CircleGeometry(0.22, 20), new THREE.MeshBasicMaterial({ map: clockTex, transparent: true }), 0, cy, EZ + 0.04);
   }
+  propEnd();
   // a round shag rug just inside the door
+  propStart('rug-door', 'shag rug (by the door)');
   {
     const rug = shagTex(SEVENTIES.mustard, '#f0b83a', '#c98a1e');
     rug.repeat.set(1.2, 1.2);
@@ -848,6 +885,7 @@ export function buildMoodRoom(kit: RoomKit) {
     m.rotation.x = -Math.PI / 2;
     m.scale.set(1.2, 0.7, 1);
   }
+  propEnd();
 
   // ---- plants everywhere: big ones in pots in the corners, ferns and pothos in macramé at every height
   // big plants in pots: Sam's 70s plants (a monstera in an orange pot, a bird of paradise in glass), a code-built
@@ -865,10 +903,10 @@ export function buildMoodRoom(kit: RoomKit) {
     dress(model, room, [0.9 * s, 1.5 * s, 0.9 * s], [x, y, z], rnd() * Math.PI * 2, stand, { uniform: true, tint: 0xffffff });
     block(x, z, 0.3 * s, 0.3 * s);
   };
-  pot(halfAt(26.6) - 0.7, 26.6, RH, 1.6, C.orange, '70s-plant2');
-  pot(-(halfAt(26.6) - 0.7), 26.6, RH, 1.5, C.cream, '70s-plant1');
-  pot(4.7, SHOP_Z + 0.6, 0, 1.3, C.orange, '70s-plant1');
-  pot(-(halfAt(23.2) - 0.8), 23.2, 0, 1.2, C.mustard, '70s-plant2');
+  kit.prop('plant-1', 'bird of paradise (back left)', () => pot(halfAt(26.6) - 0.7, 26.6, RH, 1.6, C.orange, '70s-plant2'));
+  kit.prop('plant-2', 'monstera (back right)', () => pot(-(halfAt(26.6) - 0.7), 26.6, RH, 1.5, C.cream, '70s-plant1'));
+  kit.prop('plant-3', 'monstera (by the door)', () => pot(4.7, SHOP_Z + 0.6, 0, 1.3, C.orange, '70s-plant1'));
+  kit.prop('plant-4', 'bird of paradise (by the lamps)', () => pot(-(halfAt(23.2) - 0.8), 23.2, 0, 1.2, C.mustard, '70s-plant2'));
   const macrame = (x: number, z: number, drop: number) => {
     box(0.012, drop, 0.012, L(C.cream), x, WEDGE_H - drop / 2, z);
     const y = WEDGE_H - drop;
@@ -893,7 +931,7 @@ export function buildMoodRoom(kit: RoomKit) {
       [1.8, 24.8, 1.0],
       [6.6, 24.0, 1.6],
     ] as Array<[number, number, number]>
-  ).forEach(([x, z, d]) => macrame(x, z, d));
+  ).forEach(([x, z, d], k) => kit.prop(`macrame-${k + 1}`, `hanging plant ${k + 1}`, () => macrame(x, z, d)));
 
   // ---- the egg chair by the plants (Sam's, on its own foot; a hanging one stands in): click to sit in it; it
   // turns slowly round; any step gets you out

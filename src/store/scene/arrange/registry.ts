@@ -151,13 +151,24 @@ export function createArrangeRegistry(opts: { addBox: (b: FloorBox) => void; rem
       /** Record a thing the room's code just built in its own group. */
       register(id: string, label: string, group: THREE.Object3D, boxes: Array<{ box: FloorBox; base: BoxBase }>, loads: Promise<unknown>[]) {
         if (props.some((p) => p.ri === ctx.ri && p.id === id)) throw new Error(`arrange: two things called ${id} in ${ctx.roomId}`);
-        const bb = localBounds(group);
-        // its pivot: the middle of its footprint, on its foot
-        // (on the floor for anything standing on it; otherwise at its foot, wherever that is)
-        const footY = bb.isEmpty() ? 0 : bb.min.y < 0.45 ? 0 : round(bb.min.y);
-        const c: V3 = bb.isEmpty() ? [0, 0, 0] : [round((bb.min.x + bb.max.x) / 2), footY, round((bb.min.z + bb.max.z) / 2)];
+        // its pivot: the middle of its footprint, on its foot (on the floor for anything standing on it)
+        const pivot = (): V3 | null => {
+          const bb = localBounds(group);
+          if (bb.isEmpty()) return null;
+          return [round((bb.min.x + bb.max.x) / 2), bb.min.y < 0.05 ? 0 : round(bb.min.y), round((bb.min.z + bb.max.z) / 2)];
+        };
+        const c = pivot() ?? [0, 0, 0];
         const pr: ArrangeProp = { id, label, ri: ctx.ri, roomId: ctx.roomId, group, kind: 'built', at: ident(c), base: ident(c), hidden: false, boxes, loads };
         props.push(pr);
+        // nothing to measure till its model's in (a picture with no stand-in): find its pivot then, unless it's
+        // been moved already
+        if (!pivot() && loads.length)
+          void Promise.all(loads).then(() => {
+            const later = pivot();
+            if (!later || !same(pr.at.p, pr.base.c) || !same(pr.at.s, [1, 1, 1]) || !same(pr.at.r, [0, 0, 0])) return;
+            pr.base = ident(later);
+            pr.at = ident(later);
+          });
         return pr;
       },
       /** How tall a model of Sam's was made here. */

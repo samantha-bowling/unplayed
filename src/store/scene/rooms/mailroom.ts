@@ -210,10 +210,12 @@ export function buildMailRoom(kit: RoomKit) {
   ([
     [5.2, 18.6, -1.4, 0xffb0d8],
     [1.1, 17.9, 0.2, 0x9ae8ff],
-  ] as Array<[number, number, number, number]>).forEach(([x, z, ry, tint]) => {
+  ] as Array<[number, number, number, number]>).forEach(([x, z, ry, tint], i) => {
+    kit.propStart(`mail-cart-${i + 1}`, `mail cart ${i + 1}`);
     const stand = box(0.8, 1.0, 0.43, L(tint), x, 0.5, z, ry);
     dress('returncart', room, [0.8, 1.0, 0.43], [x, 0, z], ry, [stand], { uniform: true, tint });
     block(x, z, 0.42, 0.24, ry);
+    kit.propEnd();
   });
   // sorting tables, piled with bundles of letters (Sam's models); the left end of one holds the postal
   // scale, the other the rubber stamps (below)
@@ -235,6 +237,7 @@ export function buildMailRoom(kit: RoomKit) {
     [-8.9, 25.9, 0xff9ad0],
     [8.9, 25.9, 0x9ae8ff],
   ] as Array<[number, number, number]>).forEach(([x, z, tint], k) => {
+    kit.propStart(`parcels-${k + 1}`, `parcels and sacks ${x < 0 ? '(right corner)' : '(left corner)'}`);
     dress('box-stack', room, [1.44, 1.1, 1.44], [x, 0, z], k * 0.6, [], { uniform: true, tint });
     dress('box', room, [0.69, 0.5, 0.67], [x + (x < 0 ? 1.2 : -1.2), 0, z + 0.4], 0.4, [], { uniform: true, tint: k ? 0xffe14d : 0xb48cff });
     [0, 1, 2].forEach((j) => {
@@ -243,6 +246,7 @@ export function buildMailRoom(kit: RoomKit) {
     });
     block(x, z, 0.8, 0.8);
     block(x + (x < 0 ? 1.0 : -1.0), z - 0.4, 0.7, 0.9);
+    kit.propEnd();
   });
 
   // ---- everyone's numbers (Sam, 2026-12-09: the store front is yours, the library everyone's, the rooms in
