@@ -210,16 +210,27 @@ export function buildUnderTen(kit: RoomKit) {
     // the workbench, under a pegboard of tools (some home, some only outlines)
     const bx = 2.3;
     const bz = APOTHEM_OUT - 0.45;
-    box(2.4, 0.08, 0.7, L(0xa06a3a), bx, 0.9, bz);
-    [-1.1, 1.1].forEach((dx) => [-0.3, 0.3].forEach((dz) => box(0.07, 0.9, 0.07, L(0x7a4a22), bx + dx, 0.45, bz + dz)));
-    box(2.3, 0.05, 0.6, L(0x7a4a22), bx, 0.25, bz);
+    const bench = [
+      box(2.4, 0.08, 0.7, L(0xa06a3a), bx, 0.9, bz),
+      box(2.3, 0.05, 0.6, L(0x7a4a22), bx, 0.25, bz),
+      // a vise, a coffee can of screws, a radio on the bench
+      box(0.16, 0.12, 0.2, L(0x3a5a8a), bx - 0.8, 1.0, bz - 0.1),
+      add(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 10), L(0xc0c4c8), bx - 0.3, 1.02, bz),
+      box(0.36, 0.2, 0.14, L(0xd62828), bx + 0.6, 1.04, bz + 0.05),
+      add(new THREE.CircleGeometry(0.06, 10), L(0x3a3530), bx + 0.5, 1.04, bz - 0.025, Math.PI),
+    ];
+    [-1.1, 1.1].forEach((dx) => [-0.3, 0.3].forEach((dz) => bench.push(box(0.07, 0.9, 0.07, L(0x7a4a22), bx + dx, 0.45, bz + dz))));
     block(bx, bz, 1.25, 0.4);
-    add(planeGeo(2.4, 1.2), L(0xffffff, { map: pegboardTex() }), bx, 1.75, APOTHEM_OUT - 0.1, Math.PI);
-    // a vise, a coffee can of screws, a radio on the bench
-    box(0.16, 0.12, 0.2, L(0x3a5a8a), bx - 0.8, 1.0, bz - 0.1);
-    add(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 10), L(0xc0c4c8), bx - 0.3, 1.02, bz);
-    box(0.36, 0.2, 0.14, L(0xd62828), bx + 0.6, 1.04, bz + 0.05);
-    add(new THREE.CircleGeometry(0.06, 10), L(0x3a3530), bx + 0.5, 1.04, bz - 0.025, Math.PI);
+    // Sam's workbench (garage-workbench), tools and all; the pegboard over it
+    dress('garage-workbench', group(bx, 0, bz - 0.05, Math.PI), [2.4, 1.21, 0.9], [0, 0, 0], 0, bench, { uniform: true });
+    add(planeGeo(2.4, 1.0), L(0xffffff, { map: pegboardTex() }), bx, 1.95, APOTHEM_OUT - 0.1, Math.PI);
+    // and an old car up on the slab behind the drive, nose out (Sam's garage-car), Bob's beat passing in front
+    {
+      const car = group(0, 0, 25.9, -Math.PI / 2);
+      const body = [box(2.3, 0.45, 1.0, L(0xd62828), 0, 0.42, 0, 0, car), box(1.2, 0.35, 0.9, L(0xb81e1e), -0.1, 0.8, 0, 0, car)];
+      dress('garage-car', car, [2.4, 0.73, 1.07], [0, 0, 0], 0, body, { uniform: true });
+      block(0, 25.9, 0.56, 1.2);
+    }
     // metal shelves of finds on the other side: lamps, a bowling trophy, board-game boxes, a toaster, a globe
     const sx = -2.3;
     const sz = APOTHEM_OUT - 0.4;
@@ -773,7 +784,8 @@ export function buildUnderTen(kit: RoomKit) {
     });
   }
 
-  // ---- the odds and ends that make it a yard: a lawn flamingo, a gnome, a bike, a cooler, Bob's lawn chair
+  // ---- the odds and ends that make it a yard: a lawn flamingo, a gnome, a bike, a cooler, Bob's lawn chair; Sam's
+  // yard models (garage-*)
   {
     const fl = group(-6.1, 0, 16.9, 0.4);
     box(0.012, 0.6, 0.012, L(0x3a3530), 0, 0.3, 0, 0, fl);
@@ -790,18 +802,37 @@ export function buildUnderTen(kit: RoomKit) {
     spots.push({ x: 5.91, y: 0.12, z: 16.5, ry: -Math.PI / 2 });
     // a kids' bike on its stand
     const bk = group(6.6, 0, 18.0, -0.6);
-    [-0.3, 0.3].forEach((dx) => add(new THREE.TorusGeometry(0.2, 0.025, 6, 16), L(C.ink), dx, 0.22, 0, 0, bk));
-    box(0.6, 0.04, 0.04, L(C.red), 0, 0.36, 0, 0, bk);
-    box(0.04, 0.3, 0.04, L(C.red), 0.22, 0.42, 0, 0, bk);
-    box(0.24, 0.03, 0.04, L(0xc0c4c8), 0.24, 0.58, 0, 0, bk).rotation.y = Math.PI / 2;
-    box(0.14, 0.04, 0.08, L(C.ink), -0.22, 0.5, 0, 0, bk);
+    const bikeStand = [-0.3, 0.3].map((dx) => add(new THREE.TorusGeometry(0.2, 0.025, 6, 16), L(C.ink), dx, 0.22, 0, 0, bk));
+    bikeStand.push(box(0.6, 0.04, 0.04, L(C.red), 0, 0.36, 0, 0, bk), box(0.04, 0.3, 0.04, L(C.red), 0.22, 0.42, 0, 0, bk), box(0.14, 0.04, 0.08, L(C.ink), -0.22, 0.5, 0, 0, bk));
+    const bars = box(0.24, 0.03, 0.04, L(0xc0c4c8), 0.24, 0.58, 0, 0, bk);
+    bars.rotation.y = Math.PI / 2;
+    bikeStand.push(bars);
+    dress('garage-bike', bk, [1.2, 0.72, 0.47], [0, 0, 0], 0, bikeStand, { uniform: true });
     block(6.6, 18.0, 0.4, 0.2, -0.6);
     spots.push({ x: 6.55, y: 0.4, z: 18.0, ry: -Math.PI / 2 });
     // a cooler, and a lawn chair in the garage door with the cash box by it (Bob's spot)
-    box(0.5, 0.36, 0.32, L(C.blue), -6.0, 0.18, 17.8, 0.4);
-    box(0.52, 0.06, 0.34, white, -6.0, 0.39, 17.8, 0.4);
+    {
+      const co = group(-6.0, 0, 17.8, 0.4);
+      dress('garage-cooler', co, [0.5, 0.48, 0.36], [0, 0, 0], 0, [box(0.5, 0.36, 0.32, L(C.blue), 0, 0.18, 0, 0, co), box(0.52, 0.06, 0.34, white, 0, 0.39, 0, 0, co)], { uniform: true });
+    }
     block(-6.0, 17.8, 0.28, 0.2, 0.4);
     spots.push({ x: -5.73, y: 0.22, z: 17.9, ry: Math.PI / 2 + 0.4 });
+    // Sam's yard things: a lawnmower left out by the garage, a trash can round its side, a shade tree in the back
+    // corner, and two planters along the front fence either side of the gate (flowers, and vegetables)
+    (
+      [
+        ['garage-lawnmower', -5.4, 25.6, 0.9, 0.78, 0.45, 0.4],
+        ['garage-trashcan', 4.85, 26.3, -0.3, 1.05, 0.3, 0.3],
+        ['garage-tree', -8.3, 25.0, 0.6, 4.6, 0.3, 0.3],
+        ['garage-flowerplanter', -5.3, 13.0, 0, 0.9, 0.62, 0.3],
+        ['garage-raisedvegplanter', 5.3, 13.0, 0, 0.8, 0.9, 0.28],
+      ] as Array<[string, number, number, number, number, number, number]>
+    ).forEach(([file, x, z, r, h, bw, bd]) => {
+      const g = group(x, 0, z, r);
+      const stub = file === 'garage-tree' ? [box(0.3, 2.2, 0.3, L(0x7a4a22), 0, 1.1, 0, 0, g), add(new THREE.IcosahedronGeometry(1.6, 0), L(0x4fa63a), 0, 3.0, 0, 0, g)] : [box(bw * 2, h * 0.7, bd * 2, L(0x8a8478), 0, h * 0.35, 0, 0, g)];
+      dress(file, g, [h, h, h], [0, 0, 0], 0, stub, { uniform: true });
+      block(x, z, bw, bd, r);
+    });
     const ch = group(3.0, 0, 24.3, Math.PI + 0.4);
     const web = new THREE.CanvasTexture(
       (() => {
@@ -850,7 +881,7 @@ export function buildUnderTen(kit: RoomKit) {
     const brim = box(0.26, 0.015, 0.14, new THREE.MeshLambertMaterial({ color: 0x00897b, transparent: true, opacity: 0.8 }), 0, 1.78, 0.16, 0, prop);
     brim.rotation.x = 0.2;
     beats[ri] = {
-      path: ([[1.6, 14.6], [1.8, 19.0], [3.6, 21.8], [2.2, 24.6], [-2.2, 24.6], [-3.4, 21.6], [-1.8, 18.6], [-1.6, 14.6]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
+      path: ([[1.6, 14.6], [1.8, 19.0], [3.6, 21.8], [2.2, 24.2], [-2.2, 24.2], [-3.4, 21.6], [-1.8, 18.6], [-1.6, 14.6]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,
       machine: toWorld(0.9, WZ - 0.6),
       run: () => runT,

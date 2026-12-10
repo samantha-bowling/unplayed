@@ -2556,6 +2556,44 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           return new THREE.ShapeGeometry(sh, 24);
         };
         const swing = (pivot: THREE.Object3D, max: number) => secret.swing.push((k) => (pivot.rotation.y = -k * k * (3 - 2 * k) * max));
+        /**
+         * Carve one of Sam's models for a secret door, by where each triangle sits on this face (face-local metres):
+         * the first part whose test takes it gets it. A part with `into` moves its triangles onto that object (a door
+         * on its hinge, a panel that drops away), so her own model is what opens; one without just loses them (a
+         * crawl-way). Everything else stays.
+         */
+        const carve = (m: THREE.Object3D, parts: Array<{ test: (p: THREE.Vector3) => boolean; into?: THREE.Object3D }>) => {
+          face.updateMatrixWorld(true);
+          const v = new THREE.Vector3();
+          const meshes: THREE.Mesh[] = [];
+          m.traverse((o) => {
+            if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+          });
+          meshes.forEach((mesh) => {
+            const geo = mesh.geometry.clone();
+            const pos = geo.attributes.position;
+            const idx = geo.index ? Array.from(geo.index.array) : Array.from({ length: pos.count }, (_, i) => i);
+            const local = Array.from({ length: pos.count }, (_, i) => face.worldToLocal(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)).clone());
+            const keep: number[] = [];
+            const moved = parts.map(() => [] as number[]);
+            for (let t = 0; t < idx.length; t += 3) {
+              const c = local[idx[t]].clone().add(local[idx[t + 1]]).add(local[idx[t + 2]]).multiplyScalar(1 / 3);
+              const k = parts.findIndex((pt) => pt.test(c));
+              (k < 0 ? keep : moved[k]).push(idx[t], idx[t + 1], idx[t + 2]);
+            }
+            geo.setIndex(keep);
+            mesh.geometry = geo;
+            parts.forEach((pt, k) => {
+              if (!pt.into || !moved[k].length) return;
+              const g2 = geo.clone();
+              g2.setIndex(moved[k]);
+              const piece = new THREE.Mesh(g2, mesh.material);
+              pt.into.updateMatrixWorld(true);
+              new THREE.Matrix4().copy(pt.into.matrixWorld).invert().multiply(mesh.matrixWorld).decompose(piece.position, piece.quaternion, piece.scale);
+              pt.into.add(piece);
+            });
+          });
+        };
         if (def.id === 'tried' && WHY_ROOMS[next].id === 'free') {
           // one more of the room's own washers in the line of machines (Sam: use the existing asset so it
           // blends in), with a washer-dryer stack and a washer either side to close the gap. Its drum is full of
@@ -2630,7 +2668,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           // and an outgrown plastic playhouse to the laundromat (across the Rotunda). Click it and the inside goes to
           // static; shrink, crawl in, out the other side.
           const toParty = WHY_ROOMS[next].id === 'friends';
-          const HW = toParty ? 0.2 : 0.22;
+          const HW = toParty ? 0.2 : 0.18;
           const HH = toParty ? 0.48 : 0.62;
           const hole = new THREE.Path();
           hole.moveTo(-HW, 0.02);
@@ -2661,69 +2699,94 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             sh.holes.push(dr);
             return new THREE.ShapeGeometry(sh, 12);
           };
-          // the crawl from its door to the hole in the fence: a short dark tunnel, static at the far end
-          const tunnel = (d: number) => {
-            add(new THREE.BoxGeometry(HW * 2 + 0.02, HH + 0.02, d), L(0x2a241c, { side: THREE.BackSide }), 0, HH / 2 + 0.01, d / 2, 0, face);
-            add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
-          };
+          // the static at the hole in the fence; the code-built stand-ins (in `stand`) get a short dark crawl to it,
+          // Sam's models have their own insides (Sam: tunnels only where they make sense)
+          add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
+          const stand = new THREE.Group();
+          face.add(stand);
+          const tunnel = (d: number) => add(new THREE.BoxGeometry(HW * 2 + 0.02, HH + 0.02, d), L(0x2a241c, { side: THREE.BackSide }), 0, HH / 2 + 0.01, d / 2, 0, stand);
           if (toParty) {
-            const D = 0.9;
+            // Sam's doghouse (garage-doghouse), its doorway open, back to the fence. The bit of its back wall over
+            // the hole drops away when it opens
+            const D = 1.1;
             const wood = L(0xa06a3a, { side: THREE.DoubleSide });
-            add(house(0.5, 0.62, 1.0, 0.2, 0.48), wood, 0, 0, D, 0, face);
-            [-1, 1].forEach((sd) => box(0.03, 0.62, D, L(0xa06a3a), sd * 0.5, 0.31, D / 2, 0, face));
-            // the red roof: two slopes meeting at the ridge
+            add(house(0.5, 0.62, 1.0, 0.2, 0.48), wood, 0, 0, D, 0, stand);
+            [-1, 1].forEach((sd) => box(0.03, 0.62, D, L(0xa06a3a), sd * 0.5, 0.31, D / 2, 0, stand));
             const slope = Math.hypot(0.5, 0.38) + 0.08;
             [-1, 1].forEach((sd) => {
-              const r = box(slope, 0.04, D + 0.14, L(0xd62828), sd * 0.25, 0.81, D / 2, 0, face);
+              const r = box(slope, 0.04, D + 0.14, L(0xd62828), sd * 0.25, 0.81, D / 2, 0, stand);
               r.rotation.z = -sd * Math.atan2(0.38, 0.5);
             });
-            box(0.06, 0.06, D + 0.16, L(0xa81c1c), 0, 1.0, D / 2, 0, face);
+            box(0.06, 0.06, D + 0.16, L(0xa81c1c), 0, 1.0, D / 2, 0, stand);
             tunnel(D);
-            // the water bowl out front, nobody's name on it
-            add(new THREE.CylinderGeometry(0.12, 0.1, 0.07, 14), L(0x1f6fd1), 0.36, 0.035, D + 0.3, 0, face);
-            add(new THREE.CylinderGeometry(0.1, 0.1, 0.01, 14), new THREE.MeshLambertMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.8 }), 0.36, 0.065, D + 0.3, 0, face);
-            // a canvas flap over the door, hinged at the top: it lifts when it opens
+            // a canvas flap over the stand-in's door, hinged at the top: it lifts when it opens
             const flap = new THREE.Group();
             flap.position.set(0, 0.48, D + 0.02);
-            face.add(flap);
+            stand.add(flap);
             box(0.42, 0.46, 0.012, L(0x8a6a4a), 0, -0.23, 0, 0, flap);
             secret.swing.push((k) => (flap.rotation.x = -k * k * (3 - 2 * k) * 1.35));
+            const back = new THREE.Group();
+            face.add(back);
+            dress('garage-doghouse', face, [1.14, 1.0, D], [0, 0, D / 2], 0, [stand], {
+              uniform: true,
+              onModel: (m) => carve(m, [{ test: (p) => p.z < 0.3 && Math.abs(p.x) < HW + 0.05 && p.y < HH + 0.05, into: back }]),
+            });
+            secret.swing.push((k) => {
+              const e = k * k * (3 - 2 * k);
+              back.position.y = -0.6 * e;
+              back.visible = e < 0.99;
+            });
+            // the water bowl out front, nobody's name on it
+            add(new THREE.CylinderGeometry(0.12, 0.1, 0.07, 14), L(0x1f6fd1), 0.42, 0.035, D + 0.3, 0, face);
+            add(new THREE.CylinderGeometry(0.1, 0.1, 0.01, 14), new THREE.MeshLambertMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.8 }), 0.42, 0.065, D + 0.3, 0, face);
             const [cx, cz] = onFace(0, D / 2);
-            block(cx, cz, 0.52, D / 2, ry, true);
-            heroToys.push({ obj: flap, hit: { kind: 'note', label: 'The doghouse', lines: [] }, act: () => openSecret(secret) });
+            block(cx, cz, 0.58, D / 2, ry, true);
             heroToys.push({ obj: face, hit: { kind: 'note', label: 'The doghouse', lines: [] }, act: () => openSecret(secret) });
           } else {
-            const D = 1.1;
+            // Sam's playhouse (garage-playhouse): its bottom half-door is lifted off the model and hung on a hinge,
+            // so her own door swings open
+            const D = 1.19;
             const walls = L(0xfff3b0, { side: THREE.DoubleSide });
-            add(house(0.72, 1.2, 1.7, 0.22, 0.62), walls, 0, 0, D, 0, face);
+            add(house(0.72, 1.2, 1.7, 0.22, 0.62), walls, 0, 0, D, 0, stand);
             [-1, 1].forEach((sd) => {
-              box(0.04, 1.2, D, L(0xfff3b0), sd * 0.72, 0.6, D / 2, 0, face);
-              // a side window with sky-blue shutters
-              box(0.05, 0.3, 0.3, L(0x9fdcff), sd * 0.73, 0.82, D / 2, 0, face);
-              [-1, 1].forEach((k) => box(0.06, 0.32, 0.1, L(0x7cc6f0), sd * 0.74, 0.82, D / 2 + k * 0.21, 0, face));
+              box(0.04, 1.2, D, L(0xfff3b0), sd * 0.72, 0.6, D / 2, 0, stand);
+              box(0.05, 0.3, 0.3, L(0x9fdcff), sd * 0.73, 0.82, D / 2, 0, stand);
+              [-1, 1].forEach((k) => box(0.06, 0.32, 0.1, L(0x7cc6f0), sd * 0.74, 0.82, D / 2 + k * 0.21, 0, stand));
             });
             const slope = Math.hypot(0.72, 0.5) + 0.1;
             [-1, 1].forEach((sd) => {
-              const r = box(slope, 0.06, D + 0.18, L(0xff5fa2), sd * 0.36, 1.47, D / 2, 0, face);
+              const r = box(slope, 0.06, D + 0.18, L(0xff5fa2), sd * 0.36, 1.47, D / 2, 0, stand);
               r.rotation.z = -sd * Math.atan2(0.5, 0.72);
             });
-            // the front: a round window up in the gable, a flower box, a bit sun-faded
-            add(new THREE.CircleGeometry(0.11, 16), L(0x9fdcff), 0, 1.36, D + 0.01, 0, face);
-            box(0.34, 0.08, 0.1, L(0x6cbf4a), 0.44, 0.62, D + 0.05, 0, face);
-            [0.36, 0.44, 0.52].forEach((x, k) => add(new THREE.IcosahedronGeometry(0.04, 0), L([0xff5fa2, 0xffd60a, 0xd62828][k]), x, 0.7, D + 0.06, 0, face));
+            add(new THREE.CircleGeometry(0.11, 16), L(0x9fdcff), 0, 1.36, D + 0.01, 0, stand);
             tunnel(D);
-            // its little front door, hinged on the left
+            // its door, hinged on the left (the stand-in's own until the model's in)
             const pivot = new THREE.Group();
-            pivot.position.set(-0.22, 0.02, D + 0.02);
+            pivot.position.set(-0.21, 0, D);
             face.add(pivot);
             const dshape = new THREE.Shape();
             dshape.moveTo(0, 0);
-            dshape.lineTo(0.44, 0);
-            dshape.lineTo(0.44, 0.38);
-            dshape.absarc(0.22, 0.38, 0.22, 0, Math.PI, false);
+            dshape.lineTo(0.42, 0);
+            dshape.lineTo(0.42, 0.38);
+            dshape.absarc(0.21, 0.38, 0.21, 0, Math.PI, false);
             dshape.closePath();
-            add(new THREE.ShapeGeometry(dshape, 10), L(0x1f6fd1, { side: THREE.DoubleSide }), 0, 0, 0, 0, pivot);
-            add(new THREE.SphereGeometry(0.02, 6, 4), L(0xffd60a), 0.38, 0.26, 0.02, 0, pivot);
+            const standDoor = [add(new THREE.ShapeGeometry(dshape, 10), L(0x1f6fd1, { side: THREE.DoubleSide }), 0, 0.02, 0.02, 0, pivot), add(new THREE.SphereGeometry(0.02, 6, 4), L(0xffd60a), 0.36, 0.28, 0.04, 0, pivot)];
+            // the bit of its back wall over the hole drops away when it opens (you can see in over the half-door)
+            const back = new THREE.Group();
+            face.add(back);
+            dress('garage-playhouse', face, [1.43, 1.7, D], [0, 0, D / 2], 0, [stand, ...standDoor], {
+              uniform: true,
+              onModel: (m) =>
+                carve(m, [
+                  { test: (p) => p.z > D - 0.3 && Math.abs(p.x) < 0.21 && p.y < 0.76 && p.y > 0.01, into: pivot },
+                  { test: (p) => p.z < 0.35 && Math.abs(p.x) < HW + 0.05 && p.y < HH + 0.05, into: back },
+                ]),
+            });
+            secret.swing.push((k) => {
+              const e = k * k * (3 - 2 * k);
+              back.position.y = -0.8 * e;
+              back.visible = e < 0.99;
+            });
             swing(pivot, 1.7);
             const [cx, cz] = onFace(0, D / 2);
             block(cx, cz, 0.74, D / 2, ry, true);
@@ -2768,27 +2831,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
               box(OW, OH - DH, 0.05, plank, 0, DH + (OH - DH) / 2, D, 0, face),
               box(OW, OH, 0.05, plank, 0, OH / 2, 0.06, 0, face),
             ];
-            /** Clear the crawl-way: every triangle of the model low in the middle, from its door to its back. */
-            const clearCrawl = (m: THREE.Object3D) => {
-              face.updateMatrixWorld(true);
-              const v = new THREE.Vector3();
-              m.traverse((o) => {
-                const mesh = o as THREE.Mesh;
-                if (!mesh.isMesh) return;
-                const geo = mesh.geometry.clone();
-                const pos = geo.attributes.position;
-                const idx = geo.index ? Array.from(geo.index.array) : Array.from({ length: pos.count }, (_, i) => i);
-                const local = Array.from({ length: pos.count }, (_, i) => face.worldToLocal(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)).clone());
-                const keep: number[] = [];
-                for (let t = 0; t < idx.length; t += 3) {
-                  const c = local[idx[t]].clone().add(local[idx[t + 1]]).add(local[idx[t + 2]]).multiplyScalar(1 / 3);
-                  if (!(Math.abs(c.x) < HW + 0.06 && c.y < HH + 0.06)) keep.push(idx[t], idx[t + 1], idx[t + 2]);
-                }
-                geo.setIndex(keep);
-                mesh.geometry = geo;
-              });
-            };
-            dress('adventure-outhouse', face, [OW, OH, D], [0, 0, D / 2], 0, stand, { uniform: true, onModel: clearCrawl });
+            // the crawl-way: every triangle of the model low in the middle, from its door to its back
+            dress('adventure-outhouse', face, [OW, OH, D], [0, 0, D / 2], 0, stand, { uniform: true, onModel: (m) => carve(m, [{ test: (p) => Math.abs(p.x) < HW + 0.06 && p.y < HH + 0.06 }]) });
             // the boards across the crawl-way, in the back of the outhouse: they drop away when it opens
             const boards = new THREE.Group();
             boards.position.set(0, 0, 0.12);
