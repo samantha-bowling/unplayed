@@ -329,7 +329,11 @@ export function buildBigWeekend(kit: RoomKit) {
       mat.emissive?.setHex(glow);
       mesh.material = mat;
     });
+  let pineN = 0;
+  let deadN = 0;
   const pine = (x: number, z: number, h: number, k: number, kind = k % PINES) => {
+    pineN++;
+    kit.propStart(`pine-${pineN}`, `pine ${pineN}`);
     const g = group(x, 0, z, rnd() * 3);
     const stand = [box(0.16, h * 0.35, 0.16, woodDark, 0, h * 0.17, 0, 0, g)];
     [0.25, 0.5, 0.72].forEach((t, i) => {
@@ -338,12 +342,16 @@ export function buildBigWeekend(kit: RoomKit) {
     });
     dress(`adventure-pine${kind}`, g, [h, h, h], [0, 0, 0], 0, stand, { uniform: true, tint: 0xffffff, onModel: night(0x0c1a10) });
     block(x, z, 0.3, 0.3);
+    kit.propEnd();
     return g;
   };
   const deadTree = (x: number, z: number, h: number) => {
+    deadN++;
+    kit.propStart(`dead-tree-${deadN}`, `dead tree ${deadN}`);
     const g = group(x, 0, z, rnd() * 3);
     dress('adventure-deadevergreen', g, [h, h, h], [0, 0, 0], 0, [box(0.14, h, 0.14, woodDark, 0, h / 2, 0, 0, g)], { uniform: true, tint: 0xffffff, onModel: night(0x141008) });
     block(x, z, 0.2, 0.2);
+    kit.propEnd();
   };
   // in clumps, not rows (Sam, 2026-12-09: more organic): a few by each wall, clear of the side doors and
   // the hammock (whose two pines are placed by hand)
@@ -389,7 +397,8 @@ export function buildBigWeekend(kit: RoomKit) {
       [-4.6, 20.6, 0.6 + Math.PI, 1.4],
       [-2.4, 22.6, 0.2 + Math.PI, 1.3],
     ] as Array<[number, number, number, number]>
-  ).forEach(([x, z, ry, h]) => {
+  ).forEach(([x, z, ry, h], i) => {
+    kit.propStart(`tent-${i + 1}`, `tent ${i + 1}`);
     const g = group(x, 0, z, ry);
     const stand = add(new THREE.ConeGeometry(1.1, 1.4, 4), L(0xffffff, { map: canvasWeaveTex('#5a7a3a') }), 0, 0.7, 0, Math.PI / 4, g);
     stand.scale.set(1.2, 1, 1);
@@ -408,7 +417,9 @@ export function buildBigWeekend(kit: RoomKit) {
         }),
     });
     block(x, z, 1.1, 1.0, ry);
+    kit.propEnd();
   });
+  kit.propStart('picnic-table', 'picnic table');
   {
     const g = group(-4.4, 0, 17.3, 0.35);
     const stand = [box(1.6, 0.06, 0.7, wood, 0, 0.74, 0, 0, g)];
@@ -425,6 +436,7 @@ export function buildBigWeekend(kit: RoomKit) {
     block(-4.4, 17.3, 0.85, 0.7, 0.35);
     pool(-4.4, 17.3, 2.0, 0xffd27a, 0.35);
   }
+  kit.propEnd();
   (
     [
       [2.6, 15.6],
@@ -432,7 +444,8 @@ export function buildBigWeekend(kit: RoomKit) {
       [3.3, 22.6],
       [-3.9, 23.0],
     ] as Array<[number, number]>
-  ).forEach(([x, z]) => {
+  ).forEach(([x, z], i) => {
+    kit.propStart(`lamp-post-${i + 1}`, `lamp post ${i + 1}`);
     const stand = [box(0.08, 1.7, 0.08, woodDark, x, 0.85, z), box(0.4, 0.05, 0.05, woodDark, x + 0.18, 1.66, z), box(0.02, 0.12, 0.02, L(0x2a2a2a), x + 0.34, 1.58, z)];
     const lamp = box(0.16, 0.22, 0.16, glow(0xffd27a), x + 0.34, 1.42, z);
     // Sam's lamp post: its lantern hangs off the arm on the post's left, so turn it round to hang where ours does
@@ -446,6 +459,7 @@ export function buildBigWeekend(kit: RoomKit) {
     });
     block(x, z, 0.1, 0.1);
     pool(x + 0.34, z, 1.8, 0xffd27a, 0.3);
+    kit.propEnd();
   });
 
   // ---- the campfire: a ring of stones, logs, flames that lick, sparks going up; the triangle on its tripod
@@ -506,6 +520,7 @@ export function buildBigWeekend(kit: RoomKit) {
   // the camp triangle on its tripod: the machine
   const TRI: [number, number] = [-CAMPSITE.ped[0], CAMPSITE.ped[1]];
   const triangle = new THREE.Group();
+  kit.propStart('triangle', 'the camp triangle');
   const tripod = group(TRI[0], 0, TRI[1], 0.3);
   {
     const g = tripod;
@@ -526,6 +541,7 @@ export function buildBigWeekend(kit: RoomKit) {
     box(0.012, 0.3, 0.012, L(0x8a8a8a), 0.2, 1.2, 0.1, 0, g);
     block(TRI[0], TRI[1], 0.35, 0.35);
   }
+  kit.propEnd();
 
   // ---- the pedestal: in a big backpack by the fire. Its flap flips open when the game comes down
   const PACK_H = 1.0;
@@ -586,6 +602,7 @@ export function buildBigWeekend(kit: RoomKit) {
   // ---- the board, on a log frame at the trail's foot: what the room is, and you against everyone
   const rows = kit.purposeRows();
   rows[1] = 'RPGS, OPEN WORLDS, STRATEGY';
+  kit.propStart('board', 'the board');
   {
     // low, so the mountain shows over it
     [-1.4, 1.4].forEach((x) => box(0.12, 1.6, 0.12, wood, x, 0.8, 22.7));
@@ -593,6 +610,7 @@ export function buildBigWeekend(kit: RoomKit) {
     [-1.4, 1.4].forEach((x) => block(x, 22.7, 0.1, 0.1));
   }
   const board = kit.flapBoard(rows, [0, 1.15, 22.62], { width: 2.6, hang: false });
+  kit.propEnd();
   const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
   let crowd: CrowdCounts | null = null;
   libraryCounts(items.map((i) => i.appId)).then((counts) => {
@@ -643,6 +661,7 @@ export function buildBigWeekend(kit: RoomKit) {
   // ---- browse: the trail map at the trailhead, a pin per game. Click one: its light flashes up the mountain, and
   // the game turns up in the box under the map (and its signpost is on the pin)
   const MAP: [number, number] = [-2.0, 14.5];
+  kit.propStart('trail-map', 'the trail map');
   const mapG = group(MAP[0], 0, MAP[1], Math.PI - 0.35);
   const pinsG = new THREE.Group();
   {
@@ -656,6 +675,7 @@ export function buildBigWeekend(kit: RoomKit) {
     const [bx, bz] = [MAP[0], MAP[1]];
     block(bx, bz, 0.85, 0.25, Math.PI - 0.35);
   }
+  kit.propEnd();
   let shown: { mesh: THREE.Mesh; item: StoreItem } | null = null;
   let flashK = -1;
   let flashT = 0;

@@ -26,6 +26,11 @@ import { buildMoodRoom } from './rooms/moodRoom';
 import { buildBigWeekend } from './rooms/bigWeekend';
 import { buildFriendsRoom } from './rooms/friendsRoom';
 import { buildUnderTen } from './rooms/underTen';
+import { createArrangeRegistry, type ArrangeRegistry, type FloorBox } from './arrange/registry';
+import { parseLayout, type RoomLayout } from './arrange/layout';
+
+/** Sam's layouts for the rooms (arrange mode), committed: rooms/layouts/<roomId>.json. */
+const LAYOUTS = import.meta.glob('./rooms/layouts/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
 import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
@@ -53,7 +58,7 @@ export interface BacklogOptions {
 /** [x0, x1, z0, z1] on the floor. */
 type Rect = [number, number, number, number];
 /** Oriented bounding box on the floor (cx, cz, halfW, halfD, rotY). */
-type OBB = { cx: number; cz: number; hw: number; hd: number; cos: number; sin: number; bigOnly?: boolean };
+type OBB = FloorBox;
 
 export const BACKLOG_ROOM = { w: 9, d: 11, h: 2.7 };
 const ROOM = BACKLOG_ROOM;
@@ -162,6 +167,10 @@ export interface BobBeat {
 }
 
 export interface BacklogStage extends Stage {
+  /** The rooms' things that arrange mode moves (Sam's layouts). */
+  arrange: ArrangeRegistry;
+  /** Put a room back as its code built it, then a layout on top (arrange mode; a host's newer saves). */
+  applyLayout(roomId: string, layout: RoomLayout): Promise<void>;
   year: string;
   years: string[];
   bounds: Rect;
@@ -304,8 +313,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const obstacles: Rect[] = [];
   const obbs: OBB[] = [];
   const addOBB = (cx: number, cz: number, hw: number, hd: number, ry: number, bigOnly = false) => {
-    obbs.push({ cx, cz, hw, hd, cos: Math.cos(ry), sin: Math.sin(ry), bigOnly });
+    const o: OBB = { cx, cz, hw, hd, cos: Math.cos(ry), sin: Math.sin(ry), bigOnly };
+    obbs.push(o);
+    return o;
   };
+  /** The rooms' things that arrange mode can move (Sam's layouts). */
+  const arrange: ArrangeRegistry = createArrangeRegistry({
+    addBox: (b) => obbs.push(b),
+    removeBox: (b) => {
+      const i = obbs.indexOf(b);
+      if (i >= 0) obbs.splice(i, 1);
+    },
+  });
   const exits: THREE.Object3D[] = [];
   const rooms: THREE.Group[] = [];
   const roomEras: Array<'receiving' | 'clearance' | 'archive'> = [];
@@ -2376,7 +2395,40 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       add(boxGeo(w, h, d), mat, x, y, z, ry, parent);
     const block = (lx: number, lz: number, hw: number, hd: number, ry = 0, bigOnly = false) => {
       const [wx, wz] = toWorld(lx, lz);
-      addOBB(wx, wz, hw, hd, ang + ry, bigOnly);
+      const o = addOBB(wx, wz, hw, hd, ang + ry, bigOnly);
+      scope?.boxes.push({ box: o, base: { lx, lz, hw, hd, ry, bigOnly } });
+    };
+    // ---- arrange mode: a thing the room's code names (kit.prop) is built into its own group, with its collision
+    // boxes and models, so Sam can move it as one. While one's being built, whatever's added to the room goes in it.
+    const arrangeRoom = arrange.roomApi({ ri, roomId: def.id, room, ang, toWorld, model: (file) => roomProp(file, fc(0xeee8dc, f)), z0: SHOP_Z, z1: APOTHEM_OUT, height: WEDGE_H, halfAt });
+    let scope: { group: THREE.Group; boxes: Parameters<typeof arrangeRoom.register>[3]; loads: Promise<unknown>[] } | null = null;
+    let scopeId: [string, string] | null = null;
+    const propStart = (id: string, label: string) => {
+      if (scope) throw new Error(`arrange: ${id} started inside ${scopeId?.[0]}`);
+      const group = new THREE.Group();
+      group.name = `arrange:${id}`;
+      room.add(group);
+      scope = { group, boxes: [], loads: [] };
+      scopeId = [id, label];
+      const roomAdd = room.add;
+      // everything built from here adds to the thing's group (same frame: the group starts unmoved)
+      (room as { add: typeof roomAdd }).add = (...o: THREE.Object3D[]) => group.add(...o);
+    };
+    const propEnd = () => {
+      if (!scope || !scopeId) return;
+      delete (room as { add?: unknown }).add;
+      arrangeRoom.register(scopeId[0], scopeId[1], scope.group, scope.boxes, scope.loads);
+      scope = null;
+      scopeId = null;
+    };
+    const prop = <T,>(id: string, label: string, build: () => T): T => {
+      if (scope) return build(); // one inside another: part of the outer one
+      propStart(id, label);
+      try {
+        return build();
+      } finally {
+        propEnd();
+      }
     };
     const L = (hex: number, extra: THREE.MeshLambertMaterialParameters = {}) => lam(fc(hex, f), extra);
     // the mail room's walls are one giant sheet of stamps (Sam: mural B); the room's blue shows through the perforations
@@ -2436,8 +2488,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       ry = 0,
       standIn: THREE.Object3D[] = [],
       opts: { uniform?: boolean; tint?: number; onModel?: (m: THREE.Object3D) => void } = {},
-    ) =>
-      roomProp(file, fc(opts.tint ?? 0xeee8dc, f)).then((src) => {
+    ) => {
+      // built into a named thing: it arrives in the thing's group, and the thing knows it's still coming
+      const into = parent === room && scope ? scope.group : parent;
+      arrangeRoom.sized(file, size[1]);
+      const loading = roomProp(file, fc(opts.tint ?? 0xeee8dc, f)).then((src) => {
         if (!src || !alive) return;
         const m = src.clone();
         const wrap = new THREE.Group();
@@ -2453,10 +2508,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         else wrap.scale.set(size[0] / sz.x, size[1] / sz.y, size[2] / sz.z);
         wrap.position.set(...at);
         wrap.rotation.y = ry;
-        parent.add(wrap);
+        into.add(wrap);
         standIn.forEach((o) => (o.visible = false));
         opts.onModel?.(wrap);
       });
+      scope?.loads.push(loading);
+      return loading;
+    };
     const pool = (x: number, z: number, r: number, hex: number, strength = 0.55) => {
       const p = add(planeGeo(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: poolTex, color: hex, transparent: true, opacity: strength * (1 - f * 0.4), blending: THREE.AdditiveBlending, depthWrite: false }), x, 0.012, z);
       p.rotation.x = -Math.PI / 2;
@@ -3469,10 +3527,17 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       walk: (walkers[ri] = {}),
       blockedAt: (wx: number, wz: number, r = 0.25) => blocked(wx, wz, r),
       labelFn,
+      prop,
+      propStart,
+      propEnd,
     };
     const BUILD: Record<WhyRoomId, (kit: RoomKit) => void> = { tried: buildLaundromat, free: buildMailRoom, mood: buildMoodRoom, big: buildBigWeekend, friends: buildFriendsRoom, bin: buildUnderTen };
     BUILD[def.id](kit);
+    propEnd(); // a room that forgot to close its last one
     labelFn = kit.labelFn;
+    // Sam's committed layout for the room, on top of what its code built
+    const committed = parseLayout(LAYOUTS[`./rooms/layouts/${def.id}.json`]);
+    if (committed) void arrange.apply(ri, committed);
     if (containers.length) fillContainers(containers, labelFn, overflow);
     else if (slots.length) fillSlots(slots, labelFn, overflow);
     void signStyle;
@@ -4612,6 +4677,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const o = obbs[i];
       // a secret door's machine: shrunk, you go in through its door
       if (o.bigOnly && r < 0.1) continue;
+      // hidden in arrange mode
+      if (o.off) continue;
       const dx = x - o.cx;
       const dz = z - o.cz;
       const lx = dx * o.cos - dz * o.sin;
@@ -4815,6 +4882,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     years,
     bounds: [-R_OUT - 1, R_OUT + 1, CZ - APOTHEM_OUT - toyBox.extraDepth, 0],
     exitPoint: library ? library.exitPoint : toyBox.exitPoint,
+    arrange,
+    applyLayout: (roomId: string, layout: RoomLayout) => {
+      const ri = WHY_ROOMS.findIndex((r) => r.id === roomId);
+      return ri >= 0 && ri < rooms.length ? arrange.apply(ri, layout) : Promise.resolve();
+    },
     obstacles,
     exits,
     toys: [...toyBox.toys, ...heroToys], // the library adds its own as its shelves go up (addToy)

@@ -53,7 +53,7 @@ const WHEEL_COLS = [YARD.red, YARD.yellow, YARD.blue, YARD.green, YARD.orange, '
  * doors (a doghouse, a playhouse) are in backlog.ts.
  */
 export function buildUnderTen(kit: RoomKit) {
-  const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, beats, block, box, def, dress, gameBox, glow, group, halfAt, heroToys, items, pedGate, planeGeo, pool, ri, rnd, room, roomTicks, toWorld } = kit;
+  const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, beats, block, box, def, dress, gameBox, glow, group, halfAt, heroToys, items, pedGate, planeGeo, pool, prop, propEnd, propStart, ri, rnd, room, roomTicks, toWorld } = kit;
   const GZ = GARAGE.z;
   const GH = GARAGE.half;
   const DR = GARAGE.drive;
@@ -93,17 +93,19 @@ export function buildUnderTen(kit: RoomKit) {
     add(flat(new THREE.ShapeGeometry(drive)), conc, 0, 0.006, 0);
     [-1, 1].forEach((sd) => box(0.12, 0.05, GZ - SHOP_Z, L(0xa8a397), sd * (DR + 0.06), 0.025, (SHOP_Z + GZ) / 2));
     // an oil stain where the car usually is, and chalk on the drive
-    add(flat(planeGeo(1.4, 1.0)), new THREE.MeshLambertMaterial({ map: oilTex(), transparent: true, depthWrite: false }), 0.6, 0.01, 22.6);
+    prop('oil-stain', 'oil stain', () => add(flat(planeGeo(1.4, 1.0)), new THREE.MeshLambertMaterial({ map: oilTex(), transparent: true, depthWrite: false }), 0.6, 0.01, 22.6));
     (
       [
         ['hopscotch', -1.4, 15.2, 1.6, 0.1],
         ['sun', 1.4, 14.6, 1.3, -0.2],
         ['squiggle', 1.2, 18.6, 1.4, 0.5],
       ] as Array<['hopscotch' | 'sun' | 'squiggle', number, number, number, number]>
-    ).forEach(([k, x, z, s, ry]) => {
-      const m = add(flat(planeGeo(s, s)), new THREE.MeshLambertMaterial({ map: chalkTex(k), transparent: true, depthWrite: false }), x, 0.011, z);
-      m.rotation.y = ry;
-    });
+    ).forEach(([k, x, z, s, ry]) =>
+      prop(`chalk-${k}`, `chalk ${k}`, () => {
+        const m = add(flat(planeGeo(s, s)), new THREE.MeshLambertMaterial({ map: chalkTex(k), transparent: true, depthWrite: false }), x, 0.011, z);
+        m.rotation.y = ry;
+      }),
+    );
   }
 
   // ---- the fence along the side walls and the back (sky above it is the walls' own paint), shrubs over its top
@@ -171,30 +173,36 @@ export function buildUnderTen(kit: RoomKit) {
         [wallIn(-1, 20.0, 0.85), 20.0, 0.74],
         [-6.7, APOTHEM_OUT - 0.7, 0.6],
       ] as Array<[number, number, number]>
-    ).forEach(([x, z, r], i) => {
-      const n = 4 + (i % 3);
-      for (let k = 0; k < n; k++) {
-        const a = (k / n) * Math.PI * 2 + i;
-        const out = k === 0 ? 0 : r * (0.45 + rnd() * 0.2);
-        const s = r * (k === 0 ? 0.75 : 0.5 + rnd() * 0.15);
-        const m = add(geo, leaves[k === 0 ? 1 : (k + i) % 3], x + Math.cos(a) * out, s * 0.8 + (k === 0 ? r * 0.25 : 0), z + Math.sin(a) * out * 0.8);
-        m.scale.set(s, s * 0.85, s);
-        m.rotation.set(rnd() * 3, rnd() * 3, 0);
-      }
-      block(x, z, r * 0.9, r * 0.8);
-    });
+    ).forEach(([x, z, r], i) =>
+      prop(`bush-${i + 1}`, `bush ${i + 1}`, () => {
+        const n = 4 + (i % 3);
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * Math.PI * 2 + i;
+          const out = k === 0 ? 0 : r * (0.45 + rnd() * 0.2);
+          const s = r * (k === 0 ? 0.75 : 0.5 + rnd() * 0.15);
+          const m = add(geo, leaves[k === 0 ? 1 : (k + i) % 3], x + Math.cos(a) * out, s * 0.8 + (k === 0 ? r * 0.25 : 0), z + Math.sin(a) * out * 0.8);
+          m.scale.set(s, s * 0.85, s);
+          m.rotation.set(rnd() * 3, rnd() * 3, 0);
+        }
+        block(x, z, r * 0.9, r * 0.8);
+      }),
+    );
   }
 
   // ---- the garage (Sam's garage-garage, its depth cut down to fit): its door rolled up into the header, a full-size
   // car parked nose out, a big workbench on the back wall under a pegboard, steel shelving down the sides, a bare bulb.
   // The code-built shell stands in until the model arrives.
   const garageDoor = new THREE.Group();
+  const rows = kit.purposeRows();
+  rows[1] = 'UNDER $10. PRICED TO GO';
+  let board!: ReturnType<typeof kit.flapBoard>;
   {
     const D = APOTHEM_OUT - 0.05 - GZ;
     const RY = GARAGE.roofY;
     const GW = GH;
     const DH = GARAGE.doorHalf;
     const siding = L(0xffffff, { map: sidingTex() });
+    prop('garage', 'garage', () => {
     const shell: THREE.Object3D[] = [];
     [-1, 1].forEach((sd) => {
       shell.push(box(0.16, RY, D, siding, sd * GW, RY / 2, GZ + D / 2));
@@ -213,41 +221,49 @@ export function buildUnderTen(kit: RoomKit) {
     rt.repeat.set(1, 3);
     box(DH * 2 - 0.1, 0.06, 1.6, L(0xffffff, { map: rt }), 0, 0.05, 0.8, 0, garageDoor);
     [-1, 1].forEach((sd) => box(0.05, 0.05, 2.0, L(0x9aa0a4), sd * (DH - 0.03), 0.02, 1.0, 0, garageDoor));
+    board = kit.flapBoard(rows, [0, GARAGE.doorH + 0.36, GZ - 0.1], { width: 3.0, hang: false });
+    });
     // the bare bulb on its pull chain from the ridge, and its light on the floor
     const BZ = GZ + D * 0.55;
-    box(0.01, GARAGE.ridge - 2.9, 0.01, L(0x3a3530), 0, (GARAGE.ridge + 2.9) / 2, BZ);
-    add(new THREE.SphereGeometry(0.08, 8, 6), glow(0xfff7b0), 0, 2.84, BZ);
-    box(0.006, 0.5, 0.006, L(0xc0c4c8), 0.05, 2.55, BZ);
-    pool(0, BZ, 3.0, 0xfff0c0, 0.4);
+    prop('bulb', 'bare bulb', () => {
+      box(0.01, GARAGE.ridge - 2.9, 0.01, L(0x3a3530), 0, (GARAGE.ridge + 2.9) / 2, BZ);
+      add(new THREE.SphereGeometry(0.08, 8, 6), glow(0xfff7b0), 0, 2.84, BZ);
+      box(0.006, 0.5, 0.006, L(0xc0c4c8), 0.05, 2.55, BZ);
+      pool(0, BZ, 3.0, 0xfff0c0, 0.4);
+    });
     // the workbench across the middle of the back wall (Sam: bigger), the pegboard of tools centred over it
     // (the garage's back wall is 0.2 inside the room's)
     const bz = APOTHEM_OUT - 0.85;
-    const bench = [box(3.1, 0.08, 0.9, L(0xa06a3a), 0, 0.9, bz), box(3.0, 0.05, 0.8, L(0x7a4a22), 0, 0.25, bz)];
-    [-1.4, 1.4].forEach((dx) => [-0.38, 0.38].forEach((dz) => bench.push(box(0.08, 0.9, 0.08, L(0x7a4a22), dx, 0.45, bz + dz))));
-    block(0, bz, 1.6, 0.55);
-    dress('garage-workbench', group(0, 0, bz, Math.PI), [3.2, 1.62, 1.2], [0, 0, 0], 0, bench, { uniform: true });
-    add(planeGeo(2.8, 1.1), L(0xffffff, { map: pegboardTex() }), 0, 2.25, APOTHEM_OUT - 0.22, Math.PI);
+    prop('workbench', 'workbench', () => {
+      const bench = [box(3.1, 0.08, 0.9, L(0xa06a3a), 0, 0.9, bz), box(3.0, 0.05, 0.8, L(0x7a4a22), 0, 0.25, bz)];
+      [-1.4, 1.4].forEach((dx) => [-0.38, 0.38].forEach((dz) => bench.push(box(0.08, 0.9, 0.08, L(0x7a4a22), dx, 0.45, bz + dz))));
+      block(0, bz, 1.6, 0.55);
+      dress('garage-workbench', group(0, 0, bz, Math.PI), [3.2, 1.62, 1.2], [0, 0, 0], 0, bench, { uniform: true });
+    });
+    prop('pegboard', 'pegboard', () => add(planeGeo(2.8, 1.1), L(0xffffff, { map: pegboardTex() }), 0, 2.25, APOTHEM_OUT - 0.22, Math.PI));
     // a full-size car (Sam's garage-car), nose out to the door on the right-hand side
-    {
+    prop('car', 'car', () => {
       const CX = -1.15;
       const CZ = GZ + 2.05;
       const car = group(CX, 0, CZ, -Math.PI / 2);
       const body = [box(4.3, 0.75, 1.9, L(0xd62828), 0, 0.6, 0, 0, car), box(2.2, 0.55, 1.7, L(0xb81e1e), -0.2, 1.1, 0, 0, car)];
       dress('garage-car', car, [4.4, 1.34, 1.97], [0, 0, 0], 0, body, { uniform: true });
       block(CX, CZ, 1.0, 2.2);
-    }
+    });
     // the store's steel shelving down each side wall, empty for now
     (
       [
         [-1, GZ + 3.3],
         [1, GZ + 3.9],
       ] as Array<[number, number]>
-    ).forEach(([sd, z]) => {
-      const g = group(sd * (GW - 0.47), 0, z, -sd * (Math.PI / 2));
-      const st = [box(2.0, 0.03, 0.4, L(0x3a3a3e), 0, 1.0, 0, 0, g), box(2.0, 0.03, 0.4, L(0x3a3a3e), 0, 1.6, 0, 0, g)];
-      dress('shelf-steel', g, [2.07, 2.0, 0.41], [0, 0, 0], 0, st, { uniform: true });
-      block(sd * (GW - 0.47), z, 0.24, 1.05);
-    });
+    ).forEach(([sd, z]) =>
+      prop(sd > 0 ? 'shelf-left' : 'shelf-right', sd > 0 ? 'shelving (left)' : 'shelving (right)', () => {
+        const g = group(sd * (GW - 0.47), 0, z, -sd * (Math.PI / 2));
+        const st = [box(2.0, 0.03, 0.4, L(0x3a3a3e), 0, 1.0, 0, 0, g), box(2.0, 0.03, 0.4, L(0x3a3a3e), 0, 1.6, 0, 0, g)];
+        dress('shelf-steel', g, [2.07, 2.0, 0.41], [0, 0, 0], 0, st, { uniform: true });
+        block(sd * (GW - 0.47), z, 0.24, 1.05);
+      }),
+    );
   }
 
   // ---- the sky: fair-weather clouds drifting overhead (the same cloud as the ones painted low on the walls), the sun
@@ -326,11 +342,11 @@ export function buildUnderTen(kit: RoomKit) {
       }
     };
     // (all in front of the garage, clear of its roof)
-    string(14.2, 16.4, 4.45, true);
-    string(18.4, 17.0, 4.6, true);
-    string(19.9, 20.6, 4.5, true);
-    string(15.6, 15.0, 4.1, false);
-    string(18.6, 19.4, 4.0, false);
+    prop('bunting-1', 'bunting 1', () => string(14.2, 16.4, 4.45, true));
+    prop('bunting-2', 'bunting 2', () => string(18.4, 17.0, 4.6, true));
+    prop('bunting-3', 'bunting 3', () => string(19.9, 20.6, 4.5, true));
+    prop('lights-1', 'string lights 1', () => string(15.6, 15.0, 4.1, false));
+    prop('lights-2', 'string lights 2', () => string(18.6, 19.4, 4.0, false));
   }
   // the morning sun on the lawn
   [
@@ -341,10 +357,8 @@ export function buildUnderTen(kit: RoomKit) {
     [6, 22.5],
   ].forEach(([x, z]) => pool(x, z, 2.6, 0xfff4d6, 0.22));
 
-  // ---- the board, over the garage door: what the room is, and you against everyone
-  const rows = kit.purposeRows();
-  rows[1] = 'UNDER $10. PRICED TO GO';
-  const board = kit.flapBoard(rows, [0, GARAGE.doorH + 0.36, GZ - 0.1], { width: 3.0, hang: false });
+  // ---- the board, over the garage door (built with the garage, so it moves with it): what the room is, and you
+  // against everyone
   const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
   let crowd: CrowdCounts | null = null;
   libraryCounts(items.map((i) => i.appId)).then((counts) => {
@@ -448,14 +462,16 @@ export function buildUnderTen(kit: RoomKit) {
   const onTables = Math.min(items.length, TABLES.length * PER);
   const tableCount = Math.max(items.length ? 2 : 0, Math.ceil(onTables / PER));
   const tableTops: THREE.Group[] = [];
-  TABLES.slice(0, tableCount).forEach(([x, z, ry]) => {
+  TABLES.slice(0, tableCount).forEach(([x, z, ry], i) => {
     // long side along the drive, so you browse walking up it
+    propStart(`table-${i + 1}`, `table ${i + 1} (${x > 0 ? 'left' : 'right'} lawn)`);
     const g = group(x, 0, z, Math.PI / 2 + ry);
     const stand = [box(1.8, 0.04, 0.8, L(0xf4f1ea), 0, 0.74, 0, 0, g)];
     [-0.8, 0.8].forEach((dx) => stand.push(box(0.04, 0.74, 0.7, L(0x8a8478), dx, 0.37, 0, 0, g)));
     dress('foldingtable', g, [1.8, 0.76, 0.8], [0, 0, 0], 0, stand);
     block(x, z, 0.42, 0.92, ry);
     tableTops.push(g);
+    propEnd();
   });
   const byPrice = [...items].sort((a, b) => (a.priceCents ?? 0) - (b.priceCents ?? 0) || a.title.localeCompare(b.title));
   // dealt round the tables in turn, so a few games spread out instead of crowding one
@@ -473,6 +489,7 @@ export function buildUnderTen(kit: RoomKit) {
   /** On the lawn by the garage's front corner. */
   const DIG: [number, number] = [-3.5, 19.9];
   if (rest.length) {
+    propStart('dig-box', 'the box to dig through');
     const g = group(DIG[0], 0, DIG[1], 0.3);
     box(0.8, 0.5, 0.6, kraft, 0, 0.25, 0, 0, g);
     box(0.82, 0.03, 0.06, L(0xd8c49a), 0, 0.5, 0, 0, g);
@@ -508,6 +525,7 @@ export function buildUnderTen(kit: RoomKit) {
       sfx.rustle();
     };
     heroToys.push({ obj: g, hit: { kind: 'note', label: `Dig through the box (${rest.length} more)`, lines: [] }, act: dig });
+    propEnd();
   }
   function boxesCol(k: number) {
     return [C.red, C.blue, C.yellow, C.green, C.pink, C.orange][k % 6];
@@ -515,6 +533,7 @@ export function buildUnderTen(kit: RoomKit) {
 
   // ---- the machine: the haggle wheel on a card table in the middle of the drive, the price gun beside it
   const WZ = 17.2;
+  propStart('haggle-wheel', 'the haggle wheel');
   const wheelTable = group(0, 0, WZ, 0);
   box(1.1, 0.04, 0.7, L(C.pink), 0, 0.72, 0, 0, wheelTable);
   [-0.5, 0.5].forEach((dx) => [-0.3, 0.3].forEach((dz) => box(0.03, 0.72, 0.03, L(0x6b6458), dx, 0.36, dz, 0, wheelTable)));
@@ -580,6 +599,7 @@ export function buildUnderTen(kit: RoomKit) {
   box(0.2, 0.1, 0.06, L(C.orange), 0, 0.08, 0, 0, gun);
   box(0.05, 0.12, 0.05, L(C.orange), -0.06, 0.0, 0, 0, gun).rotation.z = 0.3;
   add(new THREE.CylinderGeometry(0.04, 0.04, 0.06, 12), L(0xffffff), 0.04, 0.1, 0, 0, gun).rotation.x = Math.PI / 2;
+  propEnd();
 
   // ---- the big cardboard box on the drive round the pedestal: its flaps open and the game comes up out of it
   const BOXH = 1.0;
@@ -662,6 +682,7 @@ export function buildUnderTen(kit: RoomKit) {
   const SIGN_RY = 0.9;
   /** A point on something's front (local x, y, z in its group at (gx, gz) turned ry), for a sticker. */
   const front = (gx: number, gz: number, ry: number, lx: number, y: number, lz: number) => ({ x: gx + Math.cos(ry) * lx + Math.sin(ry) * lz, y, z: gz - Math.sin(ry) * lx + Math.cos(ry) * lz, ry });
+  propStart('sale-sign', 'the SALE sign and price gun');
   {
     const g = group(SIGN[0], 0, SIGN[1], SIGN_RY);
     box(0.06, 1.3, 0.06, L(0x8a6a3a), 0, 0.65, 0, 0, g);
@@ -673,8 +694,19 @@ export function buildUnderTen(kit: RoomKit) {
   box(0.18, 0.09, 0.05, L(C.orange), 0, 0, 0, 0, handGun);
   box(0.05, 0.12, 0.05, L(C.orange), -0.05, -0.08, 0, 0, handGun).rotation.z = 0.3;
   add(new THREE.CylinderGeometry(0.035, 0.035, 0.055, 12), L(0xffffff), 0.04, 0.02, 0, 0, handGun).rotation.x = Math.PI / 2;
+  propEnd();
   // what it can hit: spots on things round the yard (the furthest last)
-  type Spot = { x: number; y: number; z: number; ry: number };
+  /** `on`: the thing it's on, so it follows it when Sam moves it (arrange mode). */
+  type Spot = { x: number; y: number; z: number; ry: number; on?: THREE.Object3D };
+  /** Where a spot is now: as built, moved with its thing. */
+  const spotNow = (sp: Spot): Spot => {
+    let g: THREE.Object3D | null = sp.on ?? null;
+    while (g && !g.name.startsWith('arrange:')) g = g.parent;
+    if (!g) return sp;
+    g.updateMatrix();
+    const p = new THREE.Vector3(sp.x, sp.y, sp.z).applyMatrix4(g.matrix);
+    return { x: p.x, y: p.y, z: p.z, ry: sp.ry + new THREE.Euler().setFromQuaternion(g.quaternion, 'YXZ').y };
+  };
   const spots: Spot[] = [];
   const stuck: Array<{ m: THREE.Mesh; t: number; from: THREE.Vector3; to: THREE.Vector3 }> = [];
   let shots = 0;
@@ -683,11 +715,11 @@ export function buildUnderTen(kit: RoomKit) {
     hit: { kind: 'note', label: 'The price gun', lines: [] },
     act: () => {
       const order = [...spots].sort((a, b) => Math.hypot(a.x - SIGN[0], a.z - SIGN[1]) - Math.hypot(b.x - SIGN[0], b.z - SIGN[1]));
-      const sp = order[shots % order.length];
+      const sp = spotNow(order[shots % order.length]);
       const text = GUN_PRICES[shots % GUN_PRICES.length];
       const m = add(new THREE.CircleGeometry(0.11, 16), new THREE.MeshBasicMaterial({ map: stickerTex(text, STICKERS[shots % STICKERS.length]), transparent: true, side: THREE.DoubleSide }), 0, 0, 0, sp.ry);
       m.rotation.z = (rnd() - 0.5) * 0.6;
-      stuck.push({ m, t: 0, from: handGun.position.clone(), to: new THREE.Vector3(sp.x, sp.y, sp.z) });
+      stuck.push({ m, t: 0, from: room.worldToLocal(handGun.getWorldPosition(new THREE.Vector3())), to: new THREE.Vector3(sp.x, sp.y, sp.z) });
       // twelve at most: the oldest peels off
       if (stuck.length > 12) {
         const old = stuck.shift()!;
@@ -706,6 +738,7 @@ export function buildUnderTen(kit: RoomKit) {
   let poured = 0;
   let soldOutT = -1;
   const soldOut = new THREE.Group();
+  propStart('lemonade', 'the lemonade stand');
   {
     const g = group(LEM[0], 0, LEM[1], LEM_RY);
     box(1.0, 0.8, 0.5, L(C.yellow), 0, 0.4, 0, 0, g);
@@ -759,8 +792,9 @@ export function buildUnderTen(kit: RoomKit) {
         }
       },
     });
-    spots.push(front(LEM[0], LEM[1], LEM_RY, -0.25, 0.3, 0.27));
+    spots.push({ ...front(LEM[0], LEM[1], LEM_RY, -0.25, 0.3, 0.27), on: g });
   }
+  propEnd();
 
   // ---- the sprinkler on the right-hand lawn, between the shade tree and the tables: an oscillating one, its tube
   // rocking back and forth throwing a fan of water. It's on when you arrive; click it off and on.
@@ -776,6 +810,7 @@ export function buildUnderTen(kit: RoomKit) {
   dropGeo.setAttribute('position', new THREE.BufferAttribute(dropPos, 3));
   const spray = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: 0xd4eeff, size: 0.028, transparent: true, opacity: 0.7, depthWrite: false }));
   spray.frustumCulled = false;
+  propStart('sprinkler', 'the sprinkler');
   const sprG = group(SPR[0], 0, SPR[1], SPR_RY);
   sprG.add(spray);
   // the wet patch it leaves on the grass
@@ -807,6 +842,8 @@ export function buildUnderTen(kit: RoomKit) {
       },
     });
   }
+  block(SPR[0], SPR[1], 0.32, 0.22, SPR_RY);
+  propEnd();
   let sprT = 0;
   let sprEmit = 0;
   let sprWet = 0;
@@ -850,19 +887,21 @@ export function buildUnderTen(kit: RoomKit) {
     for (let i = 0; i < DROPS; i++) if (dropAge[i] < 0) dropPos[i * 3 + 1] = -9;
     dropGeo.attributes.position.needsUpdate = true;
   };
-  block(SPR[0], SPR[1], 0.32, 0.22, SPR_RY);
 
   // ---- the odds and ends that make it a yard: a lawn flamingo, a gnome, a bike, a cooler, Bob's lawn chair; Sam's
   // yard models (garage-*)
   {
+    propStart('flamingo', 'lawn flamingo');
     const fl = group(-6.1, 0, 16.9, 0.4);
     box(0.012, 0.6, 0.012, L(0x3a3530), 0, 0.3, 0, 0, fl);
     add(new THREE.SphereGeometry(0.14, 8, 6), L(C.pink), 0, 0.68, 0, 0, fl).scale.set(1.3, 0.8, 0.7);
     const neck = box(0.04, 0.26, 0.04, L(C.pink), 0.12, 0.82, 0, 0, fl);
     neck.rotation.z = -0.4;
     add(new THREE.SphereGeometry(0.05, 6, 4), L(C.pink), 0.17, 0.96, 0, 0, fl);
-    spots.push({ x: -5.9, y: 0.7, z: 16.9, ry: Math.PI / 2 });
+    spots.push({ x: -5.9, y: 0.7, z: 16.9, ry: Math.PI / 2, on: fl });
+    propEnd();
     // the garden gnome (Sam's garage-gardengnome), looking out over the lawn
+    propStart('gnome', 'garden gnome');
     const gn = group(6.0, 0, 16.5, -0.9);
     dress('garage-gardengnome', gn, [0.26, 0.56, 0.18], [0, 0, 0], 0, [
       box(0.16, 0.18, 0.14, L(C.blue), 0, 0.09, 0, 0, gn),
@@ -870,8 +909,10 @@ export function buildUnderTen(kit: RoomKit) {
       add(new THREE.ConeGeometry(0.08, 0.2, 8), L(C.red), 0, 0.37, 0, 0, gn),
     ], { uniform: true });
     block(6.0, 16.5, 0.16, 0.14, -0.9);
-    spots.push({ x: 5.86, y: 0.25, z: 16.5, ry: -Math.PI / 2 });
+    spots.push({ x: 5.86, y: 0.25, z: 16.5, ry: -Math.PI / 2, on: gn });
+    propEnd();
     // a kids' bike on its stand
+    propStart('bike', "kids' bike");
     const bk = group(6.6, 0, 18.0, -0.6);
     const bikeStand = [-0.3, 0.3].map((dx) => add(new THREE.TorusGeometry(0.2, 0.025, 6, 16), L(C.ink), dx, 0.22, 0, 0, bk));
     bikeStand.push(box(0.6, 0.04, 0.04, L(C.red), 0, 0.36, 0, 0, bk), box(0.04, 0.3, 0.04, L(C.red), 0.22, 0.42, 0, 0, bk), box(0.14, 0.04, 0.08, L(C.ink), -0.22, 0.5, 0, 0, bk));
@@ -880,42 +921,48 @@ export function buildUnderTen(kit: RoomKit) {
     bikeStand.push(bars);
     dress('garage-bike', bk, [1.2, 0.72, 0.47], [0, 0, 0], 0, bikeStand, { uniform: true });
     block(6.6, 18.0, 0.4, 0.2, -0.6);
-    spots.push({ x: 6.55, y: 0.4, z: 18.0, ry: -Math.PI / 2 });
+    spots.push({ x: 6.55, y: 0.4, z: 18.0, ry: -Math.PI / 2, on: bk });
+    propEnd();
     // a cooler, and a lawn chair just inside the garage with the cash box by it (Bob's spot)
-    {
-      const co = group(-6.0, 0, 17.8, 0.4);
-      dress('garage-cooler', co, [0.5, 0.48, 0.36], [0, 0, 0], 0, [box(0.5, 0.36, 0.32, L(C.blue), 0, 0.18, 0, 0, co), box(0.52, 0.06, 0.34, white, 0, 0.39, 0, 0, co)], { uniform: true });
-    }
+    propStart('cooler', 'cooler');
+    const co = group(-6.0, 0, 17.8, 0.4);
+    dress('garage-cooler', co, [0.5, 0.48, 0.36], [0, 0, 0], 0, [box(0.5, 0.36, 0.32, L(C.blue), 0, 0.18, 0, 0, co), box(0.52, 0.06, 0.34, white, 0, 0.39, 0, 0, co)], { uniform: true });
     block(-6.0, 17.8, 0.28, 0.2, 0.4);
-    spots.push({ x: -5.73, y: 0.22, z: 17.9, ry: Math.PI / 2 + 0.4 });
+    spots.push({ x: -5.73, y: 0.22, z: 17.9, ry: Math.PI / 2 + 0.4, on: co });
+    propEnd();
     // Sam's yard things: a lawnmower left out by the garage, a trash can round its side, a shade tree in the back
     // corner; the flower planters either side of the drive, the vegetable beds on the left-hand lawn at the back, an
     // inflatable pool on the left lawn
     (
       [
-        ['garage-lawnmower', -5.4, 25.6, 0.9, 0.78, 0.45, 0.4],
-        ['garage-trashcan', 4.75, 26.3, -0.3, 1.05, 0.3, 0.3],
-        ['garage-tree', -8.3, 25.6, 0.6, 4.6, 0.3, 0.3],
-        ['garage-flowerplanter', 3.4, 15.55, Math.PI / 2, 1.8, 1.19, 0.56],
-        ['garage-flowerplanter', -3.4, 15.55, -Math.PI / 2, 1.8, 1.19, 0.56],
-        ['garage-raisedvegplanter', 7.1, 25.4, Math.PI / 2, 0.8, 0.92, 0.28],
-        ['garage-raisedvegplanter', 8.5, 25.4, Math.PI / 2, 0.8, 0.92, 0.28],
-      ] as Array<[string, number, number, number, number, number, number]>
-    ).forEach(([file, x, z, r, h, bw, bd]) => {
+        ['lawnmower', 'lawnmower', 'garage-lawnmower', -5.4, 25.6, 0.9, 0.78, 0.45, 0.4],
+        ['trashcan', 'trash can', 'garage-trashcan', 4.75, 26.3, -0.3, 1.05, 0.3, 0.3],
+        ['tree', 'shade tree', 'garage-tree', -8.3, 25.6, 0.6, 4.6, 0.3, 0.3],
+        ['planter-left', 'flower planter (left)', 'garage-flowerplanter', 3.4, 15.55, Math.PI / 2, 1.8, 1.19, 0.56],
+        ['planter-right', 'flower planter (right)', 'garage-flowerplanter', -3.4, 15.55, -Math.PI / 2, 1.8, 1.19, 0.56],
+        ['veg-bed-1', 'vegetable bed 1', 'garage-raisedvegplanter', 7.1, 25.4, Math.PI / 2, 0.8, 0.92, 0.28],
+        ['veg-bed-2', 'vegetable bed 2', 'garage-raisedvegplanter', 8.5, 25.4, Math.PI / 2, 0.8, 0.92, 0.28],
+      ] as Array<[string, string, string, number, number, number, number, number, number]>
+    ).forEach(([id, label, file, x, z, r, h, bw, bd]) => {
+      propStart(id, label);
       const g = group(x, 0, z, r);
       const stub = file === 'garage-tree' ? [box(0.3, 2.2, 0.3, L(0x7a4a22), 0, 1.1, 0, 0, g), add(new THREE.IcosahedronGeometry(1.6, 0), L(0x4fa63a), 0, 3.0, 0, 0, g)] : [box(bw * 2, h * 0.5, bd * 2, L(0x8a8478), 0, h * 0.25, 0, 0, g)];
       dress(file, g, [h, h, h], [0, 0, 0], 0, stub, { uniform: true });
       block(x, z, bw, bd, r);
+      propEnd();
     });
     {
       const PL: [number, number] = [7.4, 21.3];
+      propStart('pool', 'paddling pool');
       const g = group(PL[0], 0, PL[1], 0.3);
       const stub = [add(new THREE.CylinderGeometry(0.82, 0.82, 0.42, 20), L(0x7cc6f0), 0, 0.21, 0, 0, g)];
       dress('garage-abovegroundpool', g, [1.64, 0.44, 1.64], [0, 0, 0], 0, stub);
       block(PL[0], PL[1], 0.82, 0.82);
-      spots.push({ x: PL[0] - 0.84, y: 0.3, z: PL[1], ry: -Math.PI / 2 });
+      spots.push({ x: PL[0] - 0.84, y: 0.3, z: PL[1], ry: -Math.PI / 2, on: g });
+      propEnd();
     }
     const CH: [number, number] = [2.1, 22.6];
+    propStart('bob-chair', "Bob's lawn chair");
     const ch = group(CH[0], 0, CH[1], Math.PI + 0.4);
     const web = new THREE.CanvasTexture(
       (() => {
@@ -941,18 +988,21 @@ export function buildUnderTen(kit: RoomKit) {
       box(0.04, 0.04, 0.48, L(0xc0c4c8), dx, 0.56, 0, 0, ch);
     });
     block(CH[0], CH[1], 0.32, 0.3, Math.PI + 0.4);
+    propEnd();
     // the cash box on the card table by it
     const [TX, TZ] = [CH[0] + 0.7, CH[1] + 0.75];
-    box(0.6, 0.04, 0.5, L(0xf4f1ea), TX, 0.7, TZ);
+    propStart('cash-table', 'cash table');
+    const cashTop = box(0.6, 0.04, 0.5, L(0xf4f1ea), TX, 0.7, TZ);
     [-0.25, 0.25].forEach((dx) => box(0.03, 0.7, 0.03, L(0x6b6458), TX + dx, 0.35, TZ));
     box(0.28, 0.12, 0.2, L(0x6b7a8a), TX, 0.78, TZ);
     block(TX, TZ, 0.32, 0.28);
-    spots.push({ x: TX, y: 0.79, z: TZ - 0.11, ry: Math.PI });
+    spots.push({ x: TX, y: 0.79, z: TZ - 0.11, ry: Math.PI, on: cashTop });
+    propEnd();
     // the SALE sign and the doghouse's roof, the garage's side
-    spots.push(front(SIGN[0], SIGN[1], SIGN_RY, 0.3, 1.1, 0.065));
-    spots.push({ x: GH + 0.05, y: 1.4, z: GZ + 1.6, ry: Math.PI / 2 });
-    spots.push({ x: -GH - 0.05, y: 1.2, z: GZ + 2.2, ry: -Math.PI / 2 });
-    spots.push({ x: 0.3, y: 0.95, z: WZ - 0.36, ry: Math.PI });
+    spots.push({ ...front(SIGN[0], SIGN[1], SIGN_RY, 0.3, 1.1, 0.065), on: handGun });
+    spots.push({ x: GH + 0.05, y: 1.4, z: GZ + 1.6, ry: Math.PI / 2, on: garageDoor });
+    spots.push({ x: -GH - 0.05, y: 1.2, z: GZ + 2.2, ry: -Math.PI / 2, on: garageDoor });
+    spots.push({ x: 0.3, y: 0.95, z: WZ - 0.36, ry: Math.PI, on: wheelTable });
     spots.push({ x: PX + 0.2, y: 0.4, z: PZ - BW / 2 - 0.02, ry: Math.PI });
   }
 

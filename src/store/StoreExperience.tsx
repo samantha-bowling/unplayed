@@ -51,6 +51,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { LibraryStats } from './lib/libraryStats';
 import { StoreLite } from './ui/StoreLite';
 import { FEATURE_FLAGS } from '@/lib/feature-flags';
+import { arrangeHost, arranging } from './scene/arrange/layout';
 import { bothOwn, possessive, steamStorePage, visitWelcome, type StoreVisit } from './lib/visit';
 import { createStoreRadio, radioStartsMuted, STORE_TRACKS, type RadioTrack, type StoreRadio } from './engine/storeRadio';
 
@@ -1565,6 +1566,41 @@ function GameCanvas({
   const [view, setView] = useState<string>('entrance');
   // where you are (the sales floor, the back hall, the Backlog): the jump bar shows that area's stops
   const [area, setArea] = useState<'floor' | BackArea>('floor');
+  // arrange mode (Sam lays out the Backlog rooms; owner-only, the host turns it on): its session while it's open
+  const arrangeRef = useRef<{ stop(): void } | null>(null);
+  const [arrangeOn, setArrangeOn] = useState(false);
+  const startArrangeMode = async () => {
+    const target = apiRef.current?.arrangeTarget();
+    const canvas = canvasRef.current;
+    const r = rendererRef.current;
+    if (!target || !canvas || !r || arrangeRef.current) return;
+    const { startArrange } = await import('./scene/arrange/arrange');
+    setHover(null);
+    arrangeRef.current = startArrange({
+      canvas,
+      renderer: r.renderer,
+      target,
+      onExit: () => {
+        arrangeRef.current = null;
+        setArrangeOn(false);
+      },
+    });
+    setArrangeOn(true);
+  };
+  useEffect(() => () => arrangeRef.current?.stop(), []);
+  // layouts the host kept newer than the repo's (the hosted preview's saves): on the rooms as you walk in
+  const layoutsFor = useRef(new WeakSet<object>());
+  useEffect(() => {
+    const host = arrangeHost();
+    const target = area === 'backlog' ? apiRef.current?.arrangeTarget() : null;
+    if (!target || !host.enabled || !host.load || layoutsFor.current.has(target.backlog)) return;
+    layoutsFor.current.add(target.backlog);
+    [...target.backlog.arrange.rooms.values()].forEach((room) =>
+      host.load!(room.roomId).then((layout) => {
+        if (layout) void target.backlog.applyLayout(room.roomId, layout);
+      }),
+    );
+  }, [area, apiRef]);
   // keyboard aim: walking with the keys (or pressing E) shows the reticle and labels what's in the middle of the
   // screen, so E can use it; moving the mouse goes back to pointing with the cursor
   const [keyAim, setKeyAim] = useState(false);
@@ -1740,7 +1776,7 @@ function GameCanvas({
     const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
     const JOG = ['ShiftLeft', 'ShiftRight'];
     const down = (e: KeyboardEvent) => {
-      if (typing(e)) return;
+      if (typing(e) || arranging()) return;
       // E uses whatever's in the middle of the screen (the reticle), like the controller's A
       if (e.code === 'KeyE') {
         e.preventDefault();
@@ -1773,7 +1809,7 @@ function GameCanvas({
     const c = canvasRef.current;
     if (!c || place !== 'inside') return;
     const wheel = (e: WheelEvent) => {
-      if (latest.current.inputBlocked) return;
+      if (latest.current.inputBlocked || arranging()) return;
       e.preventDefault(); // keep a pinch from zooming the page
       const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
       apiRef.current?.zoom(-px * (e.ctrlKey ? 0.01 : 0.0015));
@@ -1825,6 +1861,7 @@ function GameCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keyAim, place]);
   const onPointerMove = (e: React.PointerEvent) => {
+    if (arranging()) return;
     const d = drag.current;
     if (d) {
       const dx = e.clientX - d.lx;
@@ -1850,11 +1887,13 @@ function GameCanvas({
     setHover(label);
   };
   const onPointerDown = (e: React.PointerEvent) => {
+    if (arranging()) return;
     radioRef.current?.start(); // the first click is the browser's permission to play sound
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
     drag.current = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0 };
   };
   const onPointerUp = (e: React.PointerEvent) => {
+    if (arranging()) return;
     const d = drag.current;
     drag.current = null;
     if (!d || d.moved > 6) return;
@@ -2046,6 +2085,16 @@ function GameCanvas({
         onPointerLeave={() => setHover(null)}
       />
       <div className={`pointer-events-none absolute inset-0 bg-black transition-opacity duration-200 ${fade || blink ? 'opacity-100' : 'opacity-0'}`} />
+      {area === 'backlog' && !arrangeOn && arrangeHost().enabled && (
+        <button
+          type="button"
+          onClick={() => void startArrangeMode()}
+          title="Lay out the Backlog rooms (only you see this)"
+          className="absolute left-1/2 top-3 z-30 -translate-x-1/2 border-2 border-black bg-unplayed-mint px-2 py-1 font-mono text-[11px] font-semibold uppercase text-black shadow-[2px_2px_0_#000]"
+        >
+          Arrange
+        </button>
+      )}
       {(padOn || keyAim) && place === 'inside' && overlay === 'none' && (
         <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 border-2 border-black bg-unplayed-mint shadow-[2px_2px_0_#000]" />
       )}

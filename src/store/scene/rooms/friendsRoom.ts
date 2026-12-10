@@ -720,6 +720,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   });
 
   // ---- one present far too big for anyone, stacked four high on the left: give it a shake
+  kit.propStart('giant-present', "the giant present");
   {
     const tower = group(-4.5, 0, 18.5, 0.15);
     const sway = new THREE.Group();
@@ -769,6 +770,7 @@ export function buildFriendsRoom(kit: RoomKit) {
       },
     });
   }
+  kit.propEnd();
 
   // ---- the bounce castle, in the back corner on the right as you face the back wall (room-local +x), with a tall
   // tower at the corner nearest the pit and a slide off it down into the balls
@@ -977,6 +979,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   };
 
   // ---- the kids' table on the right, with chairs, hats and plates, and a cake much too big for it
+  kit.propStart('kids-table', "the kids' table and cake");
   {
     const TX = 4.5;
     const TZ = 18.6;
@@ -1057,12 +1060,14 @@ export function buildFriendsRoom(kit: RoomKit) {
       },
     });
   }
+  kit.propEnd();
 
   // the room's counts (everyone's copies of your games): the invitation and the board's last line use them
   let crowd: CrowdCounts | null = null;
 
   // ---- the invitations: a stack on a little table by the way in. Take one and it's for one of the room's games:
   // how many other members own it and whether most of them have played it. Counts only, never names.
+  kit.propStart('invitations', "the invitations table");
   {
     const IX = 2.7;
     const IZ = 13.95;
@@ -1140,6 +1145,7 @@ export function buildFriendsRoom(kit: RoomKit) {
       },
     });
   }
+  kit.propEnd();
 
   // ---- pin the tail on the inchworm: a poster on the wall by the way in, a blindfold and a hook of paper tails.
   // You're blindfolded: every click pins a tail near where it should go, usually not that near. Nothing's saved.

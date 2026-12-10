@@ -882,7 +882,35 @@ export function createBackroom(deps: BackroomDeps) {
     });
   };
 
+  /** Arrange mode has the camera: the Backlog keeps going, you don't walk. */
+  let editing = false;
+  /** Where arrange mode is working (the room it shows), and the fog it lifted. */
+  const editAt = new THREE.Vector2();
+  let editFog: [number, number] | null = null;
   return {
+    /** The Backlog as built (arrange mode moves its rooms' things), while you're in it. */
+    get backlog() {
+      return place === 'backlog' ? stage : null;
+    },
+    /** Where you're standing and looking, for arrange mode to start from and come back to. */
+    eye: () => ({ x: pos.x, y: pos.y, z: pos.z, yaw, pitch }),
+    /** Arrange mode takes the camera (on) and gives it back (off: you're where you were). */
+    setEditing(on: boolean, at?: { x: number; z: number }) {
+      editing = on;
+      if (at) editAt.set(at.x, at.z);
+      camera.far = on ? 400 : 140;
+      camera.updateProjectionMatrix();
+      const fog = stage?.scene.fog as THREE.Fog | undefined;
+      if (on && fog && !editFog) {
+        // no haze while arranging: the whole room, from as high up as you like
+        editFog = [fog.near, fog.far];
+        fog.near = 300;
+        fog.far = 400;
+      } else if (!on && fog && editFog) {
+        [fog.near, fog.far] = editFog;
+        editFog = null;
+      }
+    },
     jump,
     /** The Great Unplayed Library's controls (SAM's prompts, the card, the directory), while you're in the Backlog. */
     library: () => (place === 'backlog' ? (stage?.library?.controls ?? null) : null),
@@ -995,6 +1023,7 @@ export function createBackroom(deps: BackroomDeps) {
       };
     },
     look(dx: number, dy: number) {
+      if (editing) return;
       if (pizzaTarget === 1 || hall?.inspecting) return; // leaning over the box or reading up close: the view's fixed
       yaw += dx * 0.004; // drag right, look right
       pitch = Math.max(-0.7, Math.min(0.6, pitch - dy * 0.003));
@@ -1058,6 +1087,18 @@ export function createBackroom(deps: BackroomDeps) {
         return;
       }
       if (!stage) return;
+      if (editing) {
+        // arrange mode flies the camera: the room it's working in (and its neighbours) are the ones drawn
+        stage.focus(editAt.y, editAt.x);
+        const fog = stage.scene.fog as THREE.Fog | null;
+        if (fog && editFog) {
+          fog.near = 300;
+          fog.far = 400;
+        }
+        stage.update(dt, t);
+        tickBob(dt, t);
+        return;
+      }
       stage.focus(pos.z, pos.x);
       stage.update(dt, t);
       // walking: same speed and keys as the sales floor
