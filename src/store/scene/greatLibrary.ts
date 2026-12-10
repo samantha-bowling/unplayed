@@ -5,7 +5,6 @@ import { sfx } from '../engine/sfx';
 import { createClerk, SAM_MODEL_URL, type ClerkController } from './clerkRig';
 import type { Toy, ToyHit } from './backlogToys';
 import { loadLibrary, type LibBook, type LibraryPlan, type LibrarySource, type PickKind } from '../data/library';
-import { libraryNow } from '../lib/librarySky';
 import { BEAM_UNDERSIDE, buildLibraryCeiling, type Ceiling } from './libraryCeiling';
 import { woodGrain } from './woodGrain';
 import { sectionColor, sectionShort, shelfHash, shelfMark, whereSaid, type ShelfKind, type ShelfLevel } from '../lib/greatLibrary';
@@ -567,9 +566,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   const lookW = new THREE.Vector3();
   const fires: Array<{ m: THREE.Mesh; h: number; x: number; k: number }> = [];
   const spinners: THREE.Group[] = [];
-  let clockTex: THREE.CanvasTexture | null = null;
   let ceiling: Ceiling | null = null;
-  let clockMin = -1;
   let doorT = 0;
   let doorTarget = 0;
   let pocket: THREE.Group | null = null;
@@ -799,10 +796,34 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     };
     [-1, 1].forEach((s) => {
       const gw = 6.8 - GE;
-      box(hall, gw, 0.2, L - 0.4, onTop(parquet(gw, L - 0.4)), s * (GE + gw / 2), GAL, (0.3 + END + 0.3) / 2);
-      box(hall, 0.14, 0.3, L - GB, woodM, s * (GE + 0.02), GAL - 0.05, (0.3 + END + GB) / 2);
-      // a gilt bead along the gallery's edge, under its fascia
-      box(hall, 0.18, 0.04, L - GB, gold, s * (GE + 0.02), GAL - 0.21, (0.3 + END + GB) / 2);
+      // the gallery floor, in pieces: where a stair's handrail climbs past the gallery's edge on its last turn,
+      // the floor's edge steps back out of its way (Sam saw the floor clip the curve of the rail)
+      const cuts = STAIRS.filter((st) => st.s === s).map((st) => [st.z + 0.15, st.z + 1.35] as [number, number]);
+      const slab = (z0: number, z1: number, x0: number) => {
+        if (z0 - z1 < 0.01) return;
+        const w = 6.8 - x0;
+        box(hall, w, 0.2, z0 - z1, onTop(parquet(w, z0 - z1)), s * (x0 + w / 2), GAL, (z0 + z1) / 2);
+      };
+      let zs = 0.3;
+      cuts.sort((p2, q) => q[1] - p2[1]).forEach(([a, b]) => {
+        slab(zs, b, GE);
+        slab(b, a, GE + 0.24);
+        zs = a;
+      });
+      slab(zs, END + 0.3, GE);
+      // the fascia and a gilt bead under it along the gallery's edge, except where a stair's rail passes under
+      const clear = STAIRS.filter((st) => st.s === s).map((st) => [st.z - 1.45, st.z + 1.35] as [number, number]);
+      let ze = 0.3;
+      const edge = (z0: number, z1: number) => {
+        if (z0 - z1 < 0.01) return;
+        box(hall, 0.14, 0.3, z0 - z1, woodM, s * (GE + 0.02), GAL - 0.05, (z0 + z1) / 2);
+        box(hall, 0.18, 0.04, z0 - z1, gold, s * (GE + 0.02), GAL - 0.21, (z0 + z1) / 2);
+      };
+      clear.sort((p2, q) => q[1] - p2[1]).forEach(([a, b]) => {
+        edge(ze, b);
+        ze = a;
+      });
+      edge(ze, END + GB);
       let z0 = 0.3;
       for (const [a, b] of gaps.concat([[END + GB - 9, END + GB]]).sort((p2, q) => q[1] - p2[1])) {
         if (z0 > b) rail(s * (GE + 0.02), (z0 + b) / 2, z0 - b, false);
@@ -897,21 +918,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     const backEnd = deskZ - 0.806 * dk; // where the ring's two ends stop
     const CAT_W = 4.0;
     const catZ = backEnd - 0.4 - (0.57 * CAT_W) / 1.9 / 2; // a hand's breadth between desk and catalogue
-    const catTop = (1.34 * CAT_W) / 1.9;
     put(hall, 'catalog', { w: CAT_W, z: catZ });
-    {
-      // the player's own time, redrawn when the minute turns (update(), below)
-      const clockFace = canvasTexture(64, 64, (g, w, h) => drawClock(g, w, h, libraryNow()));
-      clockTex = clockFace;
-      clockMin = libraryNow().getMinutes();
-      disposables.push(clockFace);
-      const clk = new THREE.Mesh(new THREE.CircleGeometry(0.4, 16), lam('#ffffff', { map: clockFace }));
-      clk.position.set(0, catTop + 0.5, catZ + (0.57 * CAT_W) / 1.9 / 2 - 0.12);
-      hall.add(clk);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 4, 16), gold);
-      ring.position.copy(clk.position);
-      hall.add(ring);
-    }
     colliders.push([-0.95 * dk, 0.95 * dk, catZ - 0.65, ringZ + 0.95 * dk]);
     samClerk = createClerk(undefined, { url: SAM_MODEL_URL });
     samClerk.holder.position.set(0, 0, SAM_Z);
@@ -1588,10 +1595,12 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       board.position.set(-ANTE_HW + 0.08, 0, (0.75 + ANTE_Z1) / 2);
       board.rotation.y = Math.PI / 2;
       group.add(board);
+      // hung above the gilt dado rail (y 1.2), not across it
+      const BY = 2.3;
       const face = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.7), dm);
-      face.position.set(0, 1.7, 0.06);
+      face.position.set(0, BY, 0.06);
       board.add(face);
-      box(board, 1.34, 1.84, 0.08, woodM, 0, 1.7, 0);
+      box(board, 1.34, 1.84, 0.08, woodM, 0, BY, 0);
       addToy({ obj: board, hit: { kind: 'lib-directory' }, active: () => ready });
     }
 
@@ -2074,15 +2083,6 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         });
       }
       if (inside) ceiling?.update(dt);
-      if (clockTex && inside) {
-        const now = libraryNow();
-        if (now.getMinutes() !== clockMin) {
-          clockMin = now.getMinutes();
-          const c = clockTex.image as HTMLCanvasElement;
-          drawClock(c.getContext('2d')!, c.width, c.height, now);
-          clockTex.needsUpdate = true;
-        }
-      }
       if (glowBox?.visible) (glowBox.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(t * 5) * 0.3;
       if (spine) (spine.material as THREE.MeshBasicMaterial).color.setHex(Math.sin(t * 4) > 0 ? 0xffd36a : 0xffe7a0);
       if (pocket && doorT !== doorTarget) {
@@ -2195,35 +2195,6 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     return { x: w.x, y: w.y, z: w.z, yaw: Math.atan2(dx, -dz), pitch: Math.max(-0.7, Math.min(0.6, Math.atan2(dy, Math.hypot(dx, dz)))) };
   }
   return lib;
-}
-
-/** The desk clock's face at `now` (the player's own clock): hour and minute hands, no seconds. */
-function drawClock(g: CanvasRenderingContext2D, w: number, h: number, now: Date) {
-  g.clearRect(0, 0, w, h);
-  g.fillStyle = '#f4ecd8';
-  g.beginPath();
-  g.arc(w / 2, h / 2, w / 2 - 1, 0, 7);
-  g.fill();
-  g.strokeStyle = '#2a1a08';
-  g.lineWidth = 2;
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    g.beginPath();
-    g.moveTo(w / 2 + Math.sin(a) * 26, h / 2 - Math.cos(a) * 26);
-    g.lineTo(w / 2 + Math.sin(a) * 30, h / 2 - Math.cos(a) * 30);
-    g.stroke();
-  }
-  const min = now.getMinutes();
-  const hand = (turn: number, len: number, width: number) => {
-    const a = turn * Math.PI * 2;
-    g.lineWidth = width;
-    g.beginPath();
-    g.moveTo(w / 2, h / 2);
-    g.lineTo(w / 2 + Math.sin(a) * len, h / 2 - Math.cos(a) * len);
-    g.stroke();
-  };
-  hand(((now.getHours() % 12) + min / 60) / 12, 15, 3);
-  hand(min / 60, 22, 2);
 }
 
 /** Hover text for the library's hits. */

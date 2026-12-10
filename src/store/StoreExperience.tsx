@@ -2041,8 +2041,10 @@ function GameCanvas({
       )}
       {padOn && <style>{'[data-store-panels] :is(button, a, input, [tabindex]):focus { outline: 3px solid #ffd866; outline-offset: 2px; }'}</style>}
 
-      {/* the top row's right end: lines up with ◀ Back / ◀ Leave on the left */}
-      <div data-hud className="pointer-events-auto absolute right-3 top-3 flex max-w-[60vw] items-center gap-2">
+      {/* the top row's right end: lines up with ◀ Back / ◀ Leave on the left; inside, Ask SAM and Pick for me
+          sit under it (the jump-to stops and the controls keep the bottom of the screen) */}
+      <div data-hud className="pointer-events-none absolute right-3 top-3 flex max-w-[60vw] flex-col items-end gap-2">
+      <div className="pointer-events-auto flex items-center gap-2">
         {track && !muted && trackFresh && (
           <span className="hidden truncate border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-[10px] uppercase text-[#f6f3ea] sm:block" title={`${track.title} by ${track.artist}. ${track.license}.`}>
             ♪ {track.title} · {track.artist}
@@ -2067,6 +2069,17 @@ function GameCanvas({
         >
           ♪ Sound
         </button>
+      </div>
+      {place === 'inside' && !closed && (
+        <div className="pointer-events-auto flex gap-2 whitespace-nowrap">
+          <button onClick={() => onPanel('ask')} className="border-2 border-black bg-unplayed-pink px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
+            Ask SAM
+          </button>
+          <button onClick={() => (onPickForThem ? onPickForThem() : onPanel('terminal'))} className="border-2 border-black bg-unplayed-mint px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
+            {onPickForThem ? 'Pick one for them' : 'Pick for me'}
+          </button>
+        </div>
+      )}
       </div>
 
       {touchHint && !hover && overlay === 'none' && (
@@ -2167,14 +2180,6 @@ function GameCanvas({
                 ? 'L stick walk · R stick look · A use · B back · triggers zoom · LB / RB jump'
                 : 'Drag to look · W A S D to walk · Shift to jog · E or click to use · scroll to zoom'}
           </p>
-          <div className={`pointer-events-auto flex gap-2 ${closed ? 'invisible' : ''}`}>
-            <button onClick={() => onPanel('ask')} className="border-2 border-black bg-unplayed-pink px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
-              Ask SAM
-            </button>
-            <button onClick={() => (onPickForThem ? onPickForThem() : onPanel('terminal'))} className="border-2 border-black bg-unplayed-mint px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber">
-              {onPickForThem ? 'Pick one for them' : 'Pick for me'}
-            </button>
-          </div>
         </div>
       )}
     </>
