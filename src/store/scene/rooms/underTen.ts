@@ -3,9 +3,11 @@ import type { StoreItem } from '../../data/inventory';
 import { type CrowdCounts, libraryCounts } from '../../data/libraryCounts';
 import type { Readable } from '../../engine/readable';
 import { sfx } from '../../engine/sfx';
+import { canvasTexture } from '../../engine/textures';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import {
   chalkTex,
+  cloudTex,
   CONCRETE_TILE,
   concreteTex,
   drawPriceTag,
@@ -111,6 +113,9 @@ export function buildUnderTen(kit: RoomKit) {
       const len = Math.hypot(x1 - x0, z1 - z0);
       const t = fT.clone();
       t.repeat.set(len / FENCE_TILE[0], 1);
+      // the boards line up with the side doors' fences (backlog.ts paints those by how far along the wall they are)
+      const along = Math.sign(x0) * (Math.abs(x0) * Math.sin(Math.PI / 8) + z0 * Math.cos(Math.PI / 8));
+      t.offset.x = along / FENCE_TILE[0];
       t.needsUpdate = true;
       const m = add(planeGeo(len, GARAGE.fenceH), L(0xffffff, { map: t }), (x0 + x1) / 2, GARAGE.fenceH / 2, (z0 + z1) / 2);
       // facing into the room
@@ -151,137 +156,134 @@ export function buildUnderTen(kit: RoomKit) {
     });
   }
 
-  // ---- the garage: cream siding, a wide door rolled up into its header, a gable over it; inside a workbench under a
-  // pegboard, shelves of finds, and a bare bulb on a pull chain
+  // ---- a few bushes along the fence (Sam: sparingly), round clumps of leaves sat on the lawn
+  {
+    const leaves = [L(0x2f7a22, { flatShading: true }), L(0x3f8f2f, { flatShading: true }), L(0x56a438, { flatShading: true })];
+    const geo = new THREE.IcosahedronGeometry(1, 1);
+    const wallIn = (sd: number, z: number, inset: number) => sd * (halfAt(z) - inset);
+    (
+      [
+        [wallIn(1, 13.5, 0.75), 13.5, 0.62],
+        [wallIn(1, 19.4, 0.8), 19.4, 0.7],
+        [wallIn(1, 23.0, 0.85), 23.0, 0.66],
+        [9.9, APOTHEM_OUT - 0.75, 0.72],
+        [wallIn(-1, 13.5, 0.75), 13.5, 0.6],
+        [wallIn(-1, 20.0, 0.85), 20.0, 0.74],
+        [-6.7, APOTHEM_OUT - 0.7, 0.6],
+      ] as Array<[number, number, number]>
+    ).forEach(([x, z, r], i) => {
+      const n = 4 + (i % 3);
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + i;
+        const out = k === 0 ? 0 : r * (0.45 + rnd() * 0.2);
+        const s = r * (k === 0 ? 0.75 : 0.5 + rnd() * 0.15);
+        const m = add(geo, leaves[k === 0 ? 1 : (k + i) % 3], x + Math.cos(a) * out, s * 0.8 + (k === 0 ? r * 0.25 : 0), z + Math.sin(a) * out * 0.8);
+        m.scale.set(s, s * 0.85, s);
+        m.rotation.set(rnd() * 3, rnd() * 3, 0);
+      }
+      block(x, z, r * 0.9, r * 0.8);
+    });
+  }
+
+  // ---- the garage (Sam's garage-garage, its depth cut down to fit): its door rolled up into the header, a full-size
+  // car parked nose out, a big workbench on the back wall under a pegboard, steel shelving down the sides, a bare bulb.
+  // The code-built shell stands in until the model arrives.
   const garageDoor = new THREE.Group();
   {
-    const siding = sidingTex();
-    const sidingFor = (w: number, h: number) => {
-      const t = siding.clone();
-      t.repeat.set(w, h);
-      t.needsUpdate = true;
-      return L(0xffffff, { map: t });
-    };
-    const D = APOTHEM_OUT - GZ;
+    const D = APOTHEM_OUT - 0.05 - GZ;
     const RY = GARAGE.roofY;
-    const inside = L(0x8a8478);
-    // its sides, outside in siding, inside plain
+    const GW = GH;
+    const DH = GARAGE.doorHalf;
+    const siding = L(0xffffff, { map: sidingTex() });
+    const shell: THREE.Object3D[] = [];
     [-1, 1].forEach((sd) => {
-      box(0.16, RY, D, [sidingFor(D, RY), sidingFor(D, RY), inside, inside, inside, inside], sd * GH, RY / 2, GZ + D / 2);
-      block(sd * GH, GZ + D / 2, 0.1, D / 2);
+      shell.push(box(0.16, RY, D, siding, sd * GW, RY / 2, GZ + D / 2));
+      shell.push(box(GW - DH, RY, 0.16, siding, sd * (DH + (GW - DH) / 2), RY / 2, GZ));
+      block(sd * GW, GZ + D / 2, 0.1, D / 2);
+      block(sd * (DH + (GW - DH) / 2), GZ, (GW - DH) / 2, 0.1);
     });
-    // the front: either side of the door, and the header over it; a gable above, up towards the sky
-    const sideW = GH - GARAGE.doorHalf;
-    [-1, 1].forEach((sd) => box(sideW, RY, 0.16, sidingFor(sideW, RY), sd * (GARAGE.doorHalf + sideW / 2), RY / 2, GZ));
-    box(GARAGE.doorHalf * 2, RY - GARAGE.doorH, 0.16, sidingFor(GARAGE.doorHalf * 2, RY - GARAGE.doorH), 0, GARAGE.doorH + (RY - GARAGE.doorH) / 2, GZ);
-    const gable = new THREE.Shape();
-    gable.moveTo(-GH - 0.3, 0);
-    gable.lineTo(GH + 0.3, 0);
-    gable.lineTo(0, 1.35);
-    gable.closePath();
-    const gT = siding.clone();
-    gT.repeat.set(1, 1);
-    gT.needsUpdate = true;
-    add(new THREE.ShapeGeometry(gable), L(0xffffff, { map: gT, side: THREE.DoubleSide }), 0, RY, GZ - 0.02);
-    // the eaves: white trim along the roof line and up the gable
-    box(GH * 2 + 0.7, 0.12, 0.5, white, 0, RY, GZ - 0.1);
-    [-1, 1].forEach((sd) => {
-      const e = box(Math.hypot(GH + 0.3, 1.35) + 0.2, 0.1, 0.3, white, sd * (GH + 0.3) * 0.5, RY + 0.68, GZ - 0.06);
-      e.rotation.z = -sd * Math.atan2(1.35, GH + 0.3);
-    });
-    add(new THREE.CircleGeometry(0.22, 12), L(0x3a3530), 0, RY + 0.55, GZ - 0.04, Math.PI);
-    // the ceiling inside (the roof), the back wall inside
-    const ceil = add(planeGeo(GH * 2, D), inside, 0, RY - 0.01, GZ + D / 2);
-    ceil.rotation.x = Math.PI / 2;
-    add(planeGeo(GH * 2 - 0.2, RY), L(0x9a9488), 0, RY / 2, APOTHEM_OUT - 0.08, Math.PI);
-    // the roll-up door, up in its tracks under the ceiling; it rattles down and up during a run
+    shell.push(box(DH * 2, RY - GARAGE.doorH, 0.16, siding, 0, GARAGE.doorH + (RY - GARAGE.doorH) / 2, GZ));
+    shell.push(box(GW * 2 + 0.6, 0.12, D + 0.4, L(0x3a3f48), 0, RY, GZ + D / 2));
+    // Sam's garage: walls front to back, so the back wall's just inside the room's
+    dress('garage-garage', room, [8.89, GARAGE.ridge, 6.09], [0, 0, GZ + 2.95], Math.PI, shell);
+    // the roll-up door, up in its tracks under the roof; it rattles down and up during a run
     garageDoor.position.set(0, GARAGE.doorH, GZ + 0.12);
     room.add(garageDoor);
     const rt = rollupTex();
     rt.repeat.set(1, 3);
-    const panels = box(GARAGE.doorHalf * 2 - 0.1, 0.06, 1.6, L(0xffffff, { map: rt }), 0, 0.05, 0.8, 0, garageDoor);
-    void panels;
-    [-1, 1].forEach((sd) => box(0.05, 0.05, 2.0, L(0x9aa0a4), sd * (GARAGE.doorHalf - 0.03), 0.02, 1.0, 0, garageDoor));
-    // the bare bulb on its pull chain, and its light on the floor
-    box(0.01, 0.4, 0.01, L(0x3a3530), 0, RY - 0.2, GZ + D / 2);
-    add(new THREE.SphereGeometry(0.07, 8, 6), glow(0xfff7b0), 0, RY - 0.45, GZ + D / 2);
-    box(0.006, 0.5, 0.006, L(0xc0c4c8), 0.05, RY - 0.7, GZ + D / 2);
-    pool(0, GZ + D / 2, 2.4, 0xfff0c0, 0.4);
-    // the workbench, under a pegboard of tools (some home, some only outlines)
-    const bx = 2.3;
-    const bz = APOTHEM_OUT - 0.45;
-    const bench = [
-      box(2.4, 0.08, 0.7, L(0xa06a3a), bx, 0.9, bz),
-      box(2.3, 0.05, 0.6, L(0x7a4a22), bx, 0.25, bz),
-      // a vise, a coffee can of screws, a radio on the bench
-      box(0.16, 0.12, 0.2, L(0x3a5a8a), bx - 0.8, 1.0, bz - 0.1),
-      add(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 10), L(0xc0c4c8), bx - 0.3, 1.02, bz),
-      box(0.36, 0.2, 0.14, L(0xd62828), bx + 0.6, 1.04, bz + 0.05),
-      add(new THREE.CircleGeometry(0.06, 10), L(0x3a3530), bx + 0.5, 1.04, bz - 0.025, Math.PI),
-    ];
-    [-1.1, 1.1].forEach((dx) => [-0.3, 0.3].forEach((dz) => bench.push(box(0.07, 0.9, 0.07, L(0x7a4a22), bx + dx, 0.45, bz + dz))));
-    block(bx, bz, 1.25, 0.4);
-    // Sam's workbench (garage-workbench), tools and all; the pegboard over it
-    dress('garage-workbench', group(bx, 0, bz - 0.05, Math.PI), [2.4, 1.21, 0.9], [0, 0, 0], 0, bench, { uniform: true });
-    add(planeGeo(2.4, 1.0), L(0xffffff, { map: pegboardTex() }), bx, 1.95, APOTHEM_OUT - 0.1, Math.PI);
-    // and an old car up on the slab behind the drive, nose out (Sam's garage-car), Bob's beat passing in front
+    box(DH * 2 - 0.1, 0.06, 1.6, L(0xffffff, { map: rt }), 0, 0.05, 0.8, 0, garageDoor);
+    [-1, 1].forEach((sd) => box(0.05, 0.05, 2.0, L(0x9aa0a4), sd * (DH - 0.03), 0.02, 1.0, 0, garageDoor));
+    // the bare bulb on its pull chain from the ridge, and its light on the floor
+    const BZ = GZ + D * 0.55;
+    box(0.01, GARAGE.ridge - 2.9, 0.01, L(0x3a3530), 0, (GARAGE.ridge + 2.9) / 2, BZ);
+    add(new THREE.SphereGeometry(0.08, 8, 6), glow(0xfff7b0), 0, 2.84, BZ);
+    box(0.006, 0.5, 0.006, L(0xc0c4c8), 0.05, 2.55, BZ);
+    pool(0, BZ, 3.0, 0xfff0c0, 0.4);
+    // the workbench across the middle of the back wall (Sam: bigger), the pegboard of tools centred over it
+    // (the garage's back wall is 0.2 inside the room's)
+    const bz = APOTHEM_OUT - 0.85;
+    const bench = [box(3.1, 0.08, 0.9, L(0xa06a3a), 0, 0.9, bz), box(3.0, 0.05, 0.8, L(0x7a4a22), 0, 0.25, bz)];
+    [-1.4, 1.4].forEach((dx) => [-0.38, 0.38].forEach((dz) => bench.push(box(0.08, 0.9, 0.08, L(0x7a4a22), dx, 0.45, bz + dz))));
+    block(0, bz, 1.6, 0.55);
+    dress('garage-workbench', group(0, 0, bz, Math.PI), [3.2, 1.62, 1.2], [0, 0, 0], 0, bench, { uniform: true });
+    add(planeGeo(2.8, 1.1), L(0xffffff, { map: pegboardTex() }), 0, 2.25, APOTHEM_OUT - 0.22, Math.PI);
+    // a full-size car (Sam's garage-car), nose out to the door on the right-hand side
     {
-      const car = group(0, 0, 25.9, -Math.PI / 2);
-      const body = [box(2.3, 0.45, 1.0, L(0xd62828), 0, 0.42, 0, 0, car), box(1.2, 0.35, 0.9, L(0xb81e1e), -0.1, 0.8, 0, 0, car)];
-      dress('garage-car', car, [2.4, 0.73, 1.07], [0, 0, 0], 0, body, { uniform: true });
-      block(0, 25.9, 0.56, 1.2);
+      const CX = -1.15;
+      const CZ = GZ + 2.05;
+      const car = group(CX, 0, CZ, -Math.PI / 2);
+      const body = [box(4.3, 0.75, 1.9, L(0xd62828), 0, 0.6, 0, 0, car), box(2.2, 0.55, 1.7, L(0xb81e1e), -0.2, 1.1, 0, 0, car)];
+      dress('garage-car', car, [4.4, 1.34, 1.97], [0, 0, 0], 0, body, { uniform: true });
+      block(CX, CZ, 1.0, 2.2);
     }
-    // metal shelves of finds on the other side: lamps, a bowling trophy, board-game boxes, a toaster, a globe
-    const sx = -2.3;
-    const sz = APOTHEM_OUT - 0.4;
-    const steel = L(0x9aa0a4);
-    [0.05, 0.6, 1.15, 1.7, 2.25].forEach((y) => box(2.4, 0.03, 0.5, steel, sx, y, sz));
-    [-1.18, 1.18].forEach((dx) => [-0.22, 0.22].forEach((dz) => box(0.04, 2.3, 0.04, steel, sx + dx, 1.15, sz + dz)));
-    block(sx, sz, 1.25, 0.3);
-    const finds: Array<[number, number, () => THREE.Object3D]> = [];
-    const boxes = [C.red, C.blue, C.yellow, C.green, C.pink, C.orange];
-    for (let k = 0; k < 5; k++) finds.push([-0.9 + k * 0.42, 0.07, () => box(0.36, 0.08, 0.3, L(boxes[k % 6]), 0, 0.04, 0)]);
-    finds.push([-0.8, 0.62, () => box(0.22, 0.18, 0.16, L(0xc0c4c8), 0, 0.09, 0)]);
-    finds.push([-0.3, 0.62, () => add(new THREE.SphereGeometry(0.14, 10, 8), L(0x3a8ad8), 0, 0.2, 0)]);
-    finds.push([0.3, 0.62, () => add(new THREE.CylinderGeometry(0.05, 0.12, 0.34, 10), L(0xffd27a), 0, 0.17, 0)]);
-    finds.push([0.8, 0.62, () => add(new THREE.ConeGeometry(0.14, 0.2, 10), L(0xff8a1f), 0, 0.35, 0)]);
-    finds.push([-0.6, 1.17, () => box(0.08, 0.3, 0.08, L(0xffd60a), 0, 0.15, 0)]);
-    finds.push([0.1, 1.17, () => box(0.4, 0.3, 0.3, L(0x6b7a8a), 0, 0.15, 0)]);
-    finds.push([0.7, 1.17, () => box(0.26, 0.2, 0.26, L(0xff5fa2), 0, 0.1, 0)]);
-    finds.push([-0.5, 1.72, () => box(0.5, 0.06, 0.34, L(0x7e57c2), 0, 0.03, 0)]);
-    finds.push([0.4, 1.72, () => box(0.3, 0.22, 0.2, L(0xd8d4c8), 0, 0.11, 0)]);
-    finds.forEach(([dx, y, make]) => {
-      const g = group(sx + dx, y, sz, (rnd() - 0.5) * 0.3);
-      const o = make();
-      room.remove(o);
-      g.add(o);
+    // the store's steel shelving down each side wall, empty for now
+    (
+      [
+        [-1, GZ + 3.3],
+        [1, GZ + 3.9],
+      ] as Array<[number, number]>
+    ).forEach(([sd, z]) => {
+      const g = group(sd * (GW - 0.47), 0, z, -sd * (Math.PI / 2));
+      const st = [box(2.0, 0.03, 0.4, L(0x3a3a3e), 0, 1.0, 0, 0, g), box(2.0, 0.03, 0.4, L(0x3a3a3e), 0, 1.6, 0, 0, g)];
+      dress('shelf-steel', g, [2.07, 2.0, 0.41], [0, 0, 0], 0, st, { uniform: true });
+      block(sd * (GW - 0.47), z, 0.24, 1.05);
     });
   }
 
-  // ---- the sky: puffy clouds drifting under the ceiling, a sun near the back, bunting and string lights across
-  const clouds: Array<{ g: THREE.Group; z: number; sp: number }> = [];
+  // ---- the sky: fair-weather clouds drifting overhead (the same cloud as the ones painted low on the walls), the sun
+  // near the back; bunting and string lights across
+  const clouds: Array<{ m: THREE.Mesh; mat: THREE.MeshBasicMaterial; z: number; sp: number; w: number }> = [];
   {
-    const cm = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const cs = new THREE.MeshBasicMaterial({ color: 0xdff1ff });
-    const ico = new THREE.IcosahedronGeometry(1, 1);
-    [
-      [-3, 15.5, 0.06],
-      [4, 19.5, -0.04],
-      [-5, 23.0, 0.05],
-      [2, 25.8, 0.03],
-    ].forEach(([x, z, sp]) => {
-      const g = group(x, WEDGE_H - 0.55, z, 0);
-      for (let k = 0; k < 5; k++) {
-        const m = add(ico, k % 2 ? cs : cm, (k - 2) * 0.45, (k % 2) * 0.12, ((k * 7) % 3) * 0.15 - 0.15, 0, g);
-        const s = 0.42 + ((k * 5) % 3) * 0.12;
-        m.scale.set(s * 1.3, s * 0.6, s);
-      }
-      clouds.push({ g, z, sp });
+    (
+      [
+        [-3.0, 14.2, 3.2, 0.11, 1],
+        [4.5, 16.6, 4.2, 0.08, 4],
+        [-5.5, 19.0, 3.6, 0.1, 9],
+        [1.0, 21.4, 4.8, 0.07, 12],
+        [-2.0, 24.0, 3.8, 0.09, 6],
+        [5.5, 26.0, 3.0, 0.12, 15],
+      ] as Array<[number, number, number, number, number]>
+    ).forEach(([x, z, w, sp, seed], k) => {
+      const mat = new THREE.MeshBasicMaterial({ map: cloudTex(seed), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+      // flat overhead, seen from underneath: its base towards the gate, so it reads the right way up from the drive
+      const m = add(planeGeo(w, w * 0.5), mat, x, WEDGE_H - 0.08 - k * 0.025, z);
+      m.rotation.x = Math.PI / 2;
+      m.renderOrder = 2 + k;
+      clouds.push({ m, mat, z, sp, w });
     });
-    const sun = add(new THREE.CircleGeometry(0.9, 20), glow(0xffe14d), 6.0, WEDGE_H - 0.02, 24.5);
+    // the sun: a soft white-gold glow, no hard edge
+    const sunT = canvasTexture(64, 64, (g) => {
+      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,255,240,1)');
+      gr.addColorStop(0.22, 'rgba(255,250,215,1)');
+      gr.addColorStop(0.4, 'rgba(255,244,200,0.45)');
+      gr.addColorStop(1, 'rgba(255,240,200,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 64, 64);
+    });
+    sunT.magFilter = THREE.LinearFilter;
+    const sun = add(planeGeo(2.6, 2.6), new THREE.MeshBasicMaterial({ map: sunT, transparent: true, depthWrite: false, fog: false }), 6.0, WEDGE_H - 0.02, 24.5);
     sun.rotation.x = Math.PI / 2;
-    const halo = add(new THREE.RingGeometry(1.0, 1.4, 20), new THREE.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 0.5, fog: false }), 6.0, WEDGE_H - 0.03, 24.5);
-    halo.rotation.x = Math.PI / 2;
   }
   // bunting: strings of flags from wall to wall; string lights with round bulbs; both sag a little
   const bulbs: THREE.Mesh[] = [];
@@ -323,12 +325,12 @@ export function buildUnderTen(kit: RoomKit) {
         } else bulbs.push(add(new THREE.SphereGeometry(0.06, 6, 4), bulbOn, x, yy - 0.08, z));
       }
     };
+    // (all in front of the garage, clear of its roof)
     string(14.2, 16.4, 4.45, true);
     string(18.4, 17.0, 4.6, true);
-    string(21.2, 22.4, 4.5, true);
+    string(19.9, 20.6, 4.5, true);
     string(15.6, 15.0, 4.1, false);
-    string(19.6, 20.4, 4.0, false);
-    string(22.9, 22.9, 3.9, false);
+    string(18.6, 19.4, 4.0, false);
   }
   // the morning sun on the lawn
   [
@@ -468,8 +470,10 @@ export function buildUnderTen(kit: RoomKit) {
 
   // ---- the box to dig through: the games that didn't fit on the tables, one at a time
   const rest = byPrice.slice(onTables);
+  /** On the lawn by the garage's front corner. */
+  const DIG: [number, number] = [-3.5, 19.9];
   if (rest.length) {
-    const g = group(-3.4, 0, 24.6, 0.3);
+    const g = group(DIG[0], 0, DIG[1], 0.3);
     box(0.8, 0.5, 0.6, kraft, 0, 0.25, 0, 0, g);
     box(0.82, 0.03, 0.06, L(0xd8c49a), 0, 0.5, 0, 0, g);
     [-1, 1].forEach((sd) => {
@@ -479,7 +483,7 @@ export function buildUnderTen(kit: RoomKit) {
     add(planeGeo(0.6, 0.22), new THREE.MeshLambertMaterial({ map: handSignTex(['MORE IN HERE'], YARD.kraft, YARD.ink, 160, 56), transparent: false }), 0, 0.3, -0.305, Math.PI, g);
     // the tops of more games sticking up out of it
     for (let k = 0; k < Math.min(6, rest.length); k++) box(0.17, 0.05, 0.24, L(boxesCol(k)), -0.28 + k * 0.11, 0.48, ((k * 7) % 3) * 0.08 - 0.08, 0, g).rotation.set(0.3, 0, (rnd() - 0.5) * 0.4);
-    block(-3.4, 24.6, 0.45, 0.35, 0.3);
+    block(DIG[0], DIG[1], 0.45, 0.35, 0.3);
     let dug = -1;
     let shown: { l: Lift; game: THREE.Mesh } | null = null;
     const holder = new THREE.Group();
@@ -758,31 +762,95 @@ export function buildUnderTen(kit: RoomKit) {
     spots.push(front(LEM[0], LEM[1], LEM_RY, -0.25, 0.3, 0.27));
   }
 
-  // ---- the sprinkler on the left lawn: click and it ticks across the grass and back
-  const SPR: [number, number] = [7.6, 26.1];
-  let sprT = -1;
-  const drops = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: 0xd8f2ff }), 60);
-  drops.count = 0;
-  room.add(drops);
-  const head = group(SPR[0], 0, SPR[1], 0);
+  // ---- the sprinkler on the right-hand lawn, between the shade tree and the tables: an oscillating one, its tube
+  // rocking back and forth throwing a fan of water. It's on when you arrive; click it off and on.
+  const SPR: [number, number] = [-7.5, 24.0];
+  const SPR_RY = 0.25;
+  let sprOn = true;
+  const tube = new THREE.Group();
+  const DROPS = 640;
+  const dropPos = new Float32Array(DROPS * 3);
+  const dropVel = new Float32Array(DROPS * 3);
+  const dropAge = new Float32Array(DROPS).fill(-1);
+  const dropGeo = new THREE.BufferGeometry();
+  dropGeo.setAttribute('position', new THREE.BufferAttribute(dropPos, 3));
+  const spray = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: 0xd4eeff, size: 0.028, transparent: true, opacity: 0.7, depthWrite: false }));
+  spray.frustumCulled = false;
+  const sprG = group(SPR[0], 0, SPR[1], SPR_RY);
+  sprG.add(spray);
+  // the wet patch it leaves on the grass
+  const wetM = new THREE.MeshBasicMaterial({ color: 0x1f5a1a, transparent: true, opacity: 0, depthWrite: false });
+  const wet = add(new THREE.CircleGeometry(1, 24), wetM, 0, 0.013, 0, 0, sprG);
+  wet.rotation.x = -Math.PI / 2;
+  wet.scale.set(0.7, 1.9, 1);
   {
-    add(new THREE.CylinderGeometry(0.1, 0.12, 0.05, 10), L(0x3a8a3a), 0, 0.025, 0, 0, head);
-    box(0.36, 0.03, 0.04, L(0xffd60a), 0, 0.09, 0, 0, head);
-    box(0.02, 0.06, 0.02, L(0x6b6458), 0, 0.06, 0, 0, head);
-    // its hose, off to the garage
-    const hose = add(new THREE.TorusGeometry(0.6, 0.015, 4, 16, Math.PI), L(0x3a8a3a), 0.6, 0.015, 0, 0);
+    // its sled: two green runners and a cross bar, the yellow tube across them on its pivots
+    [-0.18, 0.18].forEach((dz) => box(0.62, 0.04, 0.05, L(0x2f8a3a), 0, 0.02, dz, 0, sprG));
+    box(0.05, 0.05, 0.4, L(0x2f8a3a), 0.26, 0.05, 0, 0, sprG);
+    [-0.27, 0.27].forEach((dx) => box(0.03, 0.12, 0.03, L(0x2f8a3a), dx, 0.08, 0, 0, sprG));
+    tube.position.set(0, 0.13, 0);
+    sprG.add(tube);
+    add(new THREE.CylinderGeometry(0.025, 0.025, 0.54, 10), L(0xffd60a), 0, 0, 0, 0, tube).rotation.z = Math.PI / 2;
+    for (let k = 0; k < 8; k++) box(0.012, 0.012, 0.012, L(0x6b6458), -0.21 + k * 0.06, 0.024, 0, 0, tube);
+    // its hose, off round the garage's corner
+    const hose = add(new THREE.TorusGeometry(0.7, 0.018, 4, 18, Math.PI * 0.9), L(0x3a8a3a), 0.95, 0.02, 0, 0, sprG);
     hose.rotation.x = -Math.PI / 2;
-    head.add(hose);
+    const hit = box(0.7, 0.3, 0.5, new THREE.MeshBasicMaterial({ visible: false }), 0, 0.15, 0, 0, sprG);
+    const sprHit = { kind: 'note' as const, label: 'Turn the sprinkler off', lines: [] as string[] };
     heroToys.push({
-      obj: head,
-      hit: { kind: 'note', label: 'Turn on the sprinkler', lines: [] },
-      active: () => sprT < 0,
+      obj: hit,
+      hit: sprHit,
       act: () => {
-        sprT = 0;
+        sprOn = !sprOn;
+        sprHit.label = sprOn ? 'Turn the sprinkler off' : 'Turn the sprinkler on';
         sfx.water();
       },
     });
   }
+  let sprT = 0;
+  let sprEmit = 0;
+  let sprWet = 0;
+  const tickSprinkler = (d: number) => {
+    sprT += d;
+    // the tube rocks slowly from one side to the other, the fan of water swinging with it
+    const rock = sprOn ? Math.sin(sprT * 0.8) * 0.95 : tube.rotation.x * (1 - Math.min(1, d * 2));
+    tube.rotation.x = rock;
+    sprWet += ((sprOn ? 0.32 : 0) - sprWet) * Math.min(1, d * 0.25);
+    wetM.opacity = sprWet;
+    if (sprOn) sprEmit += d * 740;
+    for (let i = 0; i < DROPS; i++) {
+      const j = i * 3;
+      if (dropAge[i] < 0) {
+        if (sprEmit < 1) continue;
+        sprEmit -= 1;
+        // out of one of the tube's holes, up and over to the side it's tipped to, fanned out along the tube
+        const hole = -0.21 + (i % 8) * 0.06;
+        const a = rock + (rnd() - 0.5) * 0.12;
+        const v = 4.0 + rnd() * 0.5;
+        const fan = hole * 1.6 + (rnd() - 0.5) * 0.15;
+        dropPos[j] = hole;
+        dropPos[j + 1] = 0.16;
+        dropPos[j + 2] = 0;
+        dropVel[j] = fan;
+        dropVel[j + 1] = v * Math.cos(a);
+        dropVel[j + 2] = v * Math.sin(a);
+        dropAge[i] = 0;
+        continue;
+      }
+      dropAge[i] += d;
+      dropVel[j + 1] -= 9.8 * d;
+      dropPos[j] += dropVel[j] * d;
+      dropPos[j + 1] += dropVel[j + 1] * d;
+      dropPos[j + 2] += dropVel[j + 2] * d;
+      if (dropPos[j + 1] < 0) {
+        dropAge[i] = -1;
+        dropPos[j + 1] = -9;
+      }
+    }
+    for (let i = 0; i < DROPS; i++) if (dropAge[i] < 0) dropPos[i * 3 + 1] = -9;
+    dropGeo.attributes.position.needsUpdate = true;
+  };
+  block(SPR[0], SPR[1], 0.32, 0.22, SPR_RY);
 
   // ---- the odds and ends that make it a yard: a lawn flamingo, a gnome, a bike, a cooler, Bob's lawn chair; Sam's
   // yard models (garage-*)
@@ -794,12 +862,15 @@ export function buildUnderTen(kit: RoomKit) {
     neck.rotation.z = -0.4;
     add(new THREE.SphereGeometry(0.05, 6, 4), L(C.pink), 0.17, 0.96, 0, 0, fl);
     spots.push({ x: -5.9, y: 0.7, z: 16.9, ry: Math.PI / 2 });
-    const gn = group(6.0, 0, 16.5, -0.3);
-    box(0.16, 0.18, 0.14, L(C.blue), 0, 0.09, 0, 0, gn);
-    add(new THREE.SphereGeometry(0.07, 8, 6), L(0xf1c27d), 0, 0.23, 0, 0, gn);
-    add(new THREE.ConeGeometry(0.08, 0.2, 8), L(C.red), 0, 0.37, 0, 0, gn);
-    add(new THREE.ConeGeometry(0.06, 0.1, 8), L(0xffffff), 0, 0.17, 0.05, 0, gn).rotation.x = Math.PI;
-    spots.push({ x: 5.91, y: 0.12, z: 16.5, ry: -Math.PI / 2 });
+    // the garden gnome (Sam's garage-gardengnome), looking out over the lawn
+    const gn = group(6.0, 0, 16.5, -0.9);
+    dress('garage-gardengnome', gn, [0.26, 0.56, 0.18], [0, 0, 0], 0, [
+      box(0.16, 0.18, 0.14, L(C.blue), 0, 0.09, 0, 0, gn),
+      add(new THREE.SphereGeometry(0.07, 8, 6), L(0xf1c27d), 0, 0.23, 0, 0, gn),
+      add(new THREE.ConeGeometry(0.08, 0.2, 8), L(C.red), 0, 0.37, 0, 0, gn),
+    ], { uniform: true });
+    block(6.0, 16.5, 0.16, 0.14, -0.9);
+    spots.push({ x: 5.86, y: 0.25, z: 16.5, ry: -Math.PI / 2 });
     // a kids' bike on its stand
     const bk = group(6.6, 0, 18.0, -0.6);
     const bikeStand = [-0.3, 0.3].map((dx) => add(new THREE.TorusGeometry(0.2, 0.025, 6, 16), L(C.ink), dx, 0.22, 0, 0, bk));
@@ -810,7 +881,7 @@ export function buildUnderTen(kit: RoomKit) {
     dress('garage-bike', bk, [1.2, 0.72, 0.47], [0, 0, 0], 0, bikeStand, { uniform: true });
     block(6.6, 18.0, 0.4, 0.2, -0.6);
     spots.push({ x: 6.55, y: 0.4, z: 18.0, ry: -Math.PI / 2 });
-    // a cooler, and a lawn chair in the garage door with the cash box by it (Bob's spot)
+    // a cooler, and a lawn chair just inside the garage with the cash box by it (Bob's spot)
     {
       const co = group(-6.0, 0, 17.8, 0.4);
       dress('garage-cooler', co, [0.5, 0.48, 0.36], [0, 0, 0], 0, [box(0.5, 0.36, 0.32, L(C.blue), 0, 0.18, 0, 0, co), box(0.52, 0.06, 0.34, white, 0, 0.39, 0, 0, co)], { uniform: true });
@@ -818,22 +889,34 @@ export function buildUnderTen(kit: RoomKit) {
     block(-6.0, 17.8, 0.28, 0.2, 0.4);
     spots.push({ x: -5.73, y: 0.22, z: 17.9, ry: Math.PI / 2 + 0.4 });
     // Sam's yard things: a lawnmower left out by the garage, a trash can round its side, a shade tree in the back
-    // corner, and two planters along the front fence either side of the gate (flowers, and vegetables)
+    // corner; the flower planters either side of the drive, the vegetable beds on the left-hand lawn at the back, an
+    // inflatable pool on the left lawn
     (
       [
         ['garage-lawnmower', -5.4, 25.6, 0.9, 0.78, 0.45, 0.4],
-        ['garage-trashcan', 4.85, 26.3, -0.3, 1.05, 0.3, 0.3],
-        ['garage-tree', -8.3, 25.0, 0.6, 4.6, 0.3, 0.3],
-        ['garage-flowerplanter', -5.3, 13.0, 0, 0.9, 0.62, 0.3],
-        ['garage-raisedvegplanter', 5.3, 13.0, 0, 0.8, 0.9, 0.28],
+        ['garage-trashcan', 4.75, 26.3, -0.3, 1.05, 0.3, 0.3],
+        ['garage-tree', -8.3, 25.6, 0.6, 4.6, 0.3, 0.3],
+        ['garage-flowerplanter', 3.4, 15.55, Math.PI / 2, 1.8, 1.19, 0.56],
+        ['garage-flowerplanter', -3.4, 15.55, -Math.PI / 2, 1.8, 1.19, 0.56],
+        ['garage-raisedvegplanter', 7.1, 25.4, Math.PI / 2, 0.8, 0.92, 0.28],
+        ['garage-raisedvegplanter', 8.5, 25.4, Math.PI / 2, 0.8, 0.92, 0.28],
       ] as Array<[string, number, number, number, number, number, number]>
     ).forEach(([file, x, z, r, h, bw, bd]) => {
       const g = group(x, 0, z, r);
-      const stub = file === 'garage-tree' ? [box(0.3, 2.2, 0.3, L(0x7a4a22), 0, 1.1, 0, 0, g), add(new THREE.IcosahedronGeometry(1.6, 0), L(0x4fa63a), 0, 3.0, 0, 0, g)] : [box(bw * 2, h * 0.7, bd * 2, L(0x8a8478), 0, h * 0.35, 0, 0, g)];
+      const stub = file === 'garage-tree' ? [box(0.3, 2.2, 0.3, L(0x7a4a22), 0, 1.1, 0, 0, g), add(new THREE.IcosahedronGeometry(1.6, 0), L(0x4fa63a), 0, 3.0, 0, 0, g)] : [box(bw * 2, h * 0.5, bd * 2, L(0x8a8478), 0, h * 0.25, 0, 0, g)];
       dress(file, g, [h, h, h], [0, 0, 0], 0, stub, { uniform: true });
       block(x, z, bw, bd, r);
     });
-    const ch = group(3.0, 0, 24.3, Math.PI + 0.4);
+    {
+      const PL: [number, number] = [7.4, 21.3];
+      const g = group(PL[0], 0, PL[1], 0.3);
+      const stub = [add(new THREE.CylinderGeometry(0.82, 0.82, 0.42, 20), L(0x7cc6f0), 0, 0.21, 0, 0, g)];
+      dress('garage-abovegroundpool', g, [1.64, 0.44, 1.64], [0, 0, 0], 0, stub);
+      block(PL[0], PL[1], 0.82, 0.82);
+      spots.push({ x: PL[0] - 0.84, y: 0.3, z: PL[1], ry: -Math.PI / 2 });
+    }
+    const CH: [number, number] = [2.1, 22.6];
+    const ch = group(CH[0], 0, CH[1], Math.PI + 0.4);
     const web = new THREE.CanvasTexture(
       (() => {
         const c = document.createElement('canvas');
@@ -857,17 +940,18 @@ export function buildUnderTen(kit: RoomKit) {
       box(0.03, 0.36, 0.03, L(0xc0c4c8), dx, 0.18, 0.22, 0, ch);
       box(0.04, 0.04, 0.48, L(0xc0c4c8), dx, 0.56, 0, 0, ch);
     });
-    block(3.0, 24.3, 0.32, 0.3, Math.PI + 0.4);
+    block(CH[0], CH[1], 0.32, 0.3, Math.PI + 0.4);
     // the cash box on the card table by it
-    box(0.6, 0.04, 0.5, L(0xf4f1ea), 3.5, 0.7, 25.1);
-    [-0.25, 0.25].forEach((dx) => box(0.03, 0.7, 0.03, L(0x6b6458), 3.5 + dx, 0.35, 25.1));
-    box(0.28, 0.12, 0.2, L(0x6b7a8a), 3.5, 0.78, 25.1);
-    block(3.5, 25.1, 0.32, 0.28);
-    spots.push({ x: 3.5, y: 0.79, z: 24.99, ry: Math.PI });
+    const [TX, TZ] = [CH[0] + 0.7, CH[1] + 0.75];
+    box(0.6, 0.04, 0.5, L(0xf4f1ea), TX, 0.7, TZ);
+    [-0.25, 0.25].forEach((dx) => box(0.03, 0.7, 0.03, L(0x6b6458), TX + dx, 0.35, TZ));
+    box(0.28, 0.12, 0.2, L(0x6b7a8a), TX, 0.78, TZ);
+    block(TX, TZ, 0.32, 0.28);
+    spots.push({ x: TX, y: 0.79, z: TZ - 0.11, ry: Math.PI });
     // the SALE sign and the doghouse's roof, the garage's side
     spots.push(front(SIGN[0], SIGN[1], SIGN_RY, 0.3, 1.1, 0.065));
-    spots.push({ x: GH + 0.09, y: 1.4, z: GZ + 0.8, ry: Math.PI / 2 });
-    spots.push({ x: -GH - 0.09, y: 1.2, z: GZ + 1.2, ry: -Math.PI / 2 });
+    spots.push({ x: GH + 0.05, y: 1.4, z: GZ + 1.6, ry: Math.PI / 2 });
+    spots.push({ x: -GH - 0.05, y: 1.2, z: GZ + 2.2, ry: -Math.PI / 2 });
     spots.push({ x: 0.3, y: 0.95, z: WZ - 0.36, ry: Math.PI });
     spots.push({ x: PX + 0.2, y: 0.4, z: PZ - BW / 2 - 0.02, ry: Math.PI });
   }
@@ -881,7 +965,7 @@ export function buildUnderTen(kit: RoomKit) {
     const brim = box(0.26, 0.015, 0.14, new THREE.MeshLambertMaterial({ color: 0x00897b, transparent: true, opacity: 0.8 }), 0, 1.78, 0.16, 0, prop);
     brim.rotation.x = 0.2;
     beats[ri] = {
-      path: ([[1.6, 14.6], [1.8, 19.0], [3.6, 21.8], [2.2, 24.2], [-2.2, 24.2], [-3.4, 21.6], [-1.8, 18.6], [-1.6, 14.6]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
+      path: ([[1.6, 14.6], [1.8, 19.0], [1.4, 22.0], [0.8, 25.2], [0.5, 22.4], [0.3, 20.75], [-2.4, 20.6], [-1.8, 18.6], [-1.6, 14.6]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,
       machine: toWorld(0.9, WZ - 0.6),
       run: () => runT,
@@ -975,12 +1059,13 @@ export function buildUnderTen(kit: RoomKit) {
       // the string lights: a slow twinkle, chasing during a run
       const rate = run ? 10 : 0.6;
       if (Math.floor(t * rate) !== Math.floor((t - d) * rate)) bulbs.forEach((b, i) => (b.material = (i + Math.floor(t * rate)) % (run ? 3 : 7) === 0 ? bulbDim : bulbOn));
-      // the clouds drift across and wrap round
+      // the clouds drift across, fading out at one wall and back in at the other
       clouds.forEach((c) => {
-        c.g.position.x += c.sp * d * 3;
-        const lim = halfAt(c.z) - 1.2;
-        if (c.g.position.x > lim) c.g.position.x = -lim;
-        if (c.g.position.x < -lim) c.g.position.x = lim;
+        c.m.position.x += c.sp * d * 2;
+        const lim = halfAt(c.z) + c.w * 0.5;
+        if (c.m.position.x > lim) c.m.position.x = -lim;
+        const edge = halfAt(c.z) - Math.abs(c.m.position.x);
+        c.mat.opacity = smooth((edge + c.w * 0.3) / (c.w * 0.6));
       });
       // lifted games stand up off the table, tag and all; put down ones lie back
       lifts.forEach((l) => {
@@ -1008,28 +1093,7 @@ export function buildUnderTen(kit: RoomKit) {
           cups.forEach((c) => (c.visible = false));
         }
       }
-      // the sprinkler: its arm sweeps across and back for eight seconds, a fan of drops off its end
-      if (sprT >= 0) {
-        sprT += d;
-        const sweep = Math.sin(sprT * 1.6) * 1.1;
-        head.rotation.y = sweep;
-        if (Math.floor(sprT * 6) !== Math.floor((sprT - d) * 6)) sfx.tick(2.2);
-        const m = new THREE.Matrix4();
-        const n = 60;
-        for (let i = 0; i < n; i++) {
-          const u = ((i / n + sprT * 0.9) % 1) * 1.0;
-          const a = sweep + Math.PI + (i % 5) * 0.06 - 0.12;
-          const dist = u * 1.5;
-          m.makeTranslation(SPR[0] + Math.sin(a) * dist, 0.12 + Math.sin(u * Math.PI) * 1.3, SPR[1] + Math.cos(a) * dist);
-          drops.setMatrixAt(i, m);
-        }
-        drops.count = sprT < 8 ? n : 0;
-        drops.instanceMatrix.needsUpdate = true;
-        if (sprT > 8.4) {
-          sprT = -1;
-          head.rotation.y = 0;
-        }
-      }
+      tickSprinkler(d);
     },
   });
 }

@@ -49,17 +49,18 @@ export const STICKERS = [YARD.orange, YARD.yellow, '#7ae35a', YARD.pink, '#7cc6f
 
 /** Where things are, room-local (see rooms/underTen.ts). */
 export const GARAGE = {
-  /** The garage's front, its half-width, its door's half-width and height. */
-  z: 23.6,
-  half: 4.2,
-  doorHalf: 3.3,
-  doorH: 2.6,
-  /** Its flat roof (the eave). */
+  /** The garage (Sam's garage-garage): its front wall, its walls' half-width, its door's half-width and height. */
+  z: 21.25,
+  half: 4.1,
+  doorHalf: 2.58,
+  doorH: 2.16,
+  /** Its eaves, and its ridge. */
   roofY: 3.3,
+  ridge: 4.78,
   /** The driveway's half-width. */
   drive: 2.6,
   /** The pedestal's box, on the driveway. */
-  ped: [0, 20.7] as [number, number],
+  ped: [0, 19.9] as [number, number],
   /** The fence along the side walls. */
   fenceH: 1.8,
 };
@@ -69,25 +70,89 @@ const wrap = (t: THREE.CanvasTexture) => {
   return t;
 };
 
-/** Chunky pixel clouds on sky, for the ceiling and the walls above the fence. One tile = 10 m. */
+/** The sky, bottom (y 0) to top (the ceiling at 5 m): pale and hazy down by the fences, a deeper blue overhead. */
+const SKY_STOPS: Array<[number, string]> = [
+  [0, '#e2f1f7'],
+  [1.8, '#cbe7f6'],
+  [3.2, '#9dd1f2'],
+  [5.0, '#6cb4e8'],
+];
+/** The ceiling's colour: the top of the walls' sky, so the two meet without a line. */
+export const SKY_ZENITH = 0x6cb4e8;
+/** Fills `g` with the sky: canvas row 0 is `top` metres up, `S` pixels a metre. */
+function paintSky(g: CanvasRenderingContext2D, W: number, H: number, S: number, top: number) {
+  const gr = g.createLinearGradient(0, 0, 0, H);
+  SKY_STOPS.forEach(([m, c]) => gr.addColorStop(Math.max(0, Math.min(1, (top - m) / (H / S))), c));
+  g.fillStyle = gr;
+  g.fillRect(0, 0, W, H);
+}
+/** A small seeded random, so the same cloud comes out the same every time. */
+const seeded = (seed: number) => {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+};
+/**
+ * One fair-weather cloud, the same drawing everywhere (the painted ones low on the walls, the ones drifting overhead):
+ * a flat grey-blue base, puffs piled up on it, lit white from above. Centred on (cx, base), `w` pixels wide.
+ */
+export function drawCloud(g: CanvasRenderingContext2D, cx: number, base: number, w: number, seed: number) {
+  const r = seeded(seed);
+  const puffs: Array<[number, number, number]> = [];
+  const n = 5 + Math.floor(r() * 3);
+  for (let k = 0; k < n; k++) {
+    const u = (k + 0.5) / n - 0.5;
+    // bigger in the middle, smaller at the ends
+    const rad = w * (0.13 + 0.12 * (1 - Math.abs(u) * 2) + r() * 0.05);
+    puffs.push([cx + u * w * 0.82, base - rad * (0.55 + r() * 0.35), rad]);
+  }
+  const blob = (dy: number, grow: number) => {
+    g.beginPath();
+    puffs.forEach(([x, y, rad]) => {
+      g.moveTo(x + rad + grow, y + dy);
+      g.arc(x, y + dy, rad + grow, 0, Math.PI * 2);
+    });
+    g.fill();
+  };
+  g.save();
+  // nothing below the flat base
+  g.beginPath();
+  g.rect(cx - w, base - w, w * 2, w);
+  g.clip();
+  g.fillStyle = '#c9dbe8';
+  blob(0, 0);
+  g.fillStyle = '#eef5fa';
+  blob(-w * 0.03, -w * 0.01);
+  g.fillStyle = '#ffffff';
+  blob(-w * 0.06, -w * 0.035);
+  g.restore();
+}
+/** The walls above the fence: the sky, and a few far-off clouds low down. One tile = 10 m wide, the walls' full 5 m. */
 export function skyTex(): THREE.CanvasTexture {
+  const S = 24;
   return wrap(
-    canvasTexture(64, 64, (g) => {
-      px(g, YARD.sky, 0, 0, 64, 64);
-      const cloud = (x: number, y: number, w: number) => {
-        px(g, YARD.cloudShade, x, y + 3, w, 4);
-        px(g, YARD.cloud, x + 1, y, w - 2, 5);
-        px(g, YARD.cloud, x + Math.round(w * 0.2), y - 3, Math.round(w * 0.35), 4);
-        px(g, YARD.cloud, x + Math.round(w * 0.5), y - 2, Math.round(w * 0.3), 3);
-      };
-      cloud(4, 10, 18);
-      cloud(36, 26, 22);
-      cloud(14, 46, 14);
-      cloud(48, 52, 12);
+    canvasTexture(10 * S, 5 * S, (g, W, H) => {
+      paintSky(g, W, H, S, 5);
+      // low, small and far: they sit just over the fence and the shrubs, and wrap round the tile's edge
+      (
+        [
+          [0.12, 2.45, 1.6, 3],
+          [0.47, 2.75, 1.1, 8],
+          [0.74, 2.35, 2.0, 13],
+        ] as Array<[number, number, number, number]>
+      ).forEach(([u, m, wm, seed]) => [-W, 0, W].forEach((dx) => drawCloud(g, u * W + dx, H - m * S, wm * S, seed)));
     }),
   );
 }
-export const SKY_TILE: [number, number] = [10, 10];
+export const SKY_TILE: [number, number] = [10, 5];
+/** A cloud on its own (see-through round it), for the ones drifting overhead. */
+export function cloudTex(seed: number): THREE.CanvasTexture {
+  const t = canvasTexture(96, 48, (g, W, H) => drawCloud(g, W / 2, H - 4, W * 0.8, seed));
+  t.magFilter = THREE.LinearFilter;
+  return t;
+}
 
 /** The wooden privacy fence: boards with a gap between, two rails. One tile = 1.2 m wide, the fence's full height. */
 export function fenceTex(): THREE.CanvasTexture {
@@ -318,52 +383,67 @@ export function streetWallTex(w: number, h: number, openW: number, openH: number
   return canvasTexture(W, H, (g) => {
     const y = (m: number) => H - m * S;
     const x = (m: number) => W / 2 + m * S;
-    px(g, YARD.sky, 0, 0, W, H);
-    // clouds
-    [
-      [-7, 4.2, 3],
-      [3, 4.5, 4],
-      [8, 3.9, 2.5],
-    ].forEach(([cx, cy, cw]) => {
-      px(g, YARD.cloud, x(cx), y(cy), cw * S, 0.4 * S);
-      px(g, YARD.cloud, x(cx + cw * 0.2), y(cy + 0.3), cw * 0.4 * S, 0.35 * S);
-      px(g, YARD.cloudShade, x(cx), y(cy - 0.12), cw * S, 0.12 * S);
-    });
-    // across the road: two houses with lawns and a tree
-    const house = (cx: number, wide: number, wall: string, roof: string, door: string) => {
-      const top = 2.9;
-      px(g, wall, x(cx - wide / 2), y(top), wide * S, (top - 1.2) * S);
-      g.fillStyle = roof;
-      g.beginPath();
-      g.moveTo(x(cx - wide / 2 - 0.2), y(top));
-      g.lineTo(x(cx), y(top + 1.0));
-      g.lineTo(x(cx + wide / 2 + 0.2), y(top));
-      g.fill();
-      px(g, door, x(cx + wide * 0.18), y(2.1), 0.4 * S, 0.9 * S);
-      px(g, '#ffffff', x(cx - wide * 0.32), y(2.4), 0.7 * S, 0.5 * S);
-      px(g, '#9fd8ff', x(cx - wide * 0.32) + 2, y(2.4) + 2, 0.7 * S - 4, 0.5 * S - 4);
-    };
-    px(g, '#4fa63a', 0, y(1.3), W, 0.1 * S);
-    house(-6.5, 3.4, '#f6c8a8', '#a8463a', YARD.blue);
-    house(5.5, 3.8, '#b8dcc8', '#4a5a6a', YARD.red);
-    g.fillStyle = '#3f8f2f';
+    // the same sky as the walls, and the same clouds
+    paintSky(g, W, H, S, h);
+    (
+      [
+        [-3.4, 2.7, 1.7, 21],
+        [2.6, 2.4, 1.3, 5],
+      ] as Array<[number, number, number, number]>
+    ).forEach(([cx, m, wm, seed]) => drawCloud(g, x(cx), y(m), wm * S, seed));
+    // across the road, softened by the distance (mixed towards the sky's haze): a line of trees, two houses in front
+    const haze = (hex: string, k = 0.32) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#d6ecf6'), k).getHexString();
+    const r = seeded(7);
+    g.fillStyle = haze('#3f7f34', 0.42);
     g.beginPath();
-    g.arc(x(0.8), y(2.9), 0.9 * S, 0, Math.PI * 2);
+    g.moveTo(0, y(1.0));
+    for (let m = -w / 2; m <= w / 2 + 0.3; m += 0.3) g.lineTo(x(m), y(1.9 + Math.sin(m * 1.7) * 0.18 + r() * 0.22));
+    g.lineTo(W, y(1.0));
     g.fill();
-    px(g, '#6b4a2a', x(0.7), y(2.2), 0.2 * S, 1.0 * S);
-    // the road and its centre line, the kerb
-    px(g, '#6b6458', 0, y(1.2), W, 0.5 * S);
-    for (let m = -w / 2; m < w / 2; m += 1.2) px(g, YARD.yellow, x(m), y(0.97), 0.6 * S, 0.05 * S);
-    px(g, '#a8a397', 0, y(0.7), W, 0.08 * S);
-    // a telephone pole with a flyer
-    px(g, '#7a5a2e', x(-3.2), y(4.6), 0.16 * S, 4.6 * S);
-    px(g, '#7a5a2e', x(-3.8), y(4.3), 1.3 * S, 0.1 * S);
+    const house = (cx: number, wide: number, top: number, wall: string, roof: string, door: string) => {
+      const base = 0.95;
+      px(g, haze(wall), x(cx - wide / 2), y(top), wide * S, (top - base) * S);
+      g.fillStyle = haze(roof);
+      g.beginPath();
+      g.moveTo(x(cx - wide / 2 - 0.15), y(top));
+      g.lineTo(x(cx), y(top + wide * 0.26));
+      g.lineTo(x(cx + wide / 2 + 0.15), y(top));
+      g.fill();
+      px(g, haze(door), x(cx + wide * 0.2), y(base + 0.6), 0.28 * S, 0.6 * S);
+      px(g, haze('#ffffff'), x(cx - wide * 0.34), y(top - 0.3), 0.55 * S, 0.4 * S);
+      px(g, haze('#9fd8ff'), x(cx - wide * 0.34) + 2, y(top - 0.3) + 2, 0.55 * S - 4, 0.4 * S - 4);
+    };
+    house(-3.6, 2.6, 2.2, '#f6c8a8', '#a8463a', YARD.blue);
+    house(3.4, 2.9, 2.25, '#b8dcc8', '#4a5a6a', YARD.red);
+    // their lawns and a hedge along the far kerb, nearer so less hazy
+    px(g, haze('#5fb43f', 0.2), 0, y(1.0), W, 0.1 * S);
+    for (let m = -w / 2; m < w / 2; m += 0.25) px(g, haze('#3f8f2f', 0.15), x(m), y(0.98 + ((m * 7) % 3) * 0.02), 0.27 * S, 0.12 * S);
+    // the road, and the pavement this side of it; the pickets stand in front
+    px(g, '#7a7468', 0, y(0.86), W, 0.36 * S);
+    for (let m = -w / 2; m < w / 2; m += 1.2) px(g, '#e8c84a', x(m), y(0.69), 0.6 * S, 0.04 * S);
+    px(g, '#a8a397', 0, y(0.5), W, 0.06 * S);
+    px(g, '#c9c5bb', 0, y(0.44), W, 0.44 * S);
+    // a telephone pole on the near kerb with the flyer
+    px(g, '#7a5a2e', x(-3.2), y(4.4), 0.16 * S, 4.4 * S);
+    px(g, '#7a5a2e', x(-3.8), y(4.1), 1.3 * S, 0.1 * S);
     px(g, '#ffffff', x(-3.3), y(1.9), 0.36 * S, 0.46 * S);
     g.fillStyle = YARD.red;
     g.font = `bold ${Math.round(0.1 * S)}px sans-serif`;
     g.fillText('GARAGE', x(-3.28), y(1.75));
     g.fillText('SALE', x(-3.28), y(1.62));
     g.fillText('SAT →', x(-3.28), y(1.5));
+    // the privacy fence turns the corner at each end, then steps down to the pickets: a post at the step
+    const fw = 0.9;
+    [-1, 1].forEach((sd) => {
+      const x0 = sd < 0 ? 0 : W - fw * S;
+      px(g, YARD.fence, x0, y(GARAGE.fenceH), fw * S, GARAGE.fenceH * S);
+      for (let m = 0; m < fw; m += 0.25) {
+        px(g, YARD.fenceDark, x0 + m * S + 5, y(GARAGE.fenceH), 1, GARAGE.fenceH * S);
+        px(g, '#c9995e', x0 + m * S + 1, y(GARAGE.fenceH), 1, GARAGE.fenceH * S);
+      }
+      px(g, YARD.fenceDark, x0, y(GARAGE.fenceH), fw * S, 2);
+      px(g, YARD.fenceDark, sd < 0 ? x0 + fw * S - 4 : x0, y(GARAGE.fenceH + 0.08), 4, (GARAGE.fenceH + 0.08) * S);
+    });
     // the gate's opening: clear (the gate and its arbor are built in front)
     g.clearRect(x(-openW / 2), y(openH), openW * S, openH * S);
   });
@@ -476,16 +556,14 @@ export function gardenFrontTex(w: number, h: number): THREE.CanvasTexture {
   const H = Math.round(h * S);
   return canvasTexture(W, H, (g) => {
     const y = (m: number) => H - m * S;
-    px(g, YARD.sky, 0, 0, W, H);
-    [
-      [0.1, 4.3, 2.6],
-      [0.55, 3.6, 3.2],
-      [0.82, 4.5, 1.8],
-    ].forEach(([u, cy, cw]) => {
-      px(g, YARD.cloud, u * W, y(cy), cw * S, 0.4 * S);
-      px(g, YARD.cloud, u * W + cw * 0.2 * S, y(cy + 0.3), cw * 0.4 * S, 0.35 * S);
-      px(g, YARD.cloudShade, u * W, y(cy - 0.12), cw * S, 0.12 * S);
-    });
+    paintSky(g, W, H, S, h);
+    (
+      [
+        [0.16, 3.4, 1.8, 2],
+        [0.58, 3.0, 2.3, 11],
+        [0.86, 3.6, 1.4, 17],
+      ] as Array<[number, number, number, number]>
+    ).forEach(([u, m, wm, seed]) => drawCloud(g, u * W, y(m), wm * S, seed));
     // the hedge: a clipped green band with a bumpy top, roses dotted in it
     px(g, '#3f8f2f', 0, y(1.7), W, 1.7 * S);
     for (let x = 0; x < W; x += 10) px(g, '#4fa63a', x, y(1.78 + ((x * 7) % 5) * 0.02), 8, 4);
