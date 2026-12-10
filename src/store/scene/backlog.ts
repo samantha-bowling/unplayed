@@ -17,6 +17,7 @@ import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibra
 import { envelopeBackTex, envelopeFrontTex, sheetFor, stampSheetTex, WORM_STAMP } from './mailroomArt';
 import { cakeSideTex, frostingDripsTex, PARTY_STRIPE_TILE, partyStripesTex, spongeTex } from './partyArt';
 import { beadStrandTex, entryWallTex, MOOD_BAND_Y, MOOD_PIT, MOOD_PIT_FLOOR, SEVENTIES, WALNUT_TILE, walnutSlatsTex } from './moodArt';
+import { CAMP, CAMPSITE, FOREST_TILE, forestEntryTex, forestWallTex, STARS_TILE, starsTex, tentFrontTex } from './campArt';
 import { FENCE_TILE, fenceTex, GARAGE, gardenFrontTex, SKY_TILE, skyTex, streetWallTex, STICKERS, YARD, YARD_HEX } from './garageArt';
 import type { RoomKit, RoomWalk, Slot } from './rooms/kit';
 import { buildLaundromat } from './rooms/laundromat';
@@ -2117,7 +2118,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     tried: [2.5, 2.6], // laundromat: a round hole into a drum you walk through
     free: [2.6, 2.3], // mail room: a giant letterbox, flap and all
     mood: [1.5, 2.6], // a round-topped doorway hung with a beaded curtain (Sam picked A)
-    big: [2.4, 2.7], // barn door on a rail
+    big: [1.5, 2.3], // the flap of a giant tent (Sam picked A)
     friends: [1.6, 2.4], // a slice cut out of a layer cake (Sam)
     bin: [1.4, 2.4], // a picket gate under a rose arbor (Sam picked A)
   };
@@ -2148,7 +2149,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     free: { wall: 0x58b4e0, wains: 0xffc93c, floor: ['#f6e7a8', '#ff7aa8'], floorKind: 'check', ceil: 0xf3e6ff, light: 0xfff6e0, frame: 0x9fb3bf, shelf: 0xdfe8ee, sign: ['#ffe14d', '#c0392b'], back: { wall: 0x5b6b72, floor: 0x3c4448, ceil: 0xcfd5d8 }, fog: 0x7aa8d0 },
     // a 70s mid-century living room (Sam, 2026-12-09): walnut, burnt orange, mustard, avocado, cream
     mood: { wall: 0x6b3e1e, wains: 0x4a2a14, floor: ['#b07a3e', '#9a6630'], floorKind: 'herringbone', ceil: 0xefe0c2, light: 0xffc98a, frame: 0xc4561a, shelf: 0x6b3e1e, sign: ['#c4561a', '#fff3dc'], back: { wall: 0xd9a85a, floor: 0xb07a3e, ceil: 0xefe0c2 }, fog: 0x4a2e1c },
-    big: { wall: 0x3e4a30, wains: 0x5a4428, floor: ['#6a5236', '#54412a'], floorKind: 'planks', ceil: 0x2a2620, light: 0xffb04a, frame: 0x9a7a4a, shelf: 0x8a6a3a, sign: ['#7a5a32', '#fff3d0'], back: { wall: 0x4a5a3a, floor: 0x5a4a38, ceil: 0x2a2620 }, fog: 0x24281c },
+    // a campground at night under a mountain (Sam, 2026-12-09): stars, pines, firelight
+    big: { wall: 0x16203a, wains: 0x17301d, floor: ['#2f4a2e', '#3a5a36'], floorKind: 'planks', ceil: 0x16203a, light: 0xffb04a, frame: 0x7a5a32, shelf: 0x8a6a3a, sign: ['#e8742a', '#fff3d0'], back: { wall: 0x16203a, floor: 0x2f4a2e, ceil: 0x16203a }, fog: 0x16203a },
     // Sam: a kids' birthday party. Sky party stripes, a pink wainscot, a confetti terrazzo floor, a pink ceiling.
     friends: { wall: 0xbfe9ff, wains: 0xff7ac8, floor: ['#fff3d6', '#f3e6c4'], floorKind: 'confetti', ceil: 0xffe3f1, light: 0xfff4e6, frame: 0xff7ac8, shelf: 0xffffff, sign: ['#ff4fa3', '#fff7e6'], back: { wall: 0xffd9ec, floor: 0xfff3d6, ceil: 0xffe3f1 }, fog: 0xffd9ec },
     // a garage sale on a sunny Saturday (Sam, 2026-12-09): sky over a wooden fence, lawn and a driveway, an open garage
@@ -2283,6 +2285,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     ['free', 'mood'],
     ['mood', 'big'],
     ['friends', 'bin'],
+    ['big', 'friends'],
     ['bin', 'tried'],
   ];
   /**
@@ -2360,6 +2363,19 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const walnut = def.id === 'mood' ? walnutSlatsTex() : null;
     // the garage sale's walls are sky (a fence runs along their foot, built with the room)
     const sky = def.id === 'bin' ? skyTex() : null;
+    // the campground's walls: night sky down to a line of pines
+    const forest = def.id === 'big' ? forestWallTex() : null;
+    /** The campground's painted forest: each stretch of wall starts somewhere else along it, so no two match. */
+    let forestAt = 0.13;
+    const forestSheet = (w: number, h: number) => {
+      const t = sheetFor(forest!, w, h, FOREST_TILE);
+      t.offset.x = forestAt;
+      forestAt = (forestAt + 0.37) % 1;
+      return t;
+    };
+    /** The campground's wainscot: the foot of the painted forest, unlit like the forest above it. */
+    const wainsM = forest ? new THREE.MeshBasicMaterial({ color: 0x132a19 }) : null;
+    const wainsOf = (hex: number) => (wainsM && hex === M.wains ? wainsM : L(hex));
     const wallPaint = (w: number, h: number) =>
       stampSheet
         ? L(0xffffff, { map: sheetFor(stampSheet, w, h) })
@@ -2369,7 +2385,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             ? L(0xffffff, { map: sheetFor(walnut, w, h, WALNUT_TILE) })
             : sky
               ? new THREE.MeshBasicMaterial({ map: sheetFor(sky, w, h, SKY_TILE) })
-              : L(M.wall);
+              : forest
+                ? new THREE.MeshBasicMaterial({ map: forestSheet(w, h) })
+                : L(M.wall);
     const glow = (hex: number) => new THREE.MeshBasicMaterial({ color: fc(hex, f * 0.5), fog: false });
     /**
      * One of Sam's models in place of a code-built stand-in: sized to w x h x d (or to height h,
@@ -2436,21 +2454,29 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // ---- floors, ceilings, the outer wall
     // (the party room lays its own floor, with a hole for the sunken ball pit)
     // (the garage sale lays its own too: lawn and a driveway; and its ceiling is sky)
-    const ownFloor = def.id === 'friends' || def.id === 'mood' || def.id === 'bin';
-    const ceilM = sky ? new THREE.MeshBasicMaterial({ map: (() => {
-      const t = sky.clone();
-      t.repeat.set(1 / SKY_TILE[0], 1 / SKY_TILE[1]);
-      t.needsUpdate = true;
-      return t;
-    })() }) : L(M.ceil);
+    const ownFloor = def.id === 'friends' || def.id === 'mood' || def.id === 'bin' || def.id === 'big';
+    const ceilM = sky
+      ? new THREE.MeshBasicMaterial({ map: (() => {
+          const t = sky.clone();
+          t.repeat.set(1 / SKY_TILE[0], 1 / SKY_TILE[1]);
+          t.needsUpdate = true;
+          return t;
+        })() })
+      : forest
+        ? new THREE.MeshBasicMaterial({ map: (() => {
+            const t = starsTex();
+            t.repeat.set(1 / STARS_TILE, 1 / STARS_TILE);
+            return t;
+          })() })
+        : L(M.ceil);
     if (!ownFloor) add(stacksFloorGeo, L(0xffffff, { map: floorTex(M) }), 0, 0, 0);
     add(stacksCeilGeo, ceilM, 0, WEDGE_H, 0);
     // one room front to back (Sam): the Stacks' floor and ceiling run all the way
     if (!ownFloor) add(backFloorGeo, L(0xffffff, { map: floorTex(M) }), 0, 0, 0);
     add(backCeilGeo, ceilM, 0, WEDGE_H, 0);
     const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
-    add(planeGeo(outW, WEDGE_H - WAINSCOT), sky ? wallPaint(outW, WEDGE_H - WAINSCOT) : L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, APOTHEM_OUT, Math.PI);
-    add(planeGeo(outW, WAINSCOT), L(M.wains), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
+    add(planeGeo(outW, WEDGE_H - WAINSCOT), sky || forest ? wallPaint(outW, WEDGE_H - WAINSCOT) : L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, APOTHEM_OUT, Math.PI);
+    add(planeGeo(outW, WAINSCOT), wainsOf(M.wains), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
 
     // ---- side walls: Stacks colours up to the partition, the room's beyond; a framed side door on the ring
     const rMid = ZM / Math.cos(Math.PI / 8);
@@ -2466,7 +2492,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         if (wainsHex === null) add(planeGeo(len, WEDGE_H), L(wallHex), wx, WEDGE_H / 2, wz, ry);
         else {
           add(planeGeo(len, WEDGE_H - WAINSCOT), wallHex === M.wall ? wallPaint(len, WEDGE_H - WAINSCOT) : L(wallHex), wx, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, wz, ry);
-          add(planeGeo(len, WAINSCOT), L(wainsHex), wx, WAINSCOT / 2, wz, ry);
+          add(planeGeo(len, WAINSCOT), wainsOf(wainsHex), wx, WAINSCOT / 2, wz, ry);
         }
       };
       seg(R_IN, d0, M.wall, M.wains);
@@ -2542,7 +2568,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const hole = new THREE.Path();
           hole.absarc(0, PY, PR, 0, Math.PI * 2, true);
           // the wall behind, the room's own colours, with the drum's far end cut through it
-          add(holed(hole, WAINSCOT), L(M.wains), 0, 0, 0, 0, face);
+          add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
           add(planeGeo(W, H - WAINSCOT), L(M.wall), 0, WAINSCOT + (H - WAINSCOT) / 2, 0, 0, face);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const machine = (u: number, stack: boolean, bigOnly: boolean) => {
@@ -2704,6 +2730,144 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'The playhouse', lines: [] }, act: () => openSecret(secret) });
             heroToys.push({ obj: face, hit: { kind: 'note', label: 'The playhouse', lines: [] }, act: () => openSecret(secret) });
           }
+        } else if (def.id === 'big' || (def.id === 'friends' && WHY_ROOMS[next].id === 'big')) {
+          // the campground's two (Sam: every door different; her models): the outhouse to the 70s room (across the
+          // Rotunda), a hollow stump to the party; and the party's side of the stump, a present at the bottom of a stack
+          const kind = def.id === 'friends' ? 'present' : WHY_ROOMS[next].id === 'mood' ? 'loo' : 'log';
+          const HW = 0.21;
+          const HH = 0.5;
+          const hole = new THREE.Path();
+          hole.moveTo(-HW, 0.02);
+          hole.lineTo(-HW, HH - HW);
+          hole.absarc(0, HH - HW, HW, Math.PI, 0, true);
+          hole.lineTo(HW, 0.02);
+          hole.lineTo(-HW, 0.02);
+          add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
+          add(planeGeo(W, H - WAINSCOT), wallPaint(W, H - WAINSCOT), 0, WAINSCOT + (H - WAINSCOT) / 2, 0, 0, face);
+          const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
+          const D = kind === 'loo' ? 1.5 : kind === 'log' ? 0.55 : 0.75;
+          // the crawl from the mouth to the hole in the wall (the outhouse has its own inside, so it needs none)
+          if (kind !== 'loo') add(new THREE.BoxGeometry(HW * 2 + 0.02, HH + 0.02, D), L(0x1a1410, { side: THREE.BackSide }), 0, HH / 2 + 0.01, D / 2, 0, face);
+          add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
+          let label = '';
+          if (kind === 'loo') {
+            // Sam's outhouse (adventure-outhouse), its back to the wall and its door already standing open (Sam: it has
+            // one). Inside, a little crawl-way is cut low through the seat and the back to the hole in the wall, with
+            // boards across it until it opens
+            const OW = 1.27;
+            const OH = 2.1;
+            const DW = 0.7;
+            const DH = 1.7;
+            const plank = L(0x76634c);
+            const stand = [
+              box(0.05, OH, D, plank, -OW / 2, OH / 2, D / 2, 0, face),
+              box(0.05, OH, D, plank, OW / 2, OH / 2, D / 2, 0, face),
+              box(OW + 0.12, 0.06, D + 0.12, L(0x4a3420), 0, OH, D / 2, 0, face),
+              box((OW - DW) / 2, DH, 0.05, plank, -(DW / 2 + (OW - DW) / 4), DH / 2, D, 0, face),
+              box((OW - DW) / 2, DH, 0.05, plank, DW / 2 + (OW - DW) / 4, DH / 2, D, 0, face),
+              box(OW, OH - DH, 0.05, plank, 0, DH + (OH - DH) / 2, D, 0, face),
+              box(OW, OH, 0.05, plank, 0, OH / 2, 0.06, 0, face),
+            ];
+            /** Clear the crawl-way: every triangle of the model low in the middle, from its door to its back. */
+            const clearCrawl = (m: THREE.Object3D) => {
+              face.updateMatrixWorld(true);
+              const v = new THREE.Vector3();
+              m.traverse((o) => {
+                const mesh = o as THREE.Mesh;
+                if (!mesh.isMesh) return;
+                const geo = mesh.geometry.clone();
+                const pos = geo.attributes.position;
+                const idx = geo.index ? Array.from(geo.index.array) : Array.from({ length: pos.count }, (_, i) => i);
+                const local = Array.from({ length: pos.count }, (_, i) => face.worldToLocal(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)).clone());
+                const keep: number[] = [];
+                for (let t = 0; t < idx.length; t += 3) {
+                  const c = local[idx[t]].clone().add(local[idx[t + 1]]).add(local[idx[t + 2]]).multiplyScalar(1 / 3);
+                  if (!(Math.abs(c.x) < HW + 0.06 && c.y < HH + 0.06)) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+                }
+                geo.setIndex(keep);
+                mesh.geometry = geo;
+              });
+            };
+            dress('adventure-outhouse', face, [OW, OH, D], [0, 0, D / 2], 0, stand, { uniform: true, onModel: clearCrawl });
+            // the boards across the crawl-way, in the back of the outhouse: they drop away when it opens
+            const boards = new THREE.Group();
+            boards.position.set(0, 0, 0.12);
+            face.add(boards);
+            [0.08, 0.24, 0.4].forEach((y, i) => box(HW * 2 + 0.16, 0.13, 0.03, L(i % 2 ? 0x6f5d47 : 0x7d6a52), 0, y, 0, 0, boards).rotation.z = (i - 1) * 0.05);
+            secret.swing.push((k) => {
+              const e = k * k * (3 - 2 * k);
+              boards.position.y = -0.7 * e;
+              boards.visible = e < 0.99;
+            });
+            const [cx, cz] = onFace(0, D / 2);
+            block(cx, cz, OW / 2, D / 2, ry, true);
+            label = 'The outhouse';
+          } else if (kind === 'log') {
+            // a tube lying out from the wall: bark with a pale cut end (stands in for Sam's stump till it loads)
+            const R = 0.44;
+            const tube = add(new THREE.CylinderGeometry(R, R, D, 14, 1, true), L(0x6b4a2a), 0, R - 0.02, D / 2, 0, face);
+            tube.rotation.x = Math.PI / 2;
+            const inside = add(new THREE.CylinderGeometry(R - 0.03, R - 0.03, D, 14, 1, true), L(0x2a1a10, { side: THREE.BackSide }), 0, R - 0.02, D / 2, 0, face);
+            inside.rotation.x = Math.PI / 2;
+            const rim = add(new THREE.RingGeometry(R - 0.04, R + 0.01, 14), L(0xc8a46a, { side: THREE.DoubleSide }), 0, R - 0.02, D, 0, face);
+            const logParts: THREE.Object3D[] = [tube, inside, rim];
+            {
+              // moss on top, a shelf fungus
+              const moss = add(new THREE.CylinderGeometry(R + 0.02, R + 0.02, D * 0.6, 14, 1, true, -0.7, 1.4), L(0x4a7a3a, { side: THREE.DoubleSide }), 0, R - 0.02, D / 2, 0, face);
+              moss.rotation.x = Math.PI / 2;
+              const fungus = add(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 10), L(0xd8b070), R - 0.02, R * 0.9, D * 0.4, 0, face);
+              fungus.rotation.z = Math.PI / 2;
+              logParts.push(moss, fungus);
+              label = 'The hollow stump';
+            }
+            // the cover over its mouth (the log's dark inside) goes when it opens
+            const cover = add(new THREE.CircleGeometry(R - 0.03, 14), L(0x140e0a, { side: THREE.DoubleSide }), 0, R - 0.02, D - 0.01, 0, face);
+            {
+              // Sam's hollow stump (adventure-stumpdoor), its mouth out to the room. Pressed flat against the wall so
+              // its hollow ends at the hole: the back of the hollow is the cover, which goes when it opens
+              dress('adventure-stumpdoor', face, [1.5, 1.1, D], [0, 0, D / 2], 0, logParts, {
+                tint: 0xffffff,
+                onModel: () => {
+                  cover.position.set(0, 0.28, 0.04);
+                  cover.scale.set(1, 0.9, 1);
+                  (cover.material as THREE.MeshLambertMaterial).color.setHex(0x4a2e18);
+                },
+              });
+            }
+            secret.swing.push((k) => {
+              const e = k * k * (3 - 2 * k);
+              cover.scale.setScalar(Math.max(0.001, 1 - e));
+            });
+            const [cx, cz] = onFace(0, D / 2);
+            block(cx, cz, R + 0.04, D / 2, ry, true);
+          } else {
+            // a stack of presents, the big one at the bottom with its front for a door (it tears open)
+            const P = [0xff4fa3, 0x4fc3ff, 0x7ed957, 0xffd23f, 0xa875ff];
+            const ribbon = L(0xffffff);
+            const pres = (w: number, h: number, d: number, y: number, dx: number, c: number) => {
+              box(w, h, d, L(c), dx, y + h / 2, D / 2, 0, face);
+              box(0.06, h + 0.005, d + 0.005, ribbon, dx, y + h / 2, D / 2, 0, face);
+              box(w + 0.005, 0.06, d + 0.005, ribbon, dx, y + h / 2, D / 2, 0, face);
+            };
+            // the bottom one is a frame round the hole, so you can crawl through it
+            const c0 = L(P[0]);
+            [-1, 1].forEach((sd) => box(0.3, 0.62, D, c0, sd * 0.36, 0.31, D / 2, 0, face));
+            box(1.02, 0.1, D, c0, 0, 0.57, D / 2, 0, face);
+            box(0.06, 0.62, D + 0.005, ribbon, 0.4, 0.31, D / 2, 0, face);
+            pres(0.8, 0.5, 0.66, 0.62, 0.05, P[1]);
+            pres(0.56, 0.42, 0.5, 1.12, -0.08, P[3]);
+            pres(0.34, 0.3, 0.3, 1.54, 0.04, P[4]);
+            const pivot = new THREE.Group();
+            pivot.position.set(0, 0.02, D + 0.01);
+            face.add(pivot);
+            box(0.44, 0.52, 0.02, L(P[0]), 0, 0.26, 0, 0, pivot);
+            box(0.06, 0.52, 0.025, ribbon, 0, 0.26, 0, 0, pivot);
+            secret.swing.push((k) => (pivot.rotation.x = k * k * (3 - 2 * k) * 1.4));
+            const [cx, cz] = onFace(0, D / 2);
+            block(cx, cz, 0.52, D / 2, ry, true);
+            label = 'A present';
+          }
+          heroToys.push({ obj: face, hit: { kind: 'note', label, lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'free' || def.id === 'tried' || (def.id === 'friends' && WHY_ROOMS[next].id === 'bin')) {
           // Sam: every door different. The mail room's other way (to the 70s room) is a parcel drop chute; the
           // laundromat's other way (to the garage sale, across the Rotunda) its lost-and-found bin; the party's way
@@ -2718,7 +2882,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           hole.lineTo(HW, 0.02);
           hole.lineTo(-HW, 0.02);
           // the room's own wall across the doorway: wainscot to waist height, its paint above
-          add(holed(hole, WAINSCOT), L(M.wains), 0, 0, 0, 0, face);
+          add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
           add(planeGeo(W, H - WAINSCOT), wallPaint(W, H - WAINSCOT), 0, WAINSCOT + (H - WAINSCOT) / 2, 0, 0, face);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const D = kind === 'turret' ? 0.9 : 0.7;
@@ -3238,12 +3402,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       [4.2, 20.6],
     ].forEach(([x, z]) => {
       // the mood room hangs its own (globes, a chandelier, an arc lamp)
-      if (def.id === 'mood' || def.id === 'bin') return;
+      if (def.id === 'mood' || def.id === 'bin' || def.id === 'big') return;
       if (def.id === 'tried') box(1.2, 0.06, 0.22, glow(0xf0fff4), x, WEDGE_H - 0.04, z, Math.atan2(x, z));
-      else if (def.id === 'big') {
-        box(0.18, 0.26, 0.18, glow(0xffd27a), x, WEDGE_H - 1.1, z);
-        box(0.012, 0.9, 0.012, L(0x222222), x, WEDGE_H - 0.5, z);
-      } else if (def.id === 'friends') box(0.3, 0.06, 0.3, glow(lightHex), x, WEDGE_H - 0.05, z);
+      else if (def.id === 'friends') box(0.3, 0.06, 0.3, glow(lightHex), x, WEDGE_H - 0.05, z);
       else {
         box(0.42, 0.1, 0.42, glow(lightHex), x, WEDGE_H - 0.55, z);
         box(0.012, 0.5, 0.012, L(0x222222), x, WEDGE_H - 0.25, z);
@@ -3258,28 +3419,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         }
       });
 
-    // ---- the Stacks' motif props, off the walkways
-    if (def.id === 'big') {
-      // trail signpost at the corner of the crossing, trailhead posts at the door
-      const sx = -1.25;
-      const sz = 14.9;
-      box(0.1, 2.0, 0.1, L(0x6b4a2a), sx, 1.0, sz);
-      block(sx, sz, 0.08, 0.08);
-      // trail words only (the side doors already name the rooms): one board points on to the door, one back
-      const arrow = (txt: string, y: number, ry: number) => {
-        const m = new THREE.MeshBasicMaterial({ map: signTex([txt], '#7a5a32', '#fff3d0', 96, 20, 11), fog: false });
-        const b = box(0.5, 0.12, 0.03, [L(0x7a5a32), L(0x7a5a32), L(0x7a5a32), L(0x7a5a32), m, m], sx, y, sz, ry);
-        b.translateX(0.24);
-      };
-      arrow('TRAILHEAD', 1.7, -Math.PI / 2);
-      arrow('BASE CAMP', 1.5, Math.PI / 2);
-      [-1, 1].forEach((sd) => {
-        box(0.1, 0.9, 0.1, L(0x7a5a32), sd * 1.35, 0.45, SHOP_Z + 0.45);
-        box(0.04, 0.04, 0.7, L(0xc8a46a), sd * 1.35, 0.82, SHOP_Z + 0.75);
-        block(sd * 1.35, SHOP_Z + 0.45, 0.08, 0.08);
-      });
-    }
-
     // ---- the shop front: a wall across the room just inside the grand door, the room's own door in it.
     // Its Rotunda side is the shop's face (in the room's sign colour), seen through the open grand door.
     const wHalf = halfAt(SHOP_Z);
@@ -3291,7 +3430,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const shopM = L(def.id === 'free' ? M.wall : shopHex);
     // the front wall stays the room's plain paint (the mail room's stamps are on the side walls only, Sam)
     // the party room's front is a cake: where it's cut (the door's sides and head) it's sponge
-    const cutM = def.id === 'friends' ? L(0xffe7b0) : def.id === 'mood' ? L(0x3a2214) : def.id === 'bin' ? L(YARD_HEX.white) : wallM;
+    const cutM = def.id === 'friends' ? L(0xffe7b0) : def.id === 'mood' ? L(0x3a2214) : def.id === 'bin' ? L(YARD_HEX.white) : def.id === 'big' ? L(0xc85a1a) : wallM;
     const partFace = [cutM, cutM, cutM, cutM, wallM, shopM];
     [-1, 1].forEach((sd) => {
       box(sideW, WEDGE_H, 0.24, partFace, sd * (OPEN_W / 2 + sideW / 2), WEDGE_H / 2, SHOP_Z);
@@ -3346,6 +3485,31 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const outer = walnutSlatsTex();
       outer.repeat.set(1 / WALNUT_TILE[0], 1 / WALNUT_TILE[1]);
       add(faceGeo, L(0xffffff, { map: outer }), 0, 0, SHOP_Z - 0.125, Math.PI);
+    }
+    if (def.id === 'big') {
+      // the campground's front (Sam picked A): from the Rotunda a giant orange tent; from inside, the forest at night
+      // with the tent's canvas round the flap you came in by
+      const face = new THREE.Shape();
+      face.moveTo(-wHalf, 0);
+      face.lineTo(-OPEN_W / 2, 0);
+      face.lineTo(-OPEN_W / 2, OPEN_H);
+      face.lineTo(OPEN_W / 2, OPEN_H);
+      face.lineTo(OPEN_W / 2, 0);
+      face.lineTo(wHalf, 0);
+      face.lineTo(wHalf, WEDGE_H);
+      face.lineTo(-wHalf, WEDGE_H);
+      face.closePath();
+      const faceGeo = new THREE.ShapeGeometry(face, 1);
+      const inner = forestEntryTex(2 * wHalf, WEDGE_H, OPEN_W, OPEN_H);
+      inner.repeat.set(1 / (2 * wHalf), 1 / WEDGE_H);
+      inner.offset.set(0.5, 0);
+      add(faceGeo, new THREE.MeshBasicMaterial({ map: inner, transparent: true, alphaTest: 0.5 }), 0, 0, SHOP_Z + 0.125, 0);
+      const outer = tentFrontTex(2 * wHalf, WEDGE_H, OPEN_W, OPEN_H);
+      outer.repeat.set(1 / (2 * wHalf), 1 / WEDGE_H);
+      outer.offset.set(0.5, 0);
+      add(faceGeo, new THREE.MeshBasicMaterial({ map: outer, transparent: true, alphaTest: 0.5 }), 0, 0, SHOP_Z - 0.125, Math.PI);
+      // a tent pole at the peak, sticking out the top, and pegs with guy ropes on the Rotunda side
+      box(0.05, 0.4, 0.05, L(0x8a8a8a), 0, WEDGE_H - 0.1, SHOP_Z - 0.16);
     }
     if (def.id === 'bin') {
       // the garage sale's front (Sam picked A): a white picket fence with a gate under a rose arbor. Rotunda side:
@@ -3608,6 +3772,38 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           g.lineTo(lx + H * 0.2, bot);
           g.lineTo(lx - H * 0.2, bot);
           g.fill();
+        } else if (def.id === 'big') {
+          // a mountain with its flag under the stars (the room's own summit)
+          px(g, CAMP.sky, 0, 0, cw, ch);
+          for (let i = 0; i < 60; i++) px(g, i % 3 ? CAMP.star : CAMP.starWarm, (i * 37) % cw, (i * 23) % ch, 1, 1);
+          const base = cy(yb + 0.08);
+          const peakY = cy(yb + (yt - yb) * 0.78);
+          g.fillStyle = '#4a5568';
+          g.beginPath();
+          g.moveTo(cx(-w), base);
+          g.lineTo(cw * 0.3, cy(yb + (yt - yb) * 0.45));
+          g.lineTo(cw * 0.38, cy(yb + (yt - yb) * 0.52));
+          g.lineTo(cw / 2, peakY);
+          g.lineTo(cw * 0.64, cy(yb + (yt - yb) * 0.5));
+          g.lineTo(cw * 0.72, cy(yb + (yt - yb) * 0.42));
+          g.lineTo(cx(w), base);
+          g.closePath();
+          g.fill();
+          g.fillStyle = CAMP.snow;
+          g.beginPath();
+          g.moveTo(cw / 2, peakY);
+          g.lineTo(cw * 0.56, peakY + ch * 0.1);
+          g.lineTo(cw * 0.5, peakY + ch * 0.07);
+          g.lineTo(cw * 0.44, peakY + ch * 0.1);
+          g.closePath();
+          g.fill();
+          px(g, CAMP.ink, cw / 2, peakY - ch * 0.14, 2, ch * 0.14);
+          px(g, '#d62828', cw / 2 + 2, peakY - ch * 0.14, 10, 6);
+          px(g, CAMP.grass, 0, base, cw, ch - base);
+          g.strokeStyle = CAMP.tent;
+          g.lineWidth = 4;
+          archPath(g, 0.08);
+          g.stroke();
         } else if (def.id === 'bin') {
           // a hand-lettered SALE sign slapped with dot stickers, on sky (Sam picked the gate; this is its arch)
           px(g, YARD.sky, 0, 0, cw, ch);
@@ -3855,25 +4051,35 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         });
         sound = () => sfx.land();
       } else if (def.id === 'big') {
-        // a barn door on a rail, rolling aside on the room's side
-        word(['TRAILHEAD ->'], '#7a5a32', '#fff3d0', 1.5, 0.28, 22);
-        gBox(W2 * 4.4, 0.08, 0.08, L(0x2a2a2a), W2 * 1.2, SP + 0.12, 0.24);
-        right = null;
-        const slab = new THREE.Group();
-        group.add(slab);
-        gBox(W2 * 2 + 0.1, SP, 0.08, L(0x9a6a3a), 0, SP / 2, 0.18, slab);
-        const planks = Math.floor((W2 * 2) / 0.26);
-        for (let i = 0; i < planks; i++) gBox(0.02, SP, 0.09, L(0x6a4a2a), -W2 + 0.13 + i * 0.26, SP / 2, 0.18, slab);
-        [-1, 1].forEach((sd) => {
-          const brace = gBox(0.14, Math.hypot(W2 * 2, SP) - 0.25, 0.1, L(0x6a4a2a), 0, SP / 2, 0.15, slab);
-          brace.rotation.z = sd * Math.atan2(W2 * 2, SP);
-        });
-        [-0.9, 0.9].forEach((x) => gAdd(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 10), L(0x333333), x, SP + 0.08, 0.24, slab).rotateX(Math.PI / 2));
-        left = slab;
-        apply = (e) => (slab.position.x = e * (W2 * 2 + 0.2));
+        // the tent's door (Sam picked A): two canvas flaps that part as you walk up, a zip down the middle
+        const canvasM = new THREE.MeshLambertMaterial({ color: fc(0xd8682a, f), side: THREE.DoubleSide });
+        const flap = (sd: -1 | 1) => {
+          const g = new THREE.Group();
+          g.position.set(sd * W2, 0, 0.02);
+          group.add(g);
+          const sh = new THREE.Shape();
+          sh.moveTo(0, 0);
+          sh.lineTo(-sd * W2, 0);
+          sh.lineTo(-sd * W2 * 0.12, SP);
+          sh.lineTo(0, SP);
+          sh.closePath();
+          gAdd(new THREE.ShapeGeometry(sh), canvasM, 0, 0, 0, g);
+          gBox(0.02, SP - 0.1, 0.012, L(0xd8c79a), -sd * W2 * 0.55, SP / 2, 0.01, g).rotation.z = sd * 0.2;
+          return g;
+        };
+        left = flap(-1);
+        right = flap(1);
+        const l = left;
+        const r = right;
+        apply = (e) => {
+          // the flaps fold back to the sides, tied with their toggles
+          l.rotation.y = -e * 1.3;
+          r.rotation.y = e * 1.3;
+          l.scale.x = r.scale.x = 1 - e * 0.35;
+        };
         sound = () => {
-          sfx.rumble();
-          window.setTimeout(() => sfx.knock(), 1100);
+          sfx.rustle();
+          window.setTimeout(() => sfx.tick(0.6), 200);
         };
       } else if (def.id === 'bin') {
         // a white picket gate (Sam picked A): it swings in as you come up, and the latch clicks shut behind you
@@ -3999,56 +4205,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         break;
       }
       case 'big': {
-        add(
-          planeGeo(3.4, 2.0),
-          L(0xffffff, {
-            map: canvasTexture(32, 20, (g) => {
-              px(g, '#d8c79a', 0, 0, 32, 20);
-              px(g, '#7fae7a', 3, 3, 9, 6);
-              px(g, '#7fae7a', 18, 9, 10, 8);
-              px(g, '#6fa3c8', 12, 2, 6, 5);
-              [
-                [6, 5],
-                [22, 12],
-                [14, 4],
-                [26, 15],
-              ].forEach(([x, y]) => px(g, '#c84a3a', x, y, 1, 1));
-            }),
-          }),
-          0,
-          2.4,
-          APOTHEM_OUT - 0.04,
-          Math.PI,
-        );
-        box(0.6, 0.8, 0.35, L(0x8a5a2a), 2.8, 0.4, 24.6, -0.3);
-        box(0.5, 0.3, 0.3, L(0x6b8f3a), 2.8, 0.95, 24.6, -0.3);
-        const bag = add(new THREE.CylinderGeometry(0.18, 0.18, 0.7, 10), L(0x2e6fa8), 2.8, 1.25, 24.6);
-        bag.rotation.z = Math.PI / 2;
-        block(2.8, 24.6, 0.35, 0.25, -0.3);
-        [-0.15, 0.15].forEach((dx) => box(0.14, 0.25, 0.32, L(0x5a3a1a), -1.6 + dx, 0.12, 22.4, 0.2));
-        add(
-          planeGeo(0.6, 0.75),
-          new THREE.MeshBasicMaterial({
-            map: canvasTexture(14, 16, (g) => {
-              px(g, '#ffffff', 0, 0, 14, 16);
-              px(g, '#c02020', 0, 0, 14, 3);
-              for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) px(g, '#cccccc', 1 + i * 2.6, 5 + j * 2.6, 2, 2);
-              g.strokeStyle = '#d62828';
-              g.strokeRect(11, 13, 3, 2);
-            }),
-            fog: false,
-          }),
-          -halfAt(23.5) + 0.06,
-          2.2,
-          23.5,
-          Math.PI / 2 - Math.PI / 8,
-        );
-        box(0.3, 0.45, 0.3, L(0x333333), -1.0, 0.22, 25.8);
-        box(0.18, 0.2, 0.18, glow(0xffd27a), -1.0, 0.55, 25.8);
-        block(-1.0, 25.8, 0.15, 0.15);
-        pile(1.2, 25.9, items.slice(1), 5, 0.3);
-        sceneLight(-1.0, 25.6, 0xffc06b, 2.4);
-        ped = B(0.6, 23.0);
+        // the campground is built in rooms/bigWeekend.ts; the pedestal stands in a backpack by the fire
+        sceneLight(CAMPSITE.fire[0], CAMPSITE.fire[1], 0xff9a4a, 3.6);
+        ped = B(CAMPSITE.ped[0], CAMPSITE.ped[1]);
         break;
       }
     }
@@ -4122,7 +4281,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         heroBox.visible = false;
         badge.visible = false;
         // the empty pedestal starts the machine too, so nobody is stuck wondering
-        const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Post a letter', friends: 'Pull the piñata rope', mood: 'Press RETURN', bin: 'Spin the wheel' };
+        const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Post a letter', friends: 'Pull the piñata rope', mood: 'Press RETURN', bin: 'Spin the wheel', big: 'Ring the triangle' };
         const pedToy: (typeof heroToys)[number] = { obj: standGroup, hit: { kind: 'note', label: startLabel[def.id] ?? 'Start it', lines: [] }, act: () => pedGate.start?.() };
         let popT = -1;
         // Sam's big green button, full size on the floor beside the pedestal (Sam: not on the pedestal): press it
