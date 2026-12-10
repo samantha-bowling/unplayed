@@ -775,8 +775,9 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       { s, x: s * GE, z: ZF - 2.2 },
       { s, x: s * GE, z: END + 3.6 },
     ]);
-    // the balustrade opens where each top tread meets the gallery: from the pole forward
-    const gaps = STAIRS.filter((st) => st.s > 0).map((st) => [st.z - 0.05, st.z + 1.32] as [number, number]);
+    // the balustrade opens where each top tread meets the gallery, and runs straight into the stair's own
+    // posts: its pole behind, its top newel (with the finial) in front; no posts of our own there (Sam)
+    const gaps = STAIRS.filter((st) => st.s > 0).map((st) => [st.z - 0.08, st.z + 1.17] as [number, number]);
     const balusters: Array<[number, number]> = [];
     const joists: Array<[number, number, number, number]> = []; // x, z, length across x, length along z
     /** The handrail: polished oak on a gilt bead (along z, or along x across the back). */
@@ -796,22 +797,9 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     };
     [-1, 1].forEach((s) => {
       const gw = 6.8 - GE;
-      // the gallery floor, in pieces: where a stair's handrail climbs past the gallery's edge on its last turn,
-      // the floor's edge steps back out of its way (Sam saw the floor clip the curve of the rail)
-      const cuts = STAIRS.filter((st) => st.s === s).map((st) => [st.z + 0.15, st.z + 1.35] as [number, number]);
-      const slab = (z0: number, z1: number, x0: number) => {
-        if (z0 - z1 < 0.01) return;
-        const w = 6.8 - x0;
-        box(hall, w, 0.2, z0 - z1, onTop(parquet(w, z0 - z1)), s * (x0 + w / 2), GAL, (z0 + z1) / 2);
-      };
-      let zs = 0.3;
-      cuts.sort((p2, q) => q[1] - p2[1]).forEach(([a, b]) => {
-        slab(zs, b, GE);
-        slab(b, a, GE + 0.24);
-        zs = a;
-      });
-      slab(zs, END + 0.3, GE);
-      // the fascia and a gilt bead under it along the gallery's edge, except where a stair's rail passes under
+      box(hall, gw, 0.2, L - 0.4, onTop(parquet(gw, L - 0.4)), s * (GE + gw / 2), GAL, (0.3 + END + 0.3) / 2);
+      // the fascia and a gilt bead under it along the gallery's edge, except where a stair's handrail passes
+      // under the floor on its last turn (they hung 0.3 m below the floor's edge, into the rail: Sam saw it clip)
       const clear = STAIRS.filter((st) => st.s === s).map((st) => [st.z - 1.45, st.z + 1.35] as [number, number]);
       let ze = 0.3;
       const edge = (z0: number, z1: number) => {
@@ -832,14 +820,6 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       for (let z = -0.3; z > END + GB + 0.1; z -= 0.42) if (!gaps.some(([a, b]) => z > a && z < b)) balusters.push([s * (GE + 0.02), z]);
       // joists under the gallery, every 0.8 m (not where a stair comes up)
       for (let z = 0.1; z > END + 0.5; z -= 0.8) if (!STAIRS.some((st) => Math.abs(st.z - z) < 1.5)) joists.push([s * (GE + (6.8 - GE) / 2), z, 6.8 - GE - 0.1, 0.12]);
-      // a newel post at each end of an opening, so the rail stops on something; the pole end sits just
-      // clear of the stair's own pole
-      gaps.forEach(([a, b]) =>
-        [a - 0.1, b + 0.04].forEach((z) => {
-          box(hall, 0.16, 1.12, 0.16, woodM, s * (GE + 0.02), GAL + 0.66, z);
-          box(hall, 0.22, 0.06, 0.22, gold, s * (GE + 0.02), GAL + 1.25, z);
-        }),
-      );
       for (const [a, b2] of [
         [ZF - 4.3, ZS],
         [ZB, END + 2],
