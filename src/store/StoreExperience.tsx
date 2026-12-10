@@ -1675,6 +1675,16 @@ function GameCanvas({
       onSay: (l) => latest.current.onSay(l),
       onView: (v) => setView(v),
       onArea: (a) => setArea(a),
+      warm: (sc, cam) => {
+        // shaders compiled and every texture uploaded while the blink covers it
+        r.renderer.compile(sc, cam);
+        sc.traverse((o) => {
+          const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+          (Array.isArray(m) ? m : m ? [m] : []).forEach((mat) => {
+            for (const v of Object.values(mat)) if ((v as THREE.Texture)?.isTexture) r.renderer.initTexture(v as THREE.Texture);
+          });
+        });
+      },
       onBlink: () => {
         setBlink(true);
         window.setTimeout(() => setBlink(false), 260);

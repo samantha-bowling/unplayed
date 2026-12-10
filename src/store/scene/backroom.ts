@@ -41,6 +41,8 @@ export interface BackroomDeps {
   onLeave: () => void;
   /** Black out for a beat, then run this (the cut between the hall and the Backlog). */
   blink: (then: () => void) => void;
+  /** Compile a new scene's shaders and upload its textures now, while the screen's black. */
+  warm?: (scene: THREE.Scene, camera: THREE.Camera) => void;
   /** Walked out of the planetarium's EXIT: the store lets you in at the front door. */
   onExitFront: () => void;
   /** SAM's done visiting: put her back behind the counter. */
@@ -382,7 +384,7 @@ export function createBackroom(deps: BackroomDeps) {
       bob.holder.visible = bob.loaded;
       showWhenSafe = !bob.loaded;
       sitBobDown(true);
-      rec.setWindow(true);
+      rec.setWindow(true, true);
       // your Member file from the first visit, on the ledge where he left it (click it to read it again)
       rec.setPaperwork(memberFile(dna, YOUR_NUMBER));
     } else {
@@ -761,6 +763,8 @@ export function createBackroom(deps: BackroomDeps) {
     ensureBob();
     // Bob's desk is behind the sliding-glass window; first visit of the session, he isn't at it yet
     stage.scene.add(bob!.holder);
+    // everything's built while the screen's black: get it ready to draw now too, not on the first frames in view
+    deps.warm?.(stage.scene, camera);
     placeBob(BACKLOG_BOB[0], BACKLOG_BOB[1], 0, Math.atan2(BACKLOG_ENTRY[0] - BACKLOG_BOB[0], BACKLOG_ENTRY[1] - BACKLOG_BOB[1]), true);
     deskEnter();
     bobRoom = youRoom = -1; // in the Lobby until you check in and enter the Archives
