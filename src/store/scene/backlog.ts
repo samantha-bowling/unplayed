@@ -127,7 +127,8 @@ export interface Reception {
   /** The hanging CRT (it plays NOW SHOWING), for the look of the room: where it hangs. */
   screen: [number, number, number];
   setDoor(open: boolean): void;
-  setWindow(open: boolean): void;
+  /** Slide the reception window open or shut (`now`: there already, no slide and no sound). */
+  setWindow(open: boolean, now?: boolean): void;
   setServing(n: number): void;
   /** A ticket hanging out of the dispenser (there's one to take). */
   setTicket(out: boolean): void;
@@ -506,9 +507,15 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       bobDoorTarget = open ? 1 : 0;
       if (open) sfx.knock();
     },
-    setWindow: (open) => {
-      paneTarget = open ? 1 : 0;
-      sfx.rustle();
+    setWindow: (open, now = false) => {
+      const want = open ? 1 : 0;
+      // only a window that actually moves makes a sound (Sam: it slid shut, silently, as you walked in, and you
+      // heard it anyway); `now` puts it there without the slide
+      if (now) {
+        paneT = want;
+        if (paneSlider) paneSlider.position.x = want * PANE_OPEN;
+      } else if (want !== paneTarget) sfx.rustle();
+      paneTarget = want;
     },
     setServing: (n) => drawServing?.(n),
     setTicket: (out) => {
@@ -785,6 +792,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       pivot.add(slab);
       standardDoor(pivot, -1, [slab], 0xe6dfd0);
       bobDoorPivot = pivot;
+      // its frame, like the hall door's: jambs, head, stop bead and casing, so the opening's edges don't show past
+      // the door into the dark behind it
+      doorFrame((dX0 + dX1) / 2, backZ, 0, dX1 - dX0, dH, 0);
 
       // Sam's office furniture (each with a code stand-in until it lands)
       const officeProp = (file: string, x: number, z: number, height: number, rotateY: number, y = 0, standIn?: THREE.Mesh) => {
