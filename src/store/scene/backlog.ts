@@ -2365,8 +2365,16 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const sky = def.id === 'bin' ? skyTex() : null;
     // the campground's walls: night sky down to a line of pines
     const forest = def.id === 'big' ? forestWallTex() : null;
+    /** The campground's painted forest: each stretch of wall starts somewhere else along it, so no two match. */
+    let forestAt = 0.13;
+    const forestSheet = (w: number, h: number) => {
+      const t = sheetFor(forest!, w, h, FOREST_TILE);
+      t.offset.x = forestAt;
+      forestAt = (forestAt + 0.37) % 1;
+      return t;
+    };
     /** The campground's wainscot: the foot of the painted forest, unlit like the forest above it. */
-    const wainsM = forest ? new THREE.MeshBasicMaterial({ color: 0x1b3421 }) : null;
+    const wainsM = forest ? new THREE.MeshBasicMaterial({ color: 0x132a19 }) : null;
     const wainsOf = (hex: number) => (wainsM && hex === M.wains ? wainsM : L(hex));
     const wallPaint = (w: number, h: number) =>
       stampSheet
@@ -2378,7 +2386,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             : sky
               ? new THREE.MeshBasicMaterial({ map: sheetFor(sky, w, h, SKY_TILE) })
               : forest
-                ? new THREE.MeshBasicMaterial({ map: sheetFor(forest, w, h, FOREST_TILE) })
+                ? new THREE.MeshBasicMaterial({ map: forestSheet(w, h) })
                 : L(M.wall);
     const glow = (hex: number) => new THREE.MeshBasicMaterial({ color: fc(hex, f * 0.5), fog: false });
     /**

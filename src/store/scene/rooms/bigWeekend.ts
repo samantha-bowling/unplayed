@@ -5,7 +5,7 @@ import type { Readable } from '../../engine/readable';
 import { sfx } from '../../engine/sfx';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import type { DriveFrame } from '../greatLibrary';
-import { CAMP_HEX as C, CAMPSITE, canvasWeaveTex, clearingTex, drawSummitSign, GROUND_TILE, groundTex, type SummitSign, trailMapTex } from '../campArt';
+import { CAMP_HEX as C, CAMPSITE, canvasWeaveTex, seeded, TREELINE, clearingTex, drawSummitSign, GROUND_TILE, groundTex, type SummitSign, trailMapTex } from '../campArt';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -27,6 +27,9 @@ const TRAIL: Array<[number, number]> = [
   [0.4, 3.75],
   [0, 4.5],
 ];
+/** The ring of log seats round the fire: angles (0 is towards the mountain) and the radius. */
+const LOG_RING = [0, 1.257, -1.257, 2.513, -2.513];
+const LOG_R = 1.8;
 /** How many games wait on the trail at once (the map pages through the rest). */
 const ON_TRAIL = 60;
 
@@ -39,7 +42,7 @@ const ON_TRAIL = 60;
  * a marshmallow; lie in the hammock. The way in (a tent flap) and the side doors (a sleeping bag, a hollow stump) are
  * in backlog.ts.
  *
- * Sam's models (adventure-*.glb, 2026-12-09): the mountains, campfire, tents, evergreens, lamp posts, picnic table,
+ * Sam's models (adventure-*.glb, 2026-12-09): the mountain (one relief on the back wall), campfire, tents, evergreens, lamp posts, picnic table,
  * log, hiking gear and outhouse, each over a code stand-in. The way to the party is her hollow stump (backlog.ts).
  */
 export function buildBigWeekend(kit: RoomKit) {
@@ -73,22 +76,15 @@ export function buildBigWeekend(kit: RoomKit) {
     add(flat(planeGeo(1.3, FZ - SHOP_Z - 1.6)), new THREE.MeshLambertMaterial({ color: 0x5e4c32, transparent: true, opacity: 0.6, depthWrite: false }), 0, 0.005, (SHOP_Z + FZ - 1.6) / 2 + 0.3);
   }
 
-  // ---- the mountains: Sam's mountain (adventure-mountain) five times along the back wall, each centred on the wall so
-  // only its front half is in the room (a relief, no cutting needed). The big one in the middle has the trail; the
-  // rest are turned so no two look alike. Code peaks stand in until the model loads.
+  // ---- the mountain: Sam's mountain (adventure-mountain) as a relief on the back wall (Sam, 2026-12-09: split in
+  // half, a design on the wall). One mountain, its middle on the wall so only its front half is in the room, pressed
+  // shallow and spread wide across the wall. A code peak stands in until the model loads.
   const mountain = new THREE.Group();
   mountain.position.set(0, 0, APOTHEM_OUT);
   room.add(mountain);
-  /** x along the wall, height, turn. The model is 1.16 times as wide as it's tall, 1.1 times as deep. */
-  const PEAKS: Array<[number, number, number]> = [
-    [0, PEAK, 0],
-    [-4.5, 3.2, 1.4],
-    [4.7, 2.9, 2.6],
-    [-8.1, 2.2, 0.6],
-    [8.3, 2.0, 3.6],
-  ];
-  const halfW = (h: number) => h * 0.58;
-  const halfD = (h: number) => h * 0.55;
+  /** Half its width along the wall, and how far its face stands out from the wall at the foot. */
+  const MT_HALF = 6.2;
+  const MT_DEPTH = 1.1;
   {
     const peakMesh = (r: number, h: number, depth: number, x: number, seed: number) => {
       const geo = new THREE.ConeGeometry(1, 1, 9, 5);
@@ -115,26 +111,23 @@ export function buildBigWeekend(kit: RoomKit) {
       m.scale.set(r, h, depth);
       return m;
     };
-    PEAKS.forEach(([x, h, ry], k) => {
-      const stand = peakMesh(halfW(h), h, halfD(h), x, k * 3 + 1);
-      dress('adventure-mountain', mountain, [halfW(h) * 2, h, halfD(h) * 2], [x, 0, 0], ry, [stand], {
-        uniform: true,
-        tint: 0xffffff,
-        // moonlit: the night would make them black shapes otherwise
-        onModel: (m) =>
-          m.traverse((o) => {
-            const mesh = o as THREE.Mesh;
-            if (!mesh.isMesh) return;
-            const mat = (mesh.material as THREE.MeshLambertMaterial).clone();
-            mat.emissive?.setHex(0x2a3044);
-            mesh.material = mat;
-          }),
-      });
+    const stand = peakMesh(MT_HALF, PEAK, MT_DEPTH, 0, 1);
+    dress('adventure-mountain', mountain, [MT_HALF * 2, PEAK, MT_DEPTH * 2], [0, 0, 0], 0, [stand], {
+      tint: 0xffffff,
+      // moonlit: the night would make it a black shape otherwise
+      onModel: (m) =>
+        m.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          const mat = (mesh.material as THREE.MeshLambertMaterial).clone();
+          mat.emissive?.setHex(0x2a3044);
+          mesh.material = mat;
+        }),
     });
-    // the room can't walk into them: blocks along their feet
-    for (let x = -halfAt(APOTHEM_OUT); x <= halfAt(APOTHEM_OUT); x += 0.8) {
-      const d = Math.max(0, ...PEAKS.map(([px, h]) => (Math.abs(x - px) < halfW(h) ? halfD(h) * Math.sqrt(1 - ((x - px) / halfW(h)) ** 2) : 0)));
-      if (d > 0.2) block(x, APOTHEM_OUT - d / 2, 0.4, d / 2 + 0.1);
+    // the room can't walk into it: blocks along its foot
+    for (let x = -MT_HALF; x <= MT_HALF; x += 0.8) {
+      const d = MT_DEPTH * Math.sqrt(Math.max(0, 1 - (x / MT_HALF) ** 2));
+      if (d > 0.15) block(x, APOTHEM_OUT - d / 2, 0.4, d / 2 + 0.1);
     }
   }
   /** Where the mountain's face is at (x, height): cast a ray at it from the room. */
@@ -150,7 +143,7 @@ export function buildBigWeekend(kit: RoomKit) {
   // the trail: points every 0.2 m along the switchbacks
   const trailPts: THREE.Vector2[] = [];
   /** The big mountain's half-width at a height, roughly (the model's a cone, more or less). */
-  const across = ([f, y]: [number, number]): [number, number] => [f * halfW(PEAK) * (1 - y / PEAK), y];
+  const across = ([f, y]: [number, number]): [number, number] => [f * MT_HALF * (1 - y / PEAK), y];
   for (let i = 0; i < TRAIL.length - 1; i++) {
     const [x0, y0] = across(TRAIL[i]);
     const [x1, y1] = across(TRAIL[i + 1]);
@@ -245,12 +238,78 @@ export function buildBigWeekend(kit: RoomKit) {
   // when Sam's mountain loads, lay the trail on it again
   let relaid = 0;
 
-  // ---- the night: stars are the ceiling's; a moon, fireflies, and a shooting star during a run
+  // ---- the night: stars scattered over the ceiling and the sky above the painted trees, every one in its own place
+  // and its own size and colour, a few twinkling (Sam, 2026-12-09: more organic); a moon, fireflies, and a shooting
+  // star during a run
+  const twinkles: THREE.PointsMaterial[] = [];
   {
-    const moon = add(new THREE.CircleGeometry(0.6, 20), new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false }), -5.0, WEDGE_H - 0.02, 21.0);
+    const r = seeded(3);
+    const MOON: [number, number] = [-5.0, 21.0];
+    const classes = [
+      { n: 520, size: 1.5, a: 0.75 },
+      { n: 150, size: 2.5, a: 0.9 },
+      { n: 24, size: 2.0, a: 1, twinkle: true },
+      { n: 24, size: 2.0, a: 1, twinkle: true },
+      { n: 24, size: 2.0, a: 1, twinkle: true },
+      { n: 28, size: 3.5, a: 1 },
+      // the Milky Way: a drift of faint little ones across the ceiling
+      { n: 700, size: 1, a: 0.55, band: true },
+    ];
+    const tints = [new THREE.Color(0xffffff), new THREE.Color(0xfff1c8), new THREE.Color(0xd8e4ff), new THREE.Color(0xffe0b0)];
+    /** A place for a star: most on the ceiling, the rest on the walls' strip of sky above the trees. */
+    const spot = (): THREE.Vector3 | null => {
+      const k = r();
+      if (k < 0.72) {
+        const z = SHOP_Z + 0.3 + r() * (APOTHEM_OUT - SHOP_Z - 0.4);
+        const x = (r() * 2 - 1) * (halfAt(z) - 0.1);
+        if (Math.hypot(x - MOON[0], z - MOON[1]) < 0.9) return null;
+        return new THREE.Vector3(x, WEDGE_H - 0.04, z);
+      }
+      const y = TREELINE + 0.15 + r() * (WEDGE_H - TREELINE - 0.2);
+      if (k < 0.9) {
+        // a side wall
+        const z = SHOP_Z + 0.3 + r() * (APOTHEM_OUT - SHOP_Z - 0.4);
+        const sd = r() < 0.5 ? -1 : 1;
+        return new THREE.Vector3(sd * (halfAt(z) - 0.04), y, z);
+      }
+      // the back wall, where the mountain isn't
+      const x = (r() * 2 - 1) * (halfAt(APOTHEM_OUT) - 0.1);
+      if (y < PEAK * (1 - Math.abs(x) / MT_HALF) + 0.35) return null;
+      return new THREE.Vector3(x, y, APOTHEM_OUT - 0.04);
+    };
+    /** The Milky Way's line across the ceiling, and a place in its drift (thicker in the middle of the room). */
+    const bandSpot = (): THREE.Vector3 | null => {
+      const z = SHOP_Z + 0.3 + r() * (APOTHEM_OUT - SHOP_Z - 0.4);
+      const mid = Math.sin(((z - SHOP_Z) / (APOTHEM_OUT - SHOP_Z)) * Math.PI);
+      const x = -4 + (z - SHOP_Z) * 0.55 + (r() + r() + r() - 1.5) * (1.2 + 1.6 * mid);
+      if (Math.abs(x) > halfAt(z) - 0.1 || Math.hypot(x - MOON[0], z - MOON[1]) < 0.9) return null;
+      return new THREE.Vector3(x, WEDGE_H - 0.04, z);
+    };
+    classes.forEach((c) => {
+      const pos: number[] = [];
+      const col: number[] = [];
+      while (pos.length < c.n * 3) {
+        const p = 'band' in c ? bandSpot() : spot();
+        if (!p) continue;
+        pos.push(p.x, p.y, p.z);
+        const t = tints[Math.floor(r() * r() * tints.length)];
+        const b = 0.55 + r() * 0.45;
+        col.push(t.r * b, t.g * b, t.b * b);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      const mat = new THREE.PointsMaterial({ size: c.size, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: c.a, fog: false, depthWrite: false });
+      room.add(new THREE.Points(geo, mat));
+      if (c.twinkle) twinkles.push(mat);
+    });
+
+    // a crescent moon, cut as one shape so the sky behind shows through its hollow
+    const crescent = new THREE.Shape();
+    crescent.absarc(0, 0, 0.6, Math.PI * 0.2, Math.PI * 1.8, false);
+    crescent.absarc(0.25, 0.08, 0.52, Math.PI * 1.62, Math.PI * 0.38, true);
+    const moon = add(new THREE.ShapeGeometry(crescent, 24), new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false, side: THREE.DoubleSide }), -5.0, WEDGE_H - 0.02, 21.0);
     moon.rotation.x = Math.PI / 2;
-    const bite = add(new THREE.CircleGeometry(0.55, 20), new THREE.MeshBasicMaterial({ color: C.sky, fog: false }), -4.75, WEDGE_H - 0.03, 20.85);
-    bite.rotation.x = Math.PI / 2;
   }
   const shooting = box(1.4, 0.02, 0.02, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, fog: false }), 0, -5, 0);
   const flies = new THREE.InstancedMesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), new THREE.MeshBasicMaterial({ color: 0xe8ff8a, fog: false }), 24);
@@ -277,16 +336,25 @@ export function buildBigWeekend(kit: RoomKit) {
     block(x, z, 0.3, 0.3);
     return g;
   };
-  [-1, 1].forEach((sd) => {
+  // in clumps, not rows (Sam, 2026-12-09: more organic): a few by each wall, clear of the side doors, the outhouse and
+  // the hammock (whose two pines are placed by hand)
+  {
+    const r = seeded(5);
     let k = 0;
-    for (let z = SHOP_Z + 1.0; z < 23.4; z += 1.9 + ((k * 7) % 3) * 0.3) {
-      k++;
-      if (nearDoor(z)) continue;
-      // the hammock's two pines are placed by hand
-      if (sd > 0 && z > 17.6 && z < 21.6) continue;
-      pine(sd * (halfAt(z) - 0.75 - ((k * 3) % 2) * 0.5), z, 3.4 + ((k * 5) % 4) * 0.35, k);
-    }
-  });
+    (
+      [
+        [-1, 17.7, 2],
+        [-1, 21.2, 2],
+        [1, 23.3, 2],
+      ] as Array<[number, number, number]>
+    ).forEach(([sd, zc, n]) => {
+      for (let i = 0; i < n; i++) {
+        const z = zc + (i - (n - 1) / 2) * (1.1 + r() * 0.6) + (r() - 0.5) * 0.4;
+        if (nearDoor(z)) continue;
+        pine(sd * (halfAt(z) - 0.8 - r() * 1.1), z, 3.2 + r() * 1.4, k++);
+      }
+    });
+  }
   const HAM_A = new THREE.Vector3(6.3, 1.0, 18.3);
   const HAM_B = new THREE.Vector3(7.2, 1.0, 20.9);
   pine(HAM_A.x, HAM_A.z, 4.0, 1);
@@ -396,12 +464,17 @@ export function buildBigWeekend(kit: RoomKit) {
       },
     });
     block(FX, FZ, 0.85, 0.85);
-    // a log to sit on (Sam's), and the marshmallow stick leaning on it
-    const seatG = group(FX - 1.4, 0, FZ - 0.9, -0.5);
-    const seat = add(new THREE.CylinderGeometry(0.2, 0.2, 1.6, 8), wood, 0, 0.2, 0, 0, seatG);
-    seat.rotation.z = Math.PI / 2;
-    dress('adventure-log', seatG, [1.6, 0.42, 0.46], [0, 0, 0], 0, [seat], { uniform: true });
-    block(FX - 1.4, FZ - 0.9, 0.8, 0.22, 0.5);
+    // a circle of logs to sit on round the fire (Sam, 2026-12-09): Sam's log five times, evenly round, the path in
+    // between the front two; the triangle and the pedestal stand just outside
+    LOG_RING.forEach((a, i) => {
+      const x = FX + Math.sin(a) * LOG_R;
+      const z = FZ + Math.cos(a) * LOG_R;
+      const seatG = group(x, 0, z, a + (i % 2 ? 0.08 : -0.06));
+      const seat = add(new THREE.CylinderGeometry(0.2, 0.2, 1.5, 8), wood, 0, 0.2, 0, 0, seatG);
+      seat.rotation.z = Math.PI / 2;
+      dress('adventure-log', seatG, [1.5, 0.4, 0.43], [0, 0, 0], i % 2 ? Math.PI : 0, [seat], { uniform: true });
+      block(x, z, 0.75, 0.22, a);
+    });
     // the trailhead: everybody's packs in a heap by the map, and an outhouse off in the trees
     const packs = group(-3.4, 0, 15.2, 0.7);
     const packStand = box(1.2, 0.6, 1.0, L(0x5a6a3a), 0, 0.3, 0, 0, packs);
@@ -413,7 +486,7 @@ export function buildBigWeekend(kit: RoomKit) {
     block(-7.4, 23.6, 0.6, 0.65, 0.9);
   }
   // the camp triangle on its tripod: the machine
-  const TRI: [number, number] = [-1.7, 19.9];
+  const TRI: [number, number] = [-CAMPSITE.ped[0], CAMPSITE.ped[1]];
   const triangle = new THREE.Group();
   const tripod = group(TRI[0], 0, TRI[1], 0.3);
   {
@@ -584,7 +657,7 @@ export function buildBigWeekend(kit: RoomKit) {
       const p = trailPts[i - 1].clone().lerp(trailPts[i], f);
       const pin = new THREE.Mesh(pinGeo, pinM);
       // the map's mountain: 0.7 either side at its foot (v -0.4), its summit at v 0.32; the room's +x is the map's left
-      pin.position.set(-(p.x / halfW(PEAK)) * 0.7, -0.4 + (p.y / PEAK) * 0.72, 0.02);
+      pin.position.set(-(p.x / MT_HALF) * 0.7, -0.4 + (p.y / PEAK) * 0.72, 0.02);
       pinsG.add(pin);
       const hit = { kind: 'note' as const, label: item.title, lines: [] as string[], read: undefined as Readable | undefined };
       heroToys.push({
@@ -624,11 +697,11 @@ export function buildBigWeekend(kit: RoomKit) {
     });
   }
 
-  // ---- toys: roast a marshmallow at the fire
-  const STICK: [number, number] = [FX - 0.95, FZ - 0.55];
+  // ---- toys: roast a marshmallow at the fire: the stick rests on the front-left log, its end over the flames
+  const STICK_A = LOG_RING[4];
   const stick = new THREE.Group();
-  stick.position.set(STICK[0], 0.3, STICK[1]);
-  stick.rotation.y = -0.6;
+  stick.position.set(FX + Math.sin(STICK_A) * (LOG_R - 0.25), 0.28, FZ + Math.cos(STICK_A) * (LOG_R - 0.25));
+  stick.rotation.y = STICK_A + Math.PI;
   room.add(stick);
   {
     const s = box(0.02, 0.02, 1.0, L(0xc8a46a), 0, 0.2, 0.45, 0, stick);
@@ -751,7 +824,7 @@ export function buildBigWeekend(kit: RoomKit) {
     beats[ri] = {
       path: ([[-0.6, 16.4], [1.6, 17.2], [2.4, 18.8], [1.0, 21.0], [-1.0, 21.2], [-2.6, 19.0], [-1.4, 16.8]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,
-      machine: toWorld(TRI[0] + 0.6, TRI[1] - 0.6),
+      machine: toWorld(TRI[0] - 0.5, TRI[1] - 0.7),
       run: () => runT,
       greet: [
         `The big weekend. ${items.length} ${items.length === 1 ? 'game' : 'games'} up the mountain, waiting for two days with nothing else in them. Pack snacks.`,
@@ -832,6 +905,8 @@ export function buildBigWeekend(kit: RoomKit) {
       packFlap.rotation.x = -flapOpen * 1.9;
       // the triangle sways after a ring
       triangle.rotation.z = run && now < 2 ? Math.sin(now * 18) * 0.25 * (1 - now / 2) : 0;
+      // a few stars twinkle
+      twinkles.forEach((m, i) => (m.opacity = 0.55 + 0.45 * Math.abs(Math.sin(t * (1.3 + i * 0.7)))));
       // the fire: flames lick, the light breathes, sparks go up (more after a flare or a dropped marshmallow)
       flare = Math.max(0, flare - d * 0.6);
       flames.forEach((f, i) => {

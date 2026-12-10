@@ -49,7 +49,7 @@ export const CAMPSITE = {
   /** The campfire's ring. */
   fire: [0, 18.8] as [number, number],
   /** The pedestal: in a backpack by the fire. */
-  ped: [1.7, 19.9] as [number, number],
+  ped: [2.34, 20.15] as [number, number],
   /** The mountain: its foot (front edge at the floor), its peak height. */
   mountainFoot: 23.2,
   peak: 4.75,
@@ -60,64 +60,108 @@ const wrap = (t: THREE.CanvasTexture) => {
   return t;
 };
 
-/** Stars on a navy sky, for the ceiling. One tile = 8 m. */
-export function starsTex(): THREE.CanvasTexture {
-  return wrap(
-    canvasTexture(64, 64, (g) => {
-      px(g, CAMP.sky, 0, 0, 64, 64);
-      for (let i = 0; i < 70; i++) {
-        const x = (i * 37 + (i % 7) * 11) % 64;
-        const y = (i * 23 + (i % 5) * 13) % 64;
-        px(g, i % 4 ? CAMP.star : CAMP.starWarm, x, y, 1, 1);
-        if (i % 13 === 0) {
-          px(g, CAMP.star, x - 1, y, 3, 1);
-          px(g, CAMP.star, x, y - 1, 1, 3);
-        }
-      }
-    }),
-  );
+/** A seeded random, so the painted forest and the sky come out the same every visit. */
+export function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
-export const STARS_TILE = 8;
 
 /**
- * The walls: night sky with stars down to a ragged line of pine silhouettes. One tile = 4 m wide, the wall's whole
- * height (5 m), drawn bottom-up so it lines up with the floor.
+ * The ceiling: plain navy night (Sam, 2026-12-09: the stars more organic). No stars painted here: rooms/bigWeekend.ts
+ * scatters them as points, every one in its own place, with a drift of faint ones for the Milky Way. (A painted haze
+ * banded into hard steps under the PS1 colour quantising.)
  */
-export function forestWallTex(): THREE.CanvasTexture {
+export function starsTex(): THREE.CanvasTexture {
   return wrap(
-    canvasTexture(64, 80, (g) => {
-      px(g, CAMP.sky, 0, 0, 64, 80);
-      px(g, CAMP.skyHi, 0, 44, 64, 36);
-      for (let i = 0; i < 30; i++) px(g, i % 3 ? CAMP.star : CAMP.starWarm, (i * 29) % 64, (i * 17) % 40, 1, 1);
-      // pines: triangles of different heights, two layers
-      const pine = (cx: number, h: number, w: number, c: string) => {
-        g.fillStyle = c;
-        g.beginPath();
-        g.moveTo(cx, 80 - h);
-        g.lineTo(cx + w, 80);
-        g.lineTo(cx - w, 80);
-        g.closePath();
-        g.fill();
-      };
-      [
-        [4, 40, 7],
-        [16, 52, 8],
-        [27, 36, 6],
-        [38, 58, 9],
-        [52, 44, 7],
-        [62, 50, 8],
-      ].forEach(([x, h, w]) => pine(x, h, w, '#17301d'));
-      [
-        [10, 30, 7],
-        [22, 26, 6],
-        [33, 34, 7],
-        [46, 28, 6],
-        [58, 32, 7],
-      ].forEach(([x, h, w]) => pine(x, h, w, CAMP.pine));
+    canvasTexture(16, 16, (g) => {
+      px(g, CAMP.sky, 0, 0, 16, 16);
     }),
   );
 }
-export const FOREST_TILE: [number, number] = [4, 5];
+export const STARS_TILE = 32;
+
+/**
+ * The walls: night sky down to a forest edge, drawn as one long strip that never repeats in the room (Sam,
+ * 2026-12-09: the background trees more organic). A far ridge, then pines in clumps and gaps, a few taller ones.
+ * One tile = 40 m by 5 m, its foot on the top of the wainscot (0.95 m up), so the tallest trees reach about 3.6 m and
+ * the stars above them (rooms/bigWeekend.ts) never sit on a tree. Each wall starts at a different place along it.
+ */
+export function forestWallTex(): THREE.CanvasTexture {
+  const S = 16;
+  const W = 40 * S;
+  const H = 5 * S;
+  return wrap(
+    canvasTexture(W, H, (g) => {
+      const r = seeded(11);
+      const grad = g.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, CAMP.sky);
+      grad.addColorStop(1, CAMP.skyHi);
+      g.fillStyle = grad;
+      g.fillRect(0, 0, W, H);
+      // the far ridge: a soft line of hills, blue with distance; it wraps, so its ends meet
+      g.fillStyle = '#1c2a40';
+      g.beginPath();
+      g.moveTo(0, H);
+      for (let x = 0; x <= W; x += 4) {
+        const u = (x / W) * Math.PI * 2;
+        const hgt = 0.9 + Math.sin(u * 2 + 0.6) * 0.3 + Math.sin(u * 5 + 2.1) * 0.18 + Math.sin(u * 11) * 0.06;
+        g.lineTo(x, H - hgt * S);
+      }
+      g.lineTo(W, H);
+      g.closePath();
+      g.fill();
+      /** A pine: a trunk and a few ragged tiers, wider at the bottom. Drawn twice across the seam so it wraps. */
+      const pine = (cx: number, h: number, c: string) => {
+        const tiers = 4 + Math.floor(r() * 3);
+        const lean = (r() - 0.5) * 0.06 * h;
+        [cx, cx - W, cx + W].forEach((x0) => {
+          if (x0 < -h || x0 > W + h) return;
+          g.fillStyle = c;
+          for (let k = 0; k < tiers; k++) {
+            const t0 = k / tiers;
+            const top = H - h * (0.15 + 0.85 * ((k + 1) / tiers)) - (k === tiers - 1 ? h * 0.08 : 0);
+            const bot = H - h * (0.1 + 0.85 * t0);
+            const half = h * 0.26 * (1 - t0 * 0.75) * (0.85 + r() * 0.3);
+            const x = x0 + lean * t0;
+            g.beginPath();
+            g.moveTo(x + lean * 0.3, top);
+            g.lineTo(x + half, bot);
+            g.lineTo(x + half * 0.5, bot - h * 0.03);
+            g.lineTo(x - half * 0.5, bot - h * 0.03);
+            g.lineTo(x - half, bot);
+            g.closePath();
+            g.fill();
+          }
+          g.fillRect(x0 - 1, H - h * 0.15, 2, h * 0.15);
+        });
+      };
+      // clumps with gaps between: a clump centre, then trees spread about it
+      const layer = (count: number, minH: number, maxH: number, c: string, spread: number) => {
+        let x = r() * 40;
+        while (x < W) {
+          const n = 1 + Math.floor(r() * count);
+          for (let i = 0; i < n; i++) pine(x + (r() - 0.5) * spread, (minH + r() * (maxH - minH)) * S, c);
+          x += spread * (1 + r() * 2.2);
+        }
+      };
+      layer(4, 0.8, 1.5, '#1a3324', 30);
+      layer(3, 1.2, 2.1, '#17301d', 40);
+      // the forest floor: one dark band so the trees stand on something
+      g.fillStyle = '#132a19';
+      g.fillRect(0, H - 0.3 * S, W, 0.3 * S);
+      layer(2, 1.7, 2.5, '#11261a', 70);
+    }),
+  );
+}
+export const FOREST_TILE: [number, number] = [40, 5];
+/** Where the painted trees stop: stars go above this on the walls. */
+export const TREELINE = 3.7;
 
 /** Grass at night with pine needles, for the ground. One tile = 3 m. */
 export function groundTex(): THREE.CanvasTexture {
