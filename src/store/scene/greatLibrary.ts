@@ -40,6 +40,12 @@ const GAL = 4.8; // the gallery floor's middle
 const GE = 4.7; // the side galleries' inner edge (the balustrade), from the middle: 2.1 m of gallery to the wall
 const GB = 2.1; // the back gallery's depth, from the back wall
 const GTOP = 4.9; // the gallery floor you stand on
+/** The gallery handrail's top above GAL (1.0 m over the floor you stand on). */
+const RAIL_TOP = 1.1;
+/** The stair's own handrail top above GAL where it meets its posts (measured off the model, at its scale). */
+const STAIR_RAIL = 1.38;
+/** How far before a stair the gallery rail starts rising to meet the stair's (Sam chose this over raising it all round). */
+const RISE = 1.1;
 const EYE = 1.6;
 const FRONT_Z = 0.6; // the front wall (the anteroom side is at 0.75)
 /** The anteroom, from the library's front wall to the Rotunda's wall (outer face). */
@@ -778,12 +784,40 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     // the balustrade opens where each top tread meets the gallery, and runs straight into the stair's own
     // posts: its pole behind, its top newel (with the finial) in front; no posts of our own there (Sam)
     const gaps = STAIRS.filter((st) => st.s > 0).map((st) => [st.z - 0.08, st.z + 1.17] as [number, number]);
-    const balusters: Array<[number, number]> = [];
+    const balusters: Array<[number, number, number]> = [];
     const joists: Array<[number, number, number, number]> = []; // x, z, length across x, length along z
     /** The handrail: polished oak on a gilt bead (along z, or along x across the back). */
     const rail = (x: number, z: number, len: number, alongX: boolean) => {
-      box(hall, alongX ? len : 0.16, 0.08, alongX ? 0.16 : len, woodM, x, GAL + 1.06, z);
-      box(hall, alongX ? len : 0.06, 0.03, alongX ? 0.06 : len, gold, x, GAL + 1.005, z);
+      box(hall, alongX ? len : 0.16, 0.08, alongX ? 0.16 : len, woodM, x, GAL + RAIL_TOP - 0.04, z);
+      box(hall, alongX ? len : 0.06, 0.03, alongX ? 0.06 : len, gold, x, GAL + RAIL_TOP - 0.095, z);
+    };
+    /** The rail's top above GAL at z, on a run that meets a stair at its high end, its low end, or both. */
+    const railTop = (z: number, hi: number | null, lo: number | null) => {
+      const near = Math.min(hi === null ? 9 : hi - z, lo === null ? 9 : z - lo);
+      const u = Math.max(0, 1 - near / RISE);
+      return RAIL_TOP + (STAIR_RAIL - RAIL_TOP) * u * u * (3 - 2 * u);
+    };
+    /** A side run from z0 down to z1, following railTop (short pieces where it rises). */
+    const railRun = (x: number, z0: number, z1: number, hi: number | null, lo: number | null) => {
+      const cuts = [z0];
+      for (let z = z0 - 0.15; z > z1 + 0.01; z -= 0.15) cuts.push(z);
+      cuts.push(z1);
+      let run = 0;
+      for (let i = 0; i < cuts.length - 1; i++) {
+        const a = cuts[i], b = cuts[i + 1];
+        if (railTop(a, hi, lo) === RAIL_TOP && railTop(b, hi, lo) === RAIL_TOP && i < cuts.length - 2) {
+          run += a - b;
+          continue;
+        }
+        if (run > 0) {
+          rail(x, a + run / 2, run, false);
+          run = 0;
+        }
+        const ya = railTop(a, hi, lo), yb = railTop(b, hi, lo);
+        const len = Math.hypot(a - b, ya - yb) + 0.01;
+        const tilt = -Math.atan2(ya - yb, a - b);
+        [box(hall, 0.16, 0.08, len, woodM, x, GAL + (ya + yb) / 2 - 0.04, (a + b) / 2), box(hall, 0.06, 0.03, len, gold, x, GAL + (ya + yb) / 2 - 0.095, (a + b) / 2)].forEach((m) => (m.rotation.x = tilt));
+      }
     };
     /** A base and two gilt rings for a gallery column. */
     const colTrim = (x: number, z: number) => {
@@ -813,11 +847,27 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       });
       edge(ze, END + GB);
       let z0 = 0.3;
+      let hi: number | null = null;
+      const runs: Array<[number, number, number | null, number | null]> = [];
       for (const [a, b] of gaps.concat([[END + GB - 9, END + GB]]).sort((p2, q) => q[1] - p2[1])) {
-        if (z0 > b) rail(s * (GE + 0.02), (z0 + b) / 2, z0 - b, false);
+        const lo = b === END + GB ? null : b;
+        if (z0 > b) {
+          railRun(s * (GE + 0.02), z0, b, hi, lo);
+          runs.push([z0, b, hi, lo]);
+        }
         z0 = a;
+        hi = a;
       }
-      for (let z = -0.3; z > END + GB + 0.1; z -= 0.42) if (!gaps.some(([a, b]) => z > a && z < b)) balusters.push([s * (GE + 0.02), z]);
+      // balusters evenly along each run, the end ones a hand's width clear of the stair's posts (they stood in its pole)
+      for (const [a, b, h2, l2] of runs) {
+        const za = h2 === null ? -0.3 : a - 0.26;
+        const zb = l2 === null ? b + 0.1 : b + 0.26;
+        const n = Math.max(1, Math.round((za - zb) / 0.42));
+        for (let i = 0; i <= n; i++) {
+          const z = za - ((za - zb) * i) / n;
+          balusters.push([s * (GE + 0.02), z, railTop(z, h2, l2)]);
+        }
+      }
       // joists under the gallery, every 0.8 m (not where a stair comes up)
       for (let z = 0.1; z > END + 0.5; z -= 0.8) if (!STAIRS.some((st) => Math.abs(st.z - z) < 1.5)) joists.push([s * (GE + (6.8 - GE) / 2), z, 6.8 - GE - 0.1, 0.12]);
       for (const [a, b2] of [
@@ -839,7 +889,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     box(hall, GE * 2, 0.3, 0.14, woodM, 0, GAL - 0.05, END + GB);
     box(hall, GE * 2, 0.04, 0.18, gold, 0, GAL - 0.21, END + GB);
     rail(0, END + GB, GE * 2, true);
-    for (let x = -(GE - 0.2); x < GE - 0.1; x += 0.42) balusters.push([x, END + GB]);
+    for (let x = -(GE - 0.2); x < GE - 0.1; x += 0.42) balusters.push([x, END + GB, RAIL_TOP]);
     for (let x = -(GE - 0.5); x < GE; x += 0.8) joists.push([x, END + 0.3 + (GB - 0.3) / 2, 0.12, GB - 0.4]);
     [-1, 1].forEach((s) => {
       const c = new THREE.Mesh(colGeo, woodM);
@@ -851,7 +901,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     {
       // turned balusters, all in one draw
       const im = new THREE.InstancedMesh(balGeo, woodM, balusters.length);
-      balusters.forEach(([x, z], i) => im.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, GAL + 0.1, z)));
+      balusters.forEach(([x, z, top], i) => im.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, GAL + 0.1, z).multiply(new THREE.Matrix4().makeScale(1, (top - 0.2) / 0.9, 1))));
       hall.add(im);
       const jm = new THREE.InstancedMesh(BOX, darkM, joists.length);
       joists.forEach(([x, z, w, d], i) => jm.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, GAL - 0.19, z).multiply(new THREE.Matrix4().makeScale(w, 0.16, d))));
