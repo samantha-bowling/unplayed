@@ -12,7 +12,6 @@ import {
   drawTv,
   grassclothTex,
   type LinerNotes,
-  MOOD_BAND_Y,
   MOOD_PIT,
   MOOD_PIT_FLOOR,
   MOOD_RAISE_H,
@@ -404,12 +403,13 @@ export function buildMoodRoom(kit: RoomKit) {
     add(new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(C.avocado, { side: THREE.DoubleSide }), PCX + 0.48, TOP + 0.16, PCZ - 0.18);
   }
 
-  // ---- the walls: the supergraphic's three bands along both sides, rolling slowly along them as a wave (Sam: on
-  // the panelling only, none on the far wall, and with some movement); the panelling runs down to the floor
-  // (backlog.ts) with a walnut baseboard along its foot; grasscloth behind the sunburst mirror; walnut beams across
-  // the ceiling
-  const WAVE_P = 4;
-  const waveTex = supergraphicWaveTex(WAVE_P);
+  // ---- the walls: the supergraphic, one big wave of its three bands rolling slowly along the lava-lamp wall (Sam:
+  // on the panelling only, none on the far wall; then one side only, really dramatic); the panelling runs down to
+  // the floor (backlog.ts) with a walnut baseboard along its foot; grasscloth behind the sunburst mirror; walnut
+  // beams across the ceiling
+  const WAVE_P = 9;
+  const WAVE_TALL = 3.0;
+  const waveTex = supergraphicWaveTex(WAVE_P, 0.62, 0.4, WAVE_TALL);
   const waveM = L(0xffffff, { map: waveTex, transparent: true, alphaTest: 0.5 });
   [-1, 1].forEach((sd) => {
     const za = SHOP_Z + 0.15;
@@ -422,8 +422,10 @@ export function buildMoodRoom(kit: RoomKit) {
     const ry = Math.atan2(nx, nz);
     const mx = (p0[0] + p1[0]) / 2 + nx * 0.03;
     const mz = (p0[1] + p1[1]) / 2 + nz * 0.03;
-    waveTex.repeat.set(len / WAVE_P, 1);
-    add(planeGeo(len, 2), waveM, mx, MOOD_BAND_Y + 0.45, mz, ry);
+    if (sd < 0) {
+      waveTex.repeat.set(len / WAVE_P, 1);
+      add(planeGeo(len, WAVE_TALL), waveM, mx, 3.4, mz, ry);
+    }
     // the baseboard: along the floor to the raised back (round the side door's opening), then along its step
     const GA = (16.1 - 0.92) * Math.cos(Math.PI / 8);
     const GB = (16.1 + 0.92) * Math.cos(Math.PI / 8);
@@ -1393,7 +1395,7 @@ export function buildMoodRoom(kit: RoomKit) {
       clock = t;
       const lit = kit.lampLevel();
       // the supergraphic's wave rolls slowly along the walls (faster through a run)
-      waveTex.offset.x -= (d * (runT > 0.8 ? 0.45 : 0.06)) / WAVE_P;
+      waveTex.offset.x -= (d * (runT > 0.8 ? 0.6 : 0.09)) / WAVE_P;
       washes.forEach((w, i) => ((w.material as THREE.MeshBasicMaterial).opacity = washBase[i] * (1 - 0.7 * lit)));
       const r = runT;
       if (r >= 0) {

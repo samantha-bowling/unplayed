@@ -53,20 +53,20 @@ export function shagTex(base: string, hi: string, lo: string): THREE.CanvasTextu
 }
 
 /**
- * The supergraphic's three bands as a wave (Sam: give the stripes some movement): orange, mustard, avocado, each
- * 0.3 m thick, swinging up and down `amp` m over one period. One tile is one period (`period` m) and 2 m tall,
- * transparent round the bands; scroll its offset and the wave rolls along the wall.
+ * The supergraphic's three bands as a wave (Sam: give the stripes some movement, one really dramatic wave):
+ * orange, mustard, avocado, each `thick` m, swinging up and down `amp` m over one period. One tile is one period
+ * (`period` m) and `tall` m, transparent round the bands; scroll its offset and the wave rolls along the wall.
  */
-export function supergraphicWaveTex(period = 4, amp = 0.22): THREE.CanvasTexture {
-  const PX = 48;
-  const t = canvasTexture(Math.round(period * PX), 2 * PX, (g, w, h) => {
+export function supergraphicWaveTex(period = 4, amp = 0.22, thick = 0.3, tall = 2): THREE.CanvasTexture {
+  const PX = 40;
+  const t = canvasTexture(Math.round(period * PX), Math.round(tall * PX), (g, w, h) => {
     g.clearRect(0, 0, w, h);
     for (let x = 0; x < w; x++) {
       const ofs = amp * Math.sin((x / w) * Math.PI * 2);
       BANDS.forEach((c, i) => {
-        const mid = 1 + ofs + (1 - i) * 0.3;
+        const mid = tall / 2 + ofs + (1 - i) * thick;
         g.fillStyle = c;
-        g.fillRect(x, Math.round(h - (mid + 0.15) * PX), 1, Math.round(0.3 * PX));
+        g.fillRect(x, Math.round(h - (mid + thick / 2) * PX), 1, Math.round(thick * PX));
       });
     }
   });
