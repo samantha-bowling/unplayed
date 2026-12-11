@@ -2478,8 +2478,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       if (!sheet) return L(M.wall);
       const tile = stampSheet ? STAMP_TILE : stripes ? PARTY_STRIPE_TILE : walnut ? WALNUT_TILE : sky ? SKY_TILE : FOREST_TILE;
       const t = sheetFor(sheet, w, h, tile);
-      // (the sky is painted for the whole wall, floor to ceiling; the rest from the wainscot up)
-      t.offset.set(along !== undefined ? along / tile[0] : forest ? forestAt : 0, (sky ? y0 : y0 - WAINSCOT) / tile[1]);
+      // (the sky and the 70s room's panelling run the whole wall, floor to ceiling; the rest from the wainscot up)
+      t.offset.set(along !== undefined ? along / tile[0] : forest ? forestAt : 0, (sky || walnut ? y0 : y0 - WAINSCOT) / tile[1]);
       if (forest && along === undefined) forestAt = (forestAt + 0.37) % 1;
       return sky || forest ? new THREE.MeshBasicMaterial({ map: t }) : L(0xffffff, { map: t });
     };
@@ -2585,7 +2585,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     add(backCeilGeo, ceilM, 0, WEDGE_H, 0);
     const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
     add(planeGeo(outW, WEDGE_H - WAINSCOT), sky || forest ? wallPaint(outW, WEDGE_H - WAINSCOT) : L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, APOTHEM_OUT, Math.PI);
-    add(planeGeo(outW, WAINSCOT), wainsOf(M.wains), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
+    add(planeGeo(outW, WAINSCOT), walnut ? wallPaint(outW, WAINSCOT, 0) : wainsOf(M.wains), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
 
     // ---- side walls: Stacks colours up to the partition, the room's beyond; a framed side door on the ring
     const rMid = ZM / Math.cos(Math.PI / 8);
@@ -2601,7 +2601,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const len = rB - rA;
         const [wx, wz] = at((rA + rB) / 2);
         if (wainsHex === null) add(planeGeo(len, WEDGE_H), L(wallHex), wx, WEDGE_H / 2, wz, ry);
-        else {
+        else if (walnut && wallHex === M.wall) {
+          // the 70s room's panelling runs right down to the floor (Sam): no wainscot under it
+          add(planeGeo(len, WEDGE_H), wallPaint(len, WEDGE_H, 0, alongOf(rA, rB)), wx, WEDGE_H / 2, wz, ry);
+        } else {
           add(planeGeo(len, WEDGE_H - WAINSCOT), wallHex === M.wall ? wallPaint(len, WEDGE_H - WAINSCOT, WAINSCOT, alongOf(rA, rB)) : L(wallHex), wx, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, wz, ry);
           add(planeGeo(len, WAINSCOT), wainsOf(wainsHex), wx, WAINSCOT / 2, wz, ry);
         }
@@ -3183,7 +3186,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           });
           // a brass knob to pull it by
           add(new THREE.SphereGeometry(0.07, 8, 6), L(0xd9a85a), Math.sin(SA) * (SR + 0.06) - hingeAt.x, (SY0 + SY1) / 2, FZ + Math.cos(SA) * (SR + 0.06) - hingeAt.z, 0, pivot);
-          swing(pivot, 1.3);
+          swing(pivot, 0.8);
           // you shrink coming up to it, from out past the front of the bowl
           secret.reach = FZ + 0.4 * S + 1.0;
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];

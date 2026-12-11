@@ -7,7 +7,6 @@ import { sfx } from '../../engine/sfx';
 import { moodLabel, pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import type { DriveFrame } from '../greatLibrary';
 import {
-  BANDS,
   drawClockFace,
   drawLinerNotes,
   drawTv,
@@ -22,6 +21,7 @@ import {
   SEVENTIES_HEX as C,
   shagTex,
   sunburstMirrorTex,
+  supergraphicWaveTex,
   tuftTex,
 } from '../moodArt';
 import { createLavaMotion, createLavaWax } from '../lavaWax';
@@ -404,8 +404,13 @@ export function buildMoodRoom(kit: RoomKit) {
     add(new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(C.avocado, { side: THREE.DoubleSide }), PCX + 0.48, TOP + 0.16, PCZ - 0.18);
   }
 
-  // ---- the walls: the supergraphic's three bands along both sides (on the panelling only: Sam, none on the far
-  // wall); grasscloth behind the sunburst mirror; walnut beams across the ceiling
+  // ---- the walls: the supergraphic's three bands along both sides, rolling slowly along them as a wave (Sam: on
+  // the panelling only, none on the far wall, and with some movement); the panelling runs down to the floor
+  // (backlog.ts) with a walnut baseboard along its foot; grasscloth behind the sunburst mirror; walnut beams across
+  // the ceiling
+  const WAVE_P = 4;
+  const waveTex = supergraphicWaveTex(WAVE_P);
+  const waveM = L(0xffffff, { map: waveTex, transparent: true, alphaTest: 0.5 });
   [-1, 1].forEach((sd) => {
     const za = SHOP_Z + 0.15;
     const zb = APOTHEM_OUT - 0.05;
@@ -417,7 +422,23 @@ export function buildMoodRoom(kit: RoomKit) {
     const ry = Math.atan2(nx, nz);
     const mx = (p0[0] + p1[0]) / 2 + nx * 0.03;
     const mz = (p0[1] + p1[1]) / 2 + nz * 0.03;
-    BANDS.forEach((c, i) => add(planeGeo(len, 0.3), L(new THREE.Color(c).getHex()), mx, MOOD_BAND_Y + 0.75 - i * 0.3, mz, ry));
+    waveTex.repeat.set(len / WAVE_P, 1);
+    add(planeGeo(len, 2), waveM, mx, MOOD_BAND_Y + 0.45, mz, ry);
+    // the baseboard: along the floor to the raised back (round the side door's opening), then along its step
+    const GA = (16.1 - 0.92) * Math.cos(Math.PI / 8);
+    const GB = (16.1 + 0.92) * Math.cos(Math.PI / 8);
+    (
+      [
+        [za, GA, 0],
+        [GB, RZ, 0],
+        [RZ, zb, RH],
+      ] as Array<[number, number, number]>
+    ).forEach(([z0, z1, y]) => {
+      const q0 = [sd * halfAt(z0), z0];
+      const q1 = [sd * halfAt(z1), z1];
+      const l = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]);
+      box(l, 0.13, 0.025, darkWood, (q0[0] + q1[0]) / 2 + nx * 0.015, y + 0.065, (q0[1] + q1[1]) / 2 + nz * 0.015, ry);
+    });
   });
   {
     const outW = 2 * halfAt(APOTHEM_OUT);
@@ -1371,6 +1392,8 @@ export function buildMoodRoom(kit: RoomKit) {
       const d = Math.min(dt, 0.1);
       clock = t;
       const lit = kit.lampLevel();
+      // the supergraphic's wave rolls slowly along the walls (faster through a run)
+      waveTex.offset.x -= (d * (runT > 0.8 ? 0.45 : 0.06)) / WAVE_P;
       washes.forEach((w, i) => ((w.material as THREE.MeshBasicMaterial).opacity = washBase[i] * (1 - 0.7 * lit)));
       const r = runT;
       if (r >= 0) {

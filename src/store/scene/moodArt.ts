@@ -53,6 +53,28 @@ export function shagTex(base: string, hi: string, lo: string): THREE.CanvasTextu
 }
 
 /**
+ * The supergraphic's three bands as a wave (Sam: give the stripes some movement): orange, mustard, avocado, each
+ * 0.3 m thick, swinging up and down `amp` m over one period. One tile is one period (`period` m) and 2 m tall,
+ * transparent round the bands; scroll its offset and the wave rolls along the wall.
+ */
+export function supergraphicWaveTex(period = 4, amp = 0.22): THREE.CanvasTexture {
+  const PX = 48;
+  const t = canvasTexture(Math.round(period * PX), 2 * PX, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    for (let x = 0; x < w; x++) {
+      const ofs = amp * Math.sin((x / w) * Math.PI * 2);
+      BANDS.forEach((c, i) => {
+        const mid = 1 + ofs + (1 - i) * 0.3;
+        g.fillStyle = c;
+        g.fillRect(x, Math.round(h - (mid + 0.15) * PX), 1, Math.round(0.3 * PX));
+      });
+    }
+  });
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+
+/**
  * Diamond tufting for upholstery: one tile is one diamond across and one tall, a button at each corner and one in
  * the middle, the fabric puffed up between them and pulled into creases along the diagonals. Velvet: a soft sheen
  * on each puff, darker in the folds.
