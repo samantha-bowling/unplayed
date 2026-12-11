@@ -5099,7 +5099,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         }
         for (const lp of lamps) {
           const fl = lp.flicker ? 1 - lp.flicker * (0.5 + 0.5 * Math.sin(t * 9.1 + lp.ph) * Math.sin(t * 3.7 + lp.ph * 1.3)) : 1;
-          lp.l.intensity = lp.base * k * fl;
+          lp.l.intensity = lp.base * k * fl * ((lp.l.userData.mult as number | undefined) ?? 1);
         }
       }
       for (const rt of roomTicks) if (rt.room.visible) rt.tick(dt, t);

@@ -24,6 +24,7 @@ import {
   sunburstMirrorTex,
   tuftTex,
 } from '../moodArt';
+import { createLavaMotion, createLavaWax } from '../lavaWax';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -730,7 +731,9 @@ export function buildMoodRoom(kit: RoomKit) {
   dress('discoball', ball, [0.9, 0.9, 0.9], [0, -0.45, 0], 0, [ballMesh], { uniform: true, tint: 0xffffff });
   propEnd();
 
-  // ---- giant lava lamps down the other wall: tap one and its wax lets go and its colour shifts
+  // ---- giant lava lamps down the other wall (Sam: real slow-moving lava, after the one on her site, and wax that
+  // merges): a pool of wax in the bottom, blobs coming off it and sinking back, joining up and pulling apart. Tap
+  // one to switch it off (the wax cools and sinks into the pool, its glow goes) and on again (it warms back up).
   const LAVA: Array<[number, number]> = [
     ['#c4561a', '#ffd27a'],
     ['#8a8f2c', '#f0e68a'],
@@ -738,7 +741,16 @@ export function buildMoodRoom(kit: RoomKit) {
     ['#4a3a8a', '#9ad0ff'],
     ['#e0a526', '#fff3b0'],
   ].map(([w, gl]) => [new THREE.Color(w).getHex(), new THREE.Color(gl).getHex()]);
-  type Lamp = { glass: THREE.MeshBasicMaterial; wax: THREE.MeshBasicMaterial; blobs: Array<{ m: THREE.Mesh; ph: number; sp: number }>; c: number; boost: number; y0: number; h: number; pool: THREE.Mesh };
+  type Lamp = {
+    glass: THREE.MeshBasicMaterial;
+    glassHex: number;
+    wax: ReturnType<typeof createLavaWax>['uniforms'];
+    motion: ReturnType<typeof createLavaMotion>;
+    on: boolean;
+    pool: THREE.Mesh;
+    poolBase: number;
+    light: THREE.PointLight | null;
+  };
   const lamps: Lamp[] = [];
   {
     const spots: Array<[number, number]> = [
@@ -755,32 +767,29 @@ export function buildMoodRoom(kit: RoomKit) {
       const R = 0.17 + H * 0.06;
       add(new THREE.CylinderGeometry(R * 0.7, R * 1.25, H * 0.24, 14), chrome, 0, H * 0.12, 0, 0, g);
       // the glass shows the wax through it
-      const glassM = new THREE.MeshBasicMaterial({ color: LAVA[k][1], fog: false, transparent: true, opacity: 0.62, depthWrite: false });
+      const glassM = new THREE.MeshBasicMaterial({ color: LAVA[k][1], fog: false, transparent: true, opacity: 0.34, depthWrite: false });
       const prof = [new THREE.Vector2(R * 0.72, 0), new THREE.Vector2(R * 1.05, H * 0.2), new THREE.Vector2(R * 1.02, H * 0.36), new THREE.Vector2(R * 0.55, H * 0.56), new THREE.Vector2(R * 0.45, H * 0.6)];
-      add(new THREE.LatheGeometry(prof, 16), glassM, 0, H * 0.24, 0, 0, g);
+      // the wax first (drawn in the glass's shape, inside it), then the glass over it
+      const wax = createLavaWax(prof, LAVA[k][0], LAVA[k][1]);
+      wax.mesh.position.set(0, H * 0.24, 0);
+      g.add(wax.mesh);
+      const glass = add(new THREE.LatheGeometry(prof, 16), glassM, 0, H * 0.24, 0, 0, g);
+      glass.renderOrder = 2;
       add(new THREE.CylinderGeometry(R * 0.3, R * 0.48, H * 0.16, 14), chrome, 0, H * 0.92, 0, 0, g);
-      const waxM = new THREE.MeshBasicMaterial({ color: LAVA[k][0], fog: false });
       // every other one lights the floor and the wall round it in its colour, a slow wobble
-      if (k % 2 === 0) lamp(LAVA[k][1], 1.6, 3.2, 0, H * 0.5, 0.25, g, 0.15);
-      const blobs = Array.from({ length: 4 }, (_, b) => {
-        const m = add(new THREE.SphereGeometry(R * (0.35 + 0.12 * (b % 2)), 10, 8), waxM, (b % 2 ? 1 : -1) * R * 0.18, H * 0.3, 0, 0, g);
-        return { m, ph: rnd() * 6.3, sp: 0.18 + rnd() * 0.12 };
-      });
+      const light = k % 2 === 0 ? lamp(LAVA[k][1], 1.6, 3.2, 0, H * 0.5, 0.25, g, 0.15) : null;
       const pl = pool(x + 0.6, z, 1.4, LAVA[k][1], 0.4);
-      lamps.push({ glass: glassM, wax: waxM, blobs, c: k, boost: 0, y0: H * 0.3, h: H * 0.46, pool: pl });
+      lamps.push({ glass: glassM, glassHex: LAVA[k][1], wax: wax.uniforms, motion: createLavaMotion(prof, rnd), on: true, pool: pl, poolBase: (pl.material as THREE.MeshBasicMaterial).opacity, light });
       block(x, z, R + 0.08, R + 0.08);
+      const hit = { kind: 'note' as const, label: 'Switch the lava lamp off', lines: [] as string[] };
       heroToys.push({
         obj: g,
-        hit: { kind: 'note', label: 'A lava lamp', lines: [] },
+        hit,
         act: () => {
           const l = lamps[k];
-          l.c++;
-          l.boost = 1;
-          const [w, gl] = LAVA[l.c % LAVA.length];
-          l.wax.color.setHex(w);
-          l.glass.color.setHex(gl);
-          (l.pool.material as THREE.MeshBasicMaterial).color.setHex(gl);
-          sfx.pour();
+          l.on = !l.on;
+          hit.label = l.on ? 'Switch the lava lamp off' : 'Switch the lava lamp on';
+          sfx.tick();
         },
       });
       propEnd();
@@ -1434,16 +1443,13 @@ export function buildMoodRoom(kit: RoomKit) {
       // the coffee table's lids
       lidOpen += (lidWant - lidOpen) * Math.min(1, d * 3);
       lids.forEach((l, i) => (l.position.x = PCX + (i ? 1 : -1) * lidOpen * 0.32));
-      // the lava lamps: the wax rises and falls; faster after a tap and all through a run
+      // the lava lamps: the wax climbs and sinks, merging and parting; a run switches them all on and hurries them
+      const hurry = run && runT > 0.8;
       lamps.forEach((l) => {
-        l.boost = Math.max(0, l.boost - d * 0.25);
-        const sp = 1 + l.boost * 3 + (run && runT > 0.8 ? 3 : 0);
-        l.blobs.forEach((b, i) => {
-          b.ph += d * b.sp * sp;
-          const u = Math.sin(b.ph) * 0.5 + 0.5;
-          b.m.position.y = l.y0 + u * l.h * (0.6 + 0.4 * (i % 2));
-          b.m.scale.set(1 + Math.sin(b.ph * 2.3) * 0.15, 1 + Math.cos(b.ph * 1.7) * 0.2, 1);
-        });
+        const heat = l.motion.tick(d, t, l.on || hurry, hurry ? 4 : 1, l.wax);
+        l.glass.color.setHex(l.glassHex).multiplyScalar(0.35 + 0.65 * heat);
+        (l.pool.material as THREE.MeshBasicMaterial).opacity = l.poolBase * heat * (1 - 0.3 * lit);
+        if (l.light) l.light.userData.mult = heat;
       });
       // the TV's static moves; the clock
       if (tvCh % 4 === 1 && Math.floor(t * 12) !== Math.floor((t - d) * 12)) drawTvNow(t);
