@@ -52,6 +52,72 @@ export function shagTex(base: string, hi: string, lo: string): THREE.CanvasTextu
   );
 }
 
+/**
+ * Diamond tufting for upholstery: one tile is one diamond across and one tall, a button at each corner and one in
+ * the middle, the fabric puffed up between them and pulled into creases along the diagonals. Velvet: a soft sheen
+ * on each puff, darker in the folds.
+ */
+export function tuftTex(base: string, hi: string, lo: string): THREE.CanvasTexture {
+  const t = canvasTexture(64, 64, (g, w, h) => {
+    g.fillStyle = lo;
+    g.fillRect(0, 0, w, h);
+    // the puffs: one centred on each edge's midpoint (they wrap), lit from above
+    (
+      [
+        [0.5, 0],
+        [0, 0.5],
+        [1, 0.5],
+        [0.5, 1],
+      ] as Array<[number, number]>
+    ).forEach(([u, v]) => {
+      const gr = g.createRadialGradient(u * w, v * h - h * 0.06, 0, u * w, v * h, w * 0.42);
+      gr.addColorStop(0, hi);
+      gr.addColorStop(0.45, base);
+      gr.addColorStop(1, lo);
+      g.fillStyle = gr;
+      g.beginPath();
+      g.moveTo(u * w, v * h - h * 0.5);
+      g.lineTo(u * w + w * 0.5, v * h);
+      g.lineTo(u * w, v * h + h * 0.5);
+      g.lineTo(u * w - w * 0.5, v * h);
+      g.closePath();
+      g.fill();
+    });
+    // the creases along the diagonals
+    g.strokeStyle = 'rgba(40,16,6,0.55)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(w, h);
+    g.moveTo(w, 0);
+    g.lineTo(0, h);
+    g.stroke();
+    // the buttons, sunk in, a glint on each
+    (
+      [
+        [0, 0],
+        [w, 0],
+        [0, h],
+        [w, h],
+        [w / 2, h / 2],
+      ] as Array<[number, number]>
+    ).forEach(([x, y]) => {
+      g.fillStyle = 'rgba(30,12,4,0.65)';
+      g.beginPath();
+      g.arc(x, y, 5, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = lo;
+      g.beginPath();
+      g.arc(x, y, 3, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = hi;
+      g.fillRect(x - 1, y - 2, 1, 1);
+    });
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
 /** A starburst sunburst (mirror frame, chandelier, clock): rays round a disc, on transparent. */
 export function sunburstMirrorTex(ray: string, glass: string): THREE.CanvasTexture {
   const t = canvasTexture(256, 256, (g, w, h) => {

@@ -2152,7 +2152,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   let playerX = 0;
   let playerZ = 0;
   /** Per-room animation (the centrepiece machines), run only while the room is in view. */
+  const LAMP_DARK = new THREE.Color(0x140c08);
   const roomTicks: Array<{ room: THREE.Object3D; tick: (dt: number, t: number) => void }> = [];
+  /**
+   * Lamp-lit rooms (Sam, the 70s room: lit only by its own lamps). In one, the house lights go down (the ambient,
+   * the Rotunda's lamps, the room's ceiling pool, the fog) and its lamps come up; walk out and it reverses. A lamp is
+   * a real light at its fitting, its strength `base` times how far the room has come up (and a flicker, for a fire
+   * or a screen). They're always in the scene (at nothing when you're elsewhere), so nothing recompiles.
+   */
+  const lampRooms = new Set<number>();
+  const lamps: Array<{ ri: number; l: THREE.PointLight; base: number; flicker: number; ph: number }> = [];
+  let lampK = 0;
+  let lampTarget = 0;
   const beats: Array<BobBeat | undefined> = [];
   /** A room's own ground (the party room's sunken ball pit, its slide): steps and rides it takes over. */
   const walkers: Array<RoomWalk | undefined> = [];
@@ -2335,7 +2346,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
    * One doorway's secret door, open or shut for both its faces. A doorway that folds across the Rotunda has its two
    * faces in two places (a seam in each room); any other has one seam both faces share.
    */
-  type SecretDoor = { a: number; b: number; seams: number[]; pts: Array<[number, number]>; t: number; target: number; until: number; swing: Array<(k: number) => void> };
+  type SecretDoor = {
+    a: number;
+    b: number;
+    seams: number[];
+    pts: Array<[number, number]>;
+    t: number;
+    target: number;
+    until: number;
+    swing: Array<(k: number) => void>;
+    /** How near its hole you shrink (2.2 m; more for a door that stands well out from the wall). */
+    reach?: number;
+  };
   const secretDoors: SecretDoor[] = [];
   /** You're this small near an open one. */
   const SMALL = 0.2;
@@ -2456,8 +2478,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       if (!sheet) return L(M.wall);
       const tile = stampSheet ? STAMP_TILE : stripes ? PARTY_STRIPE_TILE : walnut ? WALNUT_TILE : sky ? SKY_TILE : FOREST_TILE;
       const t = sheetFor(sheet, w, h, tile);
-      // (the sky is painted for the whole wall, floor to ceiling; the rest from the wainscot up)
-      t.offset.set(along !== undefined ? along / tile[0] : forest ? forestAt : 0, (sky ? y0 : y0 - WAINSCOT) / tile[1]);
+      // (the sky and the 70s room's panelling run the whole wall, floor to ceiling; the rest from the wainscot up)
+      t.offset.set(along !== undefined ? along / tile[0] : forest ? forestAt : 0, (sky || walnut ? y0 : y0 - WAINSCOT) / tile[1]);
       if (forest && along === undefined) forestAt = (forestAt + 0.37) % 1;
       return sky || forest ? new THREE.MeshBasicMaterial({ map: t }) : L(0xffffff, { map: t });
     };
@@ -2563,7 +2585,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     add(backCeilGeo, ceilM, 0, WEDGE_H, 0);
     const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
     add(planeGeo(outW, WEDGE_H - WAINSCOT), sky || forest ? wallPaint(outW, WEDGE_H - WAINSCOT) : L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, APOTHEM_OUT, Math.PI);
-    add(planeGeo(outW, WAINSCOT), wainsOf(M.wains), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
+    add(planeGeo(outW, WAINSCOT), walnut ? wallPaint(outW, WAINSCOT, 0) : wainsOf(M.wains), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
 
     // ---- side walls: Stacks colours up to the partition, the room's beyond; a framed side door on the ring
     const rMid = ZM / Math.cos(Math.PI / 8);
@@ -2579,7 +2601,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const len = rB - rA;
         const [wx, wz] = at((rA + rB) / 2);
         if (wainsHex === null) add(planeGeo(len, WEDGE_H), L(wallHex), wx, WEDGE_H / 2, wz, ry);
-        else {
+        else if (walnut && wallHex === M.wall) {
+          // the 70s room's panelling runs right down to the floor (Sam): no wainscot under it
+          add(planeGeo(len, WEDGE_H), wallPaint(len, WEDGE_H, 0, alongOf(rA, rB)), wx, WEDGE_H / 2, wz, ry);
+        } else {
           add(planeGeo(len, WEDGE_H - WAINSCOT), wallHex === M.wall ? wallPaint(len, WEDGE_H - WAINSCOT, WAINSCOT, alongOf(rA, rB)) : L(wallHex), wx, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, wz, ry);
           add(planeGeo(len, WAINSCOT), wainsOf(wainsHex), wx, WAINSCOT / 2, wz, ry);
         }
@@ -3089,8 +3114,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           block(cx, cz, kind === 'turret' ? 0.67 : 0.47, D / 2, ry, true);
           heroToys.push({ obj: face, hit: { kind: 'note', label, lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'mood' && WHY_ROOMS[next].id !== 'free') {
-          // the other way (across the Rotunda): Sam's orange enamel cone fireplace on the lava-lamp wall, static
-          // where the fire should be. Open its fire screen and crawl into the hearth.
+          // the other way (across the Rotunda): Sam's orange enamel cone fireplace on the lava-lamp wall, three
+          // times life size (Sam: 3x), its flue going up through the ceiling and static where the fire should be.
+          // Open its fire screen and you shrink as you come up to it; crawl under its bowl to the hole in the wall.
           const orange = L(0xc4561a);
           const black = L(0x1b1410);
           const hole = new THREE.Path();
@@ -3100,37 +3126,72 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           hole.lineTo(0.22, 0.12);
           hole.lineTo(-0.22, 0.12);
           add(holed(hole), onShape(wallPaint(W, H, 0), W, H, W, u0), 0, 0, 0, 0, face);
-          const FZ = 0.5;
+          // three times the size it was (Sam): 7.2 m tall to the top of its flue, which goes on up through the
+          // ceiling; the bowl 2.8 m across on its legs, half a metre clear of the floor
+          const S = 3;
+          const FZ = 0.48 * S;
           // the code-built fireplace stands in till Sam's (70s-fireplace) loads: a round black plinth, an enamel
-          // firebox open at the front, a short dark crawl to the wall, the hood narrowing up to the flue
+          // firebox open at the front, the hood narrowing up to the flue (all at life size, then scaled up)
+          const standIn = new THREE.Group();
+          standIn.position.set(0, 0, FZ);
+          standIn.scale.setScalar(S);
+          face.add(standIn);
           const fire = [
-            add(new THREE.CylinderGeometry(0.78, 0.8, 0.12, 24), black, 0, 0.06, FZ, 0, face),
-            add(new THREE.CylinderGeometry(0.6, 0.6, 0.72, 24, 1, true, Math.PI * 0.22, Math.PI * 1.56), L(0xc4561a, { side: THREE.DoubleSide }), 0, 0.48, FZ, 0, face),
-            add(new THREE.CylinderGeometry(0.6, 0.6, 0.02, 24), black, 0, 0.13, FZ, 0, face),
-            add(new THREE.BoxGeometry(0.44, 0.5, FZ), L(0x2a1a10, { side: THREE.BackSide }), 0, 0.37, FZ / 2, 0, face),
-            add(new THREE.CylinderGeometry(0.14, 0.62, 1.0, 24), orange, 0, 1.34, FZ, 0, face),
-            add(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 24), black, 0, 0.84, FZ, 0, face),
+            add(new THREE.CylinderGeometry(0.6, 0.6, 0.72, 24, 1, true, Math.PI * 0.22, Math.PI * 1.56), L(0xc4561a, { side: THREE.DoubleSide }), 0, 0.48, 0, 0, standIn),
+            add(new THREE.CylinderGeometry(0.6, 0.6, 0.02, 24), black, 0, 0.13, 0, 0, standIn),
+            add(new THREE.CylinderGeometry(0.14, 0.62, 1.0, 24), orange, 0, 1.34, 0, 0, standIn),
+            add(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 24), black, 0, 0.84, 0, 0, standIn),
+            add(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 12), orange, 0, 2.4, 0, 0, standIn),
           ];
-          // the flue up to the ceiling (over hers too: her flue stops short of it)
-          add(new THREE.CylinderGeometry(0.1, 0.1, WEDGE_H - 2.2, 12), black, 0, 2.2 + (WEDGE_H - 2.2) / 2, FZ, 0, face);
-          // Sam's fireplace, its firebox open to the room; a crawl-way through the back of it to the hole, so the
-          // static shows where the fire should be (the tell, if you look). It's its own inside: no tunnel
-          dress('70s-fireplace', face, [1.0, 2.4, 1.0], [0, 0, FZ], 0, fire, {
-            uniform: true,
-            onModel: (m) => carve(m, [{ test: (p) => p.z < FZ && Math.abs(p.x) < 0.25 && p.y > 0.1 && p.y < 0.66 }]),
-          });
-          // static where the fire should be (the tell, if you look)
+          // Sam's fireplace: its bowl stands on legs, so when you're small you crawl in under it to the hole
+          dress('70s-fireplace', face, [1.0 * S, 2.4 * S, 1.0 * S], [0, 0, FZ], 0, fire, { uniform: true });
+          // static where the fire should be, in the back of the bowl (the tell, if you look), and at the hole
+          add(new THREE.CircleGeometry(0.55, 18), makeStatic(), 0, 1.0, FZ - 0.45, 0, face);
           add(new THREE.CircleGeometry(0.2, 18), makeStatic(), 0, 0.36, 0.02, 0, face);
-          // the fire screen across the opening, on a hinge
+          // the static's cold flicker, the only light the fireplace gives (the room's lamp-lit)
+          {
+            const sl = new THREE.PointLight(0xc8d4ff, 0, 4.5, 1.6);
+            sl.position.set(0, 1.0, FZ + 0.2);
+            face.add(sl);
+            lamps.push({ ri, l: sl, base: 1.6, flicker: 0.6, ph: 3 });
+          }
+          // the fire screen: a curved mesh guard round the front of the bowl, brass top and bottom, hinged at one
+          // end so it swings out
+          // (her bowl's rim is 1.41 m out at 0.6 m up; the hood's open at the front from there to 1.9 m)
+          const SR = 1.36;
+          const SA = 1.0;
+          const SY0 = 0.64;
+          const SY1 = 1.42;
+          const hingeAt = new THREE.Vector3(Math.sin(-SA) * SR, 0, FZ + Math.cos(-SA) * SR);
           const pivot = new THREE.Group();
-          pivot.position.set(-0.34, 0.14, FZ + 0.62);
+          pivot.position.copy(hingeAt);
           face.add(pivot);
-          box(0.68, 0.5, 0.015, new THREE.MeshLambertMaterial({ color: 0x2a2a2a, transparent: true, opacity: 0.7 }), 0.34, 0.25, 0, 0, pivot);
-          box(0.7, 0.03, 0.03, L(0xd9a85a), 0.34, 0.5, 0, 0, pivot);
-          swing(pivot, 1.6);
+          const guard = add(
+            new THREE.CylinderGeometry(SR, SR, SY1 - SY0, 18, 1, true, -SA, SA * 2),
+            new THREE.MeshLambertMaterial({ color: 0x1e1e1e, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false }),
+            -hingeAt.x,
+            (SY0 + SY1) / 2,
+            FZ - hingeAt.z,
+            0,
+            pivot,
+          );
+          guard.renderOrder = 1;
+          [SY0, SY1].forEach((y) => {
+            const pts: THREE.Vector3[] = [];
+            for (let k = 0; k <= 18; k++) {
+              const a = -SA + (k / 18) * SA * 2;
+              pts.push(new THREE.Vector3(Math.sin(a) * SR - hingeAt.x, y, FZ + Math.cos(a) * SR - hingeAt.z));
+            }
+            add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.035, 5, false), L(0xd9a85a), 0, 0, 0, 0, pivot);
+          });
+          // a brass knob to pull it by
+          add(new THREE.SphereGeometry(0.07, 8, 6), L(0xd9a85a), Math.sin(SA) * (SR + 0.06) - hingeAt.x, (SY0 + SY1) / 2, FZ + Math.cos(SA) * (SR + 0.06) - hingeAt.z, 0, pivot);
+          swing(pivot, 0.8);
+          // you shrink coming up to it, from out past the front of the bowl
+          secret.reach = FZ + 0.4 * S + 1.0;
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const [cx, cz] = onFace(0, FZ);
-          block(cx, cz, 0.62, 0.62, ry, true);
+          block(cx, cz, 0.4 * S, 0.4 * S, ry, true);
           heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'The fireplace', lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'mood') {
           // more of the record wall, walnut cubes of LPs right across the doorway (Sam: blend in, no tag); the
@@ -3514,6 +3575,15 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       roman,
       room,
       roomTicks,
+      lampLit: () => lampRooms.add(ri),
+      lamp: (hex: number, base: number, dist: number, x: number, y: number, z: number, parent?: THREE.Object3D, flicker = 0) => {
+        const l = new THREE.PointLight(hex, 0, dist, 1.6);
+        l.position.set(x, y, z);
+        (parent ?? room).add(l);
+        lamps.push({ ri, l, base, flicker, ph: rnd() * 100 });
+        return l;
+      },
+      lampLevel: () => lampK,
       sharedFlagGeo,
       signStyle,
       signTex,
@@ -4355,7 +4425,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
       case 'mood': {
         // the 70s living room is built in rooms/moodRoom.ts; the pedestal rises out of the coffee table in the pit
-        sceneLight(0, 20.4, 0xffc98a, 3.2);
+        // (on the pit's floor, not hanging in the air over it)
+        sceneLight(0, 20.4, 0xffc98a, 3.2).position.y = MOOD_PIT_FLOOR + 0.014;
         ped = B(0, MOOD_PIT[1]);
         pedY = MOOD_PIT_FLOOR + 0.42 - 0.945;
         pedFloor = MOOD_PIT_FLOOR;
@@ -4565,7 +4636,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         });
         heroToys.push(pedToy);
       } else heroToys.push({ obj: standGroup, hit });
-      pool(hx, hz, 1.2, trimCol, 0.6);
+      // the pedestal's glow on the floor round it (on the pit's floor in the 70s room, where it rises from)
+      pool(hx, hz, 1.2, trimCol, 0.6).position.y = pedFloor + 0.012;
     }
 
     // the plain spines, one draw call for the room
@@ -4804,7 +4876,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   };
 
   // Lighting: Ambient + 3 dynamic ceiling pool lights (Lobby / Rotunda / Current Wedge)
-  scene.add(new THREE.AmbientLight(0xfff6e8, 1.25));
+  const ambient = new THREE.AmbientLight(0xfff6e8, 1.25);
+  scene.add(ambient);
+  const seaLamps: THREE.PointLight[] = [];
   const lobbyPool = new THREE.PointLight(0xf6edd8, 7.5, 12);
   lobbyPool.position.set(0, ROOM.h - 0.3, -BACKLOG_LOBBY_D / 2);
   scene.add(lobbyPool);
@@ -4817,6 +4891,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const l = new THREE.PointLight(c, 14, 30, 1);
     l.position.set(Math.sin(a) * 7, ROT_H + 3, CZ + Math.cos(a) * 7);
     scene.add(l);
+    seaLamps.push(l);
   });
   const wedgePool = new THREE.PointLight(0xfff4e0, 14, 26, 1);
   wedgePool.position.set(0, WEDGE_H - 0.3, CZ + APOTHEM_IN + 4);
@@ -4845,6 +4920,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       shown = -98; // walking back out sets the Rotunda's fog again
       return;
     }
+    lampTarget = at >= 0 && lampRooms.has(at) ? 1 : 0;
     if (at === shown) return;
     shown = at;
     toyBox.focus(Math.max(0, at));
@@ -4907,7 +4983,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     bobBeat: (ri: number) => beats[ri] ?? null,
     shrinkFor(x: number, z: number) {
       for (const d of secretDoors) {
-        if (d.t > 0.6 && d.pts.some(([px, pz]) => Math.hypot(x - px, z - pz) < 2.2)) {
+        if (d.t > 0.6 && d.pts.some(([px, pz]) => Math.hypot(x - px, z - pz) < (d.reach ?? 2.2))) {
           // you're at it: it stays open while you are
           d.until = Math.max(d.until, clock + 1.5);
           return SMALL;
@@ -5009,6 +5085,26 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         wedgePool.intensity = 10 * pulse;
       }
       staticMats.forEach((m) => (m.uniforms.t.value = t));
+      // a lamp-lit room: the house lights go down as you come in, its lamps come up
+      if (lampK !== lampTarget || lampK > 0) {
+        lampK = lampTarget > lampK ? Math.min(lampTarget, lampK + dt / 0.9) : Math.max(lampTarget, lampK - dt / 0.6);
+        const k = lampK * lampK * (3 - 2 * lampK);
+        ambient.intensity = 1.25 - 1.16 * k;
+        rotundaPool.intensity = 34 * (1 - 0.95 * k);
+        seaLamps.forEach((l) => (l.intensity = 14 * (1 - 0.95 * k)));
+        // (the room's pool: 10 in a room, 8 out of one; an archive room's flicker has set it this frame already)
+        const wb = shown >= 0 && roomEras[shown] === 'archive' ? wedgePool.intensity : shown >= 0 ? 10 : 8;
+        wedgePool.intensity = wb * (1 - 0.9 * k);
+        const fog = scene.fog as THREE.Fog;
+        if (shown >= 0) {
+          fog.color.setHex(roomLook[shown]?.fog ?? hazeCol).lerp(LAMP_DARK, 0.85 * k);
+          (scene.background as THREE.Color).copy(fog.color);
+        }
+        for (const lp of lamps) {
+          const fl = lp.flicker ? 1 - lp.flicker * (0.5 + 0.5 * Math.sin(t * 9.1 + lp.ph) * Math.sin(t * 3.7 + lp.ph * 1.3)) : 1;
+          lp.l.intensity = lp.base * k * fl * ((lp.l.userData.mult as number | undefined) ?? 1);
+        }
+      }
       for (const rt of roomTicks) if (rt.room.visible) rt.tick(dt, t);
       spinners.forEach((m) => {
         if (m.parent?.parent?.visible ?? m.parent?.visible) m.rotation.y += 0.004;

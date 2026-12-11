@@ -62,6 +62,15 @@ export interface RoomKit {
   roman: (n: number) => string;
   room: THREE.Group<THREE.Object3DEventMap>;
   roomTicks: { room: THREE.Object3D<THREE.Object3DEventMap>; tick: (dt: number, t: number) => void; }[];
+  /** This room is lit only by its own lamps: the house lights go down while you're in it. */
+  lampLit: () => void;
+  /**
+   * A lamp's light, at (x, y, z) in `parent` (the room, or the thing it's part of so it moves with it): up to `base`
+   * while you're in a lamp-lit room, nothing otherwise; `flicker` (0..1) for a fire or a screen.
+   */
+  lamp: (hex: number, base: number, dist: number, x: number, y: number, z: number, parent?: THREE.Object3D, flicker?: number) => THREE.PointLight;
+  /** How far the lamp-lit room has come up (0 out of it, 1 in it): for glows that should brighten with it. */
+  lampLevel: () => number;
   sharedFlagGeo: THREE.ConeGeometry;
   signStyle: [string, string];
   signTex: (lines: string[], bg: string, fg: string, w?: number, h?: number, size?: number) => THREE.CanvasTexture;
