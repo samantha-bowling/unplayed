@@ -70,6 +70,34 @@ export function buildMoodRoom(kit: RoomKit) {
   const darkWood = L(C.dark);
   const brass = L(0xd9a85a, { emissive: 0x2a1a08 });
   const chrome = L(0xc8d0d8, { emissive: 0x1a1e24 });
+  // ---- the den's haze (Sam, 2026-12-11: a lava-lamp den, cool and moody): a soft glow round every lamp, as if the
+  // air were a little smoky; it comes up with the lamps. Sprites, no lights.
+  const haloTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,0.55)');
+    gr.addColorStop(0.35, 'rgba(255,255,255,0.18)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const halos: Array<{ m: THREE.SpriteMaterial; base: number }> = [];
+  const halo = (hex: number, size: number, x: number, y: number, z: number, parent: THREE.Object3D = room, strength = 0.55) => {
+    const m = new THREE.SpriteMaterial({ map: haloTex, color: hex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const sp = new THREE.Sprite(m);
+    sp.position.set(x, y, z);
+    sp.scale.set(size, size, 1);
+    sp.renderOrder = 3;
+    parent.add(sp);
+    halos.push({ m, base: strength });
+    return m;
+  };
+  roomTicks.push({ room, tick: () => halos.forEach((h) => (h.m.opacity = h.base * kit.lampLevel())) });
   /** The coffee table's two lids, over the pedestal's top. */
   let lids: THREE.Mesh[] = [];
   let lastY = EYE;
@@ -513,9 +541,9 @@ export function buildMoodRoom(kit: RoomKit) {
   /** The screen: amber text on dark, a blinking cursor on the last line. */
   const drawScreen = (lines: string[], cursor: boolean) => {
     const g = screenCv.getContext('2d')!;
-    g.fillStyle = '#1b1206';
+    g.fillStyle = '#2a1a06';
     g.fillRect(0, 0, 256, 176);
-    g.fillStyle = '#ffb02e';
+    g.fillStyle = '#ffc040';
     g.font = 'bold 17px monospace';
     g.textBaseline = 'top';
     const shown = lines.slice(-8);
@@ -530,7 +558,10 @@ export function buildMoodRoom(kit: RoomKit) {
     // two tape drives on the left: tall beige cabinets, a window with two reels each
     [-2.95, -2.05].forEach((x) => {
       box(0.84, 2.2, 0.72, beige, x, 1.1, 0, 0, pc);
-      box(0.66, 1.0, 0.02, L(0x2a1a10), x, 1.5, -0.37, 0, pc);
+      // the reel window, lit from inside
+      box(0.66, 1.0, 0.02, new THREE.MeshBasicMaterial({ color: 0x6a4418, fog: false }), x, 1.5, -0.37, 0, pc);
+      // a bar of blinking lights across the top
+      for (let c = 0; c < 6; c++) lights.push(box(0.07, 0.07, 0.02, lightMs[2], x - 0.3 + c * 0.12, 2.08, -0.37, 0, pc));
       [1.78, 1.22].forEach((y) => {
         const r = add(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 16), L(0x3a2214), x, y, -0.38, 0, pc);
         r.rotation.x = Math.PI / 2;
@@ -546,7 +577,7 @@ export function buildMoodRoom(kit: RoomKit) {
     box(1.5, 0.62, 0.04, L(0x2a1a10), -0.35, 0.82, -0.41, 0, pc);
     for (let r = 0; r < 3; r++)
       for (let c = 0; c < 10; c++) {
-        const m = box(0.07, 0.07, 0.02, lightMs[2], -0.98 + c * 0.14, 1.02 - r * 0.13, -0.44, 0, pc);
+        const m = box(0.095, 0.095, 0.02, lightMs[2], -0.98 + c * 0.14, 1.02 - r * 0.13, -0.44, 0, pc);
         lights.push(m);
       }
     for (let k = 0; k < 8; k++) {
@@ -585,6 +616,9 @@ export function buildMoodRoom(kit: RoomKit) {
     box(1.5, 1.1, 1.0, beige, 0.1, 1.81, 0.05, 0, pc);
     box(1.34, 0.94, 0.04, L(0x2a1a10), 0.1, 1.83, -0.46, 0, pc);
     add(planeGeo(1.2, 0.82), new THREE.MeshBasicMaterial({ map: screenTex, fog: false }), 0.1, 1.83, -0.485, Math.PI, pc);
+    // the amber glow off the screen and the panel, in the haze
+    halo(0xffb02e, 2.8, 0.1, 1.83, -0.7, pc, 0.6);
+    halo(0xff6a3a, 1.8, -0.35, 0.85, -0.6, pc, 0.3);
     // the keyboard on a walnut desk out front, keys like footstools, a giant orange RETURN
     const desk = group(0, RH, HZ - 1.35, 0);
     box(3.0, 0.06, 0.8, walnut, 0, 0.6, 0, 0, desk);
@@ -622,6 +656,12 @@ export function buildMoodRoom(kit: RoomKit) {
     paperTex.wrapT = THREE.RepeatWrapping;
     paperTex.repeat.set(1, 4);
     paper = add(planeGeo(0.6, 1), L(0xffffff, { map: paperTex, side: THREE.DoubleSide }), 2.85, 0, -0.47, 0, pc);
+    // a pile of fanfold paper it's already printed, on the floor in front of it
+    {
+      const pileM = L(0xf4f1e8);
+      for (let k = 0; k < 9; k++) box(0.62, 0.024, 0.4, k % 3 === 2 ? L(0xd8ecd8) : pileM, 2.85 + (k % 2 ? 0.03 : -0.02), 0.012 + k * 0.024, -0.95 + (k % 2 ? 0.02 : 0), (k % 2 ? 0.04 : -0.03), pc);
+      block(2.85, HZ - 0.95, 0.34, 0.22);
+    }
     block(-2.5, HZ, 0.9, 0.4);
     block(0.1, HZ, 1.32, 0.46);
     block(2.85, HZ - 0.15, 0.46, 0.33);
@@ -684,7 +724,8 @@ export function buildMoodRoom(kit: RoomKit) {
         const top = WEDGE_H;
         const hang = group(x, top - h, APOTHEM_OUT - 1.4, 0);
         dress(file, hang, [h, h, h], [0, 0, 0], 0, [], { uniform: true });
-        lamp(0xffd49a, 5.5, 6.5, 0, h * 0.4, 0, hang);
+        lamp(0xffd49a, 2.4, 6.5, 0, h * 0.4, 0, hang);
+        halo(0xffd49a, h * 1.4, 0, h * 0.45, 0, hang, 0.4);
         // and its light on the wall and the floor
         pool(x, APOTHEM_OUT - 1.4, 2.2, C.mustard, 0.2).position.y = RH + 0.012;
         propEnd();
@@ -694,7 +735,7 @@ export function buildMoodRoom(kit: RoomKit) {
 
   // ---- the lighting: a starburst chandelier by the way in, globe pendants at every height, an arc lamp over the
   // sofa, and the mirror ball parked up over the pit. The room's wash (the floor pools) takes the mood's colour.
-  const washes: THREE.Mesh[] = [pool(PCX, PCZ, 3.6, C.mustard, 0.22), pool(-4.5, 17.5, 2.4, C.mustard, 0.16), pool(4.5, 17.5, 2.4, C.mustard, 0.16), pool(0, 25.2, 2.8, C.mustard, 0.16)];
+  const washes: THREE.Mesh[] = [pool(PCX, PCZ, 3.6, C.mustard, 0.15), pool(-4.5, 17.5, 2.4, C.mustard, 0.1), pool(4.5, 17.5, 2.4, C.mustard, 0.1), pool(0, 25.2, 2.8, C.mustard, 0.1)];
   washes[0].position.y = PF + 0.012; // the pit's, on its floor
   washes[3].position.y = RH + 0.012;
   const globeM = new THREE.MeshBasicMaterial({ color: 0xfff3dc, fog: false });
@@ -702,7 +743,8 @@ export function buildMoodRoom(kit: RoomKit) {
     // chandelier
     propStart('starburst-chandelier', 'starburst chandelier');
     const ch = group(0, WEDGE_H - 0.9, 14.6, 0);
-    lamp(0xffcf96, 9, 8, 0, -0.1, 0, ch);
+    lamp(0xffcf96, 3.6, 8, 0, -0.1, 0, ch);
+    halo(0xffcf96, 2.4, 0, 0, 0, ch, 0.5);
     box(0.03, 0.9, 0.03, brass, 0, 0.45, 0, 0, ch);
     add(new THREE.SphereGeometry(0.16, 12, 8), brass, 0, 0, 0, 0, ch);
     for (let k = 0; k < 26; k++) {
@@ -729,7 +771,8 @@ export function buildMoodRoom(kit: RoomKit) {
       propStart(`globe-${k + 1}`, `globe pendant ${k + 1}`);
       box(0.012, drop, 0.012, L(0x2a1a10), x, WEDGE_H - drop / 2, z);
       add(new THREE.SphereGeometry(0.26, 14, 10), globeM, x, WEDGE_H - drop - 0.24, z);
-      lamp(0xffd9a6, 3.4, 5, x, WEDGE_H - drop - 0.3, z);
+      lamp(0xffd9a6, 1.5, 5, x, WEDGE_H - drop - 0.3, z);
+      halo(0xffd9a6, 1.4, x, WEDGE_H - drop - 0.24, z);
       add(new THREE.CylinderGeometry(0.05, 0.08, 0.08, 10), brass, x, WEDGE_H - drop + 0.02, z);
       propEnd();
     });
@@ -742,7 +785,8 @@ export function buildMoodRoom(kit: RoomKit) {
     add(new THREE.TubeGeometry(arc, 30, 0.035, 6, false), chrome, 0, 0, 0);
     add(new THREE.SphereGeometry(0.34, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), L(0xd8dde4, { side: THREE.DoubleSide }), head.x, head.y, head.z);
     add(new THREE.SphereGeometry(0.12, 10, 8), globeM, head.x, head.y - 0.06, head.z);
-    lamp(0xffe2b0, 6, 6, head.x, head.y - 0.25, head.z);
+    lamp(0xffe2b0, 2.8, 6, head.x, head.y - 0.25, head.z);
+    halo(0xffe2b0, 1.3, head.x, head.y - 0.2, head.z, room, 0.45);
     block(foot[0], foot[1], 0.26, 0.26);
     propEnd();
   }
@@ -842,7 +886,8 @@ export function buildMoodRoom(kit: RoomKit) {
       glass.renderOrder = 2;
       add(new THREE.CylinderGeometry(R * 0.3, R * 0.48, H * 0.16, 14), chrome, 0, H * 0.92, 0, 0, g);
       // every other one lights the floor and the wall round it in its colour, a slow wobble
-      const light = k % 2 === 0 ? lamp(LAVA[k][1], 1.6, 3.2, 0, H * 0.5, 0.25, g, 0.15) : null;
+      const light = k % 2 === 0 ? lamp(LAVA[k][1], 3.6, 4.4, 0, H * 0.5, 0.25, g, 0.15) : null;
+      halo(LAVA[k][1], H * 1.3, 0, H * 0.45, 0, g, 0.75);
       const pl = pool(x + 0.6, z, 1.4, LAVA[k][1], 0.4);
       lamps.push({ glass: glassM, glassHex: LAVA[k][1], wax: wax.uniforms, motion: createLavaMotion(prof, rnd), on: true, pool: pl, poolBase: (pl.material as THREE.MeshBasicMaterial).opacity, light });
       block(x, z, R + 0.08, R + 0.08);
@@ -1181,20 +1226,117 @@ export function buildMoodRoom(kit: RoomKit) {
   kit.prop('plant-2', 'monstera (back right)', () => pot(-(halfAt(26.6) - 0.7), 26.6, RH, 1.5, C.cream, '70s-plant1'));
   kit.prop('plant-3', 'monstera (by the door)', () => pot(4.7, SHOP_Z + 0.6, 0, 1.3, C.orange, '70s-plant1'));
   kit.prop('plant-4', 'bird of paradise (by the lamps)', () => pot(-(halfAt(23.2) - 0.8), 23.2, 0, 1.2, C.mustard, '70s-plant2'));
-  const macrame = (x: number, z: number, drop: number) => {
+  // ferns and pothos in macramé at every height (Sam, 2026-12-11: they read as cacti; now the pothos trails down in
+  // long strands and the ferns arch over their pots, and they sway a little in the warm air)
+  const leafGeo = (() => {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, 0);
+    sh.bezierCurveTo(0.045, 0.01, 0.05, 0.05, 0, 0.085);
+    sh.bezierCurveTo(-0.05, 0.05, -0.045, 0.01, 0, 0);
+    return new THREE.ShapeGeometry(sh, 2);
+  })();
+  const frondTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 128;
+    const g = c.getContext('2d')!;
+    g.clearRect(0, 0, 32, 128);
+    for (let y = 4; y < 124; y += 5) {
+      const w = 14 * Math.sin((y / 128) * Math.PI) + 2;
+      g.fillStyle = y % 10 ? '#4f7a2a' : '#6b9a36';
+      g.beginPath();
+      g.moveTo(16, y);
+      g.lineTo(16 - w, y + 5);
+      g.lineTo(16, y + 3);
+      g.lineTo(16 + w, y + 5);
+      g.closePath();
+      g.fill();
+    }
+    g.fillStyle = '#3a5a1e';
+    g.fillRect(15, 0, 2, 128);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.magFilter = THREE.NearestFilter;
+    return t;
+  })();
+  const frondM = new THREE.MeshLambertMaterial({ map: frondTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+  /** A frond: a strip along a curve that arches up out of the pot and over, tapering. */
+  const frondGeo = (len: number) => {
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const N = 10;
+    for (let n = 0; n <= N; n++) {
+      const u = n / N;
+      const y = Math.sin(u * Math.PI * 0.85) * len * 0.35 - u * u * len * 0.55;
+      const x = u * len * 0.8;
+      const w = 0.09 * (1 - u * 0.6);
+      pos.push(x, y, -w, x, y, w);
+      uv.push(0, 1 - u, 1, 1 - u);
+    }
+    const idx: number[] = [];
+    for (let n = 0; n < N; n++) idx.push(n * 2, n * 2 + 1, n * 2 + 2, n * 2 + 1, n * 2 + 3, n * 2 + 2);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  };
+  const swayers: Array<{ g: THREE.Object3D; ph: number }> = [];
+  const macrame = (x: number, z: number, drop: number, fern: boolean) => {
     box(0.012, drop, 0.012, L(C.cream), x, WEDGE_H - drop / 2, z);
     const y = WEDGE_H - drop;
+    const plant = group(x, y, z, rnd() * Math.PI * 2);
+    swayers.push({ g: plant, ph: rnd() * 6.3 });
+    // the hanger: four cords down to a knot, a fringe under the pot
     [0, 1, 2, 3].forEach((k) => {
       const a = (k / 4) * Math.PI * 2;
-      const cord = box(0.01, 0.5, 0.01, L(C.cream), x + Math.cos(a) * 0.1, y - 0.22, z + Math.sin(a) * 0.1);
+      const cord = box(0.01, 0.5, 0.01, L(C.cream), Math.cos(a) * 0.1, -0.22, Math.sin(a) * 0.1, 0, plant);
       cord.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
     });
-    add(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(C.cream, { side: THREE.DoubleSide }), x, y - 0.42, z);
-    for (let v = 0; v < 5; v++) {
-      const a = (v / 5) * Math.PI * 2;
-      const vine = add(new THREE.CapsuleGeometry(0.06, 0.25 + (v % 3) * 0.25, 3, 6), L(v % 2 ? C.leaf : C.leafLight), x + Math.cos(a) * 0.18, y - 0.6 - (v % 3) * 0.12, z + Math.sin(a) * 0.18);
-      vine.rotation.set(Math.sin(a) * 0.3, 0, -Math.cos(a) * 0.3);
+    add(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(fern ? C.rust : C.cream, { side: THREE.DoubleSide }), 0, -0.42, 0, 0, plant);
+    for (let k = 0; k < 8; k++) box(0.012, 0.28, 0.012, L(C.cream), Math.cos(k) * 0.05, -0.75, Math.sin(k) * 0.05, 0, plant);
+    if (fern) {
+      // fronds arching up out of the pot and over its rim, all the way round
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * Math.PI * 2 + rnd() * 0.3;
+        const f = add(frondGeo(0.55 + rnd() * 0.35), frondM, Math.cos(a) * 0.05, -0.44, Math.sin(a) * 0.05, -a, plant);
+        f.rotation.z = (rnd() - 0.3) * 0.3;
+      }
+      return;
     }
+    // pothos: strands trailing down from the rim, heart-shaped leaves along them, alternate sides
+    const strands = 7;
+    const perStrand = 18;
+    const leaves = new THREE.InstancedMesh(leafGeo, L(C.leaf, { side: THREE.DoubleSide }), strands * perStrand);
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const col = new THREE.Color();
+    let n = 0;
+    for (let s0 = 0; s0 < strands; s0++) {
+      const a = (s0 / strands) * Math.PI * 2 + rnd() * 0.4;
+      const len = 0.6 + rnd() * 1.1;
+      const out = 0.18 + rnd() * 0.08;
+      const pts = [0, 0.3, 0.65, 1].map((u) => new THREE.Vector3(Math.cos(a) * (out + u * 0.12), -0.4 - u * len, Math.sin(a) * (out + u * 0.12)));
+      const vine = new THREE.CatmullRomCurve3(pts);
+      add(new THREE.TubeGeometry(vine, 10, 0.006, 3, false), L(C.leaf), 0, 0, 0, 0, plant);
+      for (let k = 0; k < perStrand; k++) {
+        const u = (k + 0.5) / perStrand;
+        if (u * len > len) break;
+        const p = vine.getPointAt(u);
+        const side = k % 2 ? 1 : -1;
+        e.set(-0.4 + rnd() * 0.3, a + side * 0.9 + Math.PI / 2, side * 0.6);
+        q.setFromEuler(e);
+        const sc = 0.9 + rnd() * 0.5 - u * 0.25;
+        m4.compose(p, q, new THREE.Vector3(sc, sc, sc));
+        leaves.setMatrixAt(n, m4);
+        leaves.setColorAt(n, col.setHex(k % 3 ? C.leaf : C.leafLight));
+        n++;
+      }
+    }
+    leaves.count = n;
+    plant.add(leaves);
   };
   (
     [
@@ -1205,7 +1347,43 @@ export function buildMoodRoom(kit: RoomKit) {
       [1.8, 24.8, 1.0],
       [6.6, 24.0, 1.6],
     ] as Array<[number, number, number]>
-  ).forEach(([x, z, d], k) => kit.prop(`macrame-${k + 1}`, `hanging plant ${k + 1}`, () => macrame(x, z, d)));
+  ).forEach(([x, z, d], k) => kit.prop(`macrame-${k + 1}`, `hanging plant ${k + 1}`, () => macrame(x, z, d, k % 3 === 1)));
+  roomTicks.push({ room, tick: (_d, t) => swayers.forEach((sw) => (sw.g.rotation.z = Math.sin(t * 0.6 + sw.ph) * 0.03)) });
+
+  // ---- little lava lamps (the den's own, plain code, no wax shader: blobs bobbing in tinted glass) on the
+  // sideboard and the XL PC; Sam can move them
+  {
+    const little: Array<{ blobs: THREE.Mesh[]; ph: number; H: number }> = [];
+    (
+      [
+        [-6.95, RH + 0.57, APOTHEM_OUT - 0.45, '#c4561a', '#ffd27a'],
+        [-5.85, RH + 0.57, APOTHEM_OUT - 0.45, '#4a3a8a', '#9ad0ff'],
+        [-1.0, RH + 1.26, 26.3, '#a8325a', '#ffb0c8'],
+      ] as Array<[number, number, number, string, string]>
+    ).forEach(([x, y, z, wax, gl], k) => {
+      kit.prop(`little-lava-${k + 1}`, `little lava lamp ${k + 1}`, () => {
+        const g = group(x, y, z, 0);
+        const H = 0.5;
+        add(new THREE.CylinderGeometry(0.05, 0.085, 0.12, 12), chrome, 0, 0.06, 0, 0, g);
+        add(new THREE.LatheGeometry([new THREE.Vector2(0.05, 0), new THREE.Vector2(0.075, 0.1), new THREE.Vector2(0.07, 0.18), new THREE.Vector2(0.035, 0.28)], 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(gl), transparent: true, opacity: 0.45, depthWrite: false, fog: false }), 0, 0.12, 0, 0, g);
+        add(new THREE.CylinderGeometry(0.03, 0.04, 0.06, 10), chrome, 0, 0.43, 0, 0, g);
+        const blobs = [0, 1, 2].map((b) => add(new THREE.SphereGeometry(0.03 + b * 0.008, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(wax), fog: false }), 0, 0.16, 0, 0, g));
+        halo(new THREE.Color(gl).getHex(), 0.7, 0, 0.26, 0, g, 0.45);
+        little.push({ blobs, ph: k * 2.1, H });
+      });
+    });
+    roomTicks.push({
+      room,
+      tick: (_d, t) =>
+        little.forEach((l) =>
+          l.blobs.forEach((b, i) => {
+            const u = 0.5 + 0.5 * Math.sin(t * (0.35 + i * 0.13) + l.ph + i * 2);
+            b.position.y = 0.15 + u * 0.22;
+            b.scale.y = 1 + 0.4 * Math.sin(t * 0.7 + i);
+          }),
+        ),
+    });
+  }
 
   // ---- the egg chair by the plants (Sam's, on its own foot; a hanging one stands in): click to sit in it; it
   // turns slowly round; any step gets you out

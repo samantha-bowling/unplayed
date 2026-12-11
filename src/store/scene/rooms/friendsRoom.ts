@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { StoreItem } from '../../data/inventory';
 import { type CrowdCounts, libraryCounts } from '../../data/libraryCounts';
 import type { Readable } from '../../engine/readable';
 import { sfx } from '../../engine/sfx';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import type { DriveFrame } from '../greatLibrary';
-import { balloonLettersTex, balloonShapeTex, PARTY, PARTY_HEX, sunburstTex, wrappingTex } from '../partyArt';
+import { balloonShapeTex, neonWordsTex, PARTY, PARTY_HEX, sunburstTex, wrappingTex } from '../partyArt';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -13,39 +14,33 @@ const EYE = 1.6;
 const PIT_DEEP = 1.05;
 /** The ball pit's outline, room-local x, z: a kidney-shaped pool sunk into the floor, about a third of the room. */
 const PIT_OUTLINE: Array<[number, number]> = [
-  [-7.6, 20.2],
-  [-5.0, 19.8],
-  [-2.4, 20.9],
-  [0.2, 20.5],
-  [2.6, 21.4],
-  [3.4, 23.4],
-  [2.4, 25.4],
-  [-0.6, 26.5],
-  [-4.4, 26.7],
-  [-8.0, 26.4],
+  [-7.8, 20.4],
+  [-5.2, 19.6],
+  [-2.6, 19.5],
+  [0.2, 19.9],
+  [1.6, 20.8],
+  [2.3, 22.8],
+  [1.5, 25.0],
+  [-0.8, 26.5],
+  [-4.4, 26.8],
+  [-8.0, 26.5],
   [-9.6, 24.8],
-  [-8.8, 22.0],
+  [-9.0, 22.0],
 ];
+/** The way the bounce house's slide points: at the way in (this way, out of the house), down into the balls. */
+const SLIDE_DIR: [number, number] = [0.3, -0.954];
+/** Where the bounce house sits in the pit (Sam, 2026-12-11: no island or bridge; it sits down in the balls). */
+const HOUSE_C: [number, number] = [-3.0, 24.0];
+/** How far it's sunk into the pit: down on the pit's floor, the balls lapping round it. */
+const SINK = 0.3;
 /** The piñata rig, in the middle of the room over the pedestal. */
 const PZ = 18.2;
+/** The piñata's rope runs this far along under the ceiling to its handle; the bat's arm hangs this far the other way. */
 const POST = 2.4;
+/** The piñata's pulley, on a rod down from the ceiling. */
 const BEAM_Y = 4.6;
-/** The slide: off the bounce castle's tower, down into the pit. Room-local x, y, z. */
-const SLIDE: Array<[number, number, number]> = [
-  [4.0, 2.45, 22.8],
-  [3.5, 2.2, 22.0],
-  [2.7, 1.75, 21.5],
-  [1.8, 1.2, 21.5],
-  [0.9, 0.65, 22.1],
-  [0.2, 0.2, 23.0],
-  [-0.3, -0.05, 23.9],
-];
-const DECK_Y = 2.45;
-const LADDER: [number, number] = [4.6, 21.75];
-const LADDER_TOP: [number, number] = [4.6, 22.55];
 /** The toy train runs round the room up near the ceiling, this far in from the walls. */
 const TRACK_Y = 3.85;
-const TRACK_IN = 0.5;
 
 const smooth = (k: number) => {
   const c = Math.max(0, Math.min(1, k));
@@ -94,30 +89,6 @@ function sweep(curve: THREE.Curve<THREE.Vector3>, profile: Array<[number, number
   return g;
 }
 
-/** Candy-cane stripes, for the piñata rig's posts. */
-function candyStripeTex(a: string, b: string) {
-  const c = document.createElement('canvas');
-  c.width = 32;
-  c.height = 64;
-  const g = c.getContext('2d')!;
-  g.fillStyle = a;
-  g.fillRect(0, 0, 32, 64);
-  g.fillStyle = b;
-  for (let k = -2; k < 4; k++) {
-    g.beginPath();
-    g.moveTo(0, k * 32);
-    g.lineTo(32, k * 32 + 16);
-    g.lineTo(32, k * 32 + 32);
-    g.lineTo(0, k * 32 + 16);
-    g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.magFilter = THREE.NearestFilter;
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 /** Tissue-paper fringe in rows, for the piñata. */
 function fringeTex(cols: string[]) {
   const c = document.createElement('canvas');
@@ -145,7 +116,7 @@ function pitDotsTex() {
   c.width = 128;
   c.height = 128;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#b03a7a';
+  g.fillStyle = '#23306a';
   g.fillRect(0, 0, 128, 128);
   let s = 7;
   const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -171,7 +142,7 @@ function posterTex() {
   const g = c.getContext('2d')!;
   g.fillStyle = '#ffffff';
   g.fillRect(0, 0, 256, 192);
-  ['#ff4fa3', '#ffd23f', '#4fc3ff', '#7ed957'].forEach((col, i) => {
+  PARTY.forEach((col, i) => {
     g.fillStyle = col;
     for (let x = i * 16; x < 256; x += 64) g.fillRect(x, 0, 16, 18);
   });
@@ -364,13 +335,35 @@ export function buildFriendsRoom(kit: RoomKit) {
   const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, alongWall, beats, block, box, def, gameBox, glow, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, ri, rnd, room, roomTicks, toWorld } = kit;
   const ribbonM = PARTY_HEX.map((h) => L(h));
 
+  // ---- the bounce house's size and where it sits (it's built further down)
+  const HOUSE_H = 4.0;
+  /** How high you're bouncing in it right now (0 when you're not): the house bounces with you. */
+  let bouncing = 0;
+  /** Sam's model's size, measured (its bounding box): its slide runs out along its +z; its body is the rest. */
+  const HM = { h: 1.4612, base: -0.7301, halfW: 0.706 };
+  const hk = HOUSE_H / HM.h;
+  /** The house turned so its slide points along SLIDE_DIR, its body down in the pit (the model's middle is 0.725 of a
+   * unit... ahead of its body's: the slide's on the front). */
+  const HOUSE_RY = Math.atan2(SLIDE_DIR[0], SLIDE_DIR[1]);
+  const H0: [number, number] = [HOUSE_C[0] + SLIDE_DIR[0] * 0.265 * hk, HOUSE_C[1] + SLIDE_DIR[1] * 0.265 * hk];
+  const HX = H0[0];
+  const HZ = H0[1];
+  /** Inside the house's body (not its slide), for keeping the balls out of it. */
+  const inHouseBody = (x: number, z: number) => {
+    const dx = (x - HX) / hk;
+    const dz = (z - HZ) / hk;
+    const mx = dx * Math.cos(HOUSE_RY) - dz * Math.sin(HOUSE_RY);
+    const mz = dx * Math.sin(HOUSE_RY) + dz * Math.cos(HOUSE_RY);
+    return Math.abs(mx) < HM.halfW + 0.02 && mz > -0.97 && mz < 0.4;
+  };
+
   // ---- the pit's outline, smoothed; inside / distance to the edge for wading, placing and keeping clear
   const pitCurve = new THREE.CatmullRomCurve3(
     PIT_OUTLINE.map(([x, z]) => new THREE.Vector3(x, 0, z)),
     true,
   );
   const pitPts = pitCurve.getSpacedPoints(120).slice(0, 120);
-  const inPit = (x: number, z: number) => {
+  const inOuter = (x: number, z: number) => {
     let inside = false;
     for (let i = 0, j = pitPts.length - 1; i < pitPts.length; j = i++) {
       const a = pitPts[i];
@@ -379,11 +372,14 @@ export function buildFriendsRoom(kit: RoomKit) {
     }
     return inside;
   };
+  /** In the balls: inside the pit. */
+  const inPit = inOuter;
   const edgeDist = (x: number, z: number) => {
     let best = Infinity;
-    for (let i = 0, j = pitPts.length - 1; i < pitPts.length; j = i++) {
-      const a = pitPts[j];
-      const b = pitPts[i];
+    const pts = pitPts;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const a = pts[j];
+      const b = pts[i];
       const vx = b.x - a.x;
       const vz = b.z - a.z;
       const k = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / (vx * vx + vz * vz)));
@@ -419,8 +415,9 @@ export function buildFriendsRoom(kit: RoomKit) {
     const wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3));
     wg.computeVertexNormals();
-    add(wg, L(0xff4fa3, { side: THREE.DoubleSide }), 0, 0, 0);
-    const bottom = new THREE.ShapeGeometry(new THREE.Shape(pitPts.map((p) => new THREE.Vector2(p.x, -p.z))));
+    add(wg, L(0x3b7de0, { side: THREE.DoubleSide }), 0, 0, 0);
+    const bottomShape = new THREE.Shape(pitPts.map((p) => new THREE.Vector2(p.x, -p.z)));
+    const bottom = new THREE.ShapeGeometry(bottomShape);
     bottom.rotateX(-Math.PI / 2);
     add(bottom, L(0xffffff, { map: pitDotsTex() }), 0, -0.3, 0);
     const coping = new THREE.CatmullRomCurve3(
@@ -443,7 +440,7 @@ export function buildFriendsRoom(kit: RoomKit) {
       for (let x = x0 + (row % 2) * 0.11; x <= x1; x += 0.22) {
         const bx = x + (rnd() - 0.5) * 0.08;
         const bz = z + (rnd() - 0.5) * 0.08;
-        if (inset(bx, bz) < BALL_R * 0.7) continue;
+        if (inset(bx, bz) < BALL_R * 0.7 || inHouseBody(bx, bz)) continue;
         homes.push(bx, -0.13 + rnd() * 0.08, bz);
       }
     }
@@ -546,9 +543,9 @@ export function buildFriendsRoom(kit: RoomKit) {
   {
     let best = pitPts[0];
     pitPts.forEach((p) => {
-      if (Math.hypot(p.x + 2.2, p.z - 20.6) < Math.hypot(best.x + 2.2, best.z - 20.6)) best = p;
+      if (Math.hypot(p.x + 6.4, p.z - 20.0) < Math.hypot(best.x + 6.4, best.z - 20.0)) best = p;
     });
-    const n = new THREE.Vector2(-3.0 - best.x, 23.4 - best.z).normalize();
+    const n = new THREE.Vector2(-6.6 - best.x, 22.6 - best.z).normalize();
     const s = new THREE.Vector2(n.y, -n.x);
     const chrome = L(0xdfe6f0, { emissive: 0x222833 });
     [-0.32, 0.32].forEach((o) => {
@@ -559,47 +556,38 @@ export function buildFriendsRoom(kit: RoomKit) {
     block(best.x - n.x * 0.5, best.z - n.y * 0.5, 0.35, 0.08, Math.atan2(s.x, s.y));
   }
 
-  // ---- the back wall: a pink sunburst, LET'S PARTY in giant foil balloon letters where the mail room has its neons
+  // ---- the back wall: a sunburst in the room's paint, LET'S PARTY UP in big bold neon (Sam, 2026-12-11), a word per
+  // player colour
   const outW = 2 * halfAt(APOTHEM_OUT);
   add(planeGeo(outW, WEDGE_H), L(0xffffff, { map: sunburstTex() }), 0, WEDGE_H / 2, APOTHEM_OUT - 0.02, Math.PI);
-  add(planeGeo(7.4, 1.45), new THREE.MeshBasicMaterial({ map: balloonLettersTex("LET'S PARTY"), transparent: true, alphaTest: 0.4, fog: false }), 0, 3.0, APOTHEM_OUT - 0.35, Math.PI);
+  {
+    const NZ = APOTHEM_OUT - 0.4;
+    const neonM = (tex: THREE.Texture) => new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+    const steel = L(0x8a8f99);
+    // (off to the left of the bounce house as you face it, so the castle doesn't hide it from the way in)
+    const W = 9.6;
+    const SX = 3.3;
+    // high on the wall, so it shows over the bounce house
+    const sign = add(planeGeo(W, 2.0), neonM(neonWordsTex([["LET'S", PARTY[3]], ['PARTY', PARTY[1]], ['UP', PARTY[0]]], "'Space Grotesk', 'Arial Black', sans-serif", 2048, 330)), SX, 3.75, NZ, Math.PI);
+    sign.renderOrder = 2;
+    [-0.42, -0.14, 0.14, 0.42].forEach((f0) => box(0.035, 0.035, 0.36, steel, SX + f0 * W, 4.1, APOTHEM_OUT - 0.22));
+    [
+      [SX + 3.0, PARTY_HEX[3]],
+      [SX, PARTY_HEX[1]],
+      [SX - 3.4, PARTY_HEX[0]],
+    ].forEach(([x, hex]) => kit.pool(x, NZ - 1.3, 2.0, hex, 0.3));
+  }
 
-  // ---- the presents: stacked up both side walls nearly to the ceiling, like the laundromat's washers, a game in
-  // every one of the room's. Yours sit in the bottom three rows nearest the way in; the plain ones go on up.
+  // ---- the presents (Sam, 2026-12-11: organic piles, not walls): heaps of them against the walls with the room's
+  // navy showing between, every size, every which way, a few tumbled off onto the floor. A game in every one of the
+  // room's, in the presents round the front of the heaps you can reach, nearest the way in first. Each heap is a
+  // thing Sam can move.
   const paper = Array.from({ length: 8 }, (_, k) => {
     const t = wrappingTex(k);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(2, 2);
     return L(0xffffff, { map: t });
   });
-  const STACK_TOP = 3.55;
-  type Col = { x: number; z: number; ry: number; sd: number; d: number; games: boolean };
-  const columns: Col[] = [];
-  // with games: down the walls as far as the pit (on the left) and the bounce castle (on the right)
-  [
-    [-1, 19.3],
-    [1, 22.4],
-  ].forEach(([sd, zEnd]) => alongWall(sd, SHOP_Z + 0.9, zEnd, 1.12, 0.5).forEach(([x, z]) => columns.push({ x, z, ry: inward(sd), sd, d: 0.8, games: true })));
-  columns.sort((a, b) => a.z - b.z);
-  const gameCols = columns.length;
-  // thinner ones on past the pit and behind the castle, so the walls are presents all the way
-  [
-    [-1, 20.0],
-    [1, 23.2],
-  ].forEach(([sd, z0]) =>
-    alongWall(sd, z0, APOTHEM_OUT - 0.6, 0.9, 0.32).forEach(([x, z]) => {
-      if (inset(x, z) > -0.42) return;
-      columns.push({ x, z, ry: inward(sd), sd, d: 0.4, games: false });
-    }),
-  );
-  const ROW_PREF = [1, 0, 2];
-  const slots: Array<[number, number]> = [];
-  ROW_PREF.forEach((r) => columns.slice(0, gameCols).forEach((_, c) => slots.push([c, r])));
-  slots.sort((a, b) => columns[a[0]].z - columns[b[0]].z || ROW_PREF.indexOf(a[1]) - ROW_PREF.indexOf(b[1]));
-  const games = [...items].sort((a, b) => a.title.localeCompare(b.title));
-  const gameAt = new Map<string, StoreItem>();
-  slots.slice(0, games.length).forEach(([c, r], i) => gameAt.set(`${c}:${r}`, games[i]));
-
   type Present = {
     wrap: THREE.Object3D;
     game: THREE.Object3D;
@@ -612,31 +600,151 @@ export function buildFriendsRoom(kit: RoomKit) {
     ribbons: THREE.Mesh[];
     paper: THREE.Material;
     z0: number;
+    bow: { show(on: boolean): void } | null;
   };
   const kraft = L(0xc9a46a);
   const presents: Present[] = [];
+  // a bow on the front of every present, where its ribbons cross
+  const bowGeo = (() => {
+    const loops = [-1, 1].map((sx) => {
+      const t = new THREE.TorusGeometry(0.085, 0.028, 5, 10);
+      t.rotateZ(sx * 0.45);
+      t.translate(sx * 0.085, 0.02, 0);
+      return t;
+    });
+    const knot = new THREE.SphereGeometry(0.04, 8, 6);
+    const tails = [-1, 1].map((sx) => {
+      const b = new THREE.BoxGeometry(0.035, 0.16, 0.012);
+      b.rotateZ(sx * 0.35);
+      b.translate(sx * 0.04, -0.08, 0);
+      return b;
+    });
+    return mergeGeometries([...loops, knot, ...tails].map((g) => g.toNonIndexed())) ?? knot;
+  })();
+  const bowZero = new THREE.Matrix4().makeScale(0, 0, 0);
+  type Heap = { id: string; label: string; c: [number, number]; along: [number, number]; ru: number; rv: number; H: number };
+  const wallAlong = (sd: number): [number, number] => [sd * Math.sin(Math.PI / 8), Math.cos(Math.PI / 8)];
+  const wallAt = (sd: number, z: number, inset0: number): [number, number] => [sd * (halfAt(z) - inset0), z];
+  const HEAPS: Heap[] = [
+    { id: 'heap-left', label: 'heap of presents (left)', c: wallAt(-1, 18.2, 0.35), along: wallAlong(-1), ru: 1.7, rv: 1.7, H: 2.5 },
+    { id: 'heap-right', label: 'heap of presents (right)', c: wallAt(1, 18.0, 0.35), along: wallAlong(1), ru: 1.6, rv: 1.6, H: 2.4 },
+    { id: 'heap-corner', label: 'heap of presents (back corner)', c: [8.9, 25.7], along: wallAlong(1), ru: 2.0, rv: 2.1, H: 3.1 },
+    { id: 'heap-back', label: 'heap of presents (under the sign)', c: [3.5, 26.7], along: [1, 0], ru: 1.5, rv: 0.9, H: 1.5 },
+    { id: 'heap-front', label: 'heap of presents (by the way in)', c: [4.6, 13.0], along: [1, 0], ru: 1.0, rv: 0.75, H: 1.4 },
+  ];
+  type Piece = { x: number; z: number; base: number; w: number; h: number; d: number; yaw: number; tx: number; tz: number; e: number; heap: number; outer: boolean };
+  const pieces: Piece[] = [];
+  const inRoom = (x: number, z: number, m: number) => z > SHOP_Z + 0.3 + m && z < APOTHEM_OUT - 0.12 - m && Math.abs(x) < halfAt(z) - 0.12 - m;
+  HEAPS.forEach((hp, hi) => {
+    const [ax, az] = hp.along;
+    // out of the heap towards the room: the along direction turned a quarter, whichever way points at the middle
+    let [ox, oz] = [-az, ax];
+    if ((0 - hp.c[0]) * ox + (20 - hp.c[1]) * oz < 0) [ox, oz] = [az, -ax];
+    const cell = new Map<string, number>();
+    const key = (u: number, v: number) => `${Math.round(u * 10)},${Math.round(v * 10)}`;
+    const heightUnder = (u: number, v: number, r: number) => {
+      let m = 0;
+      for (let du = -r; du <= r; du += 0.1) for (let dv = -r; dv <= r; dv += 0.1) if (du * du + dv * dv <= r * r) m = Math.max(m, cell.get(key(u + du, v + dv)) ?? 0);
+      return m;
+    };
+    const raise = (u: number, v: number, r: number, y: number) => {
+      for (let du = -r; du <= r; du += 0.1) for (let dv = -r; dv <= r; dv += 0.1) if (du * du + dv * dv <= r * r) cell.set(key(u + du, v + dv), y);
+    };
+    const want = Math.round(Math.min(70, Math.max(8, hp.ru * hp.rv * hp.H * 4.5)));
+    let placed = 0;
+    for (let tries = 0; tries < 2500 && placed < want; tries++) {
+      const u = (rnd() * 2 - 1) * hp.ru;
+      const v = (rnd() * 2 - 1) * hp.rv;
+      const e = (u / hp.ru) ** 2 + (v / hp.rv) ** 2;
+      if (e >= 1) continue;
+      const x = hp.c[0] + ax * u + ox * v;
+      const z = hp.c[1] + az * u + oz * v;
+      const w = 0.38 + rnd() * 0.5;
+      const d = w * (0.75 + rnd() * 0.3);
+      const h = 0.3 + rnd() * 0.4;
+      const r = Math.max(w, d) * 0.42;
+      if (!inRoom(x, z, r * 0.8) || inset(x, z) > -0.35) continue;
+      const base = heightUnder(u, v, r);
+      // keep the mound's shape: high in the middle, low at the rim
+      const top = hp.H * (1 - Math.sqrt(e) * 0.9);
+      if (base + h > top + 0.2) continue;
+      raise(u, v, r, base + h);
+      // facing out of the heap (the front, where a game would slide out), give or take
+      const out = Math.atan2(ox * 0.6 + (x - hp.c[0]) * 0.4, oz * 0.6 + (z - hp.c[1]) * 0.4);
+      const yaw = out + (rnd() - 0.5) * (base > 1.2 ? 2.4 : 0.9);
+      pieces.push({ x, z, base, w, h, d, yaw, tx: base > 0 ? (rnd() - 0.5) * 0.2 : 0, tz: base > 0 ? (rnd() - 0.5) * 0.2 : 0, e, heap: hi, outer: v > hp.rv * 0.15 && base < 1.25 });
+      placed++;
+    }
+    // and a few tumbled off onto the floor round the front
+    for (let k = 0, tries = 0; k < 3 && tries < 40; tries++) {
+      const u = (rnd() * 2 - 1) * hp.ru * 0.8;
+      const v = hp.rv * (1.05 + rnd() * 0.35);
+      const x = hp.c[0] + ax * u + ox * v;
+      const z = hp.c[1] + az * u + oz * v;
+      if (!inRoom(x, z, 0.3) || inset(x, z) > -0.5) continue;
+      const sz = 0.3 + rnd() * 0.2;
+      pieces.push({ x, z, base: 0, w: sz, h: sz * 0.8, d: sz, yaw: rnd() * 6.3, tx: 0, tz: (rnd() < 0.5 ? 1 : -1) * (Math.PI / 2) * (rnd() < 0.5 ? 1 : 0), e: 1, heap: hi, outer: false });
+      k++;
+    }
+  });
+  // the games: in the outer, reachable presents, nearest the way in first
+  const games = [...items].sort((a, b) => a.title.localeCompare(b.title));
+  const gameSlots = pieces
+    .map((pc, i) => ({ pc, i }))
+    .filter(({ pc }) => pc.outer)
+    .sort((a, b) => a.pc.z - b.pc.z || a.pc.base - b.pc.base);
+  const gameOf = new Map<number, StoreItem>();
+  gameSlots.slice(0, games.length).forEach(({ i }, k) => gameOf.set(i, games[k]));
   let pk = 0;
-  columns.forEach((col, c) => {
-    const g = group(col.x, 0, col.z, col.ry);
-    let y = 0;
-    for (let r = 0; y < STACK_TOP - 0.45; r++) {
-      const w = (col.games ? 0.9 : 0.78) + rnd() * 0.14;
-      const h = Math.min(STACK_TOP - y, 0.55 + rnd() * 0.28);
-      const d = col.d;
-      const k = pk++;
-      const wrap = new THREE.Group();
-      wrap.position.set((rnd() - 0.5) * 0.08, y + h / 2, 0);
-      wrap.rotation.y = (rnd() - 0.5) * 0.16;
-      g.add(wrap);
-      const pm = paper[k % paper.length];
-      const body = box(w, h, d, pm, 0, 0, 0, 0, wrap);
-      const rib = ribbonM[(k + 3) % ribbonM.length];
-      const ribbons = [box(0.09, h + 0.01, d + 0.01, rib, 0, 0, 0, 0, wrap), box(w + 0.01, h + 0.01, 0.09, rib, 0, 0, 0, 0, wrap)];
-      const item = col.games ? gameAt.get(`${c}:${r}`) : undefined;
-      if (item) {
-        // a game inside: unwrap it (the paper tears off, the box is plain card) and it slides out to pick up;
-        // it wraps itself again later
-        const game = gameBox(item, wrap.position.x, y + 0.04, d / 2 - 0.28, wrap.rotation.y, 1.9, g);
+  HEAPS.forEach((hp, hi) => {
+    kit.prop(hp.id, hp.label, () => {
+      const heapG = group(0, 0, 0, 0);
+      const bowSets = PARTY_HEX.map((hex) => {
+        const m = new THREE.InstancedMesh(bowGeo, L(hex), 90);
+        m.count = 0;
+        m.frustumCulled = false;
+        heapG.add(m);
+        return m;
+      });
+      const bowOff = new THREE.Matrix4();
+      const bowAt = new THREE.Matrix4();
+      pieces.forEach((pc, i) => {
+        if (pc.heap !== hi) return;
+        const k = pk++;
+        const g = new THREE.Group();
+        g.position.set(pc.x, pc.base, pc.z);
+        g.rotation.set(pc.tx, pc.yaw, pc.tz, 'YXZ');
+        heapG.add(g);
+        const wrap = new THREE.Group();
+        wrap.position.set(0, pc.h / 2, 0);
+        g.add(wrap);
+        const pm = paper[k % paper.length];
+        const body = box(pc.w, pc.h, pc.d, pm, 0, 0, 0, 0, wrap);
+        const rib = ribbonM[(k + 3) % ribbonM.length];
+        const ribbons = [box(0.08, pc.h + 0.01, pc.d + 0.01, rib, 0, 0, 0, 0, wrap), box(pc.w + 0.01, pc.h + 0.01, 0.08, rib, 0, 0, 0, 0, wrap)];
+        // its bow, on the front
+        const set = bowSets[(k + 3) % bowSets.length];
+        let bow: Present['bow'] = null;
+        if (set.count < 90) {
+          g.updateMatrix();
+          wrap.updateMatrix();
+          bowOff.makeTranslation(0, Math.min(0.08, pc.h * 0.15), pc.d / 2 + 0.03);
+          bowAt.copy(g.matrix).multiply(wrap.matrix).multiply(bowOff);
+          const bi = set.count++;
+          set.setMatrixAt(bi, bowAt);
+          const m = bowAt.clone();
+          bow = {
+            show: (on) => {
+              set.setMatrixAt(bi, on ? m : bowZero);
+              set.instanceMatrix.needsUpdate = true;
+            },
+          };
+        }
+        const item = gameOf.get(i);
+        if (!item) return;
+        // a game inside: unwrap it (the paper tears off, the box is plain card) and it slides out to pick up; it
+        // wraps itself again later
+        const game = gameBox(item, 0, 0.04, pc.d / 2 - 0.28, 0, 1.9, g);
         const z0 = game.position.z;
         const shards = Array.from({ length: 7 }, () => {
           const m = add(planeGeo(0.26, 0.2), pm, 0, 0, 0, 0, g);
@@ -644,7 +752,7 @@ export function buildFriendsRoom(kit: RoomKit) {
           (m.material as THREE.Material).side = THREE.DoubleSide;
           return m;
         });
-        const p: Present = { wrap, game, shards, vel: shards.map(() => new THREE.Vector3()), t: 0, open: false, since: 0, body, ribbons, paper: pm, z0 };
+        const p: Present = { wrap, game, shards, vel: shards.map(() => new THREE.Vector3()), t: 0, open: false, since: 0, body, ribbons, paper: pm, z0, bow };
         presents.push(p);
         heroToys.push({
           obj: wrap,
@@ -657,39 +765,25 @@ export function buildFriendsRoom(kit: RoomKit) {
             p.t = 0;
             body.material = kraft;
             ribbons.forEach((m) => (m.visible = false));
-            shards.forEach((s, i) => {
-              s.visible = true;
-              s.position.set(wrap.position.x, wrap.position.y, wrap.position.z + d / 2);
-              p.vel[i].set((rnd() - 0.5) * 1.8, 0.8 + rnd() * 1.4, 0.6 + rnd() * 0.9);
+            p.bow?.show(false);
+            shards.forEach((sh, si) => {
+              sh.visible = true;
+              sh.position.set(0, pc.h / 2, pc.d / 2);
+              p.vel[si].set((rnd() - 0.5) * 1.8, 0.8 + rnd() * 1.4, 0.6 + rnd() * 0.9);
             });
             sfx.tear();
             sfx.crinkle();
           },
         });
         heroToys.push({ obj: game, hit: { kind: 'item', item }, active: () => p.open });
-      }
-      y += h + 0.005;
-    }
-    // a bow on top of each stack
-    const bow = ribbonM[c % ribbonM.length];
-    [-1, 1].forEach((s) => {
-      const loop = add(new THREE.TorusGeometry(0.14, 0.045, 5, 10), bow, s * 0.13, y + 0.1, 0, 0, g);
-      loop.rotation.y = Math.PI / 2;
-      loop.rotation.x = s * 0.5;
+      });
+      bowSets.forEach((m) => (m.instanceMatrix.needsUpdate = true));
+      // you can't walk into a heap: its footprint, roughly, in three pieces along it
+      const [ax, az] = hp.along;
+      const ry = Math.atan2(-az, ax);
+      [-0.6, 0, 0.6].forEach((f) => block(hp.c[0] + ax * f * hp.ru, hp.c[1] + az * f * hp.ru, hp.ru * 0.4, hp.rv * 0.85 * Math.sqrt(1 - f * f * 0.8), ry));
     });
-    block(col.x, col.z, 0.52, col.d / 2 + 0.02, col.ry);
   });
-  // a few that have tumbled off the stacks onto the floor
-  for (let i = 0, tries = 0; i < 7 && tries < 40; tries++) {
-    const col = columns[Math.floor(rnd() * gameCols)];
-    if (!col) break;
-    const inX = col.x - col.sd * 1.05;
-    const z = col.z + (rnd() - 0.5) * 0.5;
-    if ((z > 14.8 && z < 17.4) || inset(inX, z) > -0.5) continue;
-    const s = 0.34 + rnd() * 0.18;
-    box(s, s * 0.8, s, paper[i % paper.length], inX, (s * 0.8) / 2, z, rnd() * 3);
-    i++;
-  }
   roomTicks.push({
     room,
     tick: (dt) => {
@@ -711,6 +805,7 @@ export function buildFriendsRoom(kit: RoomKit) {
           p.open = false;
           p.body.material = p.paper;
           p.ribbons.forEach((m) => (m.visible = true));
+          p.bow?.show(true);
           p.game.position.z = p.z0;
           p.shards.forEach((s) => (s.visible = false));
           sfx.crinkle();
@@ -722,7 +817,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   // ---- one present far too big for anyone, stacked four high on the left: give it a shake
   kit.propStart('giant-present', "the giant present");
   {
-    const tower = group(-4.5, 0, 18.5, 0.15);
+    const tower = group(6.6, 0, 21.9, -0.35);
     const sway = new THREE.Group();
     tower.add(sway);
     let y = 0;
@@ -741,12 +836,15 @@ export function buildFriendsRoom(kit: RoomKit) {
       box(s + 0.01, h + 0.01, 0.12, ribbonM[(i + 1) % ribbonM.length], 0, 0, 0, 0, g);
       y += h;
     });
-    [-1, 1].forEach((s) => {
+    // a giant party hat on the top (Sam's party-hatdecor), a bow till it loads
+    const topBow = [-1, 1].map((s) => {
       const loop = add(new THREE.TorusGeometry(0.22, 0.06, 5, 10), ribbonM[0], s * 0.2, y + 0.16, 0, 0, sway);
       loop.rotation.y = Math.PI / 2;
       loop.rotation.x = s * 0.5;
+      return loop;
     });
-    block(-4.5, 18.5, 0.78, 0.78, 0.15);
+    kit.dress('party-hatdecor', sway, [0.6, 0.95, 0.6], [0, y, 0], 0.4, topBow, { uniform: true, tint: 0xffffff });
+    block(6.6, 21.9, 0.78, 0.78, -0.35);
     let shakeT = -1;
     heroToys.push({
       obj: tower,
@@ -772,104 +870,208 @@ export function buildFriendsRoom(kit: RoomKit) {
   }
   kit.propEnd();
 
-  // ---- the bounce castle, in the back corner on the right as you face the back wall (room-local +x), with a tall
-  // tower at the corner nearest the pit and a slide off it down into the balls
-  const slideCurve = new THREE.CatmullRomCurve3(SLIDE.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+  // ---- the bounce house (Sam's party-bouncehouse; Sam, 2026-12-11: twice the size, as big as the room's height
+  // allows), in the back corner on the right as you face the back wall (room-local +x), its own little slide out
+  // towards the ball pit. Its baked-in window panels are swapped for real netting. It's the ride now: climb up its
+  // slide, bounce, and slide back down and off the end into the balls.
+  /** A point on the model (its own x, y, z) in the room. */
+  const onHouse = (mx: number, my: number, mz: number) =>
+    new THREE.Vector3(HX + (mx * Math.cos(HOUSE_RY) + mz * Math.sin(HOUSE_RY)) * hk, (my - HM.base) * hk - SINK, HZ + (-mx * Math.sin(HOUSE_RY) + mz * Math.cos(HOUSE_RY)) * hk);
+  const SLIDE_TOP = onHouse(0, -0.39, 0.44);
+  const SLIDE_MID = onHouse(0, -0.53, 0.66);
+  const SLIDE_TIP = onHouse(0, -0.58, 0.95);
+  const FLOOR_C = onHouse(0, -0.42, -0.25);
+  const FOOT: [number, number] = [SLIDE_TIP.x + SLIDE_DIR[0] * 0.6, SLIDE_TIP.z + SLIDE_DIR[1] * 0.6];
+  const LAND: [number, number] = [SLIDE_TIP.x + SLIDE_DIR[0] * 0.45, SLIDE_TIP.z + SLIDE_DIR[1] * 0.45];
   const rideObjs: THREE.Object3D[] = [];
   {
-    const C: [number, number] = [6.9, 24.9];
-    const W = 3.4;
-    const D = 3.0;
-    const castle = group(C[0], 0, C[1], 0);
+    const castle = group(HX, -SINK, HZ, 0);
     const blow = new THREE.Group();
     castle.add(blow);
-    const P = (hex: number) => L(hex);
-    const stripes = (() => {
-      const t = candyStripeTex('#ffd23f', '#ff4fa3');
-      t.repeat.set(4, 1);
-      return L(0xffffff, { map: t });
+    // a code house stands in till Sam's loads
+    blow.rotation.y = HOUSE_RY;
+    box(3.8, 0.9, 3.6, L(PARTY_HEX[1]), 0, 0.45, -0.7, 0, blow);
+    [-1, 1].forEach((s) => box(0.4, 2.4, 3.6, L(PARTY_HEX[0]), s * 1.7, 2.1, -0.7, 0, blow));
+    box(3.8, 2.4, 0.4, L(PARTY_HEX[0]), 0, 2.1, -2.4, 0, blow);
+    /** Netting for the window panels: dark mesh you can see through, tiled in the room's metres. */
+    const netTex = (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 16;
+      const g = c.getContext('2d')!;
+      g.fillStyle = 'rgba(32,38,58,0.22)';
+      g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#20263a';
+      g.fillRect(0, 0, 16, 2);
+      g.fillRect(0, 0, 2, 16);
+      g.fillRect(8, 0, 1, 16);
+      g.fillRect(0, 8, 16, 1);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.magFilter = THREE.NearestFilter;
+      // mipmapped, so from across the room it's a dark see-through mesh rather than nothing at all
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
     })();
-    box(W, 0.45, D, P(0x4fc3ff), 0, 0.225, 0, 0, blow);
-    box(W, 2.1, 0.36, stripes, 0, 1.45, D / 2 - 0.18, 0, blow);
-    [-1, 1].forEach((s) => box(0.36, 1.5, D - 0.4, P(0xff4fa3), s * (W / 2 - 0.18), 1.2, 0.1, 0, blow));
-    // the front: low walls either side of the way in, an arch over it
-    [-1, 1].forEach((s) => box(0.95, 1.1, 0.36, P(0xffd23f), s * (W / 2 - 0.48), 1.0, -D / 2 + 0.18, 0, blow));
-    add(new THREE.TorusGeometry(0.78, 0.2, 6, 14, Math.PI), P(0x7ed957), 0, 1.45, -D / 2 + 0.18, 0, blow);
-    // turrets at three corners
-    [
-      [W / 2, -D / 2],
-      [-W / 2, D / 2],
-      [W / 2, D / 2],
-    ].forEach(([x, z], i) => {
-      add(new THREE.CylinderGeometry(0.34, 0.38, 2.7, 10), P(i % 2 ? 0x7ed957 : 0xa875ff), x, 1.35, z, 0, blow);
-      add(new THREE.ConeGeometry(0.44, 0.6, 10), P(0xff4fa3), x, 3.0, z, 0, blow);
+    const netM = new THREE.MeshLambertMaterial({ map: netTex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    /**
+     * The model's window panels are painted (grey mesh with a made-up room behind it, from when it was made): find
+     * them by their texture (grey or pale, hardly any colour) and give them netting instead.
+     */
+    const netWindows = (root: THREE.Object3D) =>
+      root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh || mesh.userData.netted) return;
+        const mat = mesh.material as THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+        const img = mat.map?.image as CanvasImageSource & { width: number; height: number } | undefined;
+        if (!img?.width) return;
+        const cv = document.createElement('canvas');
+        cv.width = img.width;
+        cv.height = img.height;
+        const cg = cv.getContext('2d', { willReadFrequently: true })!;
+        cg.drawImage(img, 0, 0);
+        const px = cg.getImageData(0, 0, cv.width, cv.height).data;
+        const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+        const pos = geo.getAttribute('position');
+        const uvA = geo.getAttribute('uv');
+        const n = pos.count / 3;
+        // each triangle: where it is, which way it faces, and what's painted at its middle
+        const tri = Array.from({ length: n }, () => ({ c: new THREE.Vector3(), nr: new THREE.Vector3(), band: false, strict: false }));
+        const ta = new THREE.Vector3();
+        const tb = new THREE.Vector3();
+        const tc = new THREE.Vector3();
+        for (let t = 0; t < n; t++) {
+          const T = tri[t];
+          ta.fromBufferAttribute(pos, t * 3);
+          tb.fromBufferAttribute(pos, t * 3 + 1);
+          tc.fromBufferAttribute(pos, t * 3 + 2);
+          T.c.copy(ta).add(tb).add(tc).divideScalar(3);
+          T.nr.subVectors(tc, tb).cross(new THREE.Vector3().subVectors(ta, tb)).normalize();
+          // the panels are upright, between the yellow band and the top tubes (the model's own units)
+          T.band = T.c.y > WIN_Y[0] && T.c.y < WIN_Y[1] && Math.max(Math.abs(T.nr.x), Math.abs(T.nr.z)) > 0.93;
+          if (!T.band) continue;
+          let u = 0;
+          let v = 0;
+          for (let k = 0; k < 3; k++) {
+            u += uvA.getX(t * 3 + k) / 3;
+            v += uvA.getY(t * 3 + k) / 3;
+          }
+          const x = Math.min(cv.width - 1, Math.max(0, Math.floor(u * cv.width)));
+          const y = Math.min(cv.height - 1, Math.max(0, Math.floor((mat.map!.flipY ? 1 - v : v) * cv.height)));
+          const q = (y * cv.width + x) * 4;
+          const mx = Math.max(px[q], px[q + 1], px[q + 2]) / 255;
+          const mn = Math.min(px[q], px[q + 1], px[q + 2]) / 255;
+          // surely a window: grey or pale, hardly any colour
+          T.strict = mx > 0.2 && (mx - mn) / mx < 0.3;
+        }
+        // A window is a rectangle on a wall. Per wall (x or z, which side) find it from the surely-window triangles
+        // on whichever face of the wall has more of them, then every flat triangle in that rectangle on either face is
+        // window (smears of the tubes' red painted into it too); the tubes round it are left alone.
+        const isWin = new Array<boolean>(n).fill(false);
+        const pct = (vals: number[], p: number) => {
+          const sorted = [...vals].sort((a2, b3) => a2 - b3);
+          return sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(p * sorted.length)))];
+        };
+        (['x', 'z'] as const).forEach((ax) => {
+          const oth = ax === 'x' ? 'z' : 'x';
+          [1, -1].forEach((side) => {
+            const faces = [1, -1].map((sg) => tri.map((T, t) => t).filter((t) => tri[t].strict && Math.sign(tri[t].nr[ax]) === sg && Math.abs(tri[t].nr[ax]) > 0.93 && Math.sign(tri[t].c[ax]) === side));
+            const best = faces[0].length >= faces[1].length ? faces[0] : faces[1];
+            if (best.length < 20) return;
+            // (a little past its painted edge, so no teeth of the old paint are left along the tubes)
+            const lo = pct(best.map((t) => tri[t].c[oth]), 0.02) - 0.035;
+            const hi = pct(best.map((t) => tri[t].c[oth]), 0.98) + 0.035;
+            const ylo = pct(best.map((t) => tri[t].c.y), 0.02) - 0.03;
+            const yhi = pct(best.map((t) => tri[t].c.y), 0.98) + 0.03;
+            [1, -1].forEach((sg, fi) => {
+              if (faces[fi].length < 5) return;
+              const plane = pct(faces[fi].map((t) => tri[t].c[ax]), 0.5);
+              tri.forEach((T, t) => {
+                if (T.band && Math.sign(T.nr[ax]) === sg && Math.abs(T.nr[ax]) > 0.93 && Math.abs(T.c[ax] - plane) < 0.03 && T.c[oth] > lo && T.c[oth] < hi && T.c.y > ylo && T.c.y < yhi) isWin[t] = true;
+              });
+            });
+          });
+        });
+        // reorder: the painted triangles first, the window panels after, with their own uvs in metres
+        const order = [...Array(n).keys()].sort((a, b) => Number(isWin[a]) - Number(isWin[b]));
+        const nWin = isWin.filter(Boolean).length;
+        const P = new Float32Array(n * 9);
+        const UV = new Float32Array(n * 6);
+        const N = new Float32Array(n * 9);
+        const nrm = geo.getAttribute('normal');
+        const a = new THREE.Vector3();
+        const b2 = new THREE.Vector3();
+        const c2 = new THREE.Vector3();
+        const fn = new THREE.Vector3();
+        order.forEach((t, w) => {
+          a.fromBufferAttribute(pos, t * 3);
+          b2.fromBufferAttribute(pos, t * 3 + 1);
+          c2.fromBufferAttribute(pos, t * 3 + 2);
+          fn.subVectors(c2, b2).cross(new THREE.Vector3().subVectors(a, b2)).normalize();
+          const ax = Math.abs(fn.x) > Math.abs(fn.z) ? 'z' : 'x';
+          [a, b2, c2].forEach((p, k) => {
+            P.set([p.x, p.y, p.z], (w * 3 + k) * 3);
+            if (nrm) N.set([nrm.getX(t * 3 + k), nrm.getY(t * 3 + k), nrm.getZ(t * 3 + k)], (w * 3 + k) * 3);
+            if (isWin[t]) UV.set([(ax === 'x' ? p.x : p.z) * 70, p.y * 70], (w * 3 + k) * 2);
+            else UV.set([uvA.getX(t * 3 + k), uvA.getY(t * 3 + k)], (w * 3 + k) * 2);
+          });
+        });
+        const out = new THREE.BufferGeometry();
+        out.setAttribute('position', new THREE.BufferAttribute(P, 3));
+        out.setAttribute('uv', new THREE.BufferAttribute(UV, 2));
+        if (nrm) out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+        else out.computeVertexNormals();
+        out.addGroup(0, (n - nWin) * 3, 0);
+        out.addGroup((n - nWin) * 3, nWin * 3, 1);
+        mesh.geometry = out;
+        mesh.material = [mat, netM];
+        mesh.userData.netted = true;
+      });
+    /** The window panels' height on Sam's model (its own units, as loaded: the node's scale is in the mesh). */
+    const WIN_Y: [number, number] = [-0.3, 0.42];
+    let house: { m: THREE.Object3D; s: number } | null = null;
+    kit.dress('party-bouncehouse', castle, [2.9, HOUSE_H, 3.9], [0, 0, 0], HOUSE_RY, [blow], {
+      uniform: true,
+      tint: 0xffffff,
+      onModel: (m) => {
+        netWindows(m);
+        house = { m, s: m.scale.x };
+      },
     });
-    // the tall one, with the deck the slide goes from
-    const TX = -W / 2;
-    const TZ = -D / 2;
-    add(new THREE.CylinderGeometry(0.6, 0.66, 3.6, 12), P(0xa875ff), TX, 1.8, TZ, 0, blow);
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      box(0.22, 0.26, 0.22, P(0xffd23f), TX + Math.cos(a) * 0.6, 3.72, TZ + Math.sin(a) * 0.6, -a, blow);
-    }
-    add(new THREE.ConeGeometry(0.74, 0.62, 12), P(0xff4fa3), TX, 4.18, TZ, 0, blow);
-    const flag = add(planeGeo(0.36, 0.22), L(0x4fc3ff, { side: THREE.DoubleSide }), TX + 0.2, 4.62, TZ, 0, blow);
-    box(0.03, 0.5, 0.03, P(0xffffff), TX, 4.62, TZ, 0, blow);
-    block(C[0], C[1], W / 2 + 0.05, D / 2 + 0.05);
+    // its body, down in the balls, and its slide out over them
+    block(HOUSE_C[0], HOUSE_C[1], HM.halfW * hk, 0.685 * hk, HOUSE_RY);
+    block(SLIDE_MID.x, SLIDE_MID.z, 0.4 * hk, SLIDE_TOP.distanceTo(SLIDE_TIP) / 2, HOUSE_RY);
     rideObjs.push(castle);
-    block(C[0] + TX, C[1] + TZ, 0.68, 0.68);
     roomTicks.push({
       room,
       tick: (_d, t) => {
-        blow.scale.set(1 + Math.sin(t * 2.6) * 0.006, 1 + Math.sin(t * 2.6 + 1) * 0.012, 1);
-        flag.rotation.y = Math.sin(t * 3) * 0.3;
+        // it bounces (Sam, 2026-12-11): as if kids were jumping in it, a springy squash and a wobble, and a big one
+        // every time you land when it's you in there
+        const k0 = house?.s ?? 1;
+        const kids = Math.pow(Math.abs(Math.sin(t * 3.1)), 4) * 0.03 + Math.pow(Math.abs(Math.sin(t * 2.2 + 1.3)), 4) * 0.02;
+        const sq = kids + (0.45 - Math.min(0.45, bouncing)) * (bouncing > 0 ? 0.16 : 0);
+        (house?.m ?? blow).scale.set(k0 * (1 + sq * 0.5), k0 * (1 - sq), k0 * (1 + sq * 0.5));
+        castle.rotation.set(Math.sin(t * 1.9) * 0.008 + Math.sin(t * 3.1) * sq * 0.1, 0, Math.sin(t * 1.5 + 0.7) * 0.01);
       },
     });
-    // the deck off the tower, and an inflatable ladder up to it
-    box(1.25, 0.14, 1.0, P(0x4fc3ff), 4.45, DECK_Y - 0.07, 22.95);
-    [-1, 1].forEach((s) => box(1.25, 0.28, 0.12, P(0xffd23f), 4.45, DECK_Y + 0.14, 22.95 + s * 0.5));
-    const ladder = group(LADDER[0], 0, 22.42, 0);
-    [-1, 1].forEach((s) => add(new THREE.CylinderGeometry(0.07, 0.07, DECK_Y + 0.3, 8), P(0xff4fa3), s * 0.32, (DECK_Y + 0.3) / 2, 0, 0, ladder));
-    for (let k = 0; k < 6; k++) {
-      const rung = add(new THREE.CylinderGeometry(0.055, 0.055, 0.64, 8), P(0x7ed957), 0, 0.3 + k * 0.4, 0, 0, ladder);
-      rung.rotation.z = Math.PI / 2;
-    }
-    block(LADDER[0], 22.42, 0.4, 0.1);
-    rideObjs.push(ladder);
-    // the slide: a yellow half-pipe, on posts where it's over the floor
-    const half: Array<[number, number]> = Array.from({ length: 11 }, (_, k) => {
-      const a = Math.PI + (k / 10) * Math.PI;
-      return [Math.cos(a) * 0.42, Math.sin(a) * 0.42 + 0.12];
-    });
-    add(sweep(slideCurve, half, 60, false), L(0xffd23f, { side: THREE.DoubleSide }), 0, 0, 0);
-    const lip = (o: number) =>
-      new THREE.CatmullRomCurve3(
-        slideCurve.getSpacedPoints(30).map((p, i, all) => {
-          const nx = all[Math.min(i + 1, all.length - 1)];
-          const pv = all[Math.max(i - 1, 0)];
-          const t = new THREE.Vector3().subVectors(nx, pv).setY(0).normalize();
-          return new THREE.Vector3(p.x - t.z * o, p.y + 0.13, p.z + t.x * o);
-        }),
-      );
-    [-0.43, 0.43].forEach((o) => add(new THREE.TubeGeometry(lip(o), 40, 0.05, 5, false), P(0xff4fa3), 0, 0, 0));
-    [0.18, 0.36, 0.52].forEach((u) => {
-      const p = slideCurve.getPointAt(u);
-      if (inset(p.x, p.z) > -0.1) return;
-      add(new THREE.CylinderGeometry(0.06, 0.06, p.y - 0.25, 6), P(0xff4fa3), p.x, (p.y - 0.25) / 2, p.z);
-      block(p.x, p.z, 0.08, 0.08);
-    });
-    // the blower that keeps it all up, humming at the back, its hose into the castle's side
-    box(0.7, 0.55, 0.5, P(0xff8a3d), 3.9, 0.275, 26.5);
-    box(0.5, 0.06, 0.06, P(0x333333), 3.9, 0.4, 26.24);
-    const hose = new THREE.CatmullRomCurve3([new THREE.Vector3(4.25, 0.3, 26.5), new THREE.Vector3(4.8, 0.12, 26.3), new THREE.Vector3(5.4, 0.35, 25.9)]);
-    add(new THREE.TubeGeometry(hose, 12, 0.13, 8, false), P(0x7ed957), 0, 0, 0);
-    block(3.9, 26.5, 0.38, 0.28);
+    // the blower that keeps it up, humming at the back, its hose into the house's side
+    const bl = onHouse(0.55, HM.base, -1.12);
+    // (it's back in the pit, half in the balls)
+    const by = inPit(bl.x, bl.z) ? -0.2 : 0;
+    box(0.7, 0.55, 0.5, L(PARTY_HEX[3]), bl.x, by + 0.275, bl.z, HOUSE_RY);
+    const hoseTo = onHouse(0.3, -0.55, -0.92);
+    const hose = new THREE.CatmullRomCurve3([new THREE.Vector3(bl.x, by + 0.3, bl.z), bl.clone().lerp(hoseTo, 0.5).setY(by + 0.12), hoseTo]);
+    add(new THREE.TubeGeometry(hose, 12, 0.13, 8, false), L(PARTY_HEX[2]), 0, 0, 0);
+    block(bl.x, bl.z, 0.38, 0.28, HOUSE_RY);
   }
 
-  // ---- the slide ride: click the tower or its ladder and you go up and down into the pit
-  type Phase = 'walk' | 'climb' | 'perch' | 'slide' | 'splash';
-  const ride = { on: false, phase: 'walk' as Phase, t: 0, len: 1, fx: 0, fz: 0, fy: EYE, rungs: 0 };
-  const slideEnd = slideCurve.getPointAt(1);
+  // ---- the bounce house ride: click it and you climb up its slide, bounce a few times, then slide down and fly off
+  // the end into the ball pit
+  type Phase = 'walk' | 'climb' | 'bounce' | 'slide' | 'fly' | 'splash';
+  const ride = { on: false, phase: 'walk' as Phase, t: 0, len: 1, fx: 0, fz: 0, fy: EYE };
+  const SIT = 0.9;
+  const STAND = 1.1;
+  const slideCurve = new THREE.CatmullRomCurve3([FLOOR_C.clone().setX(FLOOR_C.x - 0.6), SLIDE_TOP, SLIDE_MID, SLIDE_TIP]);
   const tangent = new THREE.Vector3();
   const pt = new THREE.Vector3();
   const frame = (lx: number, ly: number, lz: number, th: number, pitch: number): DriveFrame => {
@@ -883,80 +1085,99 @@ export function buildFriendsRoom(kit: RoomKit) {
   };
   const startRide = () => {
     if (ride.on) return;
-    const [fx, fz] = wader ?? LADDER;
+    const [fx, fz] = wader ?? FOOT;
     ride.on = true;
     ride.fx = fx;
     ride.fz = fz;
     ride.fy = eyeAt(fx, fz);
-    ride.rungs = 0;
-    next('walk', Math.max(0.6, Math.hypot(LADDER[0] - fx, LADDER[1] - fz) / 3));
+    next('walk', Math.max(0.6, Math.hypot(FOOT[0] - fx, FOOT[1] - fz) / 3));
   };
-  const s0 = slideCurve.getPointAt(0);
-  slideCurve.getTangentAt(0, tangent);
-  const thSlide0 = Math.atan2(tangent.x, tangent.z);
+  /** Facing into the house (up its slide) and out (down it, towards the way in). */
+  const IN = Math.atan2(-SLIDE_DIR[0], -SLIDE_DIR[1]);
+  const OUT = Math.atan2(SLIDE_DIR[0], SLIDE_DIR[1]);
+  const climbCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(FOOT[0], 0, FOOT[1]), SLIDE_TIP.clone(), SLIDE_MID.clone(), SLIDE_TOP.clone()]);
+  /** The train ride's own drive (set up with the train, further down): null when you're not on it. */
+  let trainDrive: ((dt: number, interrupt: boolean) => DriveFrame | null) | null = null;
+  let trainRiding = () => false;
   kit.walk.drive = (dt, interrupt) => {
+    const onTrain = trainDrive?.(dt, interrupt);
+    if (onTrain) return onTrain;
     if (!ride.on) return null;
     ride.t += Math.min(dt, 0.1);
     const k = Math.min(1, ride.t / ride.len);
+    const e = smooth(k);
     switch (ride.phase) {
       case 'walk': {
         if (interrupt) {
           ride.on = false;
           return null;
         }
-        const e = smooth(k);
-        const x = ride.fx + (LADDER[0] - ride.fx) * e;
-        const z = ride.fz + (LADDER[1] - ride.fz) * e;
-        const toward = Math.atan2(LADDER[0] - ride.fx, LADDER[1] - ride.fz);
+        const x = ride.fx + (FOOT[0] - ride.fx) * e;
+        const z = ride.fz + (FOOT[1] - ride.fz) * e;
+        const toward = Math.atan2(FOOT[0] - ride.fx, FOOT[1] - ride.fz);
         wader = [x, z];
-        if (k >= 1) next('climb', 1.8);
-        return frame(x, ride.fy + (EYE - ride.fy) * e, z, lerpAngle(toward, 0, smooth(k * 1.4)), 0.3 * e);
+        if (k >= 1) next('climb', 1.6);
+        return frame(x, ride.fy + (eyeAt(FOOT[0], FOOT[1]) - ride.fy) * e, z, lerpAngle(toward, IN, smooth(k * 1.4)), 0);
       }
       case 'climb': {
-        const e = smooth(k);
-        const rung = Math.floor(k * 6);
-        if (rung > ride.rungs && rung <= 6) {
-          ride.rungs = rung;
-          sfx.blip();
-        }
+        wader = null;
+        // up the slide on hands and knees, out of the balls
+        climbCurve.getPointAt(e, pt);
+        const y = k < 0.25 ? eyeAt(FOOT[0], FOOT[1]) + (SLIDE_TIP.y + STAND - eyeAt(FOOT[0], FOOT[1])) * smooth(k / 0.25) : pt.y + STAND;
+        if (Math.floor(k * 6) !== Math.floor((k - 0.02) * 6)) sfx.blip();
         if (k >= 1) {
-          next('perch', 0.7);
+          next('bounce', 2.8);
           sfx.whirr();
         }
-        wader = null;
-        const y = EYE + (DECK_Y + 1.45 - EYE) * e + Math.sin(k * Math.PI * 6) * 0.04;
-        return frame(LADDER[0], y, LADDER[1] + (LADDER_TOP[1] - LADDER[1]) * e, 0, 0.35 - 0.25 * e);
+        return frame(pt.x, y + Math.sin(k * Math.PI * 6) * 0.03, pt.z, IN, 0.05);
       }
-      case 'perch': {
-        const e = smooth(k);
-        if (k >= 1) next('slide', 2.3);
-        return frame(LADDER_TOP[0] + (s0.x - LADDER_TOP[0]) * e, DECK_Y + 1.45 + (s0.y + 0.8 - DECK_Y - 1.45) * e, LADDER_TOP[1] + (s0.z - LADDER_TOP[1]) * e, lerpAngle(0, thSlide0, e), 0.1 - 0.35 * e);
+      case 'bounce': {
+        // in, three big bounces, and round to face the slide
+        const p = SLIDE_TOP.clone().lerp(FLOOR_C, smooth(Math.min(1, k * 2)));
+        const hop = Math.abs(Math.sin(k * Math.PI * 3)) * 0.45 * (1 - k * 0.4);
+        bouncing = hop;
+        if (Math.floor(k * 3) !== Math.floor((k - 0.04) * 3)) sfx.land();
+        if (k >= 1) {
+          bouncing = 0;
+          next('slide', 1.3);
+        }
+        return frame(p.x, FLOOR_C.y + STAND + hop, p.z, lerpAngle(IN, OUT, smooth(Math.max(0, k * 1.6 - 0.6))), -0.1 * hop);
       }
       case 'slide': {
-        const u = Math.pow(k, 1.6);
+        const u = Math.pow(k, 1.5);
         slideCurve.getPointAt(u, pt);
         slideCurve.getTangentAt(u, tangent);
         if (k >= 1) {
+          next('fly', 0.75);
+          sfx.whirr();
+        }
+        return frame(pt.x, pt.y + STAND - (STAND - SIT) * Math.min(1, k * 3), pt.z, OUT, -0.15);
+      }
+      case 'fly': {
+        // off the end and up, and down into the balls
+        const x = SLIDE_TIP.x + (LAND[0] - SLIDE_TIP.x) * k;
+        const z = SLIDE_TIP.z + (LAND[1] - SLIDE_TIP.z) * k;
+        const y0 = SLIDE_TIP.y + SIT;
+        const y1 = eyeAt(LAND[0], LAND[1]);
+        const y = y0 + (y1 - y0) * k + Math.sin(k * Math.PI) * 0.8;
+        if (k >= 1) {
           next('splash', 0.9);
-          splash(pt.x, pt.z);
-          wader = [pt.x, pt.z];
+          splash(LAND[0], LAND[1]);
+          wader = [LAND[0], LAND[1]];
           sfx.land();
         }
-        const pitch = Math.atan2(tangent.y, Math.hypot(tangent.x, tangent.z)) * 0.6 - 0.12;
-        return frame(pt.x, pt.y + 0.8 - 0.3 * k, pt.z, Math.atan2(tangent.x, tangent.z), pitch);
+        return frame(x, y, z, OUT, 0.15 - 0.5 * k);
       }
       case 'splash': {
-        const rest = eyeAt(slideEnd.x, slideEnd.z);
+        const rest = eyeAt(LAND[0], LAND[1]);
         const dip = Math.sin(Math.min(1, k * 1.4) * Math.PI) * 0.3;
-        const y = slideEnd.y + 0.5 + (rest - slideEnd.y - 0.5) * smooth(k) - dip;
-        slideCurve.getTangentAt(1, tangent);
         if (k >= 1) ride.on = false;
-        return frame(slideEnd.x, y, slideEnd.z, Math.atan2(tangent.x, tangent.z), -0.2 * (1 - k));
+        return frame(LAND[0], rest - dip, LAND[1], OUT, -0.2 * (1 - k));
       }
     }
     return null;
   };
-  rideObjs.forEach((obj) => heroToys.push({ obj, hit: { kind: 'note', label: 'Ride the slide', lines: [] }, active: () => !ride.on, act: startRide }));
+  rideObjs.forEach((obj) => heroToys.push({ obj, hit: { kind: 'note', label: 'Bounce in the bounce house', lines: [] }, active: () => !ride.on && !trainRiding(), act: startRide }));
 
   // ---- wading: the pit takes over your step anywhere near it, sinking you to the chest in the middle
   kit.walk.step = (x, z, mx, mz, r) => {
@@ -978,64 +1199,189 @@ export function buildFriendsRoom(kit: RoomKit) {
     return { x: tx, z: tz, y: eyeAt(lx, lz), turn: 0 };
   };
 
-  // ---- the kids' table on the right, with chairs, hats and plates, and a cake much too big for it
-  kit.propStart('kids-table', "the kids' table and cake");
+  // ---- the LAN table (Sam, 2026-12-11: a kids' party meets a LAN party, and PC gaming at that): out in the room
+  // right of the pedestal, four chunky old PCs in party hats, one per player colour, their chairs empty (it's waiting
+  // for friends), the screens waiting for players to join; cables everywhere, a hub blinking at the end, a pizza
+  kit.propStart('kids-table', 'the LAN table');
   {
-    const TX = 4.5;
-    const TZ = 18.6;
+    const TX = 3.3;
+    const TZ = 16.4;
     const top = 0.75;
-    box(3.2, 0.06, 1.1, L(0xffffff), TX, top, TZ);
-    box(3.26, 0.26, 1.16, L(0xff7ac8), TX, top - 0.15, TZ);
-    [-1, 1].forEach((sx) => [-1, 1].forEach((sz) => box(0.07, top, 0.07, L(0xdddddd), TX + sx * 1.5, top / 2, TZ + sz * 0.48)));
-    block(TX, TZ, 1.65, 0.95);
-    for (let i = 0; i < 6; i++) {
-      const x = TX - 1.1 + (i % 3) * 1.1;
-      const side = i < 3 ? -1 : 1;
-      const chair = L(PARTY_HEX[i % PARTY_HEX.length]);
-      box(0.46, 0.05, 0.46, chair, x, 0.44, TZ + side * 0.86);
-      box(0.46, 0.5, 0.05, chair, x, 0.7, TZ + side * 1.08);
-      [-1, 1].forEach((a) => [-1, 1].forEach((b) => box(0.04, 0.44, 0.04, chair, x + a * 0.2, 0.22, TZ + side * 0.86 + b * 0.2)));
-      add(new THREE.CylinderGeometry(0.16, 0.16, 0.012, 12), L(0xffffff), x, top + 0.04, TZ + side * 0.34);
-      add(new THREE.CylinderGeometry(0.05, 0.04, 0.13, 8), L(PARTY_HEX[(i + 3) % PARTY_HEX.length]), x + 0.24, top + 0.1, TZ + side * 0.36);
-      const hat = add(new THREE.ConeGeometry(0.1, 0.28, 10), L(PARTY_HEX[(i + 2) % PARTY_HEX.length]), x - 0.24, top + 0.17, TZ + side * 0.3);
-      hat.rotation.z = 0.4;
-      // a balloon tied to every chair
-      const bx = x + (rnd() - 0.5) * 0.3;
-      const bz = TZ + side * 1.1;
-      const by = 2.2 + rnd() * 0.5;
-      const bal = add(new THREE.SphereGeometry(0.24, 10, 8), L(PARTY_HEX[(i + 1) % PARTY_HEX.length]), bx, by, bz);
-      bal.scale.y = 1.18;
-      const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(bx, by - 0.28, bz), new THREE.Vector3(x, 0.95, TZ + side * 1.08)]);
-      room.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0x5a4a5a })));
+    const beige = L(0xd9d0b4);
+    const beigeDark = L(0xb9ae90);
+    const cable = L(0x2f6fd6);
+    box(3.2, 0.06, 1.3, L(0xfff4dc), TX, top, TZ);
+    box(3.26, 0.24, 1.36, L(PARTY_HEX[1]), TX, top - 0.14, TZ);
+    // a paper bunting edge round the cloth
+    for (let k = 0; k < 24; k++) {
+      const along = (k + 0.5) / 12 - 1;
+      const side = k < 12 ? -1 : 1;
+      const f = add(new THREE.ConeGeometry(0.06, 0.12, 3), L(PARTY_HEX[k % PARTY_HEX.length]), TX + along * 1.55, top - 0.31, TZ + side * 0.685);
+      f.rotation.x = Math.PI;
     }
-    // the cake: three tiers on a stand, candles you can blow out
-    add(new THREE.CylinderGeometry(0.06, 0.18, 0.2, 10), L(0xffffff), TX, top + 0.13, TZ);
-    add(new THREE.CylinderGeometry(0.72, 0.72, 0.03, 18), L(0xffffff), TX, top + 0.245, TZ);
-    const cakeTop = (
+    [-1, 1].forEach((sx) => [-1, 1].forEach((sz) => box(0.07, top, 0.07, L(0xdddddd), TX + sx * 1.5, top / 2, TZ + sz * 0.58)));
+    block(TX, TZ, 1.65, 1.08);
+    // the screens: a pixel font on a dark CRT, P1 ready, the others waiting
+    const screens: Array<{ tex: THREE.CanvasTexture; draw: (on: boolean) => void }> = [];
+    const seats: Array<[number, number]> = [
+      [TX + 0.95, -1],
+      [TX - 0.95, -1],
+      [TX + 0.95, 1],
+      [TX - 0.95, 1],
+    ];
+    seats.forEach(([x, side], i) => {
+      const hex = PARTY[i];
+      const chairM = L(PARTY_HEX[i]);
+      // the chair, pushed in a little, empty
+      const cz = TZ + side * 0.98;
+      box(0.46, 0.05, 0.46, chairM, x, 0.44, cz);
+      box(0.46, 0.5, 0.05, chairM, x, 0.7, TZ + side * 1.2);
+      [-1, 1].forEach((a) => [-1, 1].forEach((b) => box(0.04, 0.44, 0.04, chairM, x + a * 0.2, 0.22, cz + b * 0.2)));
+      // the CRT, facing its chair
+      const mon = group(x, top + 0.03, TZ + side * 0.3, side < 0 ? Math.PI : 0);
+      box(0.44, 0.36, 0.4, beige, 0, 0.21, -0.02, 0, mon);
+      box(0.28, 0.24, 0.12, beigeDark, 0, 0.19, -0.25, 0, mon);
+      box(0.2, 0.03, 0.22, beige, 0, 0.015, 0, 0, mon);
+      const cv = document.createElement('canvas');
+      cv.width = 96;
+      cv.height = 72;
+      const tex = new THREE.CanvasTexture(cv);
+      tex.magFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const draw = (on: boolean) => {
+        const g = cv.getContext('2d')!;
+        g.fillStyle = '#0d1430';
+        g.fillRect(0, 0, 96, 72);
+        g.fillStyle = hex;
+        g.textAlign = 'center';
+        g.font = "16px 'Press Start 2P', monospace";
+        g.fillText(`P${i + 1}`, 48, 30);
+        g.font = "7px 'Press Start 2P', monospace";
+        if (i === 0) g.fillText('READY!', 48, 52);
+        else g.fillText(on ? 'WAITING...' : 'WAITING', on ? 48 : 41, 52);
+        for (let y = 0; y < 72; y += 3) {
+          g.fillStyle = 'rgba(0,0,0,0.25)';
+          g.fillRect(0, y, 96, 1);
+        }
+        tex.needsUpdate = true;
+      };
+      draw(true);
+      screens.push({ tex, draw });
+      add(planeGeo(0.34, 0.26), new THREE.MeshBasicMaterial({ map: tex }), 0, 0.22, 0.181, 0, mon);
+      // keyboard and mouse in front of it
+      box(0.4, 0.025, 0.13, beige, 0, 0.012, 0.25, 0, mon);
+      box(0.06, 0.02, 0.09, beige, 0.28, 0.01, 0.25, 0, mon);
+      // its tower on the floor by the chair, and its cable to the hub
+      box(0.19, 0.42, 0.42, beige, x + 0.42, 0.21, TZ + side * 0.76, 0);
+      box(0.12, 0.02, 0.01, L(0x333333), x + 0.42, 0.36, TZ + side * 0.975);
+      // a party hat on every monitor (Sam's party-partyhat), a code cone till it loads
+      const hatAt = group(x + 0.08, top + 0.42, TZ + side * 0.28, 0.3 * i);
+      const cone = add(new THREE.ConeGeometry(0.09, 0.26, 10), L(PARTY_HEX[(i + 2) % PARTY_HEX.length]), 0, 0.13, 0, 0, hatAt);
+      hatAt.rotation.z = (i % 2 ? 1 : -1) * 0.25;
+      kit.dress('party-partyhat', hatAt, [0.2, 0.28, 0.2], [0, 0, 0], 0, [cone], { uniform: true, tint: 0xffffff });
+    });
+    // the hub at the end, its lights blinking, and the cables over the table to it
+    const hub = group(TX + 1.42, top + 0.03, TZ, Math.PI / 2);
+    box(0.36, 0.06, 0.18, L(0x3a3f4a), 0, 0.03, 0, 0, hub);
+    const leds = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => add(new THREE.BoxGeometry(0.016, 0.012, 0.01), glow(k < 4 ? 0x5aff7a : 0xffc53d), -0.12 + k * 0.034, 0.045, 0.092, 0, hub));
+    seats.forEach(([x, side]) => {
+      const c = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x, top + 0.06, TZ + side * 0.08),
+        new THREE.Vector3((x + TX + 1.42) / 2, top + 0.035, TZ + side * (0.2 + rnd() * 0.12)),
+        new THREE.Vector3(TX + 1.34, top + 0.05, TZ + side * 0.05),
+      ]);
+      add(new THREE.TubeGeometry(c, 12, 0.012, 4, false), cable, 0, 0, 0);
+    });
+    // and a tangle off the end of the table to the floor
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(TX + 1.55, top + 0.05, TZ), new THREE.Vector3(TX + 1.7, 0.4, TZ + 0.2), new THREE.Vector3(TX + 1.55, 0.02, TZ + 0.5), new THREE.Vector3(TX + 1.9, 0.02, TZ + 0.1), new THREE.Vector3(TX + 1.6, 0.02, TZ - 0.3)]), 30, 0.014, 4, false), cable, 0, 0, 0);
+    let ledT = 0;
+    let blink = 0;
+    roomTicks.push({
+      room,
+      tick: (dt) => {
+        ledT += Math.min(dt, 0.1);
+        if (ledT > 0.18) {
+          ledT = 0;
+          leds.forEach((l) => (l.visible = rnd() > 0.35));
+          blink = (blink + 1) % 6;
+          if (blink === 0 || blink === 4) screens.forEach((sc) => sc.draw(blink === 0));
+        }
+      },
+    });
+    // a pizza in the middle (the store's pizza box), and a fizzy drink by every keyboard
+    const pizzaAt = group(TX, top + 0.03, TZ, 0.3);
+    const pizzaStand = box(0.42, 0.05, 0.42, L(0xe8d8b0), 0, 0.025, 0, 0, pizzaAt);
+    kit.dress('pizzabox', pizzaAt, [0.46, 0.06, 0.46], [0, 0, 0], 0, [pizzaStand], {});
+    seats.forEach(([x, side], i) => {
+      add(new THREE.CylinderGeometry(0.045, 0.035, 0.13, 8), L(PARTY_HEX[(i + 2) % 4]), x - 0.3, top + 0.095, TZ + side * 0.5);
+      add(new THREE.CylinderGeometry(0.006, 0.006, 0.12, 4), L(0xffffff), x - 0.29, top + 0.18, TZ + side * 0.5).rotation.z = 0.25;
+    });
+  }
+  kit.propEnd();
+
+  // ---- the cake table (the kids' party half): a round kids' table left of the pedestal, four little chairs, plates
+  // and party hats, and Sam's cake in the middle with candles you can blow out
+  kit.propStart('cake-table', 'the cake table');
+  {
+    const TX = -2.9;
+    const TZ = 16.6;
+    const top = 0.6;
+    add(new THREE.CylinderGeometry(0.78, 0.78, 0.04, 24), L(0xfff4dc), TX, top, TZ);
+    add(new THREE.CylinderGeometry(0.8, 0.8, 0.12, 24, 1, true), L(PARTY_HEX[0], { side: THREE.DoubleSide }), TX, top - 0.07, TZ);
+    add(new THREE.CylinderGeometry(0.06, 0.09, top, 8), L(0xdddddd), TX, top / 2, TZ);
+    add(new THREE.CylinderGeometry(0.32, 0.36, 0.03, 16), L(0xdddddd), TX, 0.015, TZ);
+    block(TX, TZ, 0.82, 0.82);
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + (i / 4) * Math.PI * 2;
+      const cx = TX + Math.cos(a) * 1.05;
+      const cz = TZ + Math.sin(a) * 1.05;
+      const chair = group(cx, 0, cz, Math.atan2(TX - cx, TZ - cz));
+      const cm = L(PARTY_HEX[i]);
+      box(0.36, 0.04, 0.36, cm, 0, 0.34, 0, 0, chair);
+      box(0.36, 0.38, 0.04, cm, 0, 0.55, -0.18, 0, chair);
+      [-1, 1].forEach((sx) => [-1, 1].forEach((sz) => box(0.03, 0.34, 0.03, cm, sx * 0.15, 0.17, sz * 0.15, 0, chair)));
+      // a plate, a cup, and a party hat at every place
+      const px = TX + Math.cos(a) * 0.55;
+      const pz = TZ + Math.sin(a) * 0.55;
+      add(new THREE.CylinderGeometry(0.13, 0.13, 0.012, 12), L(0xffffff), px, top + 0.026, pz);
+      add(new THREE.CylinderGeometry(0.04, 0.032, 0.11, 8), L(PARTY_HEX[(i + 1) % 4]), px + Math.cos(a + 1.2) * 0.2, top + 0.075, pz + Math.sin(a + 1.2) * 0.2);
+      const hatAt = group(px + Math.cos(a - 1.2) * 0.18, top + 0.02, pz + Math.sin(a - 1.2) * 0.18, a);
+      const cone = add(new THREE.ConeGeometry(0.08, 0.22, 10), L(PARTY_HEX[(i + 2) % 4]), 0, 0.11, 0, 0, hatAt);
+      hatAt.rotation.z = 0.9;
+      kit.dress('party-partyhat', hatAt, [0.16, 0.22, 0.16], [0, 0, 0], 0, [cone], { uniform: true, tint: 0xffffff });
+    }
+    // the cake, in the middle of it all (Sam's party-cake), with candles you can blow out; a code cake stands in
+    const cakeStand: THREE.Object3D[] = [];
+    const cakeTop0 = (
       [
-        [0.64, 0.4, 0xffd9ec],
-        [0.48, 0.34, 0xffffff],
-        [0.33, 0.3, 0xffe0a3],
+        [0.36, 0.26, 0xfff4dc],
+        [0.26, 0.22, 0xffffff],
       ] as Array<[number, number, number]>
     ).reduce((y, [r, h, hex], i) => {
-      add(new THREE.CylinderGeometry(r, r, h, 18), L(hex), TX, y + h / 2, TZ);
-      add(new THREE.TorusGeometry(r, 0.035, 5, 18), L(PARTY_HEX[i * 2]), TX, y + h, TZ).rotation.x = Math.PI / 2;
+      cakeStand.push(add(new THREE.CylinderGeometry(r, r, h, 18), L(hex), TX, y + h / 2, TZ));
+      const rim = add(new THREE.TorusGeometry(r, 0.03, 5, 18), L(PARTY_HEX[i * 2]), TX, y + h, TZ);
+      rim.rotation.x = Math.PI / 2;
+      cakeStand.push(rim);
       return y + h;
-    }, top + 0.26);
+    }, top + 0.03);
+    const CAKE_H = 0.62;
+    kit.dress('party-cake', room, [0.7, CAKE_H, 0.7], [TX, top + 0.03, TZ], 0.4, cakeStand, { uniform: true, tint: 0xffffff });
+    // candles round the cherry, on the frosting (about three quarters of the way up Sam's cake)
+    const cakeTop = Math.max(cakeTop0, top + 0.03 + CAKE_H * 0.74);
     const flames: THREE.Mesh[] = [];
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      const cx = TX + Math.cos(a) * 0.2;
-      const cz = TZ + Math.sin(a) * 0.2;
-      box(0.045, 0.3, 0.045, L(PARTY_HEX[i]), cx, cakeTop + 0.15, cz);
-      const fl = add(new THREE.ConeGeometry(0.04, 0.11, 6), glow(0xffb02e), cx, cakeTop + 0.36, cz);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      const cx = TX + Math.cos(a) * 0.17;
+      const cz = TZ + Math.sin(a) * 0.17;
+      box(0.035, 0.22, 0.035, L(PARTY_HEX[i]), cx, cakeTop + 0.11, cz);
+      const fl = add(new THREE.ConeGeometry(0.035, 0.1, 6), glow(0xffb02e), cx, cakeTop + 0.27, cz);
       flames.push(fl);
     }
     let outT = -1;
     const cakeHit = new THREE.Group();
-    cakeHit.position.set(TX, cakeTop / 2, TZ);
+    cakeHit.position.set(TX, (cakeTop + top) / 2, TZ);
     room.add(cakeHit);
-    add(new THREE.CylinderGeometry(0.66, 0.66, cakeTop - top, 10), new THREE.MeshBasicMaterial({ visible: false }), 0, 0, 0, 0, cakeHit);
+    add(new THREE.CylinderGeometry(0.4, 0.4, cakeTop - top + 0.3, 10), new THREE.MeshBasicMaterial({ visible: false }), 0, 0, 0, 0, cakeHit);
     heroToys.push({
       obj: cakeHit,
       hit: { kind: 'note', label: 'Make a wish', lines: [] },
@@ -1156,12 +1502,12 @@ export function buildFriendsRoom(kit: RoomKit) {
     const PW = 2.2;
     const PH = 1.65;
     const poster = add(planeGeo(PW, PH), L(0xffffff, { map: posterTex() }), PX, PY, PZ0);
-    box(PW + 0.1, PH + 0.1, 0.03, L(0xff4fa3), PX, PY, PZ0 - 0.02);
+    box(PW + 0.1, PH + 0.1, 0.03, L(0x3b7de0), PX, PY, PZ0 - 0.02);
     // the blindfold and the tails, on hooks beside it
     box(0.05, 0.05, 0.1, L(0x8a8f99), PX + PW / 2 + 0.3, 1.5, PZ0);
-    box(0.06, 0.5, 0.02, L(0xa875ff), PX + PW / 2 + 0.3, 1.24, PZ0 + 0.03);
+    box(0.06, 0.5, 0.02, L(0x1b1c22), PX + PW / 2 + 0.3, 1.24, PZ0 + 0.03);
     box(0.05, 0.05, 0.1, L(0x8a8f99), PX - PW / 2 - 0.3, 1.5, PZ0);
-    const mats = ['#ff4fa3', '#4fc3ff', '#a875ff', '#ff8a3d'].map((col) => new THREE.MeshLambertMaterial({ map: tailTex(col), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+    const mats = PARTY.map((col) => new THREE.MeshLambertMaterial({ map: tailTex(col), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
     for (let i = 0; i < 4; i++) {
       const t = add(planeGeo(0.3, 0.11), mats[i], PX - PW / 2 - 0.3, 1.38 - i * 0.03, PZ0 + 0.04 + i * 0.004);
       t.rotation.z = -Math.PI / 2 + (i - 1.5) * 0.1;
@@ -1196,22 +1542,38 @@ export function buildFriendsRoom(kit: RoomKit) {
 
   // ---- the toy train: round the room up under the balloons, presents on its cars. Still till the first party;
   // after that it never quite stops, and it races while the piñata goes.
-  const trackCurve = (() => {
-    const z0 = 13.7;
-    const z1 = APOTHEM_OUT - 0.8;
-    const c: Array<[number, number]> = [
-      [-(halfAt(z0) - TRACK_IN), z0],
-      [-(halfAt(z1) - TRACK_IN), z1],
-      [halfAt(z1) - TRACK_IN, z1],
-      [halfAt(z0) - TRACK_IN, z0],
-    ];
-    const pts: THREE.Vector3[] = [];
-    c.forEach(([ax, az], i) => {
-      const [bx, bz] = c[(i + 1) % 4];
-      [0.12, 0.5, 0.88].forEach((u) => pts.push(new THREE.Vector3(ax + (bx - ax) * u, TRACK_Y, az + (bz - az) * u)));
-    });
-    return new THREE.CatmullRomCurve3(pts, true, 'centripetal');
-  })();
+  // (Sam, 2026-12-11: not just round the edges) it winds: down the left wall, round behind the castle, down
+  // over the balls in front of its slide, back across the front of the room, out round the right
+  // side and the corner, and home along the front
+  const trackCurve = new THREE.CatmullRomCurve3(
+    (
+      [
+        [-4.4, 13.9],
+        [-6.6, 17.4],
+        [-8.6, 21.6],
+        [-8.4, 25.4],
+        [-5.6, 26.75],
+        [-1.0, 26.6],
+        [1.9, 24.6],
+        [0.7, 21.6],
+        [-1.6, 20.2],
+        [-3.4, 18.6],
+        [-1.2, 16.2],
+        [2.0, 16.8],
+        [4.8, 19.4],
+        [5.6, 23.6],
+        [7.4, 26.3],
+        [9.3, 24.0],
+        [8.6, 19.4],
+        [6.6, 15.6],
+        [3.6, 13.7],
+        [0.6, 14.5],
+        [-1.9, 13.7],
+      ] as Array<[number, number]>
+    ).map(([x, z]) => new THREE.Vector3(x, TRACK_Y, z)),
+    true,
+    'centripetal',
+  );
   const trackLen = trackCurve.getLength();
   add(
     sweep(
@@ -1242,19 +1604,31 @@ export function buildFriendsRoom(kit: RoomKit) {
     );
     add(new THREE.TubeGeometry(rail, 220, 0.02, 4, true), L(0xd8dde6), 0, 0, 0);
   });
-  trackCurve.getSpacedPoints(18).slice(0, 18).forEach((p) => box(0.03, WEDGE_H - TRACK_Y, 0.03, L(0x3a3a3a), p.x, (WEDGE_H + TRACK_Y) / 2, p.z));
+  // hung from the ceiling on rods to one side of it, an arm under the track to each, so the train runs clear of them
+  {
+    const rodM = L(0x3a3a3a);
+    for (let k = 0; k < 26; k++) {
+      const u = k / 26;
+      const p = trackCurve.getPointAt(u);
+      const t = trackCurve.getTangentAt(u);
+      const side = new THREE.Vector3(-t.z, 0, t.x).normalize().multiplyScalar(k % 2 ? 0.5 : -0.5);
+      box(0.03, WEDGE_H - TRACK_Y + 0.1, 0.03, rodM, p.x + side.x, (WEDGE_H + TRACK_Y - 0.1) / 2, p.z + side.z);
+      const arm = box(0.52, 0.03, 0.03, rodM, p.x + side.x / 2, TRACK_Y - 0.085, p.z + side.z / 2);
+      arm.rotation.y = -Math.atan2(side.z, side.x);
+    }
+  }
   const train: Array<{ g: THREE.Object3D; s: number }> = [];
   {
     const engine = new THREE.Group();
     room.add(engine);
     box(0.34, 0.16, 0.7, L(0x222222), 0, 0.1, 0, 0, engine);
-    const boiler = add(new THREE.CylinderGeometry(0.15, 0.15, 0.46, 10), L(0xff4fa3), 0, 0.32, 0.1, 0, engine);
+    const boiler = add(new THREE.CylinderGeometry(0.15, 0.15, 0.46, 10), L(PARTY_HEX[0]), 0, 0.32, 0.1, 0, engine);
     boiler.rotation.x = Math.PI / 2;
-    box(0.34, 0.38, 0.26, L(0x4fc3ff), 0, 0.37, -0.22, 0, engine);
-    box(0.4, 0.05, 0.32, L(0xffd23f), 0, 0.58, -0.22, 0, engine);
+    box(0.34, 0.38, 0.26, L(PARTY_HEX[1]), 0, 0.37, -0.22, 0, engine);
+    box(0.4, 0.05, 0.32, L(PARTY_HEX[3]), 0, 0.58, -0.22, 0, engine);
     add(new THREE.CylinderGeometry(0.06, 0.045, 0.2, 8), L(0x222222), 0, 0.55, 0.24, 0, engine);
-    add(new THREE.ConeGeometry(0.17, 0.14, 4), L(0xffd23f), 0, 0.13, 0.4, 0, engine).rotation.x = Math.PI / 2;
-    [-1, 1].forEach((s) => [-0.22, 0.02, 0.24].forEach((z) => add(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 10), L(0xff8a3d), s * 0.18, 0.07, z, 0, engine).rotation.set(0, 0, Math.PI / 2)));
+    add(new THREE.ConeGeometry(0.17, 0.14, 4), L(PARTY_HEX[3]), 0, 0.13, 0.4, 0, engine).rotation.x = Math.PI / 2;
+    [-1, 1].forEach((s) => [-0.22, 0.02, 0.24].forEach((z) => add(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 10), L(PARTY_HEX[2]), s * 0.18, 0.07, z, 0, engine).rotation.set(0, 0, Math.PI / 2)));
     train.push({ g: engine, s: 0 });
     for (let k = 0; k < 6; k++) {
       const car = new THREE.Group();
@@ -1266,6 +1640,15 @@ export function buildFriendsRoom(kit: RoomKit) {
       box(0.05, ps + 0.01, ps + 0.01, ribbonM[k % ribbonM.length], 0, 0.16 + ps / 2, 0, 0, car);
       train.push({ g: car, s: -0.72 * (k + 1) });
     }
+    // the last car's empty: a little open car with a bench, for you (the balloon lift takes you up to it)
+    const rider = new THREE.Group();
+    room.add(rider);
+    box(0.34, 0.12, 0.56, L(PARTY_HEX[3]), 0, 0.1, 0, 0, rider);
+    [-1, 1].forEach((s) => [-0.18, 0.18].forEach((z) => add(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 8), L(0x222222), s * 0.18, 0.06, z, 0, rider).rotation.set(0, 0, Math.PI / 2)));
+    [-1, 1].forEach((s) => box(0.03, 0.08, 0.5, L(PARTY_HEX[0]), s * 0.16, 0.2, 0, 0, rider));
+    box(0.3, 0.05, 0.14, L(0xfff4dc), 0, 0.2, -0.1, 0, rider);
+    box(0.3, 0.16, 0.04, L(0xfff4dc), 0, 0.28, -0.17, 0, rider);
+    train.push({ g: rider, s: -0.72 * 7 });
   }
   let trainS = trackLen * 0.62;
   const placeTrain = () => {
@@ -1279,47 +1662,335 @@ export function buildFriendsRoom(kit: RoomKit) {
   };
   placeTrain();
 
-  // ---- the ceiling: balloons of every size and shape crowding it, strings hanging, kept in off the train's track;
-  // paper streamers swag across between them
+  // ---- ride the train (Sam, 2026-12-11): a bunch of balloons by the way in lifts you up to the track, shrinking you
+  // to toy size on the way; you ride a lap in the empty last car, up among the streamers, and any step gets you off
+  // and floats you back down.
+  const LIFT: [number, number] = [-4.6, 18.4];
+  kit.propStart('balloon-lift', 'the balloon lift');
+  const liftG = group(LIFT[0], 0, LIFT[1], 0);
+  const lift = new THREE.Group();
+  liftG.add(lift);
   {
-    const N = 190;
+    box(0.3, 0.26, 0.3, paper[1], 0, 0.13, 0, 0.3, liftG);
+    box(0.05, 0.27, 0.31, ribbonM[0], 0, 0.13, 0, 0.3, liftG);
+    const strs: number[] = [];
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 2;
+      const r = k ? 0.32 : 0;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      const y = 2.3 + (k % 3) * 0.2 + (k ? 0 : 0.35);
+      add(new THREE.SphereGeometry(0.24, 10, 8), L(PARTY_HEX[k % PARTY_HEX.length]), x, y, z, 0, lift).scale.y = 1.18;
+      strs.push(0, 0.3, 0, x, y - 0.28, z);
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(strs, 3));
+    lift.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0x8a8f99 })));
+    block(LIFT[0], LIFT[1], 0.22, 0.22);
+  }
+  kit.propEnd();
+  // where you get on: the point on the track nearest the lift
+  let boardU = 0;
+  {
+    let best = Infinity;
+    for (let k = 0; k < 400; k++) {
+      trackCurve.getPointAt(k / 400, pt);
+      const d = Math.hypot(pt.x - LIFT[0], pt.z - LIFT[1]);
+      if (d < best) {
+        best = d;
+        boardU = k / 400;
+      }
+    }
+  }
+  const RIDE_EYE = 0.62;
+  const RIDE_SPEED = 2.4;
+  const tr = { on: false, phase: 'walk' as 'walk' | 'rise' | 'ride' | 'float', t: 0, len: 1, fx: 0, fz: 0, fy: EYE, rode: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), yaw: 0 };
+  trainRiding = () => tr.on;
+  const riderCar = train[train.length - 1];
+  const trainPhase = (p: typeof tr.phase, len: number) => {
+    tr.phase = p;
+    tr.t = 0;
+    tr.len = len;
+  };
+  /** Off the train: float down from where you are to the floor a little way in towards the middle. */
+  const floatDown = () => {
+    lift.visible = true;
+    const [cx, cz] = [riderCar.g.position.x, riderCar.g.position.z];
+    tr.from.set(cx, TRACK_Y + RIDE_EYE, cz);
+    const k = 1.8 / Math.max(1, Math.hypot(cx, cz - 20));
+    tr.to.set(cx - cx * k, EYE, cz + (20 - cz) * k);
+    trainPhase('float', 2.8);
+    sfx.whirr();
+  };
+  trainDrive = (dt, interrupt) => {
+    if (!tr.on) return null;
+    const d = Math.min(dt, 0.1);
+    tr.t += d;
+    const k = Math.min(1, tr.t / tr.len);
+    const e = smooth(k);
+    // the balloons ride above you
+    const above = (x: number, y: number, z: number) => {
+      const [wx, wz] = [x - LIFT[0], z - LIFT[1]];
+      lift.position.set(wx, y - 1.5, wz);
+    };
+    switch (tr.phase) {
+      case 'walk': {
+        if (interrupt) {
+          tr.on = false;
+          return null;
+        }
+        const x = tr.fx + (LIFT[0] - tr.fx) * e;
+        const z = tr.fz + (LIFT[1] - tr.fz) * e;
+        if (k >= 1) {
+          // the train comes round so your car is waiting where you'll get on
+          trainS = boardU * trackLen - riderCar.s;
+          placeTrain();
+          trackCurve.getPointAt(boardU, pt);
+          tr.from.set(LIFT[0], EYE, LIFT[1]);
+          tr.to.set(pt.x, TRACK_Y + RIDE_EYE, pt.z);
+          trainPhase('rise', 3.0);
+          sfx.whirr();
+        }
+        return frame(x, tr.fy + (EYE - tr.fy) * e, z, Math.atan2(LIFT[0] - tr.fx, LIFT[1] - tr.fz), 0.2 * e);
+      }
+      case 'rise': {
+        const p = tr.from.clone().lerp(tr.to, e);
+        p.y = tr.from.y + (tr.to.y - tr.from.y) * smooth(Math.min(1, k * 1.15)) + Math.sin(k * Math.PI * 3) * 0.05;
+        above(p.x, p.y, p.z);
+        trackCurve.getTangentAt(boardU, tangent);
+        const th = lerpAngle(Math.atan2(LIFT[0] - tr.fx, LIFT[1] - tr.fz), Math.atan2(tangent.x, tangent.z), e);
+        if (k >= 1) {
+          trainPhase('ride', trackLen / RIDE_SPEED);
+          tr.rode = 0;
+          sfx.bell();
+        }
+        return frame(p.x, p.y, p.z, th, 0.08 - 0.2 * e);
+      }
+      case 'ride': {
+        if (interrupt && tr.t > 0.6) {
+          floatDown();
+          return frame(tr.from.x, tr.from.y, tr.from.z, tr.yaw, -0.1);
+        }
+        trainS += RIDE_SPEED * d;
+        tr.rode += RIDE_SPEED * d;
+        placeTrain();
+        const u = ((((trainS + riderCar.s) % trackLen) + trackLen) % trackLen) / trackLen;
+        trackCurve.getTangentAt(u, tangent);
+        const p = riderCar.g.position;
+        tr.yaw = Math.atan2(tangent.x, tangent.z);
+        // the balloons wait at the stop while you go round
+        lift.visible = false;
+        if (tr.rode >= trackLen) floatDown();
+        // from the back of your car, looking over the train ahead
+        return frame(p.x - tangent.x * 0.22, p.y + RIDE_EYE + Math.sin(tr.t * 9) * 0.006, p.z - tangent.z * 0.22, tr.yaw, -0.16);
+      }
+      case 'float': {
+        const p = tr.from.clone().lerp(tr.to, e);
+        p.y = tr.from.y + (tr.to.y - tr.from.y) * e;
+        above(p.x, p.y, p.z);
+        if (k >= 1) {
+          tr.on = false;
+          lift.position.set(0, 0, 0);
+          sfx.land();
+        }
+        return frame(p.x, p.y, p.z, tr.yaw, -0.35 * (1 - e));
+      }
+    }
+    return null;
+  };
+  heroToys.push({
+    obj: liftG,
+    hit: { kind: 'note', label: 'Ride the train', lines: [] },
+    active: () => !tr.on && !ride.on,
+    act: () => {
+      if (tr.on || ride.on) return;
+      const [fx, fz] = wader ?? LIFT;
+      tr.on = true;
+      tr.fx = fx;
+      tr.fz = fz;
+      tr.fy = eyeAt(fx, fz);
+      trainPhase('walk', Math.max(0.6, Math.hypot(LIFT[0] - fx, LIFT[1] - fz) / 3));
+      sfx.blip();
+    },
+  });
+
+  // ---- the ceiling (Sam, 2026-12-11: more streamers, fewer balloons): twisted crepe streamers swagged from the middle
+  // out to every wall, spirals hanging and turning, a string of pennants on LAN cable across the front, and a few
+  // balloons left in bunches, kept in off the train's track
+  {
+    // nothing hangs where the train runs: it rides through up here (and so can you)
+    const trackPts = trackCurve.getSpacedPoints(120);
+    const nearTrack = (x: number, z: number, r: number) => trackPts.some((p) => Math.hypot(p.x - x, p.z - z) < r);
+    /** Two crepe ribbons twisted round each other along a curve, into the arrays for their two colours. */
+    const crepe = (curve: THREE.Curve<THREE.Vector3>, into: [number[], number[]], twists: number, w = 0.055, r = 0.03) => {
+      const N = 70;
+      const P = new THREE.Vector3();
+      const T = new THREE.Vector3();
+      const A = new THREE.Vector3();
+      const B = new THREE.Vector3();
+      const UP = new THREE.Vector3(0, 1, 0);
+      [0, 1].forEach((k) => {
+        const out = into[k];
+        let prev: THREE.Vector3[] | null = null;
+        for (let n = 0; n <= N; n++) {
+          const u = n / N;
+          curve.getPointAt(u, P);
+          curve.getTangentAt(u, T);
+          A.crossVectors(T, UP).normalize();
+          B.crossVectors(A, T).normalize();
+          const th = u * twists * Math.PI * 2 + k * Math.PI;
+          const off = A.clone().multiplyScalar(Math.cos(th) * r).addScaledVector(B, Math.sin(th) * r);
+          const wd = A.clone().multiplyScalar(-Math.sin(th) * w).addScaledVector(B, Math.cos(th) * w);
+          const c = P.clone().add(off);
+          const row = [c.clone().add(wd), c.clone().sub(wd)];
+          if (prev) out.push(...prev[0].toArray(), ...prev[1].toArray(), ...row[0].toArray(), ...prev[1].toArray(), ...row[1].toArray(), ...row[0].toArray());
+          prev = row;
+        }
+      });
+    };
+    const byColour: number[][] = PARTY_HEX.map(() => []);
+    const hub = new THREE.Vector3(0, WEDGE_H - 0.04, 21.2);
+    // to the walls: points round the room just under the ceiling, the back wall's over the neon
+    const ends: THREE.Vector3[] = [];
+    for (let k = 0; k <= 3; k++) ends.push(new THREE.Vector3(-halfAt(SHOP_Z + 0.4) + 0.3 + (k / 3) * 2 * (halfAt(SHOP_Z + 0.4) - 0.3), WEDGE_H - 0.3, SHOP_Z + 0.4));
+    for (let k = 1; k <= 3; k++) {
+      const z = SHOP_Z + 0.4 + (k / 4) * (APOTHEM_OUT - SHOP_Z - 0.8);
+      [-1, 1].forEach((sd) => ends.push(new THREE.Vector3(sd * (halfAt(z) - 0.25), WEDGE_H - 0.3, z)));
+    }
+    for (let k = 0; k <= 3; k++) ends.push(new THREE.Vector3(-halfAt(APOTHEM_OUT - 0.4) + 0.4 + (k / 3) * 2 * (halfAt(APOTHEM_OUT - 0.4) - 0.4), WEDGE_H - 0.3, APOTHEM_OUT - 0.4));
+    ends.forEach((e, k) => {
+      const mid = hub.clone().lerp(e, 0.5);
+      mid.y -= 0.12 + rnd() * 0.08;
+      const curve = new THREE.QuadraticBezierCurve3(hub, mid, e);
+      crepe(curve, [byColour[k % 4], byColour[(k + 1) % 4]], 5 + Math.round(curve.getLength() / 1.2));
+    });
+    // a rosette where they all meet
+    const rosette = new THREE.Group();
+    rosette.position.copy(hub).setY(WEDGE_H - 0.1);
+    room.add(rosette);
+    for (let k = 0; k < 8; k++) {
+      const petal = add(new THREE.SphereGeometry(0.22, 8, 6), L(PARTY_HEX[k % 4]), Math.cos((k / 8) * Math.PI * 2) * 0.22, 0, Math.sin((k / 8) * Math.PI * 2) * 0.22, 0, rosette);
+      petal.scale.set(1, 0.35, 0.6);
+      petal.rotation.y = -(k / 8) * Math.PI * 2;
+    }
+    // spirals hanging down here and there, turning slowly
+    const spiralGeo = (() => {
+      const pos: number[] = [];
+      const N = 60;
+      for (let n = 0; n < N; n++) {
+        const at = (m: number, side: number) => {
+          const u = m / N;
+          const a = u * Math.PI * 2 * 4;
+          const rr = 0.07 * (1 - u * 0.4);
+          return new THREE.Vector3(Math.cos(a) * rr, -u * 1.1 + side * 0.025, Math.sin(a) * rr);
+        };
+        const a0 = at(n, 1);
+        const a1 = at(n, -1);
+        const b0 = at(n + 1, 1);
+        const b1 = at(n + 1, -1);
+        pos.push(...a0.toArray(), ...a1.toArray(), ...b0.toArray(), ...a1.toArray(), ...b1.toArray(), ...b0.toArray());
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      return g;
+    })();
+    const spiralM = PARTY_HEX.map((hex) => L(hex, { side: THREE.DoubleSide }));
+    const spirals: THREE.Mesh[] = [];
+    for (let i = 0, tries = 0; i < 22 && tries < 200; tries++) {
+      const z = 14.4 + rnd() * (APOTHEM_OUT - 15.4);
+      const x = (rnd() - 0.5) * 2 * (halfAt(z) - 1.3);
+      // clear of the piñata's frame, the slide tower and the train
+      if ((Math.abs(z - PZ) < 0.8 && Math.abs(x) < POST + 0.5) || nearTrack(x, z, 0.9) || Math.hypot(x - HOUSE_C[0], z - HOUSE_C[1]) < 3.0) continue;
+      const m = add(spiralGeo, spiralM[i % 4], x, WEDGE_H - 0.02, z, rnd() * 6);
+      m.scale.y = 0.8 + rnd() * 0.5;
+      spirals.push(m);
+      i++;
+    }
+    roomTicks.push({ room, tick: (dt) => spirals.forEach((m, i) => (m.rotation.y += Math.min(dt, 0.1) * (0.4 + (i % 3) * 0.15) * (i % 2 ? 1 : -1))) });
+    // pennants on a LAN cable, three strings across the front half of the room, a plug at each end
+    const flagGeo = new THREE.BufferGeometry();
+    flagGeo.setAttribute('position', new THREE.Float32BufferAttribute([-0.13, 0, 0, 0.13, 0, 0, 0, -0.28, 0], 3));
+    flagGeo.computeVertexNormals();
+    const flagM = PARTY_HEX.map((hex) => L(hex, { side: THREE.DoubleSide }));
+    const cableM = L(0x2f6fd6);
+    // (tied up at the walls above the train's track, so the train runs under them)
+    [
+      [14.2, 16.6, 4.88],
+      [16.0, 14.6, 4.86],
+      [17.4, 19.4, 4.9],
+    ].forEach(([z0, z1, y], si) => {
+      const a = new THREE.Vector3(halfAt(z0) - 0.2, y, z0);
+      const b = new THREE.Vector3(-(halfAt(z1) - 0.2), y, z1);
+      const mid = a.clone().lerp(b, 0.5);
+      mid.y -= 0.3;
+      const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+      add(new THREE.TubeGeometry(curve, 40, 0.012, 4, false), cableM, 0, 0, 0);
+      [a, b].forEach((p) => box(0.05, 0.04, 0.08, L(0xe6ecf2), p.x, p.y - 0.02, p.z));
+      const n = Math.round(curve.getLength() / 0.42);
+      for (let k = 1; k < n; k++) {
+        // none near the walls, where the train runs under the cable
+        if (nearTrack(curve.getPointAt(k / n).x, curve.getPointAt(k / n).z, 0.9)) continue;
+        const p = curve.getPointAt(k / n);
+        const t = curve.getTangentAt(k / n);
+        const f = add(flagGeo, flagM[(k + si) % 4], p.x, p.y, p.z);
+        f.rotation.y = -Math.atan2(t.z, t.x);
+      }
+    });
+    byColour.forEach((arr, k) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+      g.computeVertexNormals();
+      add(g, L(PARTY_HEX[k], { side: THREE.DoubleSide }), 0, 0, 0);
+    });
+    // Sam's party popper (party-popperemojidecor), big, on the floor just in from the way in, as if it set all the
+    // streamers off
+    {
+      const pop = group(-1.9, 0, 14.5, 2.6);
+      const stand = add(new THREE.ConeGeometry(0.45, 1.3, 10), L(PARTY_HEX[3]), 0, 0.65, 0, 0, pop);
+      kit.dress('party-popperemojidecor', pop, [1.5, 1.5, 0.9], [0, 0, 0], 0, [stand], { uniform: true, tint: 0xffffff });
+      block(-1.9, 14.5, 0.55, 0.55);
+    }
+    // what's left of the balloons: a few bunches up in the corners and along the walls
+    const N = 46;
     const round = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
     const bob: Array<{ x: number; y: number; z: number; r: number; ph: number }> = [];
     const strings: number[] = [];
     const c = new THREE.Color();
-    for (let i = 0; i < N; i++) {
-      const z = 14.4 + rnd() * (APOTHEM_OUT - 15.6);
-      const edge = 1 - rnd() * rnd();
-      const x = (rnd() < 0.5 ? -1 : 1) * edge * (halfAt(z) - 1.1);
-      const r = 0.15 + rnd() * 0.22;
-      const y = WEDGE_H - r * 1.2 - rnd() * 0.1;
+    const bunches: Array<[number, number]> = [
+      [-1, 15.4],
+      [1, 15.6],
+      [-1, 19.0],
+      [1, 21.5],
+      [-1, 24.6],
+      [1, 24.8],
+    ];
+    for (let i = 0, tries = 0; bob.length < N && tries < 600; i++, tries++) {
+      const [sd, bz] = bunches[i % bunches.length];
+      const z = bz + (rnd() - 0.5) * 1.4;
+      // in off the train's track, so it runs past them rather than through them
+      const x = sd * (halfAt(z) - 1.5 - rnd() * 1.4);
+      if (nearTrack(x, z, 1.0)) continue;
+      const r = 0.16 + rnd() * 0.14;
+      const y = WEDGE_H - r * 1.2 - rnd() * 0.15;
       bob.push({ x, y, z, r, ph: rnd() * 6.3 });
-      round.setColorAt(i, c.set(PARTY_HEX[i % PARTY_HEX.length]));
+      round.setColorAt(bob.length - 1, c.set(PARTY_HEX[bob.length % PARTY_HEX.length]));
       strings.push(x, y - r * 1.15, z, x + (rnd() - 0.5) * 0.08, y - r * 1.15 - 0.35 - rnd() * 0.7, z);
     }
+    round.count = bob.length;
     round.frustumCulled = false;
     room.add(round);
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.Float32BufferAttribute(strings, 3));
-    room.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0x5a4a5a })));
+    room.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0x8a8f99 })));
     const shapes = (['heart', 'star'] as const).flatMap((kind) => PARTY.map((hex) => new THREE.MeshLambertMaterial({ map: balloonShapeTex(kind, hex), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide })));
-    for (let i = 0; i < 30; i++) {
-      const z = 14.6 + rnd() * (APOTHEM_OUT - 16);
-      const x = (rnd() - 0.5) * 2 * (halfAt(z) - 1.2);
-      add(planeGeo(0.55, 0.55), shapes[i % shapes.length], x, WEDGE_H - 0.42 - rnd() * 0.2, z, rnd() * Math.PI);
+    for (let i = 0, tries = 0; i < 8 && tries < 80; tries++) {
+      const [sd, bz] = bunches[(i + 2) % bunches.length];
+      const z = bz + (rnd() - 0.5) * 1.2;
+      if (nearTrack(sd * (halfAt(z) - 1.8), z, 1.0)) continue;
+      i++;
+      add(planeGeo(0.55, 0.55), shapes[i % shapes.length], sd * (halfAt(z) - 1.8), WEDGE_H - 0.45 - rnd() * 0.15, z, rnd() * Math.PI);
     }
-    const longGeo = new THREE.CapsuleGeometry(0.06, 0.9, 4, 8);
-    for (let i = 0; i < 16; i++) {
-      const z = 14.6 + rnd() * (APOTHEM_OUT - 16);
-      const x = (rnd() - 0.5) * 2 * (halfAt(z) - 1.2);
-      const m = add(longGeo, L(PARTY_HEX[i % PARTY_HEX.length]), x, WEDGE_H - 0.2, z, rnd() * Math.PI);
-      m.rotation.z = Math.PI / 2 + (rnd() - 0.5) * 0.5;
-    }
-    [14.6, 20.4, 23.0, 25.4].forEach((z, i) => {
-      const hw = halfAt(z) - 0.1;
-      const curve = new THREE.CatmullRomCurve3([-1, -0.5, 0, 0.5, 1].map((u) => new THREE.Vector3(u * hw, WEDGE_H - 0.25 - (1 - u * u) * 0.55, z + Math.sin(u * 3 + i) * 0.3)));
-      add(new THREE.TubeGeometry(curve, 24, 0.03, 4, false), L(PARTY_HEX[(i * 2) % PARTY_HEX.length]), 0, 0, 0);
-    });
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const sc = new THREE.Vector3();
@@ -1337,41 +2008,28 @@ export function buildFriendsRoom(kit: RoomKit) {
     roomTicks.push({ room, tick: (_d, t) => place(t) });
   }
 
-  // ---- the machine: a giant star piñata hanging from a candy-striped frame over the pedestal, a bat on a spring
-  // arm, and the rope to pull. A run: the rope lowers it, it sways, the bat bonks it four times, it bursts (candy
-  // everywhere, the train races), the game pops up on the pedestal, and a new piñata comes down from the ceiling.
+  // ---- the machine: the piñata hangs from the ceiling over the pedestal (Sam, 2026-12-11: no frame, no pillars), a
+  // bat on a spring arm off a rod from the ceiling, and a rope to pull hanging down beside it. A run: the rope lowers
+  // it, it sways, the bat bonks it four times, it bursts (candy everywhere, the train races), the game pops up on the
+  // pedestal, and a new piñata comes down from the ceiling.
   pedGate.on = true;
-  const stripe = candyStripeTex('#ffffff', '#ff4fa3');
-  stripe.repeat.set(1, 7);
-  const stripeM = L(0xffffff, { map: stripe });
   const rig = group(0, 0, PZ, 0);
-  [-1, 1].forEach((s) => {
-    add(new THREE.CylinderGeometry(0.13, 0.13, BEAM_Y, 10), stripeM, s * POST, BEAM_Y / 2, 0, 0, rig);
-    add(new THREE.CylinderGeometry(0.34, 0.4, 0.14, 12), L(0xff4fa3), s * POST, 0.07, 0, 0, rig);
-    add(new THREE.SphereGeometry(0.2, 10, 8), L(0xffd23f), s * POST, BEAM_Y + 0.18, 0, 0, rig);
-    // a bunch of balloons on each post-top
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2;
-      const b = add(new THREE.SphereGeometry(0.2, 10, 8), L(PARTY_HEX[(k + (s > 0 ? 2 : 0)) % PARTY_HEX.length]), s * POST + Math.cos(a) * 0.26, BEAM_Y - 0.2 + (k % 2) * 0.14, Math.sin(a) * 0.26, 0, rig);
-      b.scale.y = 1.18;
-    }
-    block(s * POST, PZ, 0.2, 0.2);
-  });
-  const beam = add(new THREE.CylinderGeometry(0.11, 0.11, POST * 2, 10), stripeM, 0, BEAM_Y, 0, 0, rig);
-  beam.rotation.z = Math.PI / 2;
-  // the board hangs on the frame, above where the piñata swings
+  const steelM = L(0x8a8f99);
+  // the ceiling hook and the pulley it hangs from
+  box(0.3, 0.04, 0.3, steelM, 0, WEDGE_H - 0.02, 0, 0, rig);
+  box(0.03, WEDGE_H - BEAM_Y, 0.03, steelM, 0, (WEDGE_H + BEAM_Y) / 2, 0, 0, rig);
+  // the board hangs from the ceiling, above where the piñata swings
   const rows = kit.purposeRows();
-  const board = kit.flapBoard(rows, [0, 4.08, PZ - 0.2], { width: 3.0, hang: false });
-  [-1.1, 1.1].forEach((x) => box(0.04, 0.3, 0.04, L(0x3a3a3a), x, 4.45, PZ - 0.12));
-  // the rope: from a pulley mid-beam, along it and down the left post to a cleat, with a handle to pull
+  const board = kit.flapBoard(rows, [0, 4.0, PZ - 0.6], { width: 3.0 });
+  // the rope: over the pulley, along under the ceiling and down to a handle you can reach
   const pulley = add(new THREE.TorusGeometry(0.12, 0.04, 6, 12), L(0x8a6a42), 0, BEAM_Y - 0.12, 0, 0, rig);
   pulley.rotation.y = Math.PI / 2;
   const ropeM = L(0xe8d8b0);
   box(POST, 0.03, 0.03, ropeM, -POST / 2, BEAM_Y - 0.14, 0.13, 0, rig);
+  box(0.03, WEDGE_H - BEAM_Y + 0.14, 0.03, steelM, -POST + 0.05, (WEDGE_H + BEAM_Y - 0.14) / 2, 0.16, 0, rig);
   const ropeDown = box(0.03, 1, 0.03, ropeM, -POST + 0.05, 0, 0.16, 0, rig);
-  const handle = add(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 8), L(0xff4fa3), -POST + 0.05, 1.1, 0.16, 0, rig);
+  const handle = add(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 8), L(PARTY_HEX[0]), -POST + 0.05, 1.1, 0.16, 0, rig);
   handle.rotation.z = Math.PI / 2;
-  box(0.1, 0.24, 0.08, L(0x8a6a42), -POST + 0.12, 0.95, 0.12, 0, rig);
   // the piñata: on a short rope from the pulley; a star in tissue-paper fringe
   const pivot = new THREE.Group();
   pivot.position.set(0, BEAM_Y - 0.12, 0);
@@ -1380,9 +2038,9 @@ export function buildFriendsRoom(kit: RoomKit) {
   const star = new THREE.Group();
   pivot.add(star);
   const looks = [
-    ['#ff4fa3', '#ffd23f', '#4fc3ff', '#ffffff'],
-    ['#7ed957', '#a875ff', '#ffd23f', '#ff8a3d'],
-    ['#4fc3ff', '#ff4fa3', '#7ed957', '#ffd23f'],
+    [PARTY[0], PARTY[3], PARTY[1], '#fff4dc'],
+    [PARTY[2], PARTY[1], PARTY[3], PARTY[0]],
+    [PARTY[1], PARTY[0], PARTY[2], PARTY[3]],
   ].map((cols) => L(0xffffff, { map: fringeTex(cols) }));
   let look = 0;
   const starParts: THREE.Mesh[] = [];
@@ -1400,6 +2058,8 @@ export function buildFriendsRoom(kit: RoomKit) {
       starParts.push(tas);
     }
   }
+  // Sam's donkey piñata (party-pinata) hangs side on to the way in; the code star stands in till it loads
+  kit.dress('party-pinata', star, [0.5, 1.25, 1.05], [0, -0.42, 0], Math.PI / 2, [...starParts], { uniform: true, tint: 0xffffff });
   const STAR_TOP = 0.92;
   const REST = 0.38;
   const LOW = 0.88;
@@ -1423,11 +2083,14 @@ export function buildFriendsRoom(kit: RoomKit) {
   const armPivot = new THREE.Group();
   armPivot.position.set(POST - 0.15, 2.75, 0);
   rig.add(armPivot);
+  // its rod up to the ceiling
+  box(0.04, WEDGE_H - 2.85, 0.04, steelM, POST - 0.15, (WEDGE_H + 2.85) / 2, 0, 0, rig);
+  box(0.24, 0.04, 0.24, steelM, POST - 0.15, WEDGE_H - 0.02, 0, 0, rig);
   for (let k = 0; k < 5; k++) add(new THREE.TorusGeometry(0.1, 0.025, 5, 10), L(0xd8dde6), 0, -0.12 + k * 0.06, 0, 0, armPivot).rotation.x = Math.PI / 2;
   box(1.0, 0.07, 0.07, L(0x8a8f99), -0.5, 0, 0, 0, armPivot);
-  const bat = add(new THREE.CylinderGeometry(0.09, 0.045, 1.0, 8), L(0xff8a3d), -1.45, 0, 0, 0, armPivot);
+  const bat = add(new THREE.CylinderGeometry(0.09, 0.045, 1.0, 8), L(PARTY_HEX[3]), -1.45, 0, 0, 0, armPivot);
   bat.rotation.z = Math.PI / 2;
-  box(0.14, 0.14, 0.14, L(0xffd23f), -1.0, 0, 0, 0, armPivot);
+  box(0.14, 0.14, 0.14, L(PARTY_HEX[0]), -1.0, 0, 0, 0, armPivot);
   const ARM_REST = 1.35;
   armPivot.rotation.y = ARM_REST;
   const BONKS = [1.4, 2.35, 3.25, 4.15];
@@ -1536,14 +2199,21 @@ export function buildFriendsRoom(kit: RoomKit) {
       [-0.18, 2.62, 0.08],
       [0.08, 2.82, -0.02],
     ].forEach(([x, y, z], k) => {
-      add(new THREE.SphereGeometry(0.17, 10, 8), L(PARTY_HEX[(k * 2 + 1) % PARTY_HEX.length]), x, y, z, 0, prop).scale.y = 1.18;
+      add(new THREE.SphereGeometry(0.17, 10, 8), L(PARTY_HEX[k % PARTY_HEX.length]), x, y, z, 0, prop).scale.y = 1.18;
       strs.push(-0.28, 1.15, 0.1, x, y - 0.2, z);
     });
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.Float32BufferAttribute(strs, 3));
     prop.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0x5a4a5a })));
+    // and his party hat (Sam's party-partyhat), at an angle
+    const hat = new THREE.Group();
+    hat.position.set(0.03, 1.84, 0);
+    hat.rotation.z = -0.22;
+    prop.add(hat);
+    const hatCone = add(new THREE.ConeGeometry(0.1, 0.28, 10), L(PARTY_HEX[0]), 0, 0.14, 0, 0, hat);
+    kit.dress('party-partyhat', hat, [0.22, 0.3, 0.22], [0, 0, 0], 0, [hatCone], { uniform: true, tint: 0xffffff });
     beats[ri] = {
-      path: ([[-3.4, 15.3], [0, 14.7], [3.4, 15.3], [3.4, 16.9], [0.6, 16.6], [-2.6, 16.9]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
+      path: ([[0, 13.9], [1.2, 14.7], [1.3, 19.4], [-1.4, 19.7], [-1.3, 15.4]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,
       machine: toWorld(0, PZ),
       run: () => runT,
@@ -1641,7 +2311,7 @@ export function buildFriendsRoom(kit: RoomKit) {
       // the train: still till the first party, ticking round after, racing while the piñata goes
       const v = r >= 0 ? (r < BURST ? 0.8 : r < 8.6 ? 3.2 : 1.2) : everRun ? 0.6 : 0;
       if (r >= 0 && r < BURST && runT >= BURST) sfx.bell();
-      if (v > 0) {
+      if (v > 0 && !trainRiding()) {
         trainS += v * d;
         placeTrain();
       }
