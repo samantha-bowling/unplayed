@@ -15,7 +15,7 @@ import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
 import { envelopeBackTex, envelopeFrontTex, sheetFor, STAMP_TILE, stampSheetTex, WORM_STAMP } from './mailroomArt';
-import { cakeSideTex, frostingDripsTex, PARTY_STRIPE_TILE, partyStripesTex, spongeTex } from './partyArt';
+import { cakeSideTex, frostingDripsTex, PARTY, PARTY_HEX, PARTY_PAINT, PARTY_STRIPE_TILE, partyStripesTex, spongeTex } from './partyArt';
 import { beadStrandTex, entryWallTex, MOOD_BAND_Y, MOOD_PIT, MOOD_PIT_FLOOR, SEVENTIES, WALNUT_TILE, walnutSlatsTex } from './moodArt';
 import { CAMP, CAMPSITE, FOREST_TILE, forestEntryTex, forestWallTex, STARS_TILE, starsTex, tentFrontTex } from './campArt';
 import { FENCE_TILE, fenceTex, GARAGE, gardenFrontTex, SKY_TILE, SKY_ZENITH, skyTex, streetWallTex, STICKERS, YARD, YARD_HEX } from './garageArt';
@@ -2202,11 +2202,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // Sam: Pee-wee's-Playhouse loud. Sky blue, a sunflower wainscot, a candy checkerboard floor.
     free: { wall: 0x58b4e0, wains: 0xffc93c, floor: ['#f6e7a8', '#ff7aa8'], floorKind: 'check', ceil: 0xf3e6ff, light: 0xfff6e0, frame: 0x9fb3bf, shelf: 0xdfe8ee, sign: ['#ffe14d', '#c0392b'], back: { wall: 0x5b6b72, floor: 0x3c4448, ceil: 0xcfd5d8 }, fog: 0x7aa8d0 },
     // a 70s mid-century living room (Sam, 2026-12-09): walnut, burnt orange, mustard, avocado, cream
-    mood: { wall: 0x6b3e1e, wains: 0x4a2a14, floor: ['#b07a3e', '#9a6630'], floorKind: 'herringbone', ceil: 0xefe0c2, light: 0xffc98a, frame: 0xc4561a, shelf: 0x6b3e1e, sign: ['#c4561a', '#fff3dc'], back: { wall: 0xd9a85a, floor: 0xb07a3e, ceil: 0xefe0c2 }, fog: 0x4a2e1c },
+    mood: { wall: 0x6b3e1e, wains: 0x4a2a14, floor: ['#b07a3e', '#9a6630'], floorKind: 'herringbone', ceil: 0x3a2416, light: 0xffc98a, frame: 0xc4561a, shelf: 0x6b3e1e, sign: ['#c4561a', '#fff3dc'], back: { wall: 0xd9a85a, floor: 0xb07a3e, ceil: 0x3a2416 }, fog: 0x4a2e1c },
     // a campground at night under a mountain (Sam, 2026-12-09): stars, pines, firelight
     big: { wall: 0x16203a, wains: 0x17301d, floor: ['#2f4a2e', '#3a5a36'], floorKind: 'planks', ceil: 0x16203a, light: 0xffb04a, frame: 0x7a5a32, shelf: 0x8a6a3a, sign: ['#e8742a', '#fff3d0'], back: { wall: 0x16203a, floor: 0x2f4a2e, ceil: 0x16203a }, fog: 0x16203a },
     // Sam: a kids' birthday party. Sky party stripes, a pink wainscot, a confetti terrazzo floor, a pink ceiling.
-    friends: { wall: 0xbfe9ff, wains: 0xff7ac8, floor: ['#fff3d6', '#f3e6c4'], floorKind: 'confetti', ceil: 0xffe3f1, light: 0xfff4e6, frame: 0xff7ac8, shelf: 0xffffff, sign: ['#ff4fa3', '#fff7e6'], back: { wall: 0xffd9ec, floor: 0xfff3d6, ceil: 0xffe3f1 }, fog: 0xffd9ec },
+    // 2026-12-11 (Sam): a kids' party meets a LAN party, in the four player colours
+    friends: { wall: parseInt(PARTY_PAINT.wall.slice(1), 16), wains: PARTY_PAINT.wains, floor: ['#252b45', '#323a5c'], floorKind: 'confetti', ceil: PARTY_PAINT.ceil, light: 0xfff4e6, frame: 0x3b7de0, shelf: 0xffffff, sign: ['#e8453c', '#fff7e6'], back: { wall: parseInt(PARTY_PAINT.wall.slice(1), 16), floor: 0x252b45, ceil: PARTY_PAINT.ceil }, fog: PARTY_PAINT.ceil },
     // a garage sale on a sunny Saturday (Sam, 2026-12-09): sky over a wooden fence, lawn and a driveway, an open garage
     bin: { wall: 0x8fd3ff, wains: 0xb98a52, floor: ['#5fb43f', '#6cc84a'], floorKind: 'planks', ceil: 0x8fd3ff, light: 0xfff4d6, frame: 0xf6f4ee, shelf: 0xffffff, sign: ['#d62828', '#ffffff'], back: { wall: 0x8fd3ff, floor: 0x5fb43f, ceil: 0x8fd3ff }, fog: 0xcfeaff },
   };
@@ -2287,15 +2288,64 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         }),
         0.8,
       );
-    if (m.floorKind === 'confetti')
-      return repeatTex(
-        canvasTexture(32, 32, (g) => {
-          // confetti terrazzo (the party room, Sam): cream flecked all over with the party's colours
-          px(g, a, 0, 0, 32, 32);
-          for (let i = 0; i < 70; i++) px(g, WR_PAL[i % WR_PAL.length], (i * 13 + (i >> 3) * 3) % 32, (i * 7 + (i >> 2) * 5) % 32, 1 + (i % 4 === 0 ? 1 : 0), 1);
+    if (m.floorKind === 'confetti') {
+      const terrazzo = repeatTex(
+        canvasTexture(128, 128, (g, W) => {
+          // terrazzo (the party room; Sam, 2026-12-11: dark, with light chips scattered the way real terrazzo is):
+          // a dark ground, softly mottled, and chips of every size and shape, mostly pale, a few in the player
+          // colours. Chips that cross an edge are drawn on the far side too, so it tiles without a seam.
+          px(g, a, 0, 0, W, W);
+          let sd = 41;
+          const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+          const at = (x: number, y: number, draw: (x: number, y: number) => void) => [-W, 0, W].forEach((dx) => [-W, 0, W].forEach((dy) => draw(x + dx, y + dy)));
+          for (let i = 0; i < 26; i++) {
+            const x = r() * W;
+            const y = r() * W;
+            const rad = 6 + r() * 14;
+            const squash = 0.5 + r() * 0.5;
+            const turn = r() * 3;
+            g.fillStyle = b;
+            g.globalAlpha = 0.35;
+            at(x, y, (cx, cy) => {
+              g.beginPath();
+              g.ellipse(cx, cy, rad, rad * squash, turn, 0, Math.PI * 2);
+              g.fill();
+            });
+          }
+          g.globalAlpha = 1;
+          const chipCols = ['#a9a69d', '#b8b3a4', '#9497aa', '#c4beae'];
+          for (let i = 0; i < 230; i++) {
+            const x = r() * W;
+            const y = r() * W;
+            // most chips are small; now and then a big one
+            const size = r() < 0.07 ? 1.6 + r() * 1.6 : 0.6 + r() * 0.9;
+            const sides = 3 + Math.floor(r() * 4);
+            const rot = r() * Math.PI * 2;
+            const pts = Array.from({ length: sides }, (_, k) => {
+              const ang = rot + (k / sides) * Math.PI * 2 + (r() - 0.5) * 0.6;
+              const rr = size * (0.6 + r() * 0.6);
+              return [Math.cos(ang) * rr, Math.sin(ang) * rr];
+            });
+            const coloured = r() < 0.1;
+            g.fillStyle = coloured ? PARTY[Math.floor(r() * PARTY.length)] : chipCols[Math.floor(r() * chipCols.length)];
+            g.globalAlpha = coloured ? 0.55 : 0.8;
+            at(x, y, (cx, cy) => {
+              if (cx < -8 || cy < -8 || cx > W + 8 || cy > W + 8) return;
+              g.beginPath();
+              pts.forEach(([px0, py0], k) => (k ? g.lineTo(cx + px0, cy + py0) : g.moveTo(cx + px0, cy + py0)));
+              g.closePath();
+              g.fill();
+            });
+          }
+          g.globalAlpha = 1;
         }),
-        0.9,
+        0.4,
       );
+      // smoothed when it's far off, so the chips don't sparkle as you walk
+      terrazzo.generateMipmaps = true;
+      terrazzo.minFilter = THREE.LinearMipmapLinearFilter;
+      return terrazzo;
+    }
     return repeatTex(
       canvasTexture(16, 16, (g) => {
         px(g, a, 0, 0, 16, 16);
@@ -3634,13 +3684,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         box(0.42, 0.1, 0.42, glow(lightHex), x, WEDGE_H - 0.55, z);
         box(0.012, 0.5, 0.012, L(0x222222), x, WEDGE_H - 0.25, z);
       }
-      pool(x, z, 1.5, lightHex, def.id === 'tried' ? 0.25 : 0.5);
+      pool(x, z, 1.5, lightHex, def.id === 'tried' ? 0.25 : def.id === 'friends' ? 0.18 : 0.5);
     });
     if (def.id === 'friends')
       [-1, 1].forEach((sd) => {
         for (let i = 0; i < 16; i++) {
           const z = APOTHEM_IN + 0.5 + i * 0.45;
-          box(0.07, 0.07, 0.07, glow(PALETTE_HEX[i % PALETTE_HEX.length]), sd * (halfAt(z) - 0.15), WEDGE_H - 0.4 - Math.sin(i) * 0.15, z);
+          box(0.07, 0.07, 0.07, glow(PARTY_HEX[i % PARTY_HEX.length]), sd * (halfAt(z) - 0.15), WEDGE_H - 0.4 - Math.sin(i) * 0.15, z);
         }
       });
 
