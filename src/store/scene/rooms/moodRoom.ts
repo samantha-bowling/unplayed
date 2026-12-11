@@ -22,6 +22,7 @@ import {
   SEVENTIES_HEX as C,
   shagTex,
   sunburstMirrorTex,
+  tuftTex,
 } from '../moodArt';
 import type { RoomKit } from './kit';
 
@@ -53,6 +54,15 @@ const smooth = (k: number) => {
  */
 export function buildMoodRoom(kit: RoomKit) {
   const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, alongWall, beats, block, box, def, dress, gameBox, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, pool, propEnd, propStart, ri, rnd, room, roomTicks, toWorld } = kit;
+  // lit only by its own lamps (Sam): the house lights go down while you're in here. The warm lamps take a little of
+  // the mood's colour when the dial turns (the ones with a colour of their own, lava lamps and the TV, don't)
+  kit.lampLit();
+  const warm: Array<[THREE.PointLight, THREE.Color]> = [];
+  const lamp = (hex: number, base: number, dist: number, x: number, y: number, z: number, parent?: THREE.Object3D, flicker = 0) => {
+    const l = kit.lamp(hex, base, dist, x, y, z, parent, flicker);
+    if (!flicker) warm.push([l, l.color.clone()]);
+    return l;
+  };
   const [PCX, PCZ, PRX, PRZ] = MOOD_PIT;
   const PF = MOOD_PIT_FLOOR;
   const RH = MOOD_RAISE_H;
@@ -158,11 +168,207 @@ export function buildMoodRoom(kit: RoomKit) {
       [0.175, -0.3],
       [0.525, -0.6],
     ].forEach(([d, top]) => box(GAP * 2 - 0.1, top - PF, 0.36, shagM, PCX, (top + PF) / 2, PCZ - PRZ + d + 0.02));
-    // the sofa: a seat and a back all the way round, in sections, with a gap at the front for the steps
-    // one long sectional: orange backs, mustard seats, pillows in the other colours
-    const backM = L(C.orange);
-    const seatM = L(C.mustard);
-    const pillow = [L(C.avocado), L(C.cream), L(C.rust)];
+    // the sofa (Sam: a realism pass, tufted): one long upholstered sectional all the way round the pit, a gap at the
+    // front for the steps. The back is diamond-tufted velvet with buttons, rising past the rim and rolled over the
+    // top; the seat is loose cushions with soft rounded ends, piped along the front, over a dark recessed plinth.
+    // (Pillows are Sam's to add: 70s-pillow, in arrange mode.)
+    const BT = 0.42;
+    const SEAT = PF + 0.46;
+    const velvet = (hex: number) => L(hex, { flatShading: false, side: THREE.DoubleSide });
+    const backM = velvet(0xb04c16);
+    const seatM = velvet(C.mustard);
+    const pipeM = L(C.rust, { flatShading: false });
+    const plinthM = L(0x24150c);
+    const tuft = tuftTex('#c4561a', '#da763c', '#8a3410');
+    const tuftM = L(0xffffff, { map: tuft, flatShading: false, side: THREE.DoubleSide });
+    // the oval, by angle: where it is, which way is in (the true normal, so the sofa's the same depth all round)
+    const at = (a: number) => new THREE.Vector2(PCX + Math.sin(a) * PRX, PCZ - Math.cos(a) * PRZ);
+    const inOf = (a: number) => new THREE.Vector2(-Math.sin(a) / PRX, Math.cos(a) / PRZ).normalize();
+    const A0 = Math.asin(GAP / PRX) + 0.02;
+    const A1 = Math.PI * 2 - A0;
+    const onSofa = (a: number, d: number, y: number) => {
+      const p = at(a).addScaledVector(inOf(a), d);
+      return new THREE.Vector3(p.x, y, p.y);
+    };
+    /** Sweep a closed profile (inward distance, height) round the oval from a0 to a1, capped at both ends. */
+    const sweep = (a0: number, a1: number, steps: number, prof: Array<[number, number]>, shape?: (k: number) => number) => {
+      const pos: number[] = [];
+      const idx: number[] = [];
+      const n = prof.length;
+      const cd = prof.reduce((s2, p) => s2 + p[0], 0) / n;
+      const cy = prof.reduce((s2, p) => s2 + p[1], 0) / n;
+      for (let i = 0; i <= steps; i++) {
+        const k = i / steps;
+        const a = a0 + (a1 - a0) * k;
+        const sc = shape ? shape(k) : 1;
+        prof.forEach(([d, y]) => {
+          const v = onSofa(a, cd + (d - cd) * sc, cy + (y - cy) * sc);
+          pos.push(v.x, v.y, v.z);
+        });
+      }
+      for (let i = 0; i < steps; i++)
+        for (let j = 0; j < n; j++) {
+          const p0 = i * n + j;
+          const p1 = i * n + ((j + 1) % n);
+          idx.push(p0, p0 + n, p1 + n, p0, p1 + n, p1);
+        }
+      // the ends: a fan from each end's middle
+      [0, steps].forEach((i, e) => {
+        const a = a0 + (a1 - a0) * (i / steps);
+        const c = onSofa(a, cd, cy);
+        const ci = pos.length / 3;
+        pos.push(c.x, c.y, c.z);
+        for (let j = 0; j < n; j++) {
+          const q0 = i * n + j;
+          const q1 = i * n + ((j + 1) % n);
+          if (e === 0) idx.push(ci, q1, q0);
+          else idx.push(ci, q0, q1);
+        }
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
+    };
+    const STEPS = 220;
+    // the back: up from the pit's floor against its wall, rolled over the top past the rim, down its tufted face
+    add(
+      sweep(A0, A1, STEPS, [
+        [0.02, PF],
+        [0.02, BT - 0.06],
+        [0.05, BT + 0.02],
+        [0.13, BT + 0.05],
+        [0.22, BT + 0.02],
+        [0.27, BT - 0.05],
+        [0.29, BT - 0.12],
+        [0.31, SEAT - 0.02],
+        [0.31, PF],
+      ]),
+      backM,
+      0,
+      0,
+      0,
+    );
+    // its tufted face: a strip just proud of the back's face, from the seat up to under the roll, a diamond every
+    // 0.42 m and three rows tall, buttons on the corners
+    {
+      const yA = SEAT;
+      const yB = BT - 0.12;
+      const dA = 0.316;
+      const dB = 0.296;
+      const pos: number[] = [];
+      const uv: number[] = [];
+      const idx: number[] = [];
+      const ROWS = 2;
+      const DW = 0.42;
+      let len = 0;
+      let prev = onSofa(A0, dA, yA);
+      const cols: number[] = [];
+      for (let i = 0; i <= STEPS * 2; i++) {
+        const a = A0 + ((A1 - A0) * i) / (STEPS * 2);
+        const lo = onSofa(a, dA, yA);
+        const hi = onSofa(a, dB, yB);
+        len += lo.distanceTo(prev);
+        prev = lo;
+        cols.push(len);
+        pos.push(lo.x, lo.y, lo.z, hi.x, hi.y, hi.z);
+        uv.push(len / DW, 0, len / DW, ROWS);
+        if (i > 0) {
+          const b = (i - 1) * 2;
+          idx.push(b, b + 2, b + 3, b, b + 3, b + 1);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      add(geo, tuftM, 0, 0, 0);
+      // the buttons themselves, a little proud, where the texture puts them
+      const btnGeo = new THREE.SphereGeometry(0.022, 6, 4);
+      const spots: THREE.Vector3[] = [];
+      const total = len;
+      const angleAt = (s2: number) => {
+        let i = cols.findIndex((c) => c >= s2);
+        if (i < 0) i = cols.length - 1;
+        return A0 + ((A1 - A0) * i) / (STEPS * 2);
+      };
+      for (let s2 = 0; s2 <= total; s2 += DW / 2) {
+        const odd = Math.round(s2 / (DW / 2)) % 2 === 1;
+        for (let r = 0; r <= ROWS * 2; r++) {
+          if ((r % 2 === 1) !== odd) continue;
+          const k = r / (ROWS * 2);
+          spots.push(onSofa(angleAt(s2), dA + (dB - dA) * k - 0.012, yA + (yB - yA) * k));
+        }
+      }
+      const btns = new THREE.InstancedMesh(btnGeo, L(0x5a1e06, { flatShading: false }), spots.length);
+      const mx = new THREE.Matrix4();
+      spots.forEach((p, k) => btns.setMatrixAt(k, mx.makeTranslation(p.x, p.y, p.z)));
+      btns.instanceMatrix.needsUpdate = true;
+      room.add(btns);
+    }
+    // piping along the roll's inner edge
+    {
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= STEPS; i++) pts.push(onSofa(A0 + ((A1 - A0) * i) / STEPS, 0.245, BT - 0.02));
+      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), STEPS, 0.016, 5, false), pipeM, 0, 0, 0);
+    }
+    // the plinth under the seat, set back from the front
+    add(
+      sweep(A0, A1, STEPS / 2, [
+        [0.3, PF],
+        [0.3, PF + 0.1],
+        [0.72, PF + 0.1],
+        [0.72, PF],
+      ]),
+      plinthM,
+      0,
+      0,
+      0,
+    );
+    // the seat cushions: the arc cut into cushions about a metre long (measured along their front), each a soft
+    // block with a bullnose front and rounded ends, piped along its front edge
+    {
+      let len = 0;
+      const samples: Array<[number, number]> = [];
+      let prev = onSofa(A0, 0.78, SEAT);
+      for (let i = 0; i <= 600; i++) {
+        const a = A0 + ((A1 - A0) * i) / 600;
+        const p = onSofa(a, 0.78, SEAT);
+        len += p.distanceTo(prev);
+        prev = p;
+        samples.push([a, len]);
+      }
+      const K = Math.max(1, Math.round(len / 1.05));
+      const angleAt = (s2: number) => samples.find(([, l]) => l >= s2)?.[0] ?? A1;
+      const GAPLEN = 0.012;
+      const prof: Array<[number, number]> = [
+        [0.32, PF + 0.1],
+        [0.32, SEAT - 0.01],
+        [0.4, SEAT + 0.015],
+        [0.62, SEAT + 0.02],
+        [0.74, SEAT + 0.005],
+        [0.79, SEAT - 0.04],
+        [0.8, SEAT - 0.12],
+        [0.79, PF + 0.14],
+        [0.76, PF + 0.1],
+      ];
+      for (let k = 0; k < K; k++) {
+        const a0 = angleAt((k * len) / K + GAPLEN);
+        const a1 = angleAt(((k + 1) * len) / K - GAPLEN);
+        const soft = (t: number) => 0.9 + 0.1 * smooth(Math.min(t, 1 - t) / 0.05);
+        add(sweep(a0, a1, 24, prof, soft), seatM, 0, 0, 0);
+        const pts: THREE.Vector3[] = [];
+        for (let i = 0; i <= 16; i++) {
+          const t = i / 16;
+          if (t < 0.03 || t > 0.97) continue;
+          pts.push(onSofa(a0 + (a1 - a0) * t, 0.765, SEAT - 0.005));
+        }
+        add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.014, 5, false), L(0xb07a12, { flatShading: false }), 0, 0, 0);
+      }
+    }
+    // what stops you walking through it: the same boxes as ever, in sections all the way round
     const N = 40;
     for (let i = 0; i < N; i++) {
       const a0 = (i / N) * Math.PI * 2;
@@ -175,23 +381,10 @@ export function buildMoodRoom(kit: RoomKit) {
       const tz = p1.y - p0.y;
       const len = Math.hypot(tx, tz) + 0.02;
       const ry = Math.atan2(-tz, tx);
-      // inward: towards the middle
       const nx = PCX - mid.x;
       const nz = PCZ - mid.y;
       const nl = Math.hypot(nx, nz);
-      const ix = nx / nl;
-      const iz = nz / nl;
-      box(len, 0.45, 0.66, seatM, mid.x + ix * 0.42, PF + 0.225, mid.y + iz * 0.42, ry);
-      // the back stands up past the rim, so from the room the pit is ringed with sofa
-      const BT = 0.42;
-      box(len, BT - PF, 0.28, backM, mid.x + ix * 0.15, (PF + BT) / 2, mid.y + iz * 0.15, ry);
-      // buttoned: a darker seam between sections
-      box(0.02, BT - PF - 0.1, 0.29, L(C.rust), mid.x + ix * 0.15 - (tx / len) * len * 0.5, (PF + BT) / 2, mid.y + iz * 0.15 - (tz / len) * len * 0.5, ry);
-      if (i % 3 === 0) {
-        const pl = box(0.36, 0.32, 0.12, pillow[i % 3], mid.x + ix * 0.32, PF + 0.62, mid.y + iz * 0.32, ry);
-        pl.rotation.z = (rnd() - 0.5) * 0.4;
-      }
-      block(mid.x + ix * 0.38, mid.y + iz * 0.38, len / 2, 0.38, ry);
+      block(mid.x + (nx / nl) * 0.38, mid.y + (nz / nl) * 0.38, len / 2, 0.38, ry);
     }
     // the coffee table: the pedestal comes up through its middle; two lids slide apart for it
     const TOP = PF + 0.42;
@@ -210,8 +403,8 @@ export function buildMoodRoom(kit: RoomKit) {
     add(new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(C.avocado, { side: THREE.DoubleSide }), PCX + 0.48, TOP + 0.16, PCZ - 0.18);
   }
 
-  // ---- the walls: the supergraphic's three bands along both sides; grasscloth behind the sunburst mirror; walnut
-  // beams across the ceiling
+  // ---- the walls: the supergraphic's three bands along both sides (on the panelling only: Sam, none on the far
+  // wall); grasscloth behind the sunburst mirror; walnut beams across the ceiling
   [-1, 1].forEach((sd) => {
     const za = SHOP_Z + 0.15;
     const zb = APOTHEM_OUT - 0.05;
@@ -230,7 +423,6 @@ export function buildMoodRoom(kit: RoomKit) {
     const gc = grassclothTex();
     gc.repeat.set(outW / 1.2, WEDGE_H / 1.2);
     add(planeGeo(outW, WEDGE_H - RH), L(0xffffff, { map: gc }), 0, RH + (WEDGE_H - RH) / 2, APOTHEM_OUT - 0.03, Math.PI);
-    BANDS.forEach((c, i) => add(planeGeo(outW, 0.3), L(new THREE.Color(c).getHex()), 0, MOOD_BAND_Y + 0.75 - i * 0.3, APOTHEM_OUT - 0.05, Math.PI));
     for (let z = SHOP_Z + 1.2; z < APOTHEM_OUT - 0.5; z += 2.6) box(2 * halfAt(z) - 0.1, 0.16, 0.22, walnut, 0, WEDGE_H - 0.08, z);
   }
 
@@ -426,6 +618,7 @@ export function buildMoodRoom(kit: RoomKit) {
         const top = WEDGE_H;
         const hang = group(x, top - h, APOTHEM_OUT - 1.4, 0);
         dress(file, hang, [h, h, h], [0, 0, 0], 0, [], { uniform: true });
+        lamp(0xffd49a, 5.5, 6.5, 0, h * 0.4, 0, hang);
         // and its light on the wall and the floor
         pool(x, APOTHEM_OUT - 1.4, 2.2, C.mustard, 0.2).position.y = RH + 0.012;
         propEnd();
@@ -436,12 +629,14 @@ export function buildMoodRoom(kit: RoomKit) {
   // ---- the lighting: a starburst chandelier by the way in, globe pendants at every height, an arc lamp over the
   // sofa, and the mirror ball parked up over the pit. The room's wash (the floor pools) takes the mood's colour.
   const washes: THREE.Mesh[] = [pool(PCX, PCZ, 3.6, C.mustard, 0.22), pool(-4.5, 17.5, 2.4, C.mustard, 0.16), pool(4.5, 17.5, 2.4, C.mustard, 0.16), pool(0, 25.2, 2.8, C.mustard, 0.16)];
+  washes[0].position.y = PF + 0.012; // the pit's, on its floor
   washes[3].position.y = RH + 0.012;
   const globeM = new THREE.MeshBasicMaterial({ color: 0xfff3dc, fog: false });
   {
     // chandelier
     propStart('starburst-chandelier', 'starburst chandelier');
     const ch = group(0, WEDGE_H - 0.9, 14.6, 0);
+    lamp(0xffcf96, 9, 8, 0, -0.1, 0, ch);
     box(0.03, 0.9, 0.03, brass, 0, 0.45, 0, 0, ch);
     add(new THREE.SphereGeometry(0.16, 12, 8), brass, 0, 0, 0, 0, ch);
     for (let k = 0; k < 26; k++) {
@@ -468,6 +663,7 @@ export function buildMoodRoom(kit: RoomKit) {
       propStart(`globe-${k + 1}`, `globe pendant ${k + 1}`);
       box(0.012, drop, 0.012, L(0x2a1a10), x, WEDGE_H - drop / 2, z);
       add(new THREE.SphereGeometry(0.26, 14, 10), globeM, x, WEDGE_H - drop - 0.24, z);
+      lamp(0xffd9a6, 3.4, 5, x, WEDGE_H - drop - 0.3, z);
       add(new THREE.CylinderGeometry(0.05, 0.08, 0.08, 10), brass, x, WEDGE_H - drop + 0.02, z);
       propEnd();
     });
@@ -480,6 +676,7 @@ export function buildMoodRoom(kit: RoomKit) {
     add(new THREE.TubeGeometry(arc, 30, 0.035, 6, false), chrome, 0, 0, 0);
     add(new THREE.SphereGeometry(0.34, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), L(0xd8dde4, { side: THREE.DoubleSide }), head.x, head.y, head.z);
     add(new THREE.SphereGeometry(0.12, 10, 8), globeM, head.x, head.y - 0.06, head.z);
+    lamp(0xffe2b0, 6, 6, head.x, head.y - 0.25, head.z);
     block(foot[0], foot[1], 0.26, 0.26);
     propEnd();
   }
@@ -545,7 +742,7 @@ export function buildMoodRoom(kit: RoomKit) {
   const lamps: Lamp[] = [];
   {
     const spots: Array<[number, number]> = [
-      [13.9, 2.0],
+      [16.95, 2.0], // was by the way in: Sam's fireplace (3x) stands there now
       [18.0, 1.7],
       [19.3, 2.4],
       [20.6, 1.9],
@@ -563,6 +760,8 @@ export function buildMoodRoom(kit: RoomKit) {
       add(new THREE.LatheGeometry(prof, 16), glassM, 0, H * 0.24, 0, 0, g);
       add(new THREE.CylinderGeometry(R * 0.3, R * 0.48, H * 0.16, 14), chrome, 0, H * 0.92, 0, 0, g);
       const waxM = new THREE.MeshBasicMaterial({ color: LAVA[k][0], fog: false });
+      // every other one lights the floor and the wall round it in its colour, a slow wobble
+      if (k % 2 === 0) lamp(LAVA[k][1], 1.6, 3.2, 0, H * 0.5, 0.25, g, 0.15);
       const blobs = Array.from({ length: 4 }, (_, b) => {
         const m = add(new THREE.SphereGeometry(R * (0.35 + 0.12 * (b % 2)), 10, 8), waxM, (b % 2 ? 1 : -1) * R * 0.18, H * 0.3, 0, 0, g);
         return { m, ph: rnd() * 6.3, sp: 0.18 + rnd() * 0.12 };
@@ -833,6 +1032,7 @@ export function buildMoodRoom(kit: RoomKit) {
     [-1, 1].forEach((sx) => [-1, 1].forEach((sz) => box(0.05, 0.22, 0.05, darkWood, sx * 0.7, 0.1, sz * 0.2, 0, tv)));
     box(0.82, 0.62, 0.03, L(0x1b1410), -0.3, 0.62, 0.27, 0, tv);
     const scr = add(planeGeo(0.72, 0.54), new THREE.MeshBasicMaterial({ map: tvTex, fog: false }), -0.3, 0.62, 0.29, 0, tv);
+    lamp(0x9ad8ff, 1.3, 3.4, -0.3, 0.7, 0.7, tv, 0.35);
     add(planeGeo(0.5, 0.6), L(0x3a2214), 0.48, 0.62, 0.28, 0, tv);
     add(new THREE.CylinderGeometry(0.15, 0.12, 0.22, 10), L(C.orange), 0.5, 1.11, 0, 0, tv);
     add(new THREE.SphereGeometry(0.28, 10, 8), L(C.leaf), 0.5, 1.38, 0, 0, tv);
@@ -1057,7 +1257,13 @@ export function buildMoodRoom(kit: RoomKit) {
   let lidWant = 0;
   const moodIds = MOODS.map((m) => m.id);
   let dialK = Math.max(0, moodIds.indexOf(mood ?? 'story'));
-  const washTo = (hex: number) => washes.forEach((w) => (w.material as THREE.MeshBasicMaterial).color.setHex(hex));
+  const washTo = (hex: number) => {
+    washes.forEach((w) => (w.material as THREE.MeshBasicMaterial).color.setHex(hex));
+    const c = new THREE.Color(hex);
+    warm.forEach(([l, base]) => l.color.copy(base).lerp(c, 0.3));
+  };
+  // the floor washes fade back when the lamps are the light (they'd glow under nothing)
+  const washBase = washes.map((w) => (w.material as THREE.MeshBasicMaterial).opacity);
   const setMood = (k: number) => {
     dialK = ((k % moodIds.length) + moodIds.length) % moodIds.length;
     const hex = MOOD_HEX[moodIds[dialK]];
@@ -1155,6 +1361,8 @@ export function buildMoodRoom(kit: RoomKit) {
     tick: (dt, t) => {
       const d = Math.min(dt, 0.1);
       clock = t;
+      const lit = kit.lampLevel();
+      washes.forEach((w, i) => ((w.material as THREE.MeshBasicMaterial).opacity = washBase[i] * (1 - 0.7 * lit)));
       const r = runT;
       if (r >= 0) {
         runT += d;
