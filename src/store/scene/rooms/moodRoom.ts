@@ -20,7 +20,6 @@ import {
   SEVENTIES_HEX as C,
   shagTex,
   sunburstMirrorTex,
-  supergraphicWaveTex,
   tuftTex,
 } from '../moodArt';
 import { createLavaMotion, createLavaWax } from '../lavaWax';
@@ -403,14 +402,15 @@ export function buildMoodRoom(kit: RoomKit) {
     add(new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(C.avocado, { side: THREE.DoubleSide }), PCX + 0.48, TOP + 0.16, PCZ - 0.18);
   }
 
-  // ---- the walls: the supergraphic, one big wave of its three bands rolling slowly along the lava-lamp wall (Sam:
-  // on the panelling only, none on the far wall; then one side only, really dramatic); the panelling runs down to
-  // the floor (backlog.ts) with a walnut baseboard along its foot; grasscloth behind the sunburst mirror; walnut
-  // beams across the ceiling
-  const WAVE_P = 9;
-  const WAVE_TALL = 3.0;
-  const waveTex = supergraphicWaveTex(WAVE_P, 0.62, 0.4, WAVE_TALL);
-  const waveM = L(0xffffff, { map: waveTex, transparent: true, alphaTest: 0.5 });
+  // ---- the walls: the supergraphic's three bands come round the corner from the entry wall at the same height and
+  // run straight along the lava-lamp wall, then break into one big wave at the far end, which breathes slowly (Sam:
+  // on the panelling only, none on the far wall; one side only; connected to the entry wall, one dramatic wave at
+  // the end). The panelling runs down to the floor (backlog.ts) with a walnut baseboard along its foot; grasscloth
+  // behind the sunburst mirror; walnut beams across the ceiling
+  /** The bands' middles where they meet the entry wall (its texture: orange, mustard, avocado down from 3.75 m). */
+  const BAND_MID = [3.6, 3.3, 3.0];
+  const BAND_W = 0.3;
+  let swell: ((t: number, hurry: boolean) => void) | null = null;
   [-1, 1].forEach((sd) => {
     const za = SHOP_Z + 0.15;
     const zb = APOTHEM_OUT - 0.05;
@@ -423,8 +423,50 @@ export function buildMoodRoom(kit: RoomKit) {
     const mx = (p0[0] + p1[0]) / 2 + nx * 0.03;
     const mz = (p0[1] + p1[1]) / 2 + nz * 0.03;
     if (sd < 0) {
-      waveTex.repeat.set(len / WAVE_P, 1);
-      add(planeGeo(len, WAVE_TALL), waveM, mx, 3.4, mz, ry);
+      // three ribbons along the wall, a strip each, rebuilt as the wave breathes
+      const N = 180;
+      const W0 = 0.45; // straight for the first 45% of the wall, then the wave
+      const ux = (p1[0] - p0[0]) / len;
+      const uz = (p1[1] - p0[1]) / len;
+      const ribbons = BAND_MID.map((mid, i) => {
+        const geo = new THREE.BufferGeometry();
+        const pos = new Float32Array((N + 1) * 2 * 3);
+        const nrm = new Float32Array((N + 1) * 2 * 3);
+        const idx: number[] = [];
+        for (let k = 0; k <= N; k++) {
+          for (let e = 0; e < 2; e++) nrm.set([nx, 0, nz], (k * 2 + e) * 3);
+          if (k < N) idx.push(k * 2, k * 2 + 3, k * 2 + 1, k * 2, k * 2 + 2, k * 2 + 3);
+        }
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+        geo.setIndex(idx);
+        // (a little of its own colour in it, so the paint reads the same as the entry wall's whichever lamps reach it)
+        const hex = [C.orange, C.mustard, C.avocado][i];
+        add(geo, L(hex, { side: THREE.DoubleSide, emissive: new THREE.Color(hex).multiplyScalar(0.22) }), 0, 0, 0);
+        return { geo, pos, mid };
+      });
+      swell = (t: number, hurry: boolean) => {
+        const A = hurry ? 1.0 + 0.25 * Math.sin(t * 2.6) : 1.0 + 0.1 * Math.sin(t * 0.35);
+        for (let k = 0; k <= N; k++) {
+          const u = (k / N) * len;
+          const sw = Math.max(0, (u / len - W0) / (1 - W0));
+          const env = smooth(Math.min(1, sw / 0.12));
+          const off = A * Math.sin(sw * Math.PI * 2) * env;
+          const x = p0[0] + ux * u + nx * (0.03 + 0.004 * k / N);
+          const z = p0[1] + uz * u + nz * (0.03 + 0.004 * k / N);
+          ribbons.forEach((r, i) => {
+            const y = r.mid + off;
+            // (each band a hair further off the wall than the one above, so where they cross nothing fights)
+            const lift = i * 0.002;
+            r.pos.set([x + nx * lift, y + BAND_W / 2, z + nz * lift, x + nx * lift, y - BAND_W / 2, z + nz * lift], k * 6);
+          });
+        }
+        ribbons.forEach((r) => {
+          r.geo.attributes.position.needsUpdate = true;
+          r.geo.computeBoundingSphere();
+        });
+      };
+      swell(0, false);
     }
     // the baseboard: along the floor to the raised back (round the side door's opening), then along its step
     const GA = (16.1 - 0.92) * Math.cos(Math.PI / 8);
@@ -1395,7 +1437,7 @@ export function buildMoodRoom(kit: RoomKit) {
       clock = t;
       const lit = kit.lampLevel();
       // the supergraphic's wave rolls slowly along the walls (faster through a run)
-      waveTex.offset.x -= (d * (runT > 0.8 ? 0.6 : 0.09)) / WAVE_P;
+      swell?.(t, runT > 0.8);
       washes.forEach((w, i) => ((w.material as THREE.MeshBasicMaterial).opacity = washBase[i] * (1 - 0.7 * lit)));
       const r = runT;
       if (r >= 0) {
