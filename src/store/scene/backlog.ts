@@ -2407,6 +2407,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     swing: Array<(k: number) => void>;
     /** How near its hole you shrink (2.2 m; more for a door that stands well out from the wall). */
     reach?: number;
+    /**
+     * A portal (Sam, 2026-12-14): no hole in the wall and no shrinking. Each face's own opening is its static; walk
+     * into it while it's open and you come out of the other face's, full size. Face-local meters: u along the wall,
+     * w out into the room.
+     */
+    portal?: Array<{ face: THREE.Object3D; trig: [number, number, number, number]; exit: [number, number] }>;
   };
   const secretDoors: SecretDoor[] = [];
   /** You're this small near an open one. */
@@ -2976,18 +2982,22 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           hole.absarc(0, HH - HW, HW, Math.PI, 0, true);
           hole.lineTo(HW, 0.02);
           hole.lineTo(-HW, 0.02);
-          add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
+          // the outhouse is a portal now (Sam, 2026-12-14): its wall is whole, its own doorway is the static
+          if (kind === 'loo') add(planeGeo(WF, WAINSCOT), wainsOf(M.wains), 0, WAINSCOT / 2, 0, 0, face);
+          else add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
           faceWall(WAINSCOT);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const D = kind === 'loo' ? 1.5 : kind === 'log' ? 0.55 : 0.75;
-          // the crawl from the mouth to the hole in the wall (the outhouse has its own inside, so it needs none)
-          if (kind !== 'loo') add(new THREE.BoxGeometry(HW * 2 + 0.02, HH + 0.02, D), L(0x1a1410, { side: THREE.BackSide }), 0, HH / 2 + 0.01, D / 2, 0, face);
-          add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
+          // the crawl from the mouth to the hole in the wall
+          if (kind !== 'loo') {
+            add(new THREE.BoxGeometry(HW * 2 + 0.02, HH + 0.02, D), L(0x1a1410, { side: THREE.BackSide }), 0, HH / 2 + 0.01, D / 2, 0, face);
+            add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
+          }
           let label = '';
           if (kind === 'loo') {
             // Sam's outhouse (adventure-outhouse), its back to the wall and its door already standing open (Sam: it has
-            // one). Inside, a little crawl-way is cut low through the seat and the back to the hole in the wall, with
-            // boards across it until it opens
+            // one). A portal: static fills its doorway, set back inside it (Sam: so the frame and the door stand in
+            // front of it). Walk in and you come out of the fireplace in the 70s room
             const OW = 1.27;
             const OH = 2.1;
             const DW = 0.7;
@@ -3002,20 +3012,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
               box(OW, OH - DH, 0.05, plank, 0, DH + (OH - DH) / 2, D, 0, face),
               box(OW, OH, 0.05, plank, 0, OH / 2, 0.06, 0, face),
             ];
-            // the crawl-way: every triangle of the model low in the middle, from its door to its back
-            dress('adventure-outhouse', face, [OW, OH, D], [0, 0, D / 2], 0, stand, { uniform: true, onModel: (m) => carve(m, [{ test: (p) => Math.abs(p.x) < HW + 0.06 && p.y < HH + 0.06 }]) });
-            // the boards across the crawl-way, in the back of the outhouse: they drop away when it opens
-            const boards = new THREE.Group();
-            boards.position.set(0, 0, 0.12);
-            face.add(boards);
-            [0.08, 0.24, 0.4].forEach((y, i) => box(HW * 2 + 0.16, 0.13, 0.03, L(i % 2 ? 0x6f5d47 : 0x7d6a52), 0, y, 0, 0, boards).rotation.z = (i - 1) * 0.05);
-            secret.swing.push((k) => {
-              const e = k * k * (3 - 2 * k);
-              boards.position.y = -0.7 * e;
-              boards.visible = e < 0.99;
-            });
+            dress('adventure-outhouse', face, [OW, OH, D], [0, 0, D / 2], 0, stand, { uniform: true });
+            add(planeGeo(DW - 0.06, DH - 0.06), makeStatic(), 0, (DH - 0.06) / 2 + 0.02, D - 0.38, 0, face);
             const [cx, cz] = onFace(0, D / 2);
-            block(cx, cz, OW / 2, D / 2, ry, true);
+            block(cx, cz, OW / 2, D / 2, ry);
+            (secret.portal ??= []).push({ face, trig: [-0.38, 0.38, 0, D + 0.45], exit: [0, D + 0.75] });
             label = 'The outhouse';
           } else if (kind === 'log') {
             // a tube lying out from the wall: bark with a pale cut end (stands in for Sam's stump till it loads)
@@ -3166,16 +3167,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         } else if (def.id === 'mood' && WHY_ROOMS[next].id !== 'free') {
           // the other way (across the Rotunda): Sam's orange enamel cone fireplace on the lava-lamp wall, three
           // times life size (Sam: 3x), its flue going up through the ceiling and static where the fire should be.
-          // Open its fire screen and you shrink as you come up to it; crawl under its bowl to the hole in the wall.
+          // Open its fire screen and walk into the fire: it's a portal (Sam, 2026-12-14), out of the outhouse.
           const orange = L(0xc4561a);
           const black = L(0x1b1410);
-          const hole = new THREE.Path();
-          hole.moveTo(-0.22, 0.12);
-          hole.lineTo(-0.22, 0.4);
-          hole.absarc(0, 0.4, 0.22, Math.PI, 0, true);
-          hole.lineTo(0.22, 0.12);
-          hole.lineTo(-0.22, 0.12);
-          add(holed(hole), onShape(wallPaint(W, H, 0), W, H, W, u0), 0, 0, 0, 0, face);
+          // a portal now (Sam, 2026-12-14): the wall behind it is whole; the way through is the fire itself
+          faceWall(0);
           // three times the size it was (Sam): 7.2 m tall to the top of its flue, which goes on up through the
           // ceiling; the bowl 2.8 m across on its legs, half a meter clear of the floor
           const S = 3;
@@ -3195,9 +3191,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           ];
           // Sam's fireplace: its bowl stands on legs, so when you're small you crawl in under it to the hole
           dress('70s-fireplace', face, [1.0 * S, 2.4 * S, 1.0 * S], [0, 0, FZ], 0, fire, { uniform: true });
-          // static where the fire should be, in the back of the bowl (the tell, if you look), and at the hole
-          add(new THREE.CircleGeometry(0.55, 18), makeStatic(), 0, 1.0, FZ - 0.45, 0, face);
-          add(new THREE.CircleGeometry(0.2, 18), makeStatic(), 0, 0.36, 0.02, 0, face);
+          // static where the fire should be: a half-moon the shape of the opening, flat on the bowl and arched under
+          // the hood, set into the bowl as far as it'll go (Sam: blend in). Walk into it and you're through.
+          const moon = new THREE.CircleGeometry(1, 40, 0, Math.PI);
+          moon.scale(1.85 / 2, 1.0, 1);
+          add(moon, makeStatic(), 0, 0.68, FZ + 0.62, 0, face);
           // the static's cold flicker, the only light the fireplace gives (the room's lamp-lit)
           {
             const sl = new THREE.PointLight(0xc8d4ff, 0, 4.5, 1.6);
@@ -3237,11 +3235,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           // a brass knob to pull it by
           add(new THREE.SphereGeometry(0.07, 8, 6), L(0xd9a85a), Math.sin(SA) * (SR + 0.06) - hingeAt.x, (SY0 + SY1) / 2, FZ + Math.cos(SA) * (SR + 0.06) - hingeAt.z, 0, pivot);
           swing(pivot, 0.8);
-          // you shrink coming up to it, from out past the front of the bowl
-          secret.reach = FZ + 0.4 * S + 1.0;
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const [cx, cz] = onFace(0, FZ);
-          block(cx, cz, 0.4 * S, 0.4 * S, ry, true);
+          block(cx, cz, 0.4 * S, 0.4 * S, ry);
+          // walk up to its open front and you're in the fire; you come out the front of the outhouse
+          (secret.portal ??= []).push({ face, trig: [-0.85, 0.85, 0, FZ + 0.4 * S + 0.45], exit: [0, FZ + 0.4 * S + 1.05] });
           heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'The fireplace', lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'mood') {
           // more of the record wall, walnut cubes of LPs right across the doorway (Sam: blend in, no tag); the
@@ -4753,13 +4751,15 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     squeeze: (x: number, z: number) => {
       let k = 0;
       for (const d of secretDoors)
-        for (const [px, pz] of d.pts) {
+        for (const [px, pz] of d.portal ? [] : d.pts) {
           const dd = Math.hypot(x - px, z - pz);
           k = Math.max(k, Math.min(1, Math.max(0, (1.3 - dd) / 0.7)));
         }
       return k;
     },
     squeezeY: 0.39,
+    // a portal door has no hole: the inchworm goes in at the wall and comes out on the other side
+    vanish: (x: number, z: number) => secretDoors.some((d) => d.portal && d.pts.some(([px, pz]) => Math.hypot(x - px, z - pz) < 0.4)),
     planetariumAt: { backZ: CZ - APOTHEM_OUT, doorX: 0 },
     noPlanetarium: true,
     reduce: opts.reduce,
@@ -4884,8 +4884,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const seamAng = sector * (Math.PI / 4) + Math.sign(localAng || 1) * (Math.PI / 8);
         const secret = secretDoors.find((d) => d.seams.some((sm) => Math.abs(wrapAngle(sm - seamAng)) < 0.02));
         if (secret) {
-          // a secret door: only through its hole, only while it's open, and only if you're small enough
-          if (!(isYearRoom && secret.t > 0.6 && r < 0.1 && Math.abs(dist - R_RING) < HOLE_HALF - r)) return true;
+          // a secret door: only through its hole, only while it's open, and only if you're small enough (a portal
+          // has no hole: its wall's whole)
+          if (secret.portal || !(isYearRoom && secret.t > 0.6 && r < 0.1 && Math.abs(dist - R_RING) < HOLE_HALF - r)) return true;
         } else if (!(isYearRoom && inRingDoor)) return true;
       }
     }
@@ -4898,8 +4899,48 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
    * Stepping through Room 5 (SE, +45°) South doorway folds 45° straight into Room 0 (SW, -45°), skipping the Entry Wedge!
    */
   let portalCooldown = 0;
+  const portalAt = new THREE.Vector3();
+  const portalDir = new THREE.Vector3();
+  /** A heading (the player's yaw) for a world direction on the floor. */
+  const yawOf = (dx: number, dz: number) => Math.atan2(dx, -dz);
+  /**
+   * Through a portal door: walk into one face's static while it's open and you come out of the other face, facing
+   * out of it, the way you were going. Returns the turn, as portal() does.
+   */
+  const throughPortal = (pos: THREE.Vector3): number => {
+    for (const d of secretDoors) {
+      if (!d.portal || d.portal.length < 2 || d.target === 0) continue;
+      for (let k = 0; k < d.portal.length; k++) {
+        const pf = d.portal[k];
+        const [u0, u1, w0, w1] = pf.trig;
+        pf.face.worldToLocal(portalAt.set(pos.x, 0, pos.z));
+        if (d.t < 0.6 || portalAt.x < u0 || portalAt.x > u1 || portalAt.z < w0 || portalAt.z > w1) continue;
+        const to = d.portal[(k + 1) % d.portal.length];
+        portalDir.set(0, 0, 1).transformDirection(pf.face.matrixWorld);
+        const inYaw = yawOf(-portalDir.x, -portalDir.z);
+        portalDir.set(0, 0, 1).transformDirection(to.face.matrixWorld);
+        const outYaw = yawOf(portalDir.x, portalDir.z);
+        to.face.localToWorld(portalAt.set(to.exit[0], 0, to.exit[1]));
+        pos.x = portalAt.x;
+        pos.z = portalAt.z;
+        // it stays open behind you a moment, so you see where you came out
+        d.until = Math.max(d.until, clock + 2);
+        portalCooldown = 0.8;
+        return wrapAngle(outYaw - inYaw) || 1e-6;
+      }
+    }
+    return 0;
+  };
+  /** Whether you're standing in front of one of a portal door's faces (it stays open while you are). */
+  const atPortal = (d: SecretDoor, x: number, z: number) =>
+    !!d.portal?.some(({ face, trig: [u0, u1, w0, w1] }) => {
+      face.worldToLocal(portalAt.set(x, 0, z));
+      return portalAt.x > u0 - 0.6 && portalAt.x < u1 + 0.6 && portalAt.z > w0 && portalAt.z < w1 + 1.8;
+    });
   const portal = (pos: THREE.Vector3, r = 0.25): number => {
     if (portalCooldown > 0 || N < 4) return 0;
+    const through = throughPortal(pos);
+    if (through) return through;
     const dx = pos.x;
     const dz = pos.z - CZ;
     const dist = Math.hypot(dx, dz);
@@ -4919,7 +4960,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // a fold with a secret door in it: only through the hole, open, and small (else it's a wall, not a fold)
       const seam = Math.sign(ang) * (Math.abs(ang) > Math.PI / 2 ? (7 * Math.PI) / 8 : Math.PI / 8);
       const secret = secretDoors.find((d) => d.seams.some((sm) => Math.abs(wrapAngle(sm - seam)) < 0.02));
-      if (secret && !(secret.t > 0.6 && r < 0.1 && Math.abs(dist - R_RING) < HOLE_HALF)) return 0;
+      if (secret && (secret.portal || !(secret.t > 0.6 && r < 0.1 && Math.abs(dist - R_RING) < HOLE_HALF))) return 0;
       const nextAng = wrapAngle(ang + rot);
       pos.x = Math.sin(nextAng) * dist;
       pos.z = CZ + Math.cos(nextAng) * dist;
@@ -5037,6 +5078,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     bobBeat: (ri: number) => beats[ri] ?? null,
     shrinkFor(x: number, z: number) {
       for (const d of secretDoors) {
+        // a portal takes you through at your own size
+        if (d.portal) continue;
         if (d.t > 0.6 && d.pts.some(([px, pz]) => Math.hypot(x - px, z - pz) < (d.reach ?? 2.2))) {
           // you're at it: it stays open while you are
           d.until = Math.max(d.until, clock + 1.5);
@@ -5111,6 +5154,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           d.target = 1;
           d.until = Math.max(d.until, t + 1.2);
         }
+        // a portal stays open while you're in front of it
+        if (d.portal && d.target === 1 && atPortal(d, playerX, playerZ)) d.until = Math.max(d.until, t + 1.5);
         if (t > d.until) d.target = 0;
         if (d.t !== d.target) {
           d.t = d.target > d.t ? Math.min(1, d.t + dt * 2.2) : Math.max(0, d.t - dt * 1.6);
