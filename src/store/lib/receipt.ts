@@ -48,7 +48,7 @@ export function lifetimeReceipt(inv: Inventory): ReceiptLine[] {
       { label: `  ${short(rated.title, 30)}` },
       { label: `  ${rated.steamRating.count.toLocaleString('en-US')} STEAM REVIEWS` },
     );
-  // by release date: user_games.acquisition_date is when the library was imported (and was randomised by
+  // by release date: user_games.acquisition_date is when the library was imported (and was randomized by
   // the old importer), not when the game was bought, so it can't say how long anything has waited
   const oldest = [...unplayed].filter((i) => i.releaseDate).sort((a, b) => a.releaseDate!.localeCompare(b.releaseDate!))[0];
   if (oldest) lines.push({ label: 'OLDEST UNOPENED', value: `FROM ${monthYear(oldest.releaseDate!)}` }, { label: `  ${short(oldest.title, 30)}` });

@@ -27,7 +27,7 @@ const TRAIL: Array<[number, number]> = [
   [0.4, 3.75],
   [0, 4.5],
 ];
-/** The ring of log seats round the fire: angles (0 is towards the mountain) and the radius. */
+/** The ring of log seats round the fire: angles (0 is toward the mountain) and the radius. */
 const LOG_RING = [0, 1.257, -1.257, 2.513, -2.513];
 const LOG_R = 1.8;
 /** How many games wait on the trail at once (the map pages through the rest). */
@@ -239,7 +239,7 @@ export function buildBigWeekend(kit: RoomKit) {
   let relaid = 0;
 
   // ---- the night: stars scattered over the ceiling and the sky above the painted trees, every one in its own place
-  // and its own size and colour, a few twinkling (Sam, 2026-12-09: more organic); a moon, fireflies, and a shooting
+  // and its own size and color, a few twinkling (Sam, 2026-12-09: more organic); a moon, fireflies, and a shooting
   // star during a run
   const twinkles: THREE.PointsMaterial[] = [];
   {
@@ -406,7 +406,7 @@ export function buildBigWeekend(kit: RoomKit) {
     dress('adventure-tent', g, [2.3, h, 2.0], [0, 0, 0], 0, [stand], {
       uniform: true,
       tint: 0xffffff,
-      // the night swallows them otherwise: a little of their own colour back, as if the fire caught them
+      // the night swallows them otherwise: a little of their own color back, as if the fire caught them
       onModel: (m) =>
         m.traverse((o) => {
           const mesh = o as THREE.Mesh;

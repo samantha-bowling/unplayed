@@ -6,7 +6,7 @@ export const SNACK_FILES = ['candybar1', 'chipbag', 'candybar2', 'cookies'] as c
 
 /**
  * The snacks laid down the way they land in a vending tray: flat, label up, the long side along z,
- * `length` metres long and centred on the origin with the bottom at y = 0. One copy of each, to clone
+ * `length` meters long and centered on the origin with the bottom at y = 0. One copy of each, to clone
  * from; a slot is null if its model didn't load (callers keep their old box for that one).
  */
 export function loadSnackModels(length = 0.15): Promise<(THREE.Group | null)[]> {
@@ -14,7 +14,7 @@ export function loadSnackModels(length = 0.15): Promise<(THREE.Group | null)[]> 
     SNACK_FILES.map(async (file) => {
       const model = await loadProp(`${import.meta.env.BASE_URL}models/props/${file}.glb`, { snapRes: 320, tint: 0xece6de });
       if (!model) return null;
-      // the bars are modelled lying flat, long in x; the bags stand up, so they tip onto their backs
+      // the bars are modeled lying flat, long in x; the bags stand up, so they tip onto their backs
       if (file.startsWith('candybar')) model.rotation.y = Math.PI / 2;
       else model.rotation.x = -Math.PI / 2;
       const out = new THREE.Group();
@@ -23,9 +23,9 @@ export function loadSnackModels(length = 0.15): Promise<(THREE.Group | null)[]> 
       const box = new THREE.Box3().setFromObject(model);
       const size = box.getSize(new THREE.Vector3());
       const s = length / Math.max(0.001, size.z);
-      const centre = box.getCenter(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
       model.scale.multiplyScalar(s);
-      model.position.set(-centre.x * s, -box.min.y * s, -centre.z * s);
+      model.position.set(-center.x * s, -box.min.y * s, -center.z * s);
       return out;
     }),
   );

@@ -104,21 +104,21 @@ export function skyAt(d: Date, south = southern(d)): SkyState {
   };
 }
 
-// ---------- colours ----------
+// ---------- colors ----------
 
 export type RGB = [number, number, number];
 export const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 export const css = (c: RGB, a = 1) => (a >= 1 ? `rgb(${c.map(Math.round).join(',')})` : `rgba(${c.map(Math.round).join(',')},${a})`);
 export const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-export interface SkyColours {
+export interface SkyColors {
   /** The crown of the vault and the bottom of the painted sky. */
   zenith: RGB;
   horizon: RGB;
   /** The light round the sun (or where it's about to be), and how strong it is. */
   glow: RGB;
   glowK: number;
-  /** Cloud colour, and how much there is of it (0..1). */
+  /** Cloud color, and how much there is of it (0..1). */
   cloud: RGB;
   cover: number;
   /** How bright the stars are (0 by day). */
@@ -135,15 +135,15 @@ const KEYS: Array<{ e: number; zenith: string; horizon: string; glow: string; gl
   { e: 30, zenith: '#7099d6', horizon: '#d2e2ee', glow: '#fffbea', glowK: 0.35, cloud: '#ffffff', stars: 0 },
 ];
 
-/** The sky's colours for a state: soft and pale, then nudged by the season. */
-export function skyColours(s: SkyState, cloudiness: number): SkyColours {
+/** The sky's colors for a state: soft and pale, then nudged by the season. */
+export function skyColors(s: SkyState, cloudiness: number): SkyColors {
   const e = Math.max(KEYS[0].e, Math.min(KEYS[KEYS.length - 1].e, s.elev));
   let i = 0;
   while (i < KEYS.length - 2 && e > KEYS[i + 1].e) i++;
   const a = KEYS[i];
   const b = KEYS[i + 1];
   const t = (e - a.e) / (b.e - a.e);
-  const c: SkyColours = {
+  const c: SkyColors = {
     zenith: mix(hex(a.zenith), hex(b.zenith), t),
     horizon: mix(hex(a.horizon), hex(b.horizon), t),
     glow: mix(hex(a.glow), hex(b.glow), t),
@@ -154,7 +154,7 @@ export function skyColours(s: SkyState, cloudiness: number): SkyColours {
   };
   const w = s.weights;
   const day = Math.max(0, Math.min(1, (s.elev + 4) / 14)); // how much the season shows (little at night)
-  // winter: paler, greyer, more cloud; summer: a deeper, warmer blue
+  // winter: paler, grayer, more cloud; summer: a deeper, warmer blue
   c.zenith = mix(c.zenith, hex('#9aa9c0'), 0.3 * w.winter * day);
   c.horizon = mix(c.horizon, hex('#dfe3ea'), 0.25 * w.winter * day);
   c.zenith = mix(c.zenith, hex('#5b8fdc'), 0.22 * w.summer * day);

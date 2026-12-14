@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Inventory } from '../data/inventory';
 import { pizzaSliceLines, pizzaSlices } from '../lib/libraryStats';
 
-type Anchors = { centre: [number, number]; rim: [number, number]; slices: Array<[number, number]> };
+type Anchors = { center: [number, number]; rim: [number, number]; slices: Array<[number, number]> };
 
 interface Props {
   inventory: Inventory;
@@ -33,7 +33,7 @@ export function PizzaChart({ inventory, anchors, onSlice, onClose }: Props) {
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const a = anchors();
-      const key = a ? `${a.centre.map((v) => v.toFixed(3))}|${a.rim.map((v) => v.toFixed(3))}|${innerWidth}x${innerHeight}` : '';
+      const key = a ? `${a.center.map((v) => v.toFixed(3))}|${a.rim.map((v) => v.toFixed(3))}|${innerWidth}x${innerHeight}` : '';
       if (key === last) return;
       last = key;
       setAt(a ? { a, w: innerWidth, h: innerHeight } : null);
@@ -46,7 +46,7 @@ export function PizzaChart({ inventory, anchors, onSlice, onClose }: Props) {
     if (!at) return null;
     const { a, w, h } = at;
     const px = ([x, y]: [number, number]): [number, number] => [((x + 1) / 2) * w, ((1 - y) / 2) * h];
-    const [cx, cy] = px(a.centre);
+    const [cx, cy] = px(a.center);
     const [rx, ry] = px(a.rim);
     const r = Math.hypot(rx - cx, ry - cy);
     const gap = 40;

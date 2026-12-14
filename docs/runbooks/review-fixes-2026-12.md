@@ -42,7 +42,7 @@ After this, the site can change only what its pages actually change: a game's **
 - The site no longer shows a blank page when the browser blocks site storage. The safety net now wraps the whole app.
 - Leaderboard settings show an error if saving fails. Before, it said "saved" even when it wasn't.
 - Profile rank comes from the latest leaderboard only, so it disappears when you leave.
-- Saving profile customisation updates your profile page right away.
+- Saving profile customization updates your profile page right away.
 - Hiding a game updates the picker, Spend and Library DNA on the same visit, and an import refreshes every view.
 - Library DNA reads every game (it stopped at 1,000) and skips hidden and removed ones.
 - Library › Overview no longer counts 1–29-minute games twice.
@@ -59,7 +59,7 @@ After this, the site can change only what its pages actually change: a game's **
 
 ## Order
 
-1. Step 1 SQL (new pieces only, nothing existing changes behaviour).
+1. Step 1 SQL (new pieces only, nothing existing changes behavior).
 2. Merge, deploy five functions, publish.
 3. Step 3 SQL (the lock-down). This must come after publishing, because the old site reads anonymous rows and genre stats directly.
 4. Step 4 SQL (scheduled jobs).
@@ -67,7 +67,7 @@ After this, the site can change only what its pages actually change: a game's **
 
 ## 1. New pieces (SQL)
 
-Run this whole block in the SQL Editor. It adds functions, a view, two columns and a trigger. Nothing the current site uses changes behaviour.
+Run this whole block in the SQL Editor. It adds functions, a view, two columns and a trigger. Nothing the current site uses changes behavior.
 
 ```sql
 -- ===== Review fixes, step 1: new pieces (nothing existing stops working) =====
@@ -694,7 +694,7 @@ Then click around the site as yourself:
 - hide and unhide a game;
 - save a note;
 - change your leaderboard visibility and back;
-- save profile customisation.
+- save profile customization.
 
 All four should work. Anything that now errors is something the site writes that I missed; send me the message.
 

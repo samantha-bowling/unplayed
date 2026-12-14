@@ -32,7 +32,7 @@ export function Chip({ children, on = false, onClick }: { children: React.ReactN
   );
 }
 
-/** A labelled bar: label | bar | value. `parts` stack left to right as shares of `max`. */
+/** A labeled bar: label | bar | value. `parts` stack left to right as shares of `max`. */
 export function BarRow({ label, parts, max, value, valueColor = 'text-unplayed-amber', title }: { label: string; parts: Array<[number, string]>; max: number; value: string; valueColor?: string; title?: string }) {
   return (
     <div className="grid grid-cols-[minmax(0,118px)_1fr_64px] items-center gap-2.5 text-xs font-bold md:grid-cols-[190px_1fr_70px] md:text-[13px]" title={title}>

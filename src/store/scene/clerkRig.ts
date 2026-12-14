@@ -108,7 +108,7 @@ export const CLERK_HEIGHT = { sam: 1.7, bob: 1.83 };
 /** Which model, and what it does when it's doing nothing. */
 export interface ClerkOptions {
   url?: string;
-  /** Standing height in metres (default: SAM's or Bob's, by model). */
+  /** Standing height in meters (default: SAM's or Bob's, by model). */
   height?: number;
   /** The loop for 'counter' mode: SAM leans her weight about; Bob just stands. */
   idle?: string;

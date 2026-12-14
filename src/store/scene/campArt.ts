@@ -75,7 +75,7 @@ export function seeded(seed: number) {
 /**
  * The ceiling: plain navy night (Sam, 2026-12-09: the stars more organic). No stars painted here: rooms/bigWeekend.ts
  * scatters them as points, every one in its own place, with a drift of faint ones for the Milky Way. (A painted haze
- * banded into hard steps under the PS1 colour quantising.)
+ * banded into hard steps under the PS1 color quantizing.)
  */
 export function starsTex(): THREE.CanvasTexture {
   return wrap(
@@ -141,7 +141,7 @@ export function forestWallTex(): THREE.CanvasTexture {
           g.fillRect(x0 - 1, H - h * 0.15, 2, h * 0.15);
         });
       };
-      // clumps with gaps between: a clump centre, then trees spread about it
+      // clumps with gaps between: a clump center, then trees spread about it
       const layer = (count: number, minH: number, maxH: number, c: string, spread: number) => {
         let x = r() * 40;
         while (x < W) {
@@ -202,7 +202,7 @@ export function canvasWeaveTex(hex: string): THREE.CanvasTexture {
 
 /**
  * The front from the Rotunda: the room's whole face is a giant orange tent (Sam picked A). Night sky round it,
- * guy ropes, pegs; the door (the opening) is left clear. w x h metres, the opening openW x openH at the bottom centre.
+ * guy ropes, pegs; the door (the opening) is left clear. w x h meters, the opening openW x openH at the bottom center.
  */
 export function tentFrontTex(w: number, h: number, openW: number, openH: number): THREE.CanvasTexture {
   const S = 24;

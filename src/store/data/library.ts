@@ -4,11 +4,11 @@ import { LIBRARY_SECTIONS } from '../lib/greatLibrary';
 import { capsuleUrlFor } from './inventory';
 
 /**
- * The Great Unplayed Library's catalogue: every game, in shelf order, saved by the database once a day
+ * The Great Unplayed Library's catalog: every game, in shelf order, saved by the database once a day
  * (docs/runbooks/great-library-2026-12.md). The library lays itself out from the shelf plan (a few hundred
  * rows of counts) and only asks for titles as it needs them, a run at a time.
  *
- * Until the runbook's step 2 runs (or offline, or in a preview), it falls back to a made-up catalogue the
+ * Until the runbook's step 2 runs (or offline, or in a preview), it falls back to a made-up catalog the
  * same size, so the room still has its shelves; SAM says so.
  */
 
@@ -37,7 +37,7 @@ export interface ShelfRun {
 export interface LibraryPlan {
   runs: ShelfRun[];
   total: number;
-  /** True for the made-up catalogue. */
+  /** True for the made-up catalog. */
   sample: boolean;
 }
 
@@ -99,7 +99,7 @@ function blockCache(fetchBlock: (from: number) => Promise<LibBook[]>) {
   };
 }
 
-/** The real catalogue, through the four public functions. */
+/** The real catalog, through the four public functions. */
 export function supabaseLibrary(): LibrarySource {
   // the four functions aren't in the generated types until the runbook's step 2 has run
   const rpc = supabase.rpc as unknown as (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
@@ -121,16 +121,16 @@ export function supabaseLibrary(): LibrarySource {
   };
 }
 
-// ---- the made-up catalogue: tropes only, no real titles ----
+// ---- the made-up catalog: tropes only, no real titles ----
 const W1 = ['Amber', 'Brass', 'Copper', 'Dusty', 'Ember', 'Feral', 'Gilded', 'Hollow', 'Iron', 'Jade', 'Kindred', 'Lantern', 'Moth', 'Night', 'Oaken', 'Paper', 'Quiet', 'Rust', 'Static', 'Tin', 'Umber', 'Velvet', 'Wax', 'Xeno', 'Yarn', 'Zinc'];
 const W2 = ['Kingdom', 'Courier', 'Orchard', 'Protocol', 'Harbor', 'Circuit', 'Odyssey', 'Ledger', 'Garden', 'Engine', 'Frontier', 'Vault', 'Parish', 'Tactics', 'Drift', 'Lighthouse', 'Arcade', 'Saints', 'Familiar', 'Tycoon'];
-/** About how the real catalogue splits. */
+/** About how the real catalog splits. */
 const SAMPLE_WEIGHT: Record<string, number> = { Action: 0.27, Adventure: 0.17, Casual: 0.12, Indie: 0.1, 'Massively Multiplayer': 0.02, Racing: 0.03, RPG: 0.08, Simulation: 0.09, Sports: 0.03, Strategy: 0.08, Miscellany: 0.01 };
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 const rng = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-/** The same size as the real catalogue, every title made up from two words; counts and ratings invented too. */
+/** The same size as the real catalog, every title made up from two words; counts and ratings invented too. */
 export function sampleLibrary(total = 24334): LibrarySource {
   const r = rng(42);
   const runs: ShelfRun[] = [];
@@ -187,7 +187,7 @@ export function sampleLibrary(total = 24334): LibrarySource {
 }
 
 /**
- * The library's catalogue: the real one when the database has its shelf, else the made-up one (an
+ * The library's catalog: the real one when the database has its shelf, else the made-up one (an
  * empty shelf, an error, or no answer in 6 s). `force: 'sample'` skips the database (previews).
  */
 export async function loadLibrary(force?: 'sample'): Promise<{ source: LibrarySource; plan: LibraryPlan }> {

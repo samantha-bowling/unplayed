@@ -107,7 +107,7 @@ export function LibraryTalk({
       if (!list.length) return say(["You've got everything I'd pick. Show-off."], [{ label: 'Something else', go: menu }], undefined, menu);
       say(intro(list), [...list.map((b) => ({ label: b.name, go: () => offer(b) })), { label: 'Something else', go: menu }], undefined, menu);
     } catch {
-      say(["The card catalogue's jammed. Try me again in a bit."], [{ label: 'OK', go: menu }], undefined, menu);
+      say(["The card catalog's jammed. Try me again in a bit."], [{ label: 'OK', go: menu }], undefined, menu);
     }
   }
 
@@ -184,7 +184,7 @@ export function LibraryTalk({
               if (b) window.setTimeout(() => alive.current && offer(b), 700);
               else say(['Nothing. You own everything. Congratulations?'], [{ label: 'Something else', go: menu }], undefined, menu);
             } catch {
-              say(["The card catalogue's jammed. Try me again in a bit."], [{ label: 'OK', go: menu }], undefined, menu);
+              say(["The card catalog's jammed. Try me again in a bit."], [{ label: 'OK', go: menu }], undefined, menu);
             }
           },
         },
@@ -203,7 +203,7 @@ export function LibraryTalk({
                   if (found.length === 1) return offer(found[0]);
                   say(['A few of those.'], [...found.slice(0, 6).map((b) => ({ label: b.name, go: () => offer(b) })), { label: 'None of these', go: menu }], undefined, menu);
                 } catch {
-                  say(["The card catalogue's jammed. Try me again in a bit."], [{ label: 'OK', go: menu }], undefined, menu);
+                  say(["The card catalog's jammed. Try me again in a bit."], [{ label: 'OK', go: menu }], undefined, menu);
                 }
               },
               menu,
@@ -226,7 +226,7 @@ export function LibraryTalk({
   useEffect(() => {
     const sample = lib.plan?.sample;
     say(
-      sample ? ['Welcome to the library.', "These are the display shelves. The real catalogue isn't hooked up yet."] : ['Welcome to the library. Every game anyone here owns is on these shelves.'],
+      sample ? ['Welcome to the library.', "These are the display shelves. The real catalog isn't hooked up yet."] : ['Welcome to the library. Every game anyone here owns is on these shelves.'],
     );
     const id = window.setTimeout(() => alive.current && menu(), reduce ? 300 : 2400);
     return () => window.clearTimeout(id);

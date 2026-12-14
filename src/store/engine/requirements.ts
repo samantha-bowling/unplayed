@@ -12,7 +12,7 @@ export interface MinRequirements {
   memory?: string;
   video?: string;
   storage?: string;
-  /** Old store pages: one unlabelled line instead of the list. */
+  /** Old store pages: one unlabeled line instead of the list. */
   text?: string;
 }
 

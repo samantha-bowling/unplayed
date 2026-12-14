@@ -3,7 +3,7 @@
 // Steam's appdetails gives pc_requirements.minimum as HTML: usually a <ul> of
 // "<li><strong>Label:</strong> value</li>", sometimes (old games) one free-text paragraph. We keep the
 // five lines a box had room for, cleaned up, and drop the rest (DirectX, sound card, notes). A game whose
-// HTML has no labelled lines keeps its text instead (cut at "Recommended:").
+// HTML has no labeled lines keeps its text instead (cut at "Recommended:").
 //
 // Stored in games.min_requirements (jsonb): null = not looked up yet, {} = Steam lists none.
 
@@ -15,7 +15,7 @@ export interface MinRequirements {
   memory?: string;
   video?: string;
   storage?: string;
-  /** Old store pages: one unlabelled line instead of the list. */
+  /** Old store pages: one unlabeled line instead of the list. */
   text?: string;
 }
 

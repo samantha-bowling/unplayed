@@ -3,7 +3,7 @@ import { hiResUniforms } from './pixelRenderer';
 
 /**
  * Per-character PS1 look, from SamClerk_Ready/samClerkPS1Material.js (Sam's handoff):
- * nearest-neighbour texture, vertex snapping, 15-bit Bayer dither and light CRT scanlines,
+ * nearest-neighbor texture, vertex snapping, 15-bit Bayer dither and light CRT scanlines,
  * applied ONLY to this model so the rest of the store keeps its Pixel 3D look.
  *
  * In the store SAM is drawn in PixelRenderer's full-resolution pass, so these run at screen

@@ -1,7 +1,7 @@
 # Runbook: the Great Unplayed Library (December 2026)
 
 **What it is:** past the Rotunda's north door, a grand old library that holds **every game in the
-catalogue** (the `games` table), not just yours. Genre sections run front to back in numbered bays,
+catalog** (the `games` table), not just yours. Genre sections run front to back in numbered bays,
 A–Z inside each. SAM sits at the desk and recommends games you don't own; any spine can be clicked.
 
 **What the database does:** works out the shelf once a day and saves it, so the library never pages
@@ -19,7 +19,7 @@ all ~24k titles to a visitor:
 rule as every other number) and is already out. Section = the game's first Steam genre that's a real
 section (Action, Adventure, Casual, Massively Multiplayer, Racing, RPG, Simulation, Sports, Strategy);
 Indie only when that's all it has; anything else is Miscellany, at the back. Titles are filed like a
-card catalogue: a leading The / A / An doesn't count ("The Witcher" is under W), numbers go first (#).
+card catalog: a leading The / A / An doesn't count ("The Witcher" is under W), numbers go first (#).
 
 **Member counts (anonymous by design):**
 
@@ -73,7 +73,7 @@ are in it and it can become a section.
 ## 2. Add the table and the functions
 
 ```sql
--- The Great Unplayed Library: every game in the catalogue, in shelf order, saved once a day by
+-- The Great Unplayed Library: every game in the catalog, in shelf order, saved once a day by
 -- refresh_library_shelf() and read through the four get_/search_ functions below. Member counts are
 -- worked out here and only ever leave the database rounded, from 5 owners up.
 create table if not exists public.library_shelf (
@@ -116,7 +116,7 @@ as $$
     'Miscellany')
 $$;
 
--- How a title is filed: like a library card catalogue, a leading The / A / An doesn't count,
+-- How a title is filed: like a library card catalog, a leading The / A / An doesn't count,
 -- and neither do leading quotes or brackets.
 create or replace function public.library_sort_name(p_name text)
 returns text

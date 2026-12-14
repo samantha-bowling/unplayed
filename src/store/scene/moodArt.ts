@@ -15,7 +15,7 @@ const wrap = (t: THREE.CanvasTexture) => {
   return t;
 };
 
-/** Walnut slat panelling, one tile = 0.26 m wide, 1 m tall. */
+/** Walnut slat paneling, one tile = 0.26 m wide, 1 m tall. */
 export function walnutSlatsTex(): THREE.CanvasTexture {
   return wrap(
     canvasTexture(16, 32, (g) => {
@@ -40,7 +40,7 @@ export function grassclothTex(): THREE.CanvasTexture {
   return t;
 }
 
-/** Shag: a dense deep-pile speckle in one colour. */
+/** Shag: a dense deep-pile speckle in one color. */
 export function shagTex(base: string, hi: string, lo: string): THREE.CanvasTexture {
   return wrap(
     canvasTexture(32, 32, (g) => {
@@ -61,7 +61,7 @@ export function tuftTex(base: string, hi: string, lo: string): THREE.CanvasTextu
   const t = canvasTexture(64, 64, (g, w, h) => {
     g.fillStyle = lo;
     g.fillRect(0, 0, w, h);
-    // the puffs: one centred on each edge's midpoint (they wrap), lit from above
+    // the puffs: one centered on each edge's midpoint (they wrap), lit from above
     (
       [
         [0.5, 0],
@@ -150,10 +150,10 @@ export function sunburstMirrorTex(ray: string, glass: string): THREE.CanvasTextu
 
 /**
  * The entry wall, inside (canvas "Inside: the entry wall"): walnut slats, the side walls' three bands running
- * across, and the bands wrapping over the door as a rainbow arch. w x h metres; the door is openW x openH, centred.
+ * across, and the bands wrapping over the door as a rainbow arch. w x h meters; the door is openW x openH, centered.
  */
 export function entryWallTex(w: number, h: number, openW: number, openH: number, bandY: number): THREE.CanvasTexture {
-  const S = 48; // px per metre
+  const S = 48; // px per meter
   return canvasTexture(Math.round(w * S), Math.round(h * S), (g, cw, ch) => {
     const X = (x: number) => (x + w / 2) * S;
     const Y = (y: number) => ch - y * S;
@@ -189,7 +189,7 @@ export function entryWallTex(w: number, h: number, openW: number, openH: number,
   });
 }
 
-/** One strand of the beaded curtain: beads in the room's colours on a dark cord. */
+/** One strand of the beaded curtain: beads in the room's colors on a dark cord. */
 export function beadStrandTex(k: number): THREE.CanvasTexture {
   const cols = [SEVENTIES.orange, SEVENTIES.mustard, SEVENTIES.walnut, SEVENTIES.avocado, SEVENTIES.cream];
   return canvasTexture(8, 128, (g, w, h) => {
@@ -322,7 +322,7 @@ export function drawClockFace(g: CanvasRenderingContext2D, w: number, h: number,
 }
 
 /** The mood room's layout, room-local (shared with backlog.ts, which puts the pedestal in the pit). */
-/** The conversation pit: centre x, z and half-widths x, z of its oval. */
+/** The conversation pit: center x, z and half-widths x, z of its oval. */
 export const MOOD_PIT: [number, number, number, number] = [0, 20.4, 4.3, 2.5];
 /** The pit's floor, below the room's. */
 export const MOOD_PIT_FLOOR = -0.9;

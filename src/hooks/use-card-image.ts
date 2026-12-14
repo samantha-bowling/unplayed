@@ -59,12 +59,12 @@ export function useCardImage(userId: string | null | undefined, savedCard: unkno
     if (!snapshot) return;
     const version = `${cardVersion(savedCard)}+store`;
     if (note === version) return;
-    let cancelled = false;
+    let canceled = false;
     // after a pause, so a card that is still settling (theme preview, library loading) uploads once
     const t = window.setTimeout(async () => {
       try {
         const [page, store] = await Promise.all([drawShareImage(snapshot), drawStoreImage(snapshot)]);
-        if (cancelled) return;
+        if (canceled) return;
         const put = (file: string, blob: Blob) => supabase.storage.from(CARD_BUCKET).upload(file, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '300' });
         const [a, b] = await Promise.all([put(cardFile(userId), page), put(storeCardFile(userId), store)]);
         // the store picture needs the runbook's step 2 (policies that allow <id>-store.jpg); until then only
@@ -75,7 +75,7 @@ export function useCardImage(userId: string | null | undefined, savedCard: unkno
       }
     }, 2500);
     return () => {
-      cancelled = true;
+      canceled = true;
       window.clearTimeout(t);
     };
   }, [userId, savedCard, isPublic]);

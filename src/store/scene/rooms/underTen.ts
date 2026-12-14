@@ -70,7 +70,7 @@ export function buildUnderTen(kit: RoomKit) {
     return t;
   };
 
-  // ---- the ground: lawn all over, the driveway down the middle, the garage's slab, kerbs along the drive
+  // ---- the ground: lawn all over, the driveway down the middle, the garage's slab, curbs along the drive
   {
     const lawn = new THREE.Shape();
     lawn.moveTo(-halfAt(12), -12);
@@ -330,7 +330,7 @@ export function buildUnderTen(kit: RoomKit) {
     board = kit.flapBoard(rows, [0, GARAGE.doorH + 0.36, GZ - 0.1], { width: 3.0, hang: false });
     // the lights along the trim: up the front gable's two edges to the ridge, and down both eaves to the back. The
     // cord runs under the bargeboard; the bulbs hang off it in shallow loops (Sam's garage: the gable's edge drops
-    // 0.33 a metre from the ridge at 4.78 to the eaves at 3.33, its face at z 21.16; the eaves are at 3.38)
+    // 0.33 a meter from the ridge at 4.78 to the eaves at 3.33, its face at z 21.16; the eaves are at 3.38)
     {
       const cord = L(0x2a2622);
       const bulbGeo = new THREE.SphereGeometry(0.055, 6, 4);
@@ -362,7 +362,7 @@ export function buildUnderTen(kit: RoomKit) {
       box(0.006, 0.5, 0.006, L(0xc0c4c8), 0.05, 2.55, BZ);
       pool(0, BZ, 3.0, 0xfff0c0, 0.4);
     });
-    // the workbench across the middle of the back wall (Sam: bigger), the pegboard of tools centred over it
+    // the workbench across the middle of the back wall (Sam: bigger), the pegboard of tools centered over it
     // (the garage's back wall is 0.2 inside the room's)
     const bz = APOTHEM_OUT - 0.85;
     prop('workbench', 'workbench', () => {
@@ -412,7 +412,7 @@ export function buildUnderTen(kit: RoomKit) {
       ] as Array<[number, number, number, number, number]>
     ).forEach(([x, z, w, sp, seed], k) => {
       const mat = new THREE.MeshBasicMaterial({ map: cloudTex(seed), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
-      // flat overhead, seen from underneath: its base towards the gate, so it reads the right way up from the drive
+      // flat overhead, seen from underneath: its base toward the gate, so it reads the right way up from the drive
       const m = add(planeGeo(w, w * 0.5), mat, x, WEDGE_H - 0.08 - k * 0.025, z);
       m.rotation.x = Math.PI / 2;
       m.renderOrder = 2 + k;
@@ -529,7 +529,7 @@ export function buildUnderTen(kit: RoomKit) {
   /** One game you can pick up: lying on a table or held up out of the box. Click: it stands up, its tag turns over. */
   type Lift = { g: THREE.Group; up: number; want: number; onTable: boolean; tip: number; hit: { kind: 'note'; label: string; lines: string[]; read?: Readable } };
   const lifts: Lift[] = [];
-  const makeLift = (item: StoreItem, parent: THREE.Object3D, x: number, y: number, z: number, ry: number, colour: string, tip = 1) => {
+  const makeLift = (item: StoreItem, parent: THREE.Object3D, x: number, y: number, z: number, ry: number, color: string, tip = 1) => {
     const g = new THREE.Group();
     g.position.set(x, y, z);
     g.rotation.y = ry;
@@ -538,7 +538,7 @@ export function buildUnderTen(kit: RoomKit) {
     const game = gameBox(item, 0, 0, 0, 0, 0.9, g);
     game.position.set(0, 0.02, 0);
     game.rotation.x = -Math.PI / 2;
-    const st = add(new THREE.CircleGeometry(0.045, 14), new THREE.MeshBasicMaterial({ map: stickerTex(priceOf(item), colour), transparent: true }), 0.045, 0.07, 0.021, 0, game);
+    const st = add(new THREE.CircleGeometry(0.045, 14), new THREE.MeshBasicMaterial({ map: stickerTex(priceOf(item), color), transparent: true }), 0.045, 0.07, 0.021, 0, game);
     st.rotation.z = 0.2;
     // the tag on its string, hanging off one corner
     const tag = add(planeGeo(0.13, 0.08), tagMat, 0.15, 0.026, 0.02, 0, g);
@@ -604,7 +604,7 @@ export function buildUnderTen(kit: RoomKit) {
     const k = Math.floor(i / tableCount);
     const col = k % 6;
     const row = Math.floor(k / 6);
-    // it tips up towards the drive, where you stand
+    // it tips up toward the drive, where you stand
     makeLift(item, tableTops[t], -0.7 + col * 0.28, 0.76, row ? 0.17 : -0.17, (rnd() - 0.5) * 0.25, STICKERS[(i + t) % STICKERS.length], TABLES[t][0] > 0 ? -1 : 1);
   });
 
@@ -1245,7 +1245,7 @@ export function buildUnderTen(kit: RoomKit) {
       lifts.forEach((l) => {
         l.up += (l.want - l.up) * Math.min(1, d * 6);
         if (l.onTable) {
-          // on a table: tip up towards you and rise a little
+          // on a table: tip up toward you and rise a little
           l.g.rotation.x = l.up * 1.2 * l.tip;
           l.g.position.y = 0.76 + l.up * 0.12;
         }

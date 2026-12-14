@@ -79,10 +79,10 @@ export interface HallStage extends Stage {
   /** Swing the pizza box's lid open (it stays open). */
   openPizza(): void;
   /**
-   * The pie, for the overhead view: its centre and rim radius, where to look down from, and a point
+   * The pie, for the overhead view: its center and rim radius, where to look down from, and a point
    * on each slice (in pizzaSlices order), all in world space.
    */
-  pizzaPoints(): { centre: THREE.Vector3; radius: number; eye: THREE.Vector3; up: THREE.Vector3; slices: THREE.Vector3[] };
+  pizzaPoints(): { center: THREE.Vector3; radius: number; eye: THREE.Vector3; up: THREE.Vector3; slices: THREE.Vector3[] };
   /** Something you clicked to read up close (the cleaning log): where to lean in to. Cleared when you step away. */
   inspecting: { eye: THREE.Vector3; look: THREE.Vector3 } | null;
   /** Turn off anything left running back here (taps, the microwave): you've gone through a door. */
@@ -157,7 +157,7 @@ export function buildHall(opts: HallOptions): HallStage {
     clickables.push({ obj, hit });
     return hit;
   };
-  /** A running tap on a sink model's group `g` (its own space, metres): the spout at y `top`, the basin at `bottom`. */
+  /** A running tap on a sink model's group `g` (its own space, meters): the spout at y `top`, the basin at `bottom`. */
   const tap = (g: THREE.Object3D, x: number, z: number, top: number, bottom: number, label: string, lines: string[][]) => {
     const len = top - bottom;
     const waterM = new THREE.MeshBasicMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.75, depthWrite: false });
@@ -275,7 +275,7 @@ export function buildHall(opts: HallOptions): HallStage {
           const old = mesh.material as THREE.MeshLambertMaterial | undefined;
           if (mesh.isMesh && old) mesh.material = new THREE.MeshBasicMaterial({ map: old.map, side: THREE.DoubleSide });
         });
-      // a model that came without a texture: give this use its own colour
+      // a model that came without a texture: give this use its own color
       if (paint !== undefined)
         wrap.traverse((o) => {
           const mesh = o as THREE.Mesh;
@@ -1203,14 +1203,14 @@ export function buildHall(opts: HallOptions): HallStage {
     const RD = LOO.z1 - LOO.z0;
     const rcx = (LOO.x0 + LOO.x1) / 2;
     const rcz = (LOO.z0 + LOO.z1) / 2;
-    // small square floor tile, grey grout
+    // small square floor tile, gray grout
     const floorTex = canvasTexture(16, 16, (g) => {
       px(g, '#9a9a94', 0, 0, 16, 16);
       for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) px(g, rnd() > 0.85 ? '#d8d6cc' : '#e8e6dc', i * 4, k * 4, 3, 3);
     });
     plane(RW, RD, lam(0xffffff, { map: repeatOf(floorTex, RW / 0.4, RD / 0.4) }), rcx, 0.001, rcz).rotation.x = -Math.PI / 2;
     plane(RW, RD, lam(0xffffff, { map: ceilingTexture(RW, RD) }), rcx, H, rcz).rotation.x = Math.PI / 2;
-    // walls: block above, glazed mint tile below (1.2 m), the 90s colour every restroom got
+    // walls: block above, glazed mint tile below (1.2 m), the 90s color every restroom got
     const tileTex = canvasTexture(16, 16, (g) => {
       px(g, '#e8f0ec', 0, 0, 16, 16);
       for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) px(g, rnd() > 0.9 ? '#8fc7b6' : '#9fd3c2', i * 8, k * 8, 7, 7);
@@ -1293,7 +1293,7 @@ export function buildHall(opts: HallOptions): HallStage {
       const paper = canvasTexture(96, 128, drawLog);
       const cb = new THREE.Group();
       const cbStand = new THREE.Group();
-      // built from its base up, like every prop (the prop sits 0.17 down so the board centres on the group)
+      // built from its base up, like every prop (the prop sits 0.17 down so the board centers on the group)
       box(0.25, 0.34, 0.012, lam(0x8a6a42), 0, 0.17, 0, 0, cbStand);
       box(0.1, 0.03, 0.02, lam(0xb9bfc7), 0, 0.335, 0.006, 0, cbStand);
       const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.29), lam(0xffffff, { map: paper }));
@@ -1347,7 +1347,7 @@ export function buildHall(opts: HallOptions): HallStage {
     block(LOO.x1 - 0.38, (stall.z0 + 0.5 + stall.z1) / 2 - 0.05, 0.74, 0.46);
     prop('seatcover', LOO.x1 - 0.045, 1.05, (stall.z0 + 0.5 + stall.z1) / 2 - 0.05, 0.38, 0.38, 0.08, -Math.PI / 2, box(0.38, 0.36, 0.06, lam(0xeeeeea), 0, 0.18, 0));
     const roll = prop('tpholder', LOO.x1 - 0.42, 0.62, stall.z0 + 0.09, 0.42, 0.36, 0.14, 0, box(0.4, 0.34, 0.12, lam(0x8a8f96), 0, 0.17, 0));
-    // graffiti on the inside of the side panel: your stats in four colours of marker
+    // graffiti on the inside of the side panel: your stats in four colors of marker
     const top = [...inventory.shelved].filter((i) => !i.extra).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
     const dustiest = inventory.total ? dustGrade(inventory).dustiest[0] : undefined;
     const tags: Array<[string, string, number, number, number]> = [
@@ -1426,7 +1426,7 @@ export function buildHall(opts: HallOptions): HallStage {
     });
     // the roll: each pull lets out more, the fourth tears it off and that's the last of it. The paper comes out
     // where the model's own tail hangs: under the left end of the housing (y 0.078), edge-on to the wall
-    // (a sheet in its y-z plane, 9.6 cm across, centred at z -0.007), measured from tpholder.glb at this fit
+    // (a sheet in its y-z plane, 9.6 cm across, centered at z -0.007), measured from tpholder.glb at this fit
     const ROLL = { x: -0.151, y: 0.078, z: -0.007, w: 0.096 };
     const strip = new THREE.Mesh(sheetGeo, sheetM);
     strip.position.set(ROLL.x, ROLL.y, ROLL.z);
@@ -1488,7 +1488,7 @@ export function buildHall(opts: HallOptions): HallStage {
     // the counter along the back wall (Sam's, with its sink), and what's on it
     const TOP = 0.86; // counter-top height: the top sits at 0.69 of the model, faucet above
     const ccz = BREAK.z0 + 0.33;
-    const CX = 3.36; // counter centre; its sink is at the right-hand end (clear of the fridge)
+    const CX = 3.36; // counter center; its sink is at the right-hand end (clear of the fridge)
     const counter = prop('counter-break', CX, 0, ccz, 2.0, TOP / 0.69, 0.66, 0, box(2.0, TOP, 0.62, lam(0xb8b4aa), 0, TOP / 2, 0));
     block(CX, ccz, 2.0, 0.66);
     const onTop = (name: string, x: number, w: number, h: number, d: number, ry: number, line: [string, string] | null, standColor = 0xdddad0) => {
@@ -1691,7 +1691,7 @@ export function buildHall(opts: HallOptions): HallStage {
     let coins = 0;
     const tray: THREE.Object3D[] = [];
     const SNACK_COLORS = [0xff3c38, 0xffd866, 0x5ac8fa, 0xef5dff, 0x2ed3b7];
-    // Sam's snack models, in the order the machine drops them (a coloured box stands in for any that didn't load)
+    // Sam's snack models, in the order the machine drops them (a colored box stands in for any that didn't load)
     let snackModels: (THREE.Group | null)[] = [];
     void loadSnackModels().then((m) => (snackModels = m));
     let dropped = 0;
@@ -1737,7 +1737,7 @@ export function buildHall(opts: HallOptions): HallStage {
     });
 
     // the water cooler, moved back here off the sales floor: front corner by Employee of the Month, turned to
-    // face the middle of the room (not the vending machine), at its own proportions (0.372 x 0.285 per metre of
+    // face the middle of the room (not the vending machine), at its own proportions (0.372 x 0.285 per meter of
     // height). Stood a touch off both walls so its corners clear them at the angle.
     const WC = { h: 1.25, x: BREAK.x1 - 0.34, z: BREAK.z1 - 0.3 };
     const wcFace = Math.atan2((BREAK.x0 + BREAK.x1) / 2 - WC.x, (BREAK.z0 + BREAK.z1) / 2 - WC.z);
@@ -1763,7 +1763,7 @@ export function buildHall(opts: HallOptions): HallStage {
     });
     prop('mug2', tx - 0.28, 0.745, tz + 0.22, 0.126, 0.1, 0.087, 2.2);
 
-    // the Unplayed Pizza, delivered: slices are sealed games by genre (aisle colours), the played
+    // the Unplayed Pizza, delivered: slices are sealed games by genre (aisle colors), the played
     // part of each genre already eaten down to crumbs. Sam's box: a flat box whose lid sits on its
     // own hinge node (LidHinge, at the back edge), swung open here so it stands behind the slices.
     {
@@ -2003,12 +2003,12 @@ export function buildHall(opts: HallOptions): HallStage {
     pizzaPoints() {
       const box = pizza.box!;
       box.updateMatrixWorld(true);
-      const centre = box.localToWorld(new THREE.Vector3(0, 0.024, 0));
+      const center = box.localToWorld(new THREE.Vector3(0, 0.024, 0));
       // looking down from over the doorway side, the lid at the top of the picture
       const back = box.localToWorld(new THREE.Vector3(0, 0, -1)).sub(box.getWorldPosition(new THREE.Vector3())).normalize();
-      const eye = centre.clone().addScaledVector(back, -0.1);
+      const eye = center.clone().addScaledVector(back, -0.1);
       eye.y += 0.64;
-      return { centre, radius: pizza.radius, eye, up: back, slices: pizza.mids.map((m) => box.localToWorld(m.clone())) };
+      return { center, radius: pizza.radius, eye, up: back, slices: pizza.mids.map((m) => box.localToWorld(m.clone())) };
     },
     blocked(x, z, r) {
       const within = ([a, b, c, d]: Rect, rx: number, rz: number) => x > a + rx && x < b - rx && z > c + rz && z < d - rz;

@@ -1,5 +1,5 @@
 /**
- * Returns up to `maxButtons` consecutive page numbers centred on the current
+ * Returns up to `maxButtons` consecutive page numbers centered on the current
  * page, clamped to 1..totalPages. Returns [] when there are no pages.
  */
 export function getPageWindow(currentPage: number, totalPages: number, maxButtons = 5): number[] {

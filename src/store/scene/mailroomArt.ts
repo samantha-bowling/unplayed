@@ -8,7 +8,7 @@ import { canvasTexture, px } from '../engine/textures';
 /** One stamp cell, in pixels. A tile of the sheet is 4 x 2 stamps. */
 const SW = 96;
 const SH = 120;
-/** A tile of the sheet in metres (so a stamp is 0.6 x 0.75 m). */
+/** A tile of the sheet in meters (so a stamp is 0.6 x 0.75 m). */
 export const STAMP_TILE: [number, number] = [2.4, 1.5];
 
 const INK = '#1f3f8a';
@@ -177,7 +177,7 @@ const ARTS: Array<{ bg: string; value: string; art: Art }> = [
   },
 ];
 
-/** One stamp at (x, y): white paper with perforated edges, a picture, its value. `holes` is the colour behind. */
+/** One stamp at (x, y): white paper with perforated edges, a picture, its value. `holes` is the color behind. */
 const drawStamp = (g: CanvasRenderingContext2D, k: number, x: number, y: number, holes: string) => {
   const s = ARTS[k % ARTS.length];
   px(g, '#ffffff', x, y, SW, SH);
@@ -222,7 +222,7 @@ export function stampSheetTex(holes: string): THREE.CanvasTexture {
   return t;
 }
 
-/** A copy of the sheet that repeats to fit a surface `w` x `h` metres, lined up from its corner. */
+/** A copy of the sheet that repeats to fit a surface `w` x `h` meters, lined up from its corner. */
 export function sheetFor(sheet: THREE.Texture, w: number, h: number, tile: [number, number] = STAMP_TILE): THREE.Texture {
   const t = sheet.clone();
   t.repeat.set(w / tile[0], h / tile[1]);
@@ -361,11 +361,11 @@ export function envelopeFrontTex(name: string, numeral: string): THREE.CanvasTex
 
 /**
  * The front wall, mural C ("postmark swoosh"): a warm wall with wavy cancellation lines sweeping out of the
- * worm's hole and right across, round postmarks on them, and painted envelopes flying off. `w` x `h` metres,
+ * worm's hole and right across, round postmarks on them, and painted envelopes flying off. `w` x `h` meters,
  * x from -w/2; the worm's hole is at (wx, wy); the door (half width `door`, height `doorH`) stays clear.
  */
 export function postmarkWallTex(w: number, h: number, wx: number, wy: number, door: number, doorH: number): THREE.CanvasTexture {
-  const S = 48; // pixels a metre
+  const S = 48; // pixels a meter
   return canvasTexture(Math.round(w * S), Math.round(h * S), (g, cw, ch) => {
     const X = (x: number) => (x + w / 2) * S;
     const Y = (y: number) => ch - y * S;
@@ -445,7 +445,7 @@ export function postmarkWallTex(w: number, h: number, wx: number, wy: number, do
  * A neon sign's face: the text as a glowing tube (wide soft glow, the tube, a hot core) on a clear canvas,
  * redrawn once its web font has loaded. Lay it on an additive plane.
  */
-export function neonTex(text: string, family: string, colours: { glow: string; tube: string; core: string }, cw: number, ch: number, weight = 'bold'): THREE.CanvasTexture {
+export function neonTex(text: string, family: string, colors: { glow: string; tube: string; core: string }, cw: number, ch: number, weight = 'bold'): THREE.CanvasTexture {
   const font = (px: number) => `${weight} ${px}px ${family}`;
   const draw = (g: CanvasRenderingContext2D, w: number, h: number) => {
     g.clearRect(0, 0, w, h);
@@ -456,18 +456,18 @@ export function neonTex(text: string, family: string, colours: { glow: string; t
     while (g.measureText(text).width > w - w * 0.06 && size > 20) g.font = font((size -= 4));
     g.lineJoin = 'round';
     const k = h / 216;
-    g.shadowColor = colours.glow;
+    g.shadowColor = colors.glow;
     g.shadowBlur = 30 * k;
-    g.strokeStyle = colours.glow;
+    g.strokeStyle = colors.glow;
     g.lineWidth = 18 * k;
     g.strokeText(text, w / 2, h / 2 + 4 * k);
     g.shadowBlur = 10 * k;
     g.lineWidth = 9 * k;
-    g.strokeStyle = colours.tube;
+    g.strokeStyle = colors.tube;
     g.strokeText(text, w / 2, h / 2 + 4 * k);
     g.shadowBlur = 0;
     g.lineWidth = 3.5 * k;
-    g.strokeStyle = colours.core;
+    g.strokeStyle = colors.core;
     g.strokeText(text, w / 2, h / 2 + 4 * k);
   };
   const t = canvasTexture(cw, ch, draw);

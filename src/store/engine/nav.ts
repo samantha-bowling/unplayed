@@ -1,6 +1,6 @@
 /**
  * A tiny walk grid for SAM: the store's floor in 10 cm cells, with every obstacle grown by her
- * radius so a path through free cells never brushes a shelf. A* over 8 neighbours, then the path is
+ * radius so a path through free cells never brushes a shelf. A* over 8 neighbors, then the path is
  * pulled taut (drop any waypoint you can see past), so she walks in straight lines, not stair steps.
  */
 export type Rect = [minX: number, maxX: number, minZ: number, maxZ: number];

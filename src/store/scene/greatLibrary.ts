@@ -11,7 +11,7 @@ import { sectionColor, sectionShort, shelfHash, shelfMark, whereSaid, type Shelf
 
 /**
  * The Great Unplayed Library: past the Rotunda's north door, a short marble anteroom, then a grand old
- * library holding every game in the catalogue (data/library.ts). SAM sits at the librarian's desk inside
+ * library holding every game in the catalog (data/library.ts). SAM sits at the librarian's desk inside
  * the arch and recommends what you don't own; genre sections run front to back in numbered bays, A–Z in
  * each; a gallery wraps the walls and the back, up four spiral stairs, with rolling ladders. The way out
  * is a bookcase at the back: pull the glowing spine and it sinks into the wall and slides aside.
@@ -21,13 +21,13 @@ import { sectionColor, sectionShort, shelfHash, shelfMark, whereSaid, type Shelf
  * group, asks `claims` / `blocked` for collision there, and calls `focus` and `update`.
  */
 
-// ---- the room's measurements (metres) ----
+// ---- the room's measurements (meters) ----
 const HW = 7; // half width
 const RH = 0.4; // wall-case shelf pitch
 const ROWS = 11;
 const LO = 0.1; // lower wall cases' base
 const HI = 4.95; // gallery wall cases' base
-const WX = 6.86; // wall cases' centre line
+const WX = 6.86; // wall cases' center line
 const FRONT = 8.5; // the desk bays
 const PITCH = 2.3; // stack spacing
 const NST = 4; // stacks per side
@@ -56,7 +56,7 @@ const ANTE_H = 7.6;
 const ARCH_HALF = 2.6;
 /** Half the Rotunda door's opening (it's the grand doors': 1.3). */
 const DOOR_HALF = 1.3;
-/** A spine's average width plus its gap: how many books a metre holds. */
+/** A spine's average width plus its gap: how many books a meter holds. */
 const PER_M = 1 / 0.0615;
 
 // ---- the spiral stairs (Sam's model, measured): 14 treads turning 385 degrees to the top one, the walking
@@ -75,7 +75,7 @@ const STAIR_IN = 1.5;
 const STAIR_OUT = 0.75;
 const STAIR_ARC = (STAIR_R * STAIR_TURN * Math.PI) / 180;
 const STAIR_LEN = STAIR_IN + STAIR_ARC + STAIR_OUT;
-/** A point `p` metres along a stair's walking line from its foot, its floor height, and which way is up there. */
+/** A point `p` meters along a stair's walking line from its foot, its floor height, and which way is up there. */
 export function stairAt(st: Stair, p: number): { x: number; z: number; y: number; tx: number; tz: number } {
   const at = (deg: number) => ((deg + STAIR_ROT) * Math.PI) / 180;
   const arc = Math.max(0, Math.min(STAIR_ARC, p - STAIR_IN));
@@ -204,7 +204,7 @@ export interface GreatLibraryOptions {
   doorOpen: () => number;
   /** Your Steam app ids (SAM only recommends what you don't have). */
   owned: (id: number) => boolean;
-  /** Skip the database (previews): the made-up catalogue. */
+  /** Skip the database (previews): the made-up catalog. */
   sample?: boolean;
   reduce?: boolean;
   /** Its clickable things arrive once the shelves are up: hand each to the stage. */
@@ -250,7 +250,7 @@ const MODELS = {
 type ModelKey = keyof typeof MODELS;
 /** A model, flattened to one mesh in its own space, measured. */
 type Shape = { geo: THREE.BufferGeometry; mat: THREE.Material; box: THREE.Box3 };
-/** How to stand a model: bottom-centre at (x, y, z), sized by height, width or depth (hw: a different width, l: a different length, stretched). */
+/** How to stand a model: bottom-center at (x, y, z), sized by height, width or depth (hw: a different width, l: a different length, stretched). */
 type Put = { h?: number; w?: number; d?: number; hw?: number; l?: number; x?: number; y?: number; z?: number; ry?: number; mx?: boolean };
 
 function loadShape(key: ModelKey, glow = 0): Promise<Shape | null> {
@@ -268,7 +268,7 @@ function loadShape(key: ModelKey, glow = 0): Promise<Shape | null> {
     geo.computeBoundingBox();
     const mat = m.material as THREE.MeshLambertMaterial;
     if (glow && mat.map) {
-      // the candles and bulbs: the model's own colours, lit from inside
+      // the candles and bulbs: the model's own colors, lit from inside
       mat.emissive = new THREE.Color(0xffd9a0);
       mat.emissiveMap = mat.map;
       mat.emissiveIntensity = glow;
@@ -334,7 +334,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   const darkM = woodGrain(lam('#3d2617'), { k: 0.45 });
   const wallM = woodGrain(lam('#2c1d13'), { k: 0.25 });
   const shelfM = woodGrain(lam('#4e2f1a'), { k: 0.4, floor: 0 });
-  const trimM = woodGrain(lam('#74492a'), { k: 0.45 }); // raised panels and mouldings: a shade lighter, so they read
+  const trimM = woodGrain(lam('#74492a'), { k: 0.45 }); // raised panels and moldings: a shade lighter, so they read
   const gold = lam('#c9a24a', { emissive: new THREE.Color('#2a1e08') });
   const marble = lam('#ece7dc', { emissive: new THREE.Color('#1d1a16') });
   const marbleWall = lam('#e8e2d6');
@@ -389,7 +389,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   };
 
   // ---- the anteroom: marble, the library's name over its arch, the directory board ----
-  // Versailles parquet: one 1.2 m panel a tile, a mitred frame around a lattice of diagonal bands, the
+  // Versailles parquet: one 1.2 m panel a tile, a mitered frame around a lattice of diagonal bands, the
   // diamonds between them laid in short boards that turn from one diamond to the next
   const PANEL = 1.2;
   const PARQ = tex(128, 128, (g) => {
@@ -410,7 +410,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         let c: number[];
         const e = Math.min(x, y, 127 - x, 127 - y);
         if (e < F) {
-          // the frame: boards running along each edge, mitred at the corners, a seam each side
+          // the frame: boards running along each edge, mitered at the corners, a seam each side
           const along = x - y === 0 || x + y === 127 ? -1 : y < F && y <= x && y <= 127 - x ? x : y > 127 - F && 127 - y <= x && 127 - y <= 127 - x ? x : y;
           c = along < 0 || e === 0 || e === F - 1 ? seam : wood[Math.floor(along / 21) % 4];
           if (e === 1) c = band;
@@ -675,7 +675,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     ceiling = buildLibraryCeiling({ hall, HW, z0: FRONT_Z - 0.15, z1: END - 0.45, ribs: ribZ, hangers: CHANDELIERS(), ARCH_HALF, END, woodM, gold, disposables, colliders });
     {
       // the rose window over the back wall, in stained glass: a petal for every genre section in its
-      // spines' colour, round an open book (ours, not anyone's logo)
+      // spines' color, round an open book (ours, not anyone's logo)
       const names = [...new Set(p.runs.map((r) => r.section))];
       const glass = tex(256, 256, (g, w) => {
         const c = w / 2;
@@ -688,7 +688,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         g.fillStyle = lead;
         g.fillRect(0, 0, w, w);
         const n = Math.max(8, names.length);
-        // outer ring of small roundels, petals, an inner ring, the centre
+        // outer ring of small roundels, petals, an inner ring, the center
         for (let i = 0; i < n; i++) {
           const a0 = (i / n) * Math.PI * 2 - Math.PI / 2;
           const a1 = ((i + 1) / n) * Math.PI * 2 - Math.PI / 2;
@@ -724,7 +724,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
           g.lineWidth = 3;
           g.stroke();
         }
-        // the inner ring and the centre: an open book in gilt on deep blue
+        // the inner ring and the center: an open book in gilt on deep blue
         g.beginPath();
         g.arc(c, c, 44, 0, 7);
         g.fillStyle = '#e8c35a';
@@ -918,9 +918,9 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     });
 
     // the librarian's desk inside the arch, on the floor: a ring with its open side to the back, SAM seated
-    // just behind the front counter (her head and shoulders over it), and the card catalogue standing clear
+    // just behind the front counter (her head and shoulders over it), and the card catalog standing clear
     // behind the desk's ends. Measured off Sam's desk: the ring is 0.58 / 0.95 of its half-width (in / out),
-    // its centre 0.12 of the width behind the box's middle, 0.43 tall in 1.90 wide.
+    // its center 0.12 of the width behind the box's middle, 0.43 tall in 1.90 wide.
     const DESK_W = 4.8;
     const dk = DESK_W / 1.9;
     const ringZ = DZ + 0.2;
@@ -947,7 +947,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     put(hall, 'samChair', { h: 1.1, z: SAM_Z - 0.06 });
     const backEnd = deskZ - 0.806 * dk; // where the ring's two ends stop
     const CAT_W = 4.0;
-    const catZ = backEnd - 0.4 - (0.57 * CAT_W) / 1.9 / 2; // a hand's breadth between desk and catalogue
+    const catZ = backEnd - 0.4 - (0.57 * CAT_W) / 1.9 / 2; // a hand's breadth between desk and catalog
     put(hall, 'catalog', { w: CAT_W, z: catZ });
     colliders.push([-0.95 * dk, 0.95 * dk, catZ - 0.65, ringZ + 0.95 * dk]);
     samClerk = createClerk(undefined, { url: SAM_MODEL_URL });
@@ -1029,7 +1029,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
           box(g, 0.16, 0.16, d + 0.1, darkM, e * (c.len / 2 + 0.03), 0.08, 0);
         });
       if (c.crown) {
-        // a moulded crown: oak, a gilt band round its edge (not across the top: seen from the gallery, a
+        // a molded crown: oak, a gilt band round its edge (not across the top: seen from the gallery, a
         // gold lid read as a yellow slab), a dark oak cap
         box(g, c.len + 0.2, 0.22, d + 0.16, woodM, 0, c.h + 0.11, 0);
         box(g, c.len + 0.24, 0.045, d + 0.2, gold, 0, c.h + 0.2, 0);
@@ -1044,7 +1044,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       box(hall, 0.34, 9.5, 0.3, woodM, s * 6.68, 4.75, z);
       box(hall, 0.42, 0.45, 0.38, darkM, s * 6.68, 0.225, z);
       box(hall, 0.4, 0.08, 0.36, trimM, s * 6.68, 9.33, z);
-      // two flutes up each storey's face
+      // two flutes up each story's face
       [-1, 1].forEach((f) =>
         [
           [0.6, 4.35],
@@ -1174,7 +1174,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         pilaster(s, ZS - k * PITCH);
         // Sam's busts, no repeats, with an empty aisle end between: the marine and the cube on the left,
         // Gordon Freeman and the plumbob on the right, at the second and last stacks (the first aisle is
-        // left clear, for the way round behind the card catalogue)
+        // left clear, for the way round behind the card catalog)
         const who = k === Math.min(1, NST - 2) ? (s < 0 ? 'marine' : 'gordon') : k === NST - 1 ? (s < 0 ? 'cube' : 'plumbob') : null;
         if (who) bustSpots.push({ x: s * (SX - 0.42), z: zs, ry: (-s * Math.PI) / 2, who });
         sconces.push({ h: 0.5, x: s * 1.88, y: 2.85, z: zs, ry: (-s * Math.PI) / 2 });
@@ -1206,7 +1206,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       hall.add(g);
       // a plinth a little under waist height, so the busts sit about eye level
       const top = 1.04;
-      // an oak pedestal: a base, a panelled shaft, a moulded cap with a gilt bead under it
+      // an oak pedestal: a base, a paneled shaft, a molded cap with a gilt bead under it
       box(g, 0.68, 0.16, 0.68, darkM, 0, 0.16, 0);
       box(g, 0.56, top - 0.36, 0.56, woodM, 0, 0.24 + (top - 0.36) / 2, 0);
       [-1, 1].forEach((f) => {

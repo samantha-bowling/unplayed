@@ -37,7 +37,7 @@ export interface StoreItem {
   headerUrl: string | null;
   releaseDate: string | null;
   lastPlayed: string | null;
-  /** user_games.acquisition_date: the import time (randomised by the old importer), NOT the purchase date. Don't date anything by it. */
+  /** user_games.acquisition_date: the import time (randomized by the old importer), NOT the purchase date. Don't date anything by it. */
   acquiredAt: string | null;
   /** Steam's current list price, in cents (games.price_cents). Not what the player paid. */
   priceCents: number | null;
@@ -52,7 +52,7 @@ export interface StoreItem {
 
 export interface Aisle {
   genre: string;
-  /** Sign and box colour, 0xRRGGBB */
+  /** Sign and box color, 0xRRGGBB */
   color: number;
   items: StoreItem[];
 }
@@ -110,7 +110,7 @@ function cleanGenres(raw: string[] | null | undefined): string[] {
   return raw.map((g) => g?.trim()).filter((g): g is string => Boolean(g));
 }
 
-/** Percentile rank of each dust score, so one huge outlier doesn't grey out the whole store. */
+/** Percentile rank of each dust score, so one huge outlier doesn't gray out the whole store. */
 function dustPercentiles(rows: UserGame[]): Map<string, number> {
   const scored = rows.filter((r) => typeof r.dust_score === 'number').sort((a, b) => (a.dust_score as number) - (b.dust_score as number));
   const out = new Map<string, number>();
@@ -256,7 +256,7 @@ function sortShelf(list: StoreItem[]): StoreItem[] {
   return [...list].sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
 }
 
-/** The player's most-played games get the wall posters (their favourites, like a fan's bedroom wall). */
+/** The player's most-played games get the wall posters (their favorites, like a fan's bedroom wall). */
 export function posterPicks(inv: Inventory, n: number): StoreItem[] {
   return inv.shelved.filter((i) => i.played && !i.extra).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, n);
 }

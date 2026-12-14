@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cloudinessOn, libraryNow, moonPhase, setLibraryClock, skyAt, skyColours, southern } from './librarySky';
+import { cloudinessOn, libraryNow, moonPhase, setLibraryClock, skyAt, skyColors, southern } from './librarySky';
 
 // local dates, in whatever zone the tests run in; the hemisphere is pinned (N = north, S = south)
 const N = false;
@@ -68,10 +68,10 @@ describe('moonPhase', () => {
   });
 });
 
-describe('skyColours', () => {
+describe('skyColors', () => {
   it('is dark at night with stars, and bright with none by day', () => {
-    const night = skyColours(skyAt(at(2026, 12, 9, 23), N), 0.3);
-    const day = skyColours(skyAt(at(2026, 12, 9, 12), N), 0.3);
+    const night = skyColors(skyAt(at(2026, 12, 9, 23), N), 0.3);
+    const day = skyColors(skyAt(at(2026, 12, 9, 12), N), 0.3);
     const lum = (c: number[]) => c[0] + c[1] + c[2];
     expect(night.stars).toBeGreaterThan(0.9);
     expect(day.stars).toBe(0);
@@ -79,8 +79,8 @@ describe('skyColours', () => {
   });
 
   it('gives winter more cloud than summer for the same day weather', () => {
-    const w = skyColours(skyAt(at(2026, 12, 21, 12), N), 0.3);
-    const s = skyColours(skyAt(at(2027, 6, 21, 12), N), 0.3);
+    const w = skyColors(skyAt(at(2026, 12, 21, 12), N), 0.3);
+    const s = skyColors(skyAt(at(2027, 6, 21, 12), N), 0.3);
     expect(w.cover).toBeGreaterThan(s.cover);
   });
 });

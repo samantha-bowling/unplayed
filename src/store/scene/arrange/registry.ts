@@ -4,7 +4,7 @@ import { emptyLayout, type AddedThing, type Placement, type RoomLayout, type V3 
 /** A collision box on the floor (world space), as the Backlog keeps them. `off`: not there right now. */
 export type FloorBox = { cx: number; cz: number; hw: number; hd: number; cos: number; sin: number; bigOnly?: boolean; off?: boolean };
 
-/** A collision box as the room's code made it: room-local centre, half sizes, heading. */
+/** A collision box as the room's code made it: room-local center, half sizes, heading. */
 type BoxBase = { lx: number; lz: number; hw: number; hd: number; ry: number; bigOnly?: boolean };
 
 /** One thing in a room that arrange mode can move: built by the room's code, or added by Sam. */
@@ -39,7 +39,7 @@ export interface ArrangeRoomCtx {
   /** The room's heading in the world. */
   ang: number;
   toWorld: (lx: number, lz: number) => [number, number];
-  /** One of Sam's models, 1 m tall, centred on its foot. */
+  /** One of Sam's models, 1 m tall, centered on its foot. */
   model: (file: string) => Promise<THREE.Group | null>;
   /** The room's floor, front (its entrance) to back, and its ceiling's height; its half-width at a depth. */
   z0: number;

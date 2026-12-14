@@ -90,7 +90,7 @@ export class PixelRenderer {
       uniforms: { t: { value: this.target.texture }, g: { value: 0 }, tm: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader:
-        // g > 0: a VHS tracking glitch (rows shove sideways, colour splits, static and scanlines)
+        // g > 0: a VHS tracking glitch (rows shove sideways, color splits, static and scanlines)
         'uniform sampler2D t; uniform float g; uniform float tm; varying vec2 vUv;' +
         'float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }' +
         'void main(){ vec2 uv = vUv; vec3 c;' +
@@ -145,7 +145,7 @@ export class PixelRenderer {
       this.renderer.setRenderTarget(null);
       this.renderer.render(this.blitScene, this.blitCam);
       // full-resolution pass: only HI_RES_LAYER objects, over the upscaled image
-      // (a colour background would force a clear and wipe the upscaled image, so lift it for this pass)
+      // (a color background would force a clear and wipe the upscaled image, so lift it for this pass)
       const bg = scene.background;
       scene.background = null;
       camera.layers.set(HI_RES_LAYER);

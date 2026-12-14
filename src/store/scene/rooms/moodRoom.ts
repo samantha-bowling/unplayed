@@ -26,7 +26,7 @@ import { createLavaMotion, createLavaWax } from '../lavaWax';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
-/** The colour the room's light goes for each mood (the dial, and the run sliding through them). */
+/** The color the room's light goes for each mood (the dial, and the run sliding through them). */
 const MOOD_HEX: Record<MoodId, number> = {
   cozy: 0xffb46a,
   spooky: 0x8a6ad8,
@@ -54,7 +54,7 @@ const smooth = (k: number) => {
 export function buildMoodRoom(kit: RoomKit) {
   const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, alongWall, beats, block, box, def, dress, gameBox, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, pool, propEnd, propStart, ri, rnd, room, roomTicks, toWorld } = kit;
   // lit only by its own lamps (Sam): the house lights go down while you're in here. The warm lamps take a little of
-  // the mood's colour when the dial turns (the ones with a colour of their own, lava lamps and the TV, don't)
+  // the mood's color when the dial turns (the ones with a color of their own, lava lamps and the TV, don't)
   kit.lampLit();
   const warm: Array<[THREE.PointLight, THREE.Color]> = [];
   const lamp = (hex: number, base: number, dist: number, x: number, y: number, z: number, parent?: THREE.Object3D, flicker = 0) => {
@@ -354,7 +354,7 @@ export function buildMoodRoom(kit: RoomKit) {
       0,
       0,
     );
-    // the seat cushions: the arc cut into cushions about a metre long (measured along their front), each a soft
+    // the seat cushions: the arc cut into cushions about a meter long (measured along their front), each a soft
     // block with a bullnose front and rounded ends, piped along its front edge
     {
       let len = 0;
@@ -432,8 +432,8 @@ export function buildMoodRoom(kit: RoomKit) {
 
   // ---- the walls: the supergraphic's three bands come round the corner from the entry wall at the same height and
   // run straight along the lava-lamp wall, then break into one big wave at the far end, which breathes slowly (Sam:
-  // on the panelling only, none on the far wall; one side only; connected to the entry wall, one dramatic wave at
-  // the end). The panelling runs down to the floor (backlog.ts) with a walnut baseboard along its foot; grasscloth
+  // on the paneling only, none on the far wall; one side only; connected to the entry wall, one dramatic wave at
+  // the end). The paneling runs down to the floor (backlog.ts) with a walnut baseboard along its foot; grasscloth
   // behind the sunburst mirror; walnut beams across the ceiling
   /** The bands' middles where they meet the entry wall (its texture: orange, mustard, avocado down from 3.75 m). */
   const BAND_MID = [3.6, 3.3, 3.0];
@@ -468,7 +468,7 @@ export function buildMoodRoom(kit: RoomKit) {
         geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
         geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
         geo.setIndex(idx);
-        // (a little of its own colour in it, so the paint reads the same as the entry wall's whichever lamps reach it)
+        // (a little of its own color in it, so the paint reads the same as the entry wall's whichever lamps reach it)
         const hex = [C.orange, C.mustard, C.avocado][i];
         add(geo, L(hex, { side: THREE.DoubleSide, emissive: new THREE.Color(hex).multiplyScalar(0.22) }), 0, 0, 0);
         return { geo, pos, mid };
@@ -734,7 +734,7 @@ export function buildMoodRoom(kit: RoomKit) {
   }
 
   // ---- the lighting: a starburst chandelier by the way in, globe pendants at every height, an arc lamp over the
-  // sofa, and the mirror ball parked up over the pit. The room's wash (the floor pools) takes the mood's colour.
+  // sofa, and the mirror ball parked up over the pit. The room's wash (the floor pools) takes the mood's color.
   const washes: THREE.Mesh[] = [pool(PCX, PCZ, 3.6, C.mustard, 0.15), pool(-4.5, 17.5, 2.4, C.mustard, 0.1), pool(4.5, 17.5, 2.4, C.mustard, 0.1), pool(0, 25.2, 2.8, C.mustard, 0.1)];
   washes[0].position.y = PF + 0.012; // the pit's, on its floor
   washes[3].position.y = RH + 0.012;
@@ -885,7 +885,7 @@ export function buildMoodRoom(kit: RoomKit) {
       const glass = add(new THREE.LatheGeometry(prof, 16), glassM, 0, H * 0.24, 0, 0, g);
       glass.renderOrder = 2;
       add(new THREE.CylinderGeometry(R * 0.3, R * 0.48, H * 0.16, 14), chrome, 0, H * 0.92, 0, 0, g);
-      // every other one lights the floor and the wall round it in its colour, a slow wobble
+      // every other one lights the floor and the wall round it in its color, a slow wobble
       const light = k % 2 === 0 ? lamp(LAVA[k][1], 3.6, 4.4, 0, H * 0.5, 0.25, g, 0.15) : null;
       halo(LAVA[k][1], H * 1.3, 0, H * 0.45, 0, g, 0.75);
       const pl = pool(x + 0.6, z, 1.4, LAVA[k][1], 0.4);
@@ -1410,7 +1410,7 @@ export function buildMoodRoom(kit: RoomKit) {
     const wt = new THREE.CanvasTexture(wicker);
     wt.wrapS = wt.wrapT = THREE.RepeatWrapping;
     wt.repeat.set(6, 4);
-    // a shell with its opening turned towards the pit
+    // a shell with its opening turned toward the pit
     const shell = add(new THREE.SphereGeometry(0.68, 18, 14, Math.PI * 0.32, Math.PI * 1.36), L(0xffffff, { map: wt, side: THREE.DoubleSide }), 0, -(WEDGE_H - 1.2), 0, 0, eggSwing);
     shell.scale.set(1, 1.25, 1);
     shell.rotation.y = Math.atan2(PCX - EGG.x, PCZ - EGG.z) + Math.PI / 2;

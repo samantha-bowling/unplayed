@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { canvasTexture } from '../engine/textures';
 import { woodGrain } from './woodGrain';
-import { cloudinessOn, css, hex, libraryNow, mix, seeded, skyAt, skyColours, type SkyColours, type SkyState } from '../lib/librarySky';
+import { cloudinessOn, css, hex, libraryNow, mix, seeded, skyAt, skyColors, type SkyColors, type SkyState } from '../lib/librarySky';
 
 export interface CeilingOpts {
   hall: THREE.Group;
@@ -346,7 +346,7 @@ export function buildLibraryCeiling(o: CeilingOpts): Ceiling {
 
   // ---------- painting ----------
   let state: SkyState | null = null;
-  let colours: SkyColours | null = null;
+  let colors: SkyColors | null = null;
   let cloudDay = -1;
 
   /** The sky's direction on the vault: the angle across (0 east … π west) and how far down the hall (0 door … 1 rose). */
@@ -357,7 +357,7 @@ export function buildLibraryCeiling(o: CeilingOpts): Ceiling {
     return { u: (a - COVE) / (Math.PI - 2 * COVE), v: 0.5 + 0.5 * north * flat };
   };
 
-  const paintSky = (s: SkyState, c: SkyColours) => {
+  const paintSky = (s: SkyState, c: SkyColors) => {
     const g = skyCanvas.getContext('2d')!;
     // a soft gradient, worked out small and drawn up smooth: zenith at the crown, horizon at the cove
     const SW = 48;
@@ -432,7 +432,7 @@ export function buildLibraryCeiling(o: CeilingOpts): Ceiling {
       g.clip();
       g.fillStyle = `rgba(244,240,224,${0.85 * night})`;
       g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-      // the shadow: a disc of the sky's own colour, slid off as it waxes
+      // the shadow: a disc of the sky's own color, slid off as it waxes
       const off = 2 * rad * m.lit * (m.phase < 0.5 ? 1 : -1);
       g.fillStyle = css(mix(c.zenith, c.horizon, 0.3), 0.92);
       g.beginPath();
@@ -447,7 +447,7 @@ export function buildLibraryCeiling(o: CeilingOpts): Ceiling {
     const g = cloudCanvas.getContext('2d')!;
     g.clearRect(0, 0, SKY_W, SKY_H);
     const r = seeded(s.day * 31 + 5);
-    const cover = colours!.cover;
+    const cover = colors!.cover;
     const n = Math.round(18 + cover * 50);
     try {
       g.filter = 'blur(8px)';
@@ -479,7 +479,7 @@ export function buildLibraryCeiling(o: CeilingOpts): Ceiling {
     cloudTex.needsUpdate = true;
   };
 
-  const paintEnd = (e: (typeof ends)[number], s: SkyState, c: SkyColours) => {
+  const paintEnd = (e: (typeof ends)[number], s: SkyState, c: SkyColors) => {
     const g = e.canvas.getContext('2d')!;
     const w = e.canvas.width;
     const h = e.canvas.height;
@@ -538,7 +538,7 @@ export function buildLibraryCeiling(o: CeilingOpts): Ceiling {
     e.tex.needsUpdate = true;
   };
 
-  const paintView = (v: (typeof views)[number], s: SkyState, c: SkyColours) => {
+  const paintView = (v: (typeof views)[number], s: SkyState, c: SkyColors) => {
     const g = v.canvas.getContext('2d')!;
     const w = v.canvas.width;
     const h = v.canvas.height;
@@ -678,17 +678,17 @@ export function buildLibraryCeiling(o: CeilingOpts): Ceiling {
     if (Math.abs(minute - lastSky) >= 5) {
       lastSky = minute;
       state = skyAt(now);
-      colours = skyColours(state, cloudinessOn(state.day));
-      paintSky(state, colours);
-      ends.forEach((e) => paintEnd(e, state!, colours!));
-      views.forEach((v) => paintView(v, state!, colours!));
+      colors = skyColors(state, cloudinessOn(state.day));
+      paintSky(state, colors);
+      ends.forEach((e) => paintEnd(e, state!, colors!));
+      views.forEach((v) => paintView(v, state!, colors!));
       if (state.day !== cloudDay) {
         cloudDay = state.day;
         paintClouds(state);
       }
       const night = Math.max(0, Math.min(1, (-state.elev - 2) / 10));
-      cloudM.color.setRGB(colours.cloud[0] / 255, colours.cloud[1] / 255, colours.cloud[2] / 255, THREE.SRGBColorSpace);
-      cloudM.opacity = (0.5 + 0.35 * colours.cover) * (1 - 0.45 * night);
+      cloudM.color.setRGB(colors.cloud[0] / 255, colors.cloud[1] / 255, colors.cloud[2] / 255, THREE.SRGBColorSpace);
+      cloudM.opacity = (0.5 + 0.35 * colors.cover) * (1 - 0.45 * night);
     }
   };
   refresh();

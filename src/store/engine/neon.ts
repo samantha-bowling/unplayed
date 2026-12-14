@@ -2,9 +2,9 @@ import * as THREE from 'three';
 
 /**
  * Real-neon signs, after the BOWLING sign on samantha-bowling.com: each tube is stroked three
- * times (soft halo, coloured glass, bright core) on a transparent canvas, so the sign reads as
+ * times (soft halo, colored glass, bright core) on a transparent canvas, so the sign reads as
  * bent glass with gas in it rather than lettering on a black panel. Unlit, the same paths draw as
- * dull grey glass, which is what the flickering letters drop to.
+ * dull gray glass, which is what the flickering letters drop to.
  *
  * These textures filter linearly with mipmaps (unlike the rest of the store) so thin tubes
  * survive the low-res pass; the pixel look still comes from the upscale.

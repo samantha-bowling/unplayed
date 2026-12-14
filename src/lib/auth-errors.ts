@@ -6,7 +6,7 @@
  */
 export const AUTH_ERROR_MESSAGES: Record<string, string> = {
   unknown_error: 'Something went wrong while signing you in. Try again.',
-  access_denied: 'Sign-in was cancelled or not allowed. Try again.',
+  access_denied: 'Sign-in was canceled or not allowed. Try again.',
   server_error: 'The sign-in service had a problem. Try again in a few minutes.',
   temporarily_unavailable: 'Sign-in is temporarily unavailable. Try again in a few minutes.',
   bad_oauth_state: 'The sign-in took too long or was opened from an old page. Try again.',

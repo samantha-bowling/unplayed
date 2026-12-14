@@ -132,7 +132,7 @@ function FloorBand({ figures }: { figures: FloorFigure[] }) {
 }
 
 /**
- * The sample shelf (board FrontPicker, A): the store's made-up demo stock, labelled. The fallback for the
+ * The sample shelf (board FrontPicker, A): the store's made-up demo stock, labeled. The fallback for the
  * real picker when the floor's shelf isn't there (function missing, failed, or too few games). It plays one
  * shuffle on its own the first time it scrolls into view (not with reduced motion), then it's yours.
  */

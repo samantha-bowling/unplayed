@@ -13,7 +13,7 @@ function useRating(appId: number, rating: SteamReviewSummary | null | undefined)
 /**
  * Steam's all-time rating as a tilted rubber stamp (board PickRating, option B):
  * "94% · VERY POSITIVE · 48,210 STEAM REVIEWS". Blue for Mostly Positive and up, amber
- * for Mixed, red for negative, grey when there are too few reviews for a word. Nothing
+ * for Mixed, red for negative, gray when there are too few reviews for a word. Nothing
  * at all when Steam has no summary for the game.
  */
 export function SteamRatingStamp({ appId, rating }: { appId: number; rating?: SteamReviewSummary | null }) {

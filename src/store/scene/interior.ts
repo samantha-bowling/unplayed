@@ -56,7 +56,7 @@ import { cloneSnack, loadSnackModels } from './snackModels';
 /**
  * The store interior: a tight 12 x 14 m rental store, first person, Pixel 3D.
  * Every shelved game is a box on a genre gondola (InstancedMesh). Played games get a
- * yellow sticker, dusty games go grey, hidden games are in the stockroom.
+ * yellow sticker, dusty games go gray, hidden games are in the stockroom.
  */
 
 export type ViewName = 'entrance' | 'counter' | 'aisles' | 'back';
@@ -208,8 +208,8 @@ export interface InteriorStage extends Stage {
   printReceipt(): void;
   /** The delivery pallet unpacks as the import lands: the share of cartons still on it, 0..1. */
   setDelivery(left: number): void;
-  /** Where the pie sits on screen (NDC: its centre, a point on its rim, a point in each slice) while you're leaning over it. */
-  pizzaAnchors(): { centre: [number, number]; rim: [number, number]; slices: Array<[number, number]> } | null;
+  /** Where the pie sits on screen (NDC: its center, a point on its rim, a point in each slice) while you're leaning over it. */
+  pizzaAnchors(): { center: [number, number]; rim: [number, number]; slices: Array<[number, number]> } | null;
   /** Through EMPLOYEES ONLY into the Backlog (Bob's room), or back out to the sales floor. */
   /** In through EMPLOYEES ONLY, to the hall. */
   enterBacklog(): void;
@@ -325,7 +325,7 @@ const MIN_DEPTH = 10;
 const MAX_DEPTH = 17; // a 3,000-game library still keeps its full back zone (and its cross aisle)
 /**
  * Cross aisle: once the longest gondola run passes SPLIT_OVER, every run that reaches past the store's
- * break point (half the longest run) splits there, with CROSS metres between the two halves (about 1.1 m of
+ * break point (half the longest run) splits there, with CROSS meters between the two halves (about 1.1 m of
  * clear walkway between the end caps), lined up across the store like a real cross aisle.
  */
 const SPLIT_OVER = 4.4;
@@ -376,14 +376,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     return { faceOut: false, step, len: MAX_LEN, cap: SHELVES * Math.floor((MAX_LEN - 0.1) / step) };
   };
   const longestShelf = Math.max(0, ...pairs.flatMap(([a, b]) => [a, b].filter((x): x is Aisle => !!x).map((x) => sideLayout(x.items.length).len)));
-  // the cross aisle's near edge, in metres of shelf from the front (Z0); Infinity = no cross aisle
+  // the cross aisle's near edge, in meters of shelf from the front (Z0); Infinity = no cross aisle
   const SPLIT_U = longestShelf > SPLIT_OVER ? Math.round(longestShelf) / 2 : Infinity;
-  /** A gondola run, cut by the cross aisle when it reaches past it. u = metres of shelf from the front end. */
+  /** A gondola run, cut by the cross aisle when it reaches past it. u = meters of shelf from the front end. */
   const runOf = (L: number) => {
     const split = L > SPLIT_U + 0.25;
     const zAt = (u: number) => Z0 - u - (split && u > SPLIT_U ? CROSS : 0);
     const len = L + (split ? CROSS : 0); // front end cap to back end cap
-    // shelf segments as [near, far] distances from Z0; a box centred within 0.1 of the cut stays on its side
+    // shelf segments as [near, far] distances from Z0; a box centered within 0.1 of the cut stays on its side
     const segs: Array<[number, number]> = split ? [[0, SPLIT_U + 0.1], [SPLIT_U + CROSS - 0.1, len]] : [[0, L]];
     return { split, zAt, len, segs };
   };
@@ -423,7 +423,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const blocks: Array<[number, number, number, number]> = [];
   const block = (cx: number, cz: number, w: number, d: number) => blocks.push([cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2]);
 
-  // ---- room: confetti carpet, drop ceiling, panelled walls (painted textures: engine/surfaces)
+  // ---- room: confetti carpet, drop ceiling, paneled walls (painted textures: engine/surfaces)
   add(new THREE.PlaneGeometry(W, D), lam(0xffffff, { map: carpetTexture(W, D) }), 0, 0, -D / 2).rotation.x = -Math.PI / 2;
   // the worn track customers walk: door to counter, plus dynamic per-genre aisle wear
   // driven by your actual playtime (most-played aisles wear threadbare; untouched ones gather dust bunnies)
@@ -517,7 +517,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   panel(W / 2 - 0.1 - EMP.x1, (EMP.x1 + W / 2 - 0.1) / 2, -D + 0.105, 0);
   panel(D, -W / 2 + 0.105, -D / 2, Math.PI / 2);
   panel(D, W / 2 - 0.105, -D / 2, -Math.PI / 2);
-  // magenta chair rail on top of the panelling
+  // magenta chair rail on top of the paneling
   const stripe = lam(0xef5dff);
   [-W / 2 + 0.11, W / 2 - 0.11].forEach((x) => box(0.02, 0.14, D, stripe, x, 1.05, -D / 2));
   box(EMP.x0 + W / 2, 0.14, 0.02, stripe, (EMP.x0 - W / 2) / 2, 1.05, -D + 0.11);
@@ -559,7 +559,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const chromeM = lam(0xd7d9de);
   const kickM = lam(0x9a9ca4);
   [-1, 1].forEach((s) => {
-    const cx = s * 0.47; // leaf centre
+    const cx = s * 0.47; // leaf center
     box(0.05, 2.58, 0.05, frameM, s * 0.025, 1.3, 0.015); // meeting stile
     box(0.05, 2.58, 0.05, frameM, s * 0.895, 1.3, 0.015); // hinge stile
     box(0.92, 0.07, 0.05, frameM, cx, 2.565, 0.015); // top rail
@@ -648,7 +648,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   };
   // Side walls fill up as the store gets deeper: posters spaced evenly along a stretch of wall, one per
   // ~1.45 m, two at least, six at most. Left: past New Arrivals + COMING SOON to the arcade corner. Right:
-  // from the first-location photo (z −4.3) to the WISHLISTS clipboard (the rack is centred on −D + 1.5, 1.26 long; its clipboard hangs just in front).
+  // from the first-location photo (z −4.3) to the WISHLISTS clipboard (the rack is centered on −D + 1.5, 1.26 long; its clipboard hangs just in front).
   const spread = (a: number, b: number, w: number, n: number) => {
     const gap = (Math.abs(b - a) - n * w) / (n + 1);
     return Array.from({ length: n }, (_, i) => a + Math.sign(b - a) * (gap * (i + 1) + w * (i + 0.5)));
@@ -699,7 +699,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const mtx = new THREE.Matrix4();
   const tmp = new THREE.Matrix4();
   const col = new THREE.Color();
-  const grey = new THREE.Color(0x8a8794);
+  const gray = new THREE.Color(0x8a8794);
   let bi = 0;
   let si = 0;
   // Blank stock: plain cases behind each face-out game and in the gaps, so the shelves read stocked.
@@ -739,7 +739,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       }
       box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - u0 + 0.03);
       box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - u1 - 0.03);
-      // aisle colour on every end cap: a kick band and a top band per side, so each gondola says what it holds
+      // aisle color on every end cap: a kick band and a top band per side, so each gondola says what it holds
       sides.forEach(([aisle, s]) => {
         const cm = lam(aisle.color);
         const half = b ? 0.45 : 0.9;
@@ -816,7 +816,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
             m.setPosition(x + s * 0.36, by, cz + (q - (k - 1) / 2) * 0.046);
             const cc = new THREE.Color(CASE_COLS[Math.floor(rnd() * CASE_COLS.length)]);
             if (rnd() < 0.2) cc.copy(base).multiplyScalar(0.4).lerp(new THREE.Color(0x2e2a36), 0.4);
-            blank(m, cc.lerp(grey, rnd() * 0.15));
+            blank(m, cc.lerp(gray, rnd() * 0.15));
           }
           return;
         }
@@ -830,7 +830,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         mtx.multiply(tmp);
         mtx.setPosition(bx, by, bz);
         inst.setMatrixAt(bi, mtx);
-        col.copy(base).offsetHSL((rnd() - 0.5) * 0.06, 0, (rnd() - 0.5) * 0.16).lerp(grey, item.dust * 0.55);
+        col.copy(base).offsetHSL((rnd() - 0.5) * 0.06, 0, (rnd() - 0.5) * 0.16).lerp(gray, item.dust * 0.55);
         inst.setColorAt(bi, col);
         if (lay.faceOut) {
           // 1-3 blank copies behind it, a touch darker; more for the games you actually play
@@ -882,7 +882,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const shelfArt = new ShelfArt(inst, byInstance.filter(Boolean));
 
   // ---- new arrivals wall (left wall): newest releases, real box art, five across and tight. It sits back
-  // from the front (NA.z is its centre) so the spinner rack fits in front of it, by the monstera
+  // from the front (NA.z is its center) so the spinner rack fits in front of it, by the monstera
   // A slim pegboard (10 cm, hung on the wall), so the left aisle keeps its width
   const NA = { z: -3.25, face: -W / 2 + 0.2 };
   box(0.1, 2.0, 2.2, lam(0xffffff, { map: repeatOf(peg, 2.2 / 0.5, 2.0 / 0.5) }), NA.face - 0.05, 1.0, NA.z);
@@ -1171,7 +1171,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     if (!alive) return disposeScene(model);
     scene.add(model);
     clickables.push({ obj: model, hit: { kind: 'kiosk' } });
-    // where to lean in to: the glass's centre and the way it faces
+    // where to lean in to: the glass's center and the way it faces
     const glass = model.getObjectByName('screen-anchor') ?? model.getObjectByName('screen');
     if (glass) {
       model.updateMatrixWorld(true);
@@ -1193,7 +1193,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // A burst of static, the game's title card, then its Steam trailer, muted, drawn onto the screen a
   // frame at a time (so it gets the CRT's pixels); no trailer, or no way to reach one, and the card
   // just holds a little longer. Pick a game up and the TV puts that one on.
-  // The loop favours your unopened games that have a trailer, oldest first: it looks a few games ahead and
+  // The loop favors your unopened games that have a trailer, oldest first: it looks a few games ahead and
   // skips the ones Steam has no trailer for. Click the cart to lean in and flip through them yourself.
   const TV = { x: -0.2, z: -D + 0.55 };
   block(TV.x, TV.z, 1.1, 0.8);
@@ -1456,7 +1456,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   };
   // and a folding scissor gate stowed at the far end of each window, floor to the top of the glass (WIN.y1),
   // hinge side to the side wall, ready to be dragged across at closing (the right-hand model's hinges are on
-  // its right, so the left one is mirrored). Scaled evenly, it's 0.505 wide and 0.194 deep per metre of height.
+  // its right, so the left one is mirrored). Scaled evenly, it's 0.505 wide and 0.194 deep per meter of height.
   const GATE = { h: WIN.y1, w: WIN.y1 * 0.505, d: WIN.y1 * 0.194 };
   [-1, 1].forEach((s) =>
     dress(PROP_URL.securitygate, s * (W / 2 - 0.12 - GATE.w / 2), -0.08 - GATE.d / 2, GATE.h, Math.PI, [GATE.w + 0.04, GATE.d + 0.04], (m) => {
@@ -1581,7 +1581,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   });
   // ---- the member's own card on the counter, customer side, in a little clear stand (opens your membership
   // card). Drawn by the same cardArt as the card view, at full screen resolution so its name and photo read
-  // (setMembership); until the membership's in, the stand holds a blank card in the house colours.
+  // (setMembership); until the membership's in, the stand holds a blank card in the house colors.
   const cardCanvas = document.createElement('canvas');
   cardCanvas.width = CARD_W;
   cardCanvas.height = CARD_H;
@@ -1862,7 +1862,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   const candyBox = box(0.12, 0.24, 0.3, [lam(0x2a2a2a), lam(0xffffff, { map: candyTex }), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a), lam(0x2a2a2a)], SNACKS.x, 1.23, SNACKS.z, SNACKS.ry + Math.PI / 2);
   egg(candyBox, 'snacks');
   // Its texture was cut to 128px offline and it takes extra vertex wobble here, so the generator's
-  // nonsense labels read as colour only.
+  // nonsense labels read as color only.
   loadProp(PROP_URL.snacks, { place: { at: [SNACKS.x, SNACKS.z], height: 0.5, rotateY: SNACKS.ry, y: 1.11 }, snapRes: 160, tint: 0xb0a79c }).then((model) => {
     if (!model) return;
     if (!alive) return disposeScene(model);
@@ -1870,9 +1870,9 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     egg(model, 'snacks');
     scene.add(model);
   });
-  // stocked with Sam's own snacks (the rack's texture stock is nonsense colour): one kind per shelf, lying on
+  // stocked with Sam's own snacks (the rack's texture stock is nonsense color): one kind per shelf, lying on
   // it label up and side to side like the rack's own stock, two across, the bars a few rows deep. In the rack's
-  // own frame, metres: x across, y up from the counter top, z toward the customer. Shelf tops measured from
+  // own frame, meters: x across, y up from the counter top, z toward the customer. Shelf tops measured from
   // snackdisplay.glb at 0.5 m; each shelf dips toward the customer.
   const RACK_TILT = 0.25;
   const RACK_STOCK: { file: number; y: number; zs: number[] }[] = [
@@ -1954,7 +1954,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   const photoMat = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.49), lam(0xf2eedd));
   photoMat.position.z = 0.004;
   photo.add(photoMat);
-  const printM = new THREE.MeshBasicMaterial({ color: 0x8a8a8a }); // a grey card until the print loads
+  const printM = new THREE.MeshBasicMaterial({ color: 0x8a8a8a }); // a gray card until the print loads
   const print = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.36), printM);
   print.position.set(0, 0.025, 0.008);
   photo.add(print);
@@ -2078,7 +2078,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   add(new THREE.PlaneGeometry(0.46, 0.2), new THREE.MeshBasicMaterial({ map: card }), SP, 0.7, -0.77, Math.PI);
 
   // ---- bargain bin: owned games on sale right now (get-sales), decorative until that loads.
-  // Against the back wall beside the TV; red-painted plywood, stencilled on the side facing the door.
+  // Against the back wall beside the TV; red-painted plywood, stenciled on the side facing the door.
   const BIN = { x: 1.7, z: -D + 0.55 };
   const binRed = lam(0xc8342b);
   const binBody = box(1.2, 0.65, 0.8, [binRed, binRed, binRed, binRed, lam(0xffffff, { map: bargainBinTexture() }), binRed], BIN.x, 0.33, BIN.z);
