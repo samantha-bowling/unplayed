@@ -64,6 +64,8 @@ loadFixture().then((fixture) => createRoot(document.getElementById('root')!).ren
             phase={phase && ['dawn', 'day', 'dusk', 'night'].includes(phase) ? phase : 'auto'}
             onExit={() => (window.location.href = '/')}
             fixture={fixture}
+            // the dev preview keeps the Backlog open (the live site has it closed); ?backlog=0 to see it shut
+            backlogOpen={params.get('backlog') !== '0'}
           />
         </Suspense>
       </AuthProvider>

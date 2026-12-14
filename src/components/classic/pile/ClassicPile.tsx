@@ -12,6 +12,7 @@ import { deck, factorBars, pileGames, readPile, savePile, shortlist, swipe, year
 import SteamLoader from '@/components/SteamLoader';
 import { hours, steamPage } from '../parts';
 import { TONE_COLOR, ratingView } from '@/lib/steam-rating';
+import { useClaimMusicKeys } from '@/context/AudioPlayerContext';
 
 /**
  * The Pile (board PhonePile): your sealed games as a deck of cards. Swipe right for TONIGHT, left
@@ -21,6 +22,8 @@ import { TONE_COLOR, ratingView } from '@/lib/steam-rating';
  */
 
 const SWIPE_AT = 90;
+// the Pile's own keys: the header music leaves them alone here
+const PILE_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', ' '];
 const TINTS = ['#3A2E1C', '#1E3236', '#3B2433', '#2A2A3E', '#2E3A2A'];
 const SORT_KEY = 'unplayed:pile:sort';
 
@@ -86,6 +89,8 @@ export default function ClassicPile() {
   };
 
   // arrow keys on a keyboard: ← later, → tonight, ↑/space flip
+  // the header music leaves these keys alone here (they also played/paused, seeked and turned it up)
+  useClaimMusicKeys(PILE_KEYS);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;

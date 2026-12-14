@@ -18,6 +18,7 @@ import { dustGrade } from './lib/dustGrade';
 import { buildMembership, type Membership } from './lib/membership';
 import { MembershipCard } from './ui/MembershipCard';
 import { useAuth } from '@/context/AuthContext';
+import { useHushClassicMusic } from '@/context/AudioPlayerContext';
 import { useProfile } from '@/hooks/use-profile';
 import { setNeonHum, setSfxMuted, sfx } from './engine/sfx';
 import { connectedPads, createPadReader, PAD } from './engine/gamepad';
@@ -84,6 +85,11 @@ export interface StoreExperienceProps {
   };
   /** Someone else's store (/u/<id>/store): their shelf and card, nothing personal, nothing of yours changes. */
   visit?: StoreVisit;
+  /**
+   * Whether the back hall's EMERGENCY EXIT opens onto the Backlog (lobby, Rotunda, rooms, library). Default:
+   * FEATURE_FLAGS.BACKLOG_ROOMS (closed on the live site). The hosted playtest artifact and the dev preview pass true.
+   */
+  backlogOpen?: boolean;
 }
 
 // a new member's first visit leaves a couple of notes for this browser (an unpacking left halfway, the card printed)
@@ -136,7 +142,9 @@ function defaultMode(): 'game' | 'lite' {
  * ask SAM, let the counter computer pick, check a game out (launches it in Steam).
  * Data comes only from useUserGames() via useStoreInventory().
  */
-export default function StoreExperience({ demo = false, mode: forcedMode, startInside = false, phase = 'auto', onExit, onClassic, fixture, visit }: StoreExperienceProps) {
+export default function StoreExperience({ demo = false, mode: forcedMode, startInside = false, phase = 'auto', onExit, onClassic, fixture, visit, backlogOpen = FEATURE_FLAGS.BACKLOG_ROOMS }: StoreExperienceProps) {
+  // the classic site's header music is for the classic site: the store has its own radio
+  useHushClassicMusic();
   // dev previews (no sign-in) can walk through a new member's first visit: the shelves stay empty until the pretend import lands
   const sim = fixture?.newMember;
   const [simLinked, setSimLinked] = useState(sim === 'linked' || sim === 'private');
@@ -1055,6 +1063,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           visitorGift={giftFor ? giftFor.name : undefined}
           visitorMine={visit ? visit.mine : undefined}
           onPickForThem={visit ? pickForThem : undefined}
+          backlogOpen={backlogOpen}
           muted={muted}
           onMuted={setMuted}
           onOptions={() => setPanel('options')}
@@ -1496,7 +1505,10 @@ function GameCanvas({
   visitorGift,
   visitorMine,
   onPickForThem,
+  backlogOpen,
 }: {
+  /** Whether the EMERGENCY EXIT opens onto the Backlog (StoreExperienceProps.backlogOpen). */
+  backlogOpen: boolean;
   /** A visit: their name in the right-hand window outside, and what clicking it does. */
   placard?: { name: string; number: string | null; since: string | null };
   onPlacard?: () => void;
@@ -1707,7 +1719,7 @@ function GameCanvas({
       openBox: openBox(inventory),
       delivery: delivery ? { shipTo: delivery } : undefined,
       visitor: visitorBacklog === undefined ? undefined : { backlog: visitorBacklog, gift: visitorGift, owns: (appId) => !!mineRef.current?.has(appId) },
-      backlogOpen: FEATURE_FLAGS.BACKLOG_ROOMS,
+      backlogOpen,
       onSay: (l) => latest.current.onSay(l),
       onView: (v) => setView(v),
       onArea: (a) => setArea(a),
