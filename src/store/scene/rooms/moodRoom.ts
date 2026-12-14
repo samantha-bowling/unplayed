@@ -1387,9 +1387,9 @@ export function buildMoodRoom(kit: RoomKit) {
   }
 
   // ---- the egg chair (Sam's, on its own foot; a hanging one stands in): click to sit in it; it turns slowly round;
-  // any step gets you out. Sam can move it in arrange mode (2026-12-14: it was crowding the bar); the ride goes
-  // wherever it is and faces the way it faces.
-  const EGG = new THREE.Vector3(-5.6, 0, 20.6);
+  // any step gets you out. Sam can move it in arrange mode; the ride goes wherever it is and faces the way it faces.
+  // Where the bird of paradise by the lamps stood (Sam, 2026-12-14: the chair there, that plant hidden for now).
+  const EGG = new THREE.Vector3(-(halfAt(23.2) - 0.9), 0, 23.2);
   propStart('egg-chair', 'egg chair');
   const egg = new THREE.Group();
   egg.position.set(EGG.x, 0, EGG.z);
