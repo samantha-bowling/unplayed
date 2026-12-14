@@ -4476,7 +4476,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       case 'mood': {
         // the 70s living room is built in rooms/moodRoom.ts; the pedestal rises out of the coffee table in the pit
         // (on the pit's floor, not hanging in the air over it)
-        sceneLight(0, 20.4, 0xffc98a, 3.2).position.y = MOOD_PIT_FLOOR + 0.014;
+        // kept to the pit's floor inside the sofa (Sam, 2026-12-14: out under the sofa and the rim it showed through
+        // them as a wall of light): the pit's an oval, so the glow's squashed front to back to match
+        const pitGlow = sceneLight(0, 20.4, 0xffc98a, 3.0);
+        pitGlow.position.y = MOOD_PIT_FLOOR + 0.014;
+        pitGlow.scale.y = 0.5;
         ped = B(0, MOOD_PIT[1]);
         pedY = MOOD_PIT_FLOOR + 0.42 - 0.945;
         pedFloor = MOOD_PIT_FLOOR;
