@@ -160,8 +160,9 @@ export function buildMoodRoom(kit: RoomKit) {
       const g = new THREE.ShapeGeometry(s);
       g.rotateX(-Math.PI / 2);
       add(g, kit.floorMat, 0, y, 0);
-      // its riser, facing the room
-      add(planeGeo(2 * halfAt(za), y - (za === RZ ? RH / 2 : 0)), darkWood, 0, (y + (za === RZ ? RH / 2 : 0)) / 2, za, 0);
+      // its riser, facing the room (turned round: facing the back wall it was culled from the room, and the night sky
+      // under the floor showed through it)
+      add(planeGeo(2 * halfAt(za), y - (za === RZ ? RH / 2 : 0)), darkWood, 0, (y + (za === RZ ? RH / 2 : 0)) / 2, za, Math.PI);
     };
     slab(RZ - 0.35, RZ, RH / 2);
     slab(RZ, APOTHEM_OUT, RH);
@@ -1388,8 +1389,9 @@ export function buildMoodRoom(kit: RoomKit) {
 
   // ---- the egg chair (Sam's, on its own foot; a hanging one stands in): click to sit in it; it turns slowly round;
   // any step gets you out. Sam can move it in arrange mode; the ride goes wherever it is and faces the way it faces.
-  // Where the bird of paradise by the lamps stood (Sam, 2026-12-14: the chair there, that plant hidden for now).
-  const EGG = new THREE.Vector3(-(halfAt(23.2) - 0.9), 0, 23.2);
+  // Where the bird of paradise by the lamps stood, brought out from the corner (Sam, 2026-12-14: the chair there,
+  // that plant hidden for now; then out from the wall a bit), clear of the bar stools and the lamps.
+  const EGG = new THREE.Vector3(-7.4, 0, 22.5);
   propStart('egg-chair', 'egg chair');
   const egg = new THREE.Group();
   egg.position.set(EGG.x, 0, EGG.z);
