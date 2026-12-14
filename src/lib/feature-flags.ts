@@ -17,11 +17,12 @@ export const FEATURE_FLAGS = {
   STORE_MODE: true,
 
   /**
-   * The Backlog rooms behind the back hall's EMERGENCY EXIT (the Rotunda, its six rooms, the Great Library, Bob's
-   * room). On since 2026-12-09 (Sam). Set to false to close them again: the door just doesn't open (clicking it or
-   * walking into it); the hall, break room, restroom and stockroom stay open.
+   * The Backlog rooms behind the back hall's EMERGENCY EXIT (the lobby, the Rotunda, its six rooms, the Great
+   * Library, Bob's room). Closed on the live site (Sam, 2026-12-14; it was on 2026-12-09 to 12-14): the door just
+   * doesn't open (clicking it or walking into it); the hall, break room, restroom and stockroom stay open. The
+   * hosted playtest artifact and the dev preview open it with StoreExperience's `backlogOpen` prop, not this flag.
    */
-  BACKLOG_ROOMS: true,
+  BACKLOG_ROOMS: false,
 
   /**
    * Member link previews (src/lib/share-card.ts): SHARE and COPY LINK hand out
