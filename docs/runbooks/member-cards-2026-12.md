@@ -53,7 +53,7 @@ Restrict file size 512 KB, Allowed MIME types `image/jpeg`.
 Each member can add, replace, see and delete only their own file: `owner_id` (which storage fills in
 from the uploader's sign-in) must be theirs, and the name must be `<their id>.jpg`. Reading goes
 through the public address. (The first version tied files to the caller by name only; Lovable's
-security scan only recognises owner or folder checks and flagged it, so this is the owner-bound form.)
+security scan only recognizes owner or folder checks and flagged it, so this is the owner-bound form.)
 
 ```sql
 begin;

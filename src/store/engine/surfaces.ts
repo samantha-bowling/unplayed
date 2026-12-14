@@ -26,13 +26,13 @@ function speckle(g: CanvasRenderingContext2D, rnd: () => number, w: number, h: n
   for (let i = 0; i < n; i++) px(g, shades[Math.floor(rnd() * shades.length)], Math.floor(rnd() * w), Math.floor(rnd() * h), size, size);
 }
 
-/** Commercial carpet, dark navy with confetti in the store colours. One tile = 1.5 m. */
+/** Commercial carpet, dark navy with confetti in the store colors. One tile = 1.5 m. */
 export function carpetTexture(roomW: number, roomD: number) {
   const rnd = seeded(1991);
   const t = canvasTexture(48, 48, (g, w, h) => {
     px(g, '#1f2340', 0, 0, w, h);
     speckle(g, rnd, w, h, ['#262b4d', '#1a1d36', '#2a2f55'], 520);
-    // confetti woven into the pile, not sprinkled on top: the store colours at about half strength
+    // confetti woven into the pile, not sprinkled on top: the store colors at about half strength
     const conf = ['#3d7aa8', '#8f4a9e', '#9a8a4e', '#2f8478', '#9a6a44'];
     for (let i = 0; i < 20; i++) {
       const x = Math.floor(rnd() * w);
@@ -110,7 +110,7 @@ export function trofferTexture(dim = false) {
   });
 }
 
-/** Lower-wall wood panelling with vertical grooves. One tile = 0.6 m wide. */
+/** Lower-wall wood paneling with vertical grooves. One tile = 0.6 m wide. */
 export function wainscotTexture() {
   const rnd = seeded(1993);
   return canvasTexture(16, 24, (g, w, h) => {
@@ -133,7 +133,7 @@ export function wallPaintTexture() {
   });
 }
 
-/** Gondola backs: warm grey pegboard. One tile = 0.5 m. */
+/** Gondola backs: warm gray pegboard. One tile = 0.5 m. */
 export function pegboardTexture() {
   const rnd = seeded(1995);
   // holes at the same 10 cm spacing, half the size and softer, so they sit behind the box art
@@ -144,7 +144,7 @@ export function pegboardTexture() {
   });
 }
 
-/** Shelf and end-cap laminate: grey-beige with a faint speckle. */
+/** Shelf and end-cap laminate: gray-beige with a faint speckle. */
 export function laminateTexture(base = '#a29d92') {
   const rnd = seeded(1996);
   return tiled(
@@ -157,7 +157,7 @@ export function laminateTexture(base = '#a29d92') {
   );
 }
 
-/** Price rail on a shelf edge: grey metal with white paper tags every 0.4 m. */
+/** Price rail on a shelf edge: gray metal with white paper tags every 0.4 m. */
 export function priceRailTexture() {
   const rnd = seeded(1997);
   return canvasTexture(16, 4, (g, w, h) => {
@@ -169,7 +169,7 @@ export function priceRailTexture() {
   });
 }
 
-/** Hanging aisle sign: aisle colour, thin white border, name in black. */
+/** Hanging aisle sign: aisle color, thin white border, name in black. */
 export function aisleSignTexture(text: string, bg: string) {
   return canvasTexture(96, 36, (g, w, h) => {
     px(g, '#f6f3ea', 0, 0, w, h);
@@ -190,7 +190,7 @@ export function aisleSignTexture(text: string, bg: string) {
 }
 
 /**
- * The customer-facing side of the counter: purple-grey laminate, dark kick plate, stickers.
+ * The customer-facing side of the counter: purple-gray laminate, dark kick plate, stickers.
  * `returns` adds the RETURNS slot and the members sign (the long front run).
  */
 export function counterFrontTexture(lengthM: number, returns: boolean) {
@@ -270,7 +270,7 @@ export function cardboardSignTexture(lines: string[], w = 128, h = 40, ink = '#2
   });
 }
 
-/** Bargain bin front: red-painted plywood with a stencilled message. */
+/** Bargain bin front: red-painted plywood with a stenciled message. */
 export function bargainBinTexture() {
   const rnd = seeded(2001);
   return canvasTexture(64, 36, (g, w, h) => {
@@ -287,7 +287,7 @@ export function bargainBinTexture() {
   });
 }
 
-/** Arcade cabinet side art: dark laminate with a bold stripe in the cabinet colour. */
+/** Arcade cabinet side art: dark laminate with a bold stripe in the cabinet color. */
 export function arcadeSideTexture(color: string) {
   return canvasTexture(28, 64, (g, w, h) => {
     px(g, '#1b1c22', 0, 0, w, h);

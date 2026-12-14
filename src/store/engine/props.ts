@@ -8,8 +8,8 @@ import { assetUrl } from './assets';
 /**
  * Generated 3D props (Sam's models), blended into the store.
  *
- * Files are pre-optimized offline (a few thousand tris, one 512px colour texture, origin at the
- * base centre, front facing +Z). At load, every prop is pulled into the room's look:
+ * Files are pre-optimized offline (a few thousand tris, one 512px color texture, origin at the
+ * base center, front facing +Z). At load, every prop is pulled into the room's look:
  * - store lighting: faceted Lambert, so it lights and fogs like the code-built room
  * - the room's low-res pass (not SAM's full-res one), so it pixelates like the shelves
  * - hard-edged texture sampling, and a light PS1 touch: slight vertex snap + SAM's dither, no scanlines
@@ -27,18 +27,18 @@ export interface PropFit {
 }
 
 export interface PropPlace {
-  /** Floor position of the base centre: [x, z]. */
+  /** Floor position of the base center: [x, z]. */
   at: [number, number];
-  /** Real-world height in metres; scales uniformly. */
+  /** Real-world height in meters; scales uniformly. */
   height: number;
   /** Turn about Y, in radians (0 = front faces +Z). */
   rotateY?: number;
-  /** Lift the base off the floor, in metres (things hung from the ceiling). */
+  /** Lift the base off the floor, in meters (things hung from the ceiling). */
   y?: number;
 }
 
 export interface PropScreen {
-  /** Screen centre and size in the model's own (optimized-file) units. */
+  /** Screen center and size in the model's own (optimized-file) units. */
   center: [number, number, number];
   size: [number, number];
   texture: THREE.Texture;
@@ -122,7 +122,7 @@ gl_FragColor.rgb *= 1.0 - 0.45 * pow(max(e.x, e.y), 4.0);`,
 }
 
 /**
- * A screen as a decal: a box projector at the screen's centre, facing out of the glass, clips the
+ * A screen as a decal: a box projector at the screen's center, facing out of the glass, clips the
  * model's own triangles and lays the texture across them. Built in world space, then moved into the
  * holder's space so it travels with the prop. Nudged a few millimetres out along the projector so the
  * PS1 vertex snap on the model can't poke through it. Null if the projector hits nothing.
@@ -204,11 +204,11 @@ export function loadProp(url: string, opts: PropOptions): Promise<THREE.Group | 
           const size = box.getSize(new THREE.Vector3());
           const want = new THREE.Vector3(fit.max[0] - fit.min[0], fit.max[1] - fit.min[1], fit.max[2] - fit.min[2]);
           holder.scale.set(want.x / size.x, want.y / size.y, want.z / size.z);
-          const centre = box.getCenter(new THREE.Vector3());
+          const center = box.getCenter(new THREE.Vector3());
           holder.position.set(
-            (fit.min[0] + fit.max[0]) / 2 - centre.x * holder.scale.x,
+            (fit.min[0] + fit.max[0]) / 2 - center.x * holder.scale.x,
             fit.min[1] - box.min.y * holder.scale.y,
-            (fit.min[2] + fit.max[2]) / 2 - centre.z * holder.scale.z,
+            (fit.min[2] + fit.max[2]) / 2 - center.z * holder.scale.z,
           );
         }
 

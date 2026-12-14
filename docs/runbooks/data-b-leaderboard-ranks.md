@@ -203,6 +203,6 @@ The updated enrichment job now covers whatever the backfill didn't finish, at 20
 
 ## Undo
 
-Part 1: the old behaviour came from the functions only. To restore it, re-create both functions with `set ranking = ranked.rank` over `RANK() OVER (ORDER BY dust_score DESC)` and `ORDER BY clean_score DESC` respectively (the 2026-12-03 function export has the originals). The `clean_ranking` column can stay.
+Part 1: the old behavior came from the functions only. To restore it, re-create both functions with `set ranking = ranked.rank` over `RANK() OVER (ORDER BY dust_score DESC)` and `ORDER BY clean_score DESC` respectively (the 2026-12-03 function export has the originals). The `clean_ranking` column can stay.
 
 Part 2: re-run the Phase 2b step 4 block to restore the original job condition.

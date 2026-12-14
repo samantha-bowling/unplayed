@@ -3,7 +3,7 @@ import { canvasTexture, px } from '../engine/textures';
 
 /**
  * The garage sale's look (Sam, 2026-12-09; canvas "Under $10: Garage sale"): a sunny Saturday morning. Sky, lawn,
- * a concrete driveway, a cream garage, white pickets, and primary-coloured dot stickers on everything.
+ * a concrete driveway, a cream garage, white pickets, and primary-colored dot stickers on everything.
  */
 export const YARD = {
   sky: '#8fd3ff',
@@ -44,7 +44,7 @@ export const YARD_HEX = {
   kraft: 0xc89a62,
   white: 0xf6f4ee,
 };
-/** The dot stickers' colours, in turn. */
+/** The dot stickers' colors, in turn. */
 export const STICKERS = [YARD.orange, YARD.yellow, '#7ae35a', YARD.pink, '#7cc6f0'];
 
 /** Where things are, room-local (see rooms/underTen.ts). */
@@ -77,9 +77,9 @@ const SKY_STOPS: Array<[number, string]> = [
   [3.2, '#9dd1f2'],
   [5.0, '#6cb4e8'],
 ];
-/** The ceiling's colour: the top of the walls' sky, so the two meet without a line. */
+/** The ceiling's color: the top of the walls' sky, so the two meet without a line. */
 export const SKY_ZENITH = 0x6cb4e8;
-/** Fills `g` with the sky: canvas row 0 is `top` metres up, `S` pixels a metre. */
+/** Fills `g` with the sky: canvas row 0 is `top` meters up, `S` pixels a meter. */
 function paintSky(g: CanvasRenderingContext2D, W: number, H: number, S: number, top: number) {
   const gr = g.createLinearGradient(0, 0, 0, H);
   SKY_STOPS.forEach(([m, c]) => gr.addColorStop(Math.max(0, Math.min(1, (top - m) / (H / S))), c));
@@ -96,7 +96,7 @@ const seeded = (seed: number) => {
 };
 /**
  * One fair-weather cloud, the same drawing everywhere (the ones drifting overhead, the garden front's):
- * a flat grey-blue base, puffs piled up on it, lit white from above. Centred on (cx, base), `w` pixels wide.
+ * a flat gray-blue base, puffs piled up on it, lit white from above. Centered on (cx, base), `w` pixels wide.
  */
 export function drawCloud(g: CanvasRenderingContext2D, cx: number, base: number, w: number, seed: number) {
   const r = seeded(seed);
@@ -361,11 +361,11 @@ export function handSignTex(lines: string[], bg = '#ffffff', fg = YARD.red, w = 
 }
 
 /**
- * The inside of the entry wall: the street. The road, two neighbours' houses, a telephone pole with a flyer, sky.
- * Sized w x h metres, with the gate's opening (openW x openH, centred at the bottom) left clear.
+ * The inside of the entry wall: the street. The road, two neighbors' houses, a telephone pole with a flyer, sky.
+ * Sized w x h meters, with the gate's opening (openW x openH, centered at the bottom) left clear.
  */
 export function streetWallTex(w: number, h: number, openW: number, openH: number): THREE.CanvasTexture {
-  const S = 24; // pixels per metre
+  const S = 24; // pixels per meter
   const W = Math.round(w * S);
   const H = Math.round(h * S);
   return canvasTexture(W, H, (g) => {
@@ -373,7 +373,7 @@ export function streetWallTex(w: number, h: number, openW: number, openH: number
     const x = (m: number) => W / 2 + m * S;
     // the same sky as the walls (no clouds on the walls)
     paintSky(g, W, H, S, h);
-    // across the road, softened by the distance (mixed towards the sky's haze): a line of trees, two houses in front
+    // across the road, softened by the distance (mixed toward the sky's haze): a line of trees, two houses in front
     const haze = (hex: string, k = 0.32) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#d6ecf6'), k).getHexString();
     const r = seeded(7);
     g.fillStyle = haze('#3f7f34', 0.42);
@@ -397,7 +397,7 @@ export function streetWallTex(w: number, h: number, openW: number, openH: number
     };
     house(-3.6, 2.6, 2.2, '#f6c8a8', '#a8463a', YARD.blue);
     house(3.4, 2.9, 2.25, '#b8dcc8', '#4a5a6a', YARD.red);
-    // their lawns and a hedge along the far kerb, nearer so less hazy
+    // their lawns and a hedge along the far curb, nearer so less hazy
     px(g, haze('#5fb43f', 0.2), 0, y(1.0), W, 0.1 * S);
     for (let m = -w / 2; m < w / 2; m += 0.25) px(g, haze('#3f8f2f', 0.15), x(m), y(0.98 + ((m * 7) % 3) * 0.02), 0.27 * S, 0.12 * S);
     // the road, and the pavement this side of it; the pickets stand in front
@@ -405,7 +405,7 @@ export function streetWallTex(w: number, h: number, openW: number, openH: number
     for (let m = -w / 2; m < w / 2; m += 1.2) px(g, '#e8c84a', x(m), y(0.69), 0.6 * S, 0.04 * S);
     px(g, '#a8a397', 0, y(0.5), W, 0.06 * S);
     px(g, '#c9c5bb', 0, y(0.44), W, 0.44 * S);
-    // a telephone pole on the near kerb with the flyer
+    // a telephone pole on the near curb with the flyer
     px(g, '#7a5a2e', x(-3.2), y(4.4), 0.16 * S, 4.4 * S);
     px(g, '#7a5a2e', x(-3.8), y(4.1), 1.3 * S, 0.1 * S);
     px(g, '#ffffff', x(-3.3), y(1.9), 0.36 * S, 0.46 * S);

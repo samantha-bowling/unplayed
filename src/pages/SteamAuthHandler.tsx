@@ -18,7 +18,7 @@ import { getHomeView, isDesktop, isStoreEnabled } from '@/store';
  * Also handles ?status=error&reason=<code> (old links to steam-auth redirect here).
  */
 const STEAM_LINK_ERRORS: Record<string, string> = {
-  cancelled: 'Steam sign-in was cancelled. Your account was not changed.',
+  cancelled: 'Steam sign-in was canceled. Your account was not changed.',
   expired: 'The Steam link took too long or was opened from an old page. Try again.',
   session_mismatch:
     'This Steam link was started from a different Unplayed account. Sign in with that account, or start the link again from this one.',

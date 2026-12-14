@@ -149,7 +149,7 @@ export function storefrontGlassTexture(phase: Phase, kind: 'shelves' | 'counter'
       px(g, '#ef5dff', 6, 38, 30, 4);
       for (let i = 0; i < 3; i++) px(g, ['#ff3c38', '#5ac8fa', '#ffd866'][i], 9 + i * 9, 48, 7, 10);
     } else {
-      // gondola ends receding: grey caps with stripes of boxes on the sides
+      // gondola ends receding: gray caps with stripes of boxes on the sides
       const rows = kind === 'door' ? [W * 0.5] : [W * 0.18, W * 0.5, W * 0.82];
       rows.forEach((cx, r) => {
         const near = kind === 'door' ? 1.4 : 1;
@@ -170,9 +170,9 @@ export function storefrontGlassTexture(phase: Phase, kind: 'shelves' | 'counter'
   });
 }
 
-/** Sky colour washing down the glass from the top, plus two glare bands; strong by day, faint at night. */
+/** Sky color washing down the glass from the top, plus two glare bands; strong by day, faint at night. */
 function glassReflection(g: CanvasRenderingContext2D, W: number, H: number, phase: Phase) {
-  // the reflection: sky colour washing down from the top, plus two glare bands
+  // the reflection: sky color washing down from the top, plus two glare bands
   const sky = { night: '#1a1730', dawn: '#d8b4c0', day: '#a8d8f0', dusk: '#8a5070' }[phase];
   const strength = { night: 0.12, dawn: 0.38, day: 0.55, dusk: 0.3 }[phase];
   const grad = g.createLinearGradient(0, 0, 0, H);
@@ -198,10 +198,10 @@ function glassReflection(g: CanvasRenderingContext2D, W: number, H: number, phas
 }
 
 /**
- * The neighbours, open for business (day; the laundromat from dawn): a coin laundry with its rows of
+ * The neighbors, open for business (day; the laundromat from dawn): a coin laundry with its rows of
  * washers and dryers, or a pawn shop with guitars on the wall and a glass counter. Same glass treatment.
  */
-export function neighbourGlassTexture(phase: Phase, kind: 'laundry' | 'pawn') {
+export function neighborGlassTexture(phase: Phase, kind: 'laundry' | 'pawn') {
   const rnd = seeded(kind === 'laundry' ? 41 : 43);
   const W = 192;
   const H = 66;

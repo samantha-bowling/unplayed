@@ -1203,7 +1203,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const SNACK_LINES = [['Ooh! Good pick!'], ["That one's been in there since we opened! Vintage!"], ['Share? No? Fair!']];
       // three slots in the push flap at the bottom of its front (it faces into the lobby, +x), empty until something drops
       // (made up front: the Backlog's list of things to click is fixed once it's built). Each slot is a pivot on the
-      // flap's lip; what drops is the next of Sam's snack models, stuck halfway out and drooping, or a coloured box
+      // flap's lip; what drops is the next of Sam's snack models, stuck halfway out and drooping, or a colored box
       // if the models haven't loaded
       let snackModels: (THREE.Group | null)[] = [];
       void loadSnackModels().then((m) => (snackModels = m));
@@ -1363,11 +1363,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const gold = lam(0xd9a73e);
     const goldGlow = new THREE.MeshBasicMaterial({ color: 0xffd47a, fog: false });
 
-    // Calacatta marble: warm white with grey and gold veins (pixel scale)
+    // Calacatta marble: warm white with gray and gold veins (pixel scale)
     const marbleTex = canvasTexture(96, 192, (g, w, h) => {
       px(g, '#efe9dd', 0, 0, w, h);
       for (let i = 0; i < 260; i++) px(g, rnd() > 0.5 ? '#e6dfd1' : '#f6f2ea', Math.floor(rnd() * w), Math.floor(rnd() * h), 2, 2);
-      // a few faint veins, one pixel wide and broken in places: grey-beige, the odd one a pale gold
+      // a few faint veins, one pixel wide and broken in places: gray-beige, the odd one a pale gold
       for (let v = 0; v < 5; v++) {
         let x = rnd() * w;
         let y = 0;
@@ -1526,7 +1526,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         fAdd(boxGeo(oW + 0.18, 0.09, 0.08), gold, 0, oH + 0.045, APOTHEM_IN - 0.03);
       } else if (arched) {
         // gold architrave that follows the arch: one piece from the floor up one jamb, round the arch and down the
-        // other (Sam: the jambs and the arch didn't meet), with a chamfered edge like a moulding and a plinth block
+        // other (Sam: the jambs and the arch didn't meet), with a chamfered edge like a molding and a plinth block
         // at each foot; on the Rotunda side, and a slimmer one on the room side
         const architrave = (wdt: number, z0: number, depth: number) => {
           const sh = new THREE.Shape();
@@ -1596,7 +1596,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         num.renderOrder = 1;
       } else if (info.kind !== 'exit' && info.yi !== -3) fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
       // heraldic banners either side of each room's grand door (Sam asked for them back, without the counts or a
-      // numeral): velvet in the room's colour on a gilt rod, the room's emblem, its name, a point and a tassel
+      // numeral): velvet in the room's color on a gilt rod, the room's emblem, its name, a point and a tassel
       if (info.kind === 'door' && info.yi >= 0) {
         const col = new THREE.Color(PALETTE[(info.yi * 3) % PALETTE.length]);
         const deep = col.clone().lerp(new THREE.Color(0x120c18), 0.45).getStyle();
@@ -1659,7 +1659,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const BWm = 1.8;
           const BHm = 4.8;
           const bTop = archTop(0) + 2.05;
-          // centred between the door's gold architrave and the column's shaft as you see them from the middle of the
+          // centered between the door's gold architrave and the column's shaft as you see them from the middle of the
           // Rotunda (from 3 m out: the column stands 1.2 m proud of the wall, so it reads further out than it is)
           const archEdge = doorW / 2 + 0.28;
           const colEdge = ((vx - 0.86) * (APOTHEM_IN - 3)) / (vz - 3);
@@ -2136,7 +2136,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   // 5. SIX WEDGE ROOMS: WHY IT'S WAITING (Sectors 1,2,3 West & 5,6,7 East)
   // Front half (APOTHEM_IN..ZM): the Stacks, five release years to an aisle, in the room's own motif.
   // A themed doorway through a partition at ZM, then the back half: the room itself and its pedestal.
-  // Walkways stay clear in every room: the centre aisle (|x| < 1.1) and the cross aisle along the
+  // Walkways stay clear in every room: the center aisle (|x| < 1.1) and the cross aisle along the
   // Inchworm's ring (r = R_RING ± 0.9), where the side doors are.
   // ============================================================================
   const ZM = APOTHEM_IN + BAND; // 19.6: where the partition used to be (Sam: one room per wedge now)
@@ -2151,7 +2151,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   /** Where you are, for things that react to you (the letterbox flap). Kept up by focus(). */
   let playerX = 0;
   let playerZ = 0;
-  /** Per-room animation (the centrepiece machines), run only while the room is in view. */
+  /** Per-room animation (the centerpiece machines), run only while the room is in view. */
   const LAMP_DARK = new THREE.Color(0x140c08);
   const roomTicks: Array<{ room: THREE.Object3D; tick: (dt: number, t: number) => void }> = [];
   /**
@@ -2206,7 +2206,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // a campground at night under a mountain (Sam, 2026-12-09): stars, pines, firelight
     big: { wall: 0x16203a, wains: 0x17301d, floor: ['#2f4a2e', '#3a5a36'], floorKind: 'planks', ceil: 0x16203a, light: 0xffb04a, frame: 0x7a5a32, shelf: 0x8a6a3a, sign: ['#e8742a', '#fff3d0'], back: { wall: 0x16203a, floor: 0x2f4a2e, ceil: 0x16203a }, fog: 0x16203a },
     // Sam: a kids' birthday party. Sky party stripes, a pink wainscot, a confetti terrazzo floor, a pink ceiling.
-    // 2026-12-11 (Sam): a kids' party meets a LAN party, in the four player colours
+    // 2026-12-11 (Sam): a kids' party meets a LAN party, in the four player colors
     friends: { wall: parseInt(PARTY_PAINT.wall.slice(1), 16), wains: PARTY_PAINT.wains, floor: ['#252b45', '#323a5c'], floorKind: 'confetti', ceil: PARTY_PAINT.ceil, light: 0xfff4e6, frame: 0x3b7de0, shelf: 0xffffff, sign: ['#e8453c', '#fff7e6'], back: { wall: parseInt(PARTY_PAINT.wall.slice(1), 16), floor: 0x252b45, ceil: PARTY_PAINT.ceil }, fog: PARTY_PAINT.ceil },
     // a garage sale on a sunny Saturday (Sam, 2026-12-09): sky over a wooden fence, lawn and a driveway, an open garage
     bin: { wall: 0x8fd3ff, wains: 0xb98a52, floor: ['#5fb43f', '#6cc84a'], floorKind: 'planks', ceil: 0x8fd3ff, light: 0xfff4d6, frame: 0xf6f4ee, shelf: 0xffffff, sign: ['#d62828', '#ffffff'], back: { wall: 0x8fd3ff, floor: 0x5fb43f, ceil: 0x8fd3ff }, fog: 0xcfeaff },
@@ -2237,7 +2237,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   });
   poolTex.magFilter = THREE.LinearFilter;
   poolTex.minFilter = THREE.LinearFilter;
-  /** A trapezoid of the wedge between z0 and z1, with UVs in metres (for repeating textures). */
+  /** A trapezoid of the wedge between z0 and z1, with UVs in meters (for repeating textures). */
   const zoneQuad = (z0: number, z1: number, down = false) => {
     const a = halfAt(z0);
     const b = halfAt(z1);
@@ -2260,9 +2260,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const stacksCeilGeo = zoneQuad(APOTHEM_IN, ZM, true);
   const backFloorGeo = zoneQuad(ZM, APOTHEM_OUT);
   const backCeilGeo = zoneQuad(ZM, APOTHEM_OUT, true);
-  const repeatTex = (t: THREE.CanvasTexture, perMetre: number) => {
+  const repeatTex = (t: THREE.CanvasTexture, perMeter: number) => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(perMetre, perMetre);
+    t.repeat.set(perMeter, perMeter);
     return t;
   };
   const floorTex = (m: Motif) => {
@@ -2293,7 +2293,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         canvasTexture(128, 128, (g, W) => {
           // terrazzo (the party room; Sam, 2026-12-11: dark, with light chips scattered the way real terrazzo is):
           // a dark ground, softly mottled, and chips of every size and shape, mostly pale, a few in the player
-          // colours. Chips that cross an edge are drawn on the far side too, so it tiles without a seam.
+          // colors. Chips that cross an edge are drawn on the far side too, so it tiles without a seam.
           px(g, a, 0, 0, W, W);
           let sd = 41;
           const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
@@ -2326,9 +2326,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
               const rr = size * (0.6 + r() * 0.6);
               return [Math.cos(ang) * rr, Math.sin(ang) * rr];
             });
-            const coloured = r() < 0.1;
-            g.fillStyle = coloured ? PARTY[Math.floor(r() * PARTY.length)] : chipCols[Math.floor(r() * chipCols.length)];
-            g.globalAlpha = coloured ? 0.55 : 0.8;
+            const colored = r() < 0.1;
+            g.fillStyle = colored ? PARTY[Math.floor(r() * PARTY.length)] : chipCols[Math.floor(r() * chipCols.length)];
+            g.globalAlpha = colored ? 0.55 : 0.8;
             at(x, y, (cx, cy) => {
               if (cx < -8 || cy < -8 || cx > W + 8 || cy > W + 8) return;
               g.beginPath();
@@ -2507,7 +2507,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const stampSheet = def.id === 'free' ? stampSheetTex('#' + new THREE.Color(M.wall).getHexString()) : null;
     /** The room's wall paint for a w x h patch: plain, or the stamp sheet sized to it. */
     const stripes = def.id === 'friends' ? partyStripesTex() : null;
-    // the mood room's walls are walnut slat panelling
+    // the mood room's walls are walnut slat paneling
     const walnut = def.id === 'mood' ? walnutSlatsTex() : null;
     // the garage sale's walls are sky (a fence runs along their foot, built with the room)
     const sky = def.id === 'bin' ? skyTex() : null;
@@ -2520,7 +2520,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const wainsOf = (hex: number) => (wainsM && hex === M.wains ? wainsM : L(hex));
     /**
      * The room's wall paint for a w x h patch whose foot is y0 up. `along`: how far along its wall the patch's left
-     * edge is (metres), so the paint carries straight on across neighbouring patches and the side doors' faces
+     * edge is (meters), so the paint carries straight on across neighboring patches and the side doors' faces
      * without a seam; without it a patch starts the paint afresh (the campground's forest somewhere new each time).
      */
     const wallPaint = (w: number, h: number, y0 = WAINSCOT, along?: number) => {
@@ -2528,14 +2528,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       if (!sheet) return L(M.wall);
       const tile = stampSheet ? STAMP_TILE : stripes ? PARTY_STRIPE_TILE : walnut ? WALNUT_TILE : sky ? SKY_TILE : FOREST_TILE;
       const t = sheetFor(sheet, w, h, tile);
-      // (the sky and the 70s room's panelling run the whole wall, floor to ceiling; the rest from the wainscot up)
+      // (the sky and the 70s room's paneling run the whole wall, floor to ceiling; the rest from the wainscot up)
       t.offset.set(along !== undefined ? along / tile[0] : forest ? forestAt : 0, (sky || walnut ? y0 : y0 - WAINSCOT) / tile[1]);
       if (forest && along === undefined) forestAt = (forestAt + 0.37) % 1;
       return sky || forest ? new THREE.MeshBasicMaterial({ map: t }) : L(0xffffff, { map: t });
     };
     /**
-     * A paint made for a w x h plane, put on a shape instead (a door face with its hole cut: its UVs are in metres,
-     * x from -faceW/2): per metre, and `along` (metres along the wall) at the face's left edge.
+     * A paint made for a w x h plane, put on a shape instead (a door face with its hole cut: its UVs are in meters,
+     * x from -faceW/2): per meter, and `along` (meters along the wall) at the face's left edge.
      */
     const onShape = (m: THREE.Material, w: number, h: number, faceW: number, along: number) => {
       const t = (m as THREE.MeshBasicMaterial).map;
@@ -2549,7 +2549,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const glow = (hex: number) => new THREE.MeshBasicMaterial({ color: fc(hex, f * 0.5), fog: false });
     /**
      * One of Sam's models in place of a code-built stand-in: sized to w x h x d (or to height h,
-     * proportions kept, when `uniform`), bottom on y, centred on (x, z) in `parent`. The stand-in parts
+     * proportions kept, when `uniform`), bottom on y, centered on (x, z) in `parent`. The stand-in parts
      * hide once it loads; if the file never arrives they stay.
      */
     const dress = (
@@ -2602,7 +2602,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     let placed = 0;
     const spines: Array<{ m: THREE.Matrix4; c: THREE.Color }> = [];
     const tmpO = new THREE.Object3D();
-    /** One game on a shelf: a real cover for a sample, a plain spine in its aisle colour for the rest. */
+    /** One game on a shelf: a real cover for a sample, a plain spine in its aisle color for the rest. */
     const shelveGame = (item: StoreItem, parent: THREE.Object3D, x: number, y: number, z: number, ry: number) => {
       if (placed++ % realEvery === 0) gameBox(item, x, y, z, ry, 1, parent);
       else {
@@ -2637,7 +2637,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     add(planeGeo(outW, WEDGE_H - WAINSCOT), sky || forest ? wallPaint(outW, WEDGE_H - WAINSCOT) : L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, APOTHEM_OUT, Math.PI);
     add(planeGeo(outW, WAINSCOT), walnut ? wallPaint(outW, WAINSCOT, 0) : wainsOf(M.wains), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
 
-    // ---- side walls: Stacks colours up to the partition, the room's beyond; a framed side door on the ring
+    // ---- side walls: Stacks colors up to the partition, the room's beyond; a framed side door on the ring
     const rMid = ZM / Math.cos(Math.PI / 8);
     const drawRadialWall = (sd: -1 | 1) => {
       const a = sd * (Math.PI / 8);
@@ -2652,7 +2652,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const [wx, wz] = at((rA + rB) / 2);
         if (wainsHex === null) add(planeGeo(len, WEDGE_H), L(wallHex), wx, WEDGE_H / 2, wz, ry);
         else if (walnut && wallHex === M.wall) {
-          // the 70s room's panelling runs right down to the floor (Sam): no wainscot under it
+          // the 70s room's paneling runs right down to the floor (Sam): no wainscot under it
           add(planeGeo(len, WEDGE_H), wallPaint(len, WEDGE_H, 0, alongOf(rA, rB)), wx, WEDGE_H / 2, wz, ry);
         } else {
           add(planeGeo(len, WEDGE_H - WAINSCOT), wallHex === M.wall ? wallPaint(len, WEDGE_H - WAINSCOT, WAINSCOT, alongOf(rA, rB)) : L(wallHex), wx, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, wz, ry);
@@ -2679,7 +2679,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         inset(d1, 1.075, 2.15, 0.18);
         inset(R_RING, 2.2, 0.18, d1 - d0 + 0.2);
       }
-      // the room you're walking into, big enough to read from the centre aisle; no arrows (it's over the door)
+      // the room you're walking into, big enough to read from the center aisle; no arrows (it's over the door)
       const signH = fold ? 0.5 : 0.38;
       const tex = canvasTexture(320, Math.round((320 * signH) / 2.1), (g, w, h) => {
         px(g, '#16171c', 0, 0, w, h);
@@ -2728,7 +2728,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         };
         const swing = (pivot: THREE.Object3D, max: number) => secret.swing.push((k) => (pivot.rotation.y = -k * k * (3 - 2 * k) * max));
         /**
-         * Carve one of Sam's models for a secret door, by where each triangle sits on this face (face-local metres):
+         * Carve one of Sam's models for a secret door, by where each triangle sits on this face (face-local meters):
          * the first part whose test takes it gets it. A part with `into` moves its triangles onto that object (a door
          * on its hinge, a panel that drops away), so her own model is what opens; one without just loses them (a
          * crawl-way). Everything else stays.
@@ -2772,11 +2772,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const MW_ = 0.68;
           const MH_ = 0.82;
           const MD_ = 0.62;
-          const PY = MH_ * 0.477; // the porthole's centre, from the model's door ring
+          const PY = MH_ * 0.477; // the porthole's center, from the model's door ring
           const PR = 0.21;
           const hole = new THREE.Path();
           hole.absarc(0, PY, PR, 0, Math.PI * 2, true);
-          // the wall behind, the room's own colours, with the drum's far end cut through it
+          // the wall behind, the room's own colors, with the drum's far end cut through it
           add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
           add(planeGeo(WF, H + E - WAINSCOT), L(M.wall), 0, WAINSCOT + (H + E - WAINSCOT) / 2, 0, 0, face);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
@@ -3142,7 +3142,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             box(HW * 2 + 0.04, HH + 0.02, 0.03, L(0x2a6ab0), HW + 0.02, HH / 2, 0, 0, pivot);
             label = 'The lost and found';
           } else {
-            // a little inflatable turret, the castle's colours, its flap zipped up at the bottom
+            // a little inflatable turret, the castle's colors, its flap zipped up at the bottom
             const pink = L(0xff4fa3);
             const yellow = L(0xffd23f);
             body(1.3, 1.3, pink);
@@ -3177,7 +3177,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           hole.lineTo(-0.22, 0.12);
           add(holed(hole), onShape(wallPaint(W, H, 0), W, H, W, u0), 0, 0, 0, 0, face);
           // three times the size it was (Sam): 7.2 m tall to the top of its flue, which goes on up through the
-          // ceiling; the bowl 2.8 m across on its legs, half a metre clear of the floor
+          // ceiling; the bowl 2.8 m across on its legs, half a meter clear of the floor
           const S = 3;
           const FZ = 0.48 * S;
           // the code-built fireplace stands in till Sam's (70s-fireplace) loads: a round black plinth, an enamel
@@ -3338,7 +3338,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     drawRadialWall(1);
 
     // ---- the Stacks: each room its own floor plan, five release years to a span, newest nearest the door.
-    // Every layout keeps the centre aisle (|x| < 1.1) and the side-door aisle (r = R_RING ± 0.9) clear.
+    // Every layout keeps the center aisle (|x| < 1.1) and the side-door aisle (r = R_RING ± 0.9) clear.
     const aisles = yearAisles(items);
     const T8 = Math.tan(Math.PI / 8);
     const onRing = (x: number, z: number, pad = 0) => {
@@ -3347,7 +3347,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     };
     /** Facing straight in from the side wall sd (local +z of a group with this rotation). */
     const inward = (sd: number) => -sd * ((3 * Math.PI) / 8);
-    /** Points along side wall sd, `inset` in from it, every `pitch` metres, skipping the side-door aisle. */
+    /** Points along side wall sd, `inset` in from it, every `pitch` meters, skipping the side-door aisle. */
     const alongWall = (sd: number, zA: number, zB: number, pitch: number, inset: number) => {
       const out: Array<[number, number]> = [];
       for (let z = zA; z <= zB + 1e-6; z += pitch * Math.cos(Math.PI / 8)) {
@@ -3488,7 +3488,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       return [def.name, rule[def.id], count[def.id] ?? `${n} NEVER LAUNCHED`];
     };
     /**
-     * A split-flap board towards the back of the room, where you look as you come in, saying what the room is (Sam loved the mail room's, wanted one in
+     * A split-flap board toward the back of the room, where you look as you come in, saying what the room is (Sam loved the mail room's, wanted one in
      * every room). Blank until you first walk into the room; then it clatters over to the words, with the sound.
      */
     let board: { flapTo(rows: string[]): void; readonly seen: boolean } | null = null;
@@ -3504,7 +3504,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const tex = new THREE.CanvasTexture(cv);
       tex.magFilter = THREE.NearestFilter;
       tex.colorSpace = THREE.SRGBColorSpace;
-      // centred on the board, like a station's
+      // centered on the board, like a station's
       const pad = (t: string) => {
         const c = t.toUpperCase().slice(0, COLS);
         const left = Math.floor((COLS - c.length) / 2);
@@ -3695,7 +3695,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
 
     // ---- the shop front: a wall across the room just inside the grand door, the room's own door in it.
-    // Its Rotunda side is the shop's face (in the room's sign colour), seen through the open grand door.
+    // Its Rotunda side is the shop's face (in the room's sign color), seen through the open grand door.
     const wHalf = halfAt(SHOP_Z);
     const [OPEN_W, OPEN_H] = DOOR_SIZE[def.id];
     const sideW = wHalf - OPEN_W / 2;
@@ -3714,7 +3714,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     box(OPEN_W, WEDGE_H - OPEN_H, 0.24, partFace, 0, OPEN_H + (WEDGE_H - OPEN_H) / 2, SHOP_Z);
     if (def.id === 'friends') {
       // the party room's shop front is the side of a giant layer cake, and its door a slice cut out of it (Sam: the
-      // neighbours' doors are presents, so the front is different). Inside, the wall is sponge with sprinkles,
+      // neighbors' doors are presents, so the front is different). Inside, the wall is sponge with sprinkles,
       // frosting dripping over the top.
       const face = new THREE.Shape();
       face.moveTo(-wHalf, 0);
@@ -3740,7 +3740,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     }
     if (def.id === 'mood') {
       // inside, the entry wall (canvas "Inside: the entry wall"): walnut, the side walls' bands running across, and
-      // the bands wrapping over the round-topped door as a rainbow arch. Rotunda side: walnut panelling.
+      // the bands wrapping over the round-topped door as a rainbow arch. Rotunda side: walnut paneling.
       const face = new THREE.Shape();
       const R = OPEN_W / 2;
       face.moveTo(-wHalf, 0);
@@ -3859,7 +3859,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     }
     // ---- the arch over the room's door, seen from the Rotunda through the grand doorway: each room fills it with
     // its own art (Sam picked B): the laundromat a giant porthole full of suds, the mail room a giant stamp; the
-    // rooms still to come their colours and their banner's emblem for now
+    // rooms still to come their colors and their banner's emblem for now
     {
       const w = GRAND_DOOR_HALF + 0.22;
       const yb = def.id === 'tried' ? 2.66 : def.id === 'free' ? OPEN_H + 0.2 : Math.min(ARCH_SPRING, OPEN_H + 0.95);
@@ -3878,7 +3878,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const CH = Math.round((CW * (yt - yb)) / (2 * w));
       const cx = (x: number) => ((x + w) / (2 * w)) * CW;
       const cy = (y: number) => CH - ((y - yb) / (yt - yb)) * CH;
-      /** The arch's outline in canvas pixels, inset by `m` metres. */
+      /** The arch's outline in canvas pixels, inset by `m` meters. */
       const archPath = (g: CanvasRenderingContext2D, m: number) => {
         g.beginPath();
         g.moveTo(cx(-w + m), cy(yb));
@@ -4114,7 +4114,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             g.stroke();
           });
         } else {
-          // the rooms still to come: their colours, a gold rule round the arch, their banner's emblem
+          // the rooms still to come: their colors, a gold rule round the arch, their banner's emblem
           const emblem: Record<string, string> = { mood: '☾', big: '★', friends: '♥', bin: '%' };
           px(g, signStyle[0], 0, 0, cw, ch);
           g.strokeStyle = '#d9a73e';
@@ -4284,7 +4284,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       let right: THREE.Group | null = pivot(1);
       let apply: ((e: number) => void) | undefined;
       let sound = () => sfx.knock();
-      const leafW = W2 + 0.012; // the leaves overlap a hair at the seam, so a click dead centre lands
+      const leafW = W2 + 0.012; // the leaves overlap a hair at the seam, so a click dead center lands
       if (def.id === 'mood') {
         // a beaded curtain across the round-topped doorway (Sam picked A): walk up and the strands part round
         // you, then clack back
@@ -4935,7 +4935,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const rotundaPool = new THREE.PointLight(0xffeec8, 34, 46, 1);
   rotundaPool.position.set(0, ROT_H + 4, CZ);
   scene.add(rotundaPool);
-  // light through the water: four sea-coloured lamps high in the dome
+  // light through the water: four sea-colored lamps high in the dome
   ['#7fd8ff', '#4fd1d9', '#fff1c9', '#a3f7bf'].forEach((c, i) => {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
     const l = new THREE.PointLight(c, 14, 30, 1);

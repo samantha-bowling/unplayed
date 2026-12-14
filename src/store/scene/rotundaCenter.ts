@@ -22,16 +22,16 @@ const roman = (n: number) => {
  *   that drift on slow currents while the whole dome cycles through shallows, open sea and lagoon.
  * - The floor has a round hole cut in it, and under the floor is open space: stars all the way down.
  * - Over the hole floats an orrery made of the library: one brass ring per year room (oldest at the core),
- *   one orb per game. Played games glow in their genre's colour (bigger = more hours), sealed ones are pale glass.
- * - Three jellyfish swim under the dome: your three most-played games, coloured by genre, sized by hours.
+ *   one orb per game. Played games glow in their genre's color (bigger = more hours), sealed ones are pale glass.
+ * - Three jellyfish swim under the dome: your three most-played games, colored by genre, sized by hours.
  *   Click one and it tells you which game it is.
  */
 
 // ---------------------------------------------------------------------------------------------------------
-// The dome: one pebble map, baked once, coloured live on the GPU
+// The dome: one pebble map, baked once, colored live on the GPU
 // ---------------------------------------------------------------------------------------------------------
 
-/** sRGB colours, 0..1: shallows, open sea, lagoon (five blues each). */
+/** sRGB colors, 0..1: shallows, open sea, lagoon (five blues each). */
 const MOODS = [
   [0xbff7f0, 0x7fe8e0, 0x4fd1d9, 0x2fb5c9, 0x7fd8ff],
   [0xa9d8ff, 0x6fb6f2, 0x4f8fe6, 0x3d6fd0, 0x7a8cf0],
@@ -106,7 +106,7 @@ export function buildOceanDome(radius: number, seed = 11): OceanDome {
   const k = TS / 768;
   let sd = seed;
   const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-  // pebble centres in loose rings, a little smaller and busier towards the foot of the dome
+  // pebble centers in loose rings, a little smaller and busier toward the foot of the dome
   const sites: Array<[number, number]> = [[C, C]];
   for (let rr = 12 * k; rr < R + 8 * k; ) {
     const rho = rr / R;
@@ -198,7 +198,7 @@ export function buildOceanDome(radius: number, seed = 11): OceanDome {
     uPal: { value: pal },
   };
   const geo = new THREE.SphereGeometry(radius, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2);
-  // map the dome onto the disc from the top: distance from the crown -> distance from the disc's centre
+  // map the dome onto the disc from the top: distance from the crown -> distance from the disc's center
   const P = geo.getAttribute('position') as THREE.BufferAttribute;
   const UV = geo.getAttribute('uv') as THREE.BufferAttribute;
   for (let i = 0; i < P.count; i++) {
@@ -236,12 +236,12 @@ export interface RotundaCenterOptions {
   items: StoreItem[];
   /** The year rooms' buckets, newest first (one ring each). */
   buckets: Array<{ label: string; items: StoreItem[] }>;
-  /** A game's genre colour (the aisle colour). */
+  /** A game's genre color (the aisle color). */
   colorOf(item: StoreItem): number;
   pitR: number;
   railR: number;
   gold: THREE.Material;
-  /** Where the dome's sphere is centred (height) and its radius: the jellyfish stay inside it. */
+  /** Where the dome's sphere is centered (height) and its radius: the jellyfish stay inside it. */
   domeY: number;
   domeR: number;
   /** How far out from the middle the jellyfish may swim. */
@@ -394,7 +394,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
   const sealedN = o.items.filter((i) => !i.played).length;
 
   // ---- the sky below: a dark bowl under the floor, stars in layers (the near ones shift as you walk), a
-  // band of dense stars, soft clouds of colour, and now and then a shooting star
+  // band of dense stars, soft clouds of color, and now and then a shooting star
   // everything that makes the endless sky under the floor (hidden while you're down in the planetarium)
   const sky = new THREE.Group();
   group.add(sky);
@@ -534,7 +534,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
       const a = (i / SEG) * Math.PI * 2;
       // text reads clockwise from above, facing out
       pos.push(Math.cos(a) * r1, 0.008, -Math.sin(a) * r1, Math.cos(a) * r0, 0.008, -Math.sin(a) * r0);
-      // letters stand up as you look in towards the middle (their tops point inwards)
+      // letters stand up as you look in toward the middle (their tops point inwards)
       uv.push(i / SEG, 0, i / SEG, 1);
       if (i < SEG) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     }
@@ -980,7 +980,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
   well.position.y = 0.016;
   hatch.add(well);
   const lidPivot = new THREE.Group();
-  lidPivot.position.set(0, 0.03, -HS / 2); // hinged on the far edge: it lifts towards the north wall
+  lidPivot.position.set(0, 0.03, -HS / 2); // hinged on the far edge: it lifts toward the north wall
   hatch.add(lidPivot);
   const lidTex = canvasTexture(128, 128, (g, w, h) => {
     px(g, '#b98a2e', 0, 0, w, h);

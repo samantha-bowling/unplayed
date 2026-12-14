@@ -9,11 +9,11 @@ import type { RoomKit } from './kit';
 export function buildLaundromat(kit: RoomKit) {
   const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, aisleColorByGenre, alongWall, beats, block, box, boxGeo, coverTint, def, dress, f, fc, flapBoard, gameBox, getCoverMat, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, purposeRows, real, ri, rnd, room, roomTicks, tmpO, toWorld } = kit;
   // LAUNDROMAT: washers down both walls, and THE SPIN CYCLE (Sam: big, obnoxious, Rube Goldberg).
-  // A washer three storeys tall at the back, and a dry-cleaner's garment conveyor that never ends:
+  // A washer three stories tall at the back, and a dry-cleaner's garment conveyor that never ends:
   // it climbs out of the drum, crosses the room overhead, dives into the bays and back up, loops
   // the back corners and feeds the drum again. Every game in the room hangs on it in a garment bag.
   const white = L(0xf2f2ee);
-  const grey = L(0x8a9094);
+  const gray = L(0x8a9094);
   const clothes = [0x5aa0d8, 0xd8604a, 0xe8c84a, 0x6ab87a, 0xb07ad8, 0xe89ab8];
   // the wall machines: a washer-dryer stack every third spot, washers between, all mid-cycle
   let wk = 0;
@@ -22,7 +22,7 @@ export function buildLaundromat(kit: RoomKit) {
       const g = group(x, 0, z, inward(sd));
       const stack = wk++ % 3 === 1;
       const h = stack ? 1.66 : 0.82;
-      const stand = [box(0.68, h, 0.62, white, 0, h / 2, 0, 0, g), box(0.66, 0.1, 0.04, grey, 0, h - 0.06, 0.32, 0, g)];
+      const stand = [box(0.68, h, 0.62, white, 0, h / 2, 0, 0, g), box(0.66, 0.1, 0.04, gray, 0, h - 0.06, 0.32, 0, g)];
       dress(stack ? 'washerdryer' : 'commercialwasher', g, [0.68, h, 0.62], [0, 0, 0], 0, stand);
       block(x, z, 0.36, 0.34, inward(sd));
     });
@@ -100,9 +100,9 @@ export function buildLaundromat(kit: RoomKit) {
   dress('commercialwasher', room, [MW, MH, MD], [0, 0, MZ], Math.PI, [megaStand], { uniform: true });
   const FZ = MZ - MD / 2;
   block(0, MZ, MW / 2 + 0.05, MD / 2 + 0.05);
-  // the porthole, from the model's own door ring (centre at 0.477 of its height, about 1.2 m across here);
-  // the door recess goes a metre back, so the tumble sits inside it, behind glass at the ring
-  // (Sam: the glass and the wash sat low in the ring; up 15 cm to centre them)
+  // the porthole, from the model's own door ring (center at 0.477 of its height, about 1.2 m across here);
+  // the door recess goes a meter back, so the tumble sits inside it, behind glass at the ring
+  // (Sam: the glass and the wash sat low in the ring; up 15 cm to center them)
   const portY = MH * 0.51;
   const portX = 0;
   const portR = 0.95;
@@ -228,7 +228,7 @@ export function buildLaundromat(kit: RoomKit) {
       box(0.14, 0.1, 0.13, tagM, 0.12, -0.3, 0, 0, g);
       heroToys.push({ obj: bag, hit: { kind: 'item', item } });
     } else if (k % 3 !== 2) {
-      // everyone else's dry cleaning in plain plastic (not games: no colour, no cover), so the rail is always busy
+      // everyone else's dry cleaning in plain plastic (not games: no color, no cover), so the rail is always busy
       box(0.42, 0.8, 0.1, fillerM, 0, -0.58, 0, 0, g);
     }
     hangers.push({ g, s: (k / hooks) * railLen });

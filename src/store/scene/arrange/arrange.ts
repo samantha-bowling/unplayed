@@ -820,7 +820,7 @@ export function startArrange(o: { canvas: HTMLCanvasElement; renderer: THREE.Web
       flySpeed = Math.max(0.5, Math.min(40, flySpeed * Math.exp(-px * 0.002)));
       return say(`Fly speed ${fmt(flySpeed, 1)} m/s`);
     }
-    // towards what's under the pointer
+    // toward what's under the pointer
     raycaster.setFromCamera(ndc(e), cam);
     const h = pick(e);
     const dist = h ? cp.distanceTo(h.point) : 6;

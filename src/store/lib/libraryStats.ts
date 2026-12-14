@@ -177,7 +177,7 @@ export interface WormSegment {
   games: number;
   sealed: number;
   hours: number;
-  /** radius, metres */
+  /** radius, meters */
   r: number;
 }
 

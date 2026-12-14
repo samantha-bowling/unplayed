@@ -54,7 +54,7 @@ function drawGuide(g: CanvasRenderingContext2D, c: number, r: number, item: Stor
   g.clip();
   if (art) g.drawImage(art, x, y, w, h);
   else {
-    // no art (yet): the genre colour and the title, like the box art on the shelves
+    // no art (yet): the genre color and the title, like the box art on the shelves
     g.fillStyle = hex(color);
     g.fillRect(x, y, w, h);
     g.fillStyle = 'rgba(0,0,0,.25)';

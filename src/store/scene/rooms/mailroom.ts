@@ -14,7 +14,7 @@ export function buildMailRoom(kit: RoomKit) {
   // MAIL ROOM: pigeonholes down both walls, and THE SORTING MACHINE (Sam: big, obnoxious, Rube
   // Goldberg). Every freebie is a piece of mail. It drops from the pneumatic tubes into a hopper,
   // switchbacks along a belt at waist height, climbs to the ceiling, crosses the whole room over your
-  // head, gets franked by a stamp press, and spirals down a chute three storeys tall into RETURN TO
+  // head, gets franked by a stamp press, and spirals down a chute three stories tall into RETURN TO
   // SENDER, where the tubes suck it back up to the start.
   const wood = L(0x8a6a4a);
   const CAB = 1.92;
@@ -104,10 +104,10 @@ export function buildMailRoom(kit: RoomKit) {
   });
   // a pair of drop boxes by the way in
   // the drop boxes start the machine: post a letter and the whole room runs, then a game turns up on the pedestal
-  // eight drop boxes, four either side of the door, each painted its own colour (Sam). Her model (one box of
+  // eight drop boxes, four either side of the door, each painted its own color (Sam). Her model (one box of
   // her pair) has its arch on the sides (Sam's photo of a real one: the arch is the side profile), and its +x
   // face is the front (the top of it is set back for the chute), so it's turned a quarter to face the room.
-  // Its texture is dark navy, so each one's texture is repainted in its colour, keeping the shading.
+  // Its texture is dark navy, so each one's texture is repainted in its color, keeping the shading.
   const dropBoxes = group(0, 0, 0, 0);
   {
     const DZ = SHOP_Z + 0.12 + 0.31;
@@ -146,10 +146,10 @@ export function buildMailRoom(kit: RoomKit) {
         m.map = tex;
         mesh.material = m;
       });
-    const colours = [0xff8ac6, 0xffd23f, 0x6fe0c4, 0xb48cff, 0xff7a5a, 0x5ab8f0, 0xa8e05a, 0xffa040];
+    const colors = [0xff8ac6, 0xffd23f, 0x6fe0c4, 0xb48cff, 0xff7a5a, 0x5ab8f0, 0xa8e05a, 0xffa040];
     [-3.9, -3.25, -2.6, -1.95, 1.95, 2.6, 3.25, 3.9].forEach((x, k) => {
-      const stand = box(0.5, 1.15, 0.58, L(colours[k]), x, 0.575, DZ, 0, dropBoxes);
-      dress('dropbox', dropBoxes, [0.58, 1.15, 0.5], [x, 0, DZ], -Math.PI / 2, [stand], { uniform: true, onModel: (w) => paint(w, colours[k]) });
+      const stand = box(0.5, 1.15, 0.58, L(colors[k]), x, 0.575, DZ, 0, dropBoxes);
+      dress('dropbox', dropBoxes, [0.58, 1.15, 0.5], [x, 0, DZ], -Math.PI / 2, [stand], { uniform: true, onModel: (w) => paint(w, colors[k]) });
       add(boxGeo(0.56, 1.25, 0.64), new THREE.MeshBasicMaterial({ visible: false }), x, 0.62, DZ, 0, dropBoxes);
     });
     [-1, 1].forEach((sd) => block(sd * 2.925, DZ, 1.25, 0.3));
@@ -201,7 +201,7 @@ export function buildMailRoom(kit: RoomKit) {
     doorHole.closePath();
     wallShape.holes.push(doorHole);
     const mural = postmarkWallTex(fw, WEDGE_H, WX, WY + 1.2, dw, dh);
-    // ShapeGeometry's UVs are its x, y in metres: map x -fw/2..fw/2 and y 0..H onto the canvas
+    // ShapeGeometry's UVs are its x, y in meters: map x -fw/2..fw/2 and y 0..H onto the canvas
     mural.repeat.set(1 / fw, 1 / WEDGE_H);
     mural.offset.set(0.5, 0);
     add(new THREE.ShapeGeometry(wallShape), L(0xffffff, { map: mural }), 0, 0, WZ + 0.002);
@@ -232,7 +232,7 @@ export function buildMailRoom(kit: RoomKit) {
     block(x, z, 0.78, 0.37, ry);
     tables.push(g);
   });
-  // parcels and mail sacks heaped in the back corners, in Pee-wee colours (no grey boxes)
+  // parcels and mail sacks heaped in the back corners, in Pee-wee colors (no gray boxes)
   ([
     [-8.9, 25.9, 0xff9ad0],
     [8.9, 25.9, 0x9ae8ff],
@@ -548,7 +548,7 @@ export function buildMailRoom(kit: RoomKit) {
     V(2.6, 4.15, 18.4), V(-0.5, 4.0, 17.1), V(-2.9, 4.05, 18.6), V(-2.6, 4.25, 21.0), V(-1.2, 4.35, 22.9), V(0.6, 4.4, 23.9),
   ];
   const beltPts = route;
-  // the chute: a helix three storeys tall, back of the room
+  // the chute: a helix three stories tall, back of the room
   const CX = 0.7;
   const CZ0 = 23.8;
   const CR = 1.3;
@@ -597,7 +597,7 @@ export function buildMailRoom(kit: RoomKit) {
       sU.push(r.clone().cross(tv0).normalize());
     }
   }
-  /** A closed profile (across, up; metres) swept from sample a to sample b. */
+  /** A closed profile (across, up; meters) swept from sample a to sample b. */
   const sweep = (a: number, b: number, prof: Array<[number, number]>) => {
     const n = prof.length;
     const pos: number[] = [];

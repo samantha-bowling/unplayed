@@ -11,7 +11,7 @@ import { loadFound, saveFound } from '../lib/foundStars';
  * The Backlog's coin-op viewer, looked into: your library as a night sky, and you have to find the
  * constellations yourself. Every game is a star, every genre a constellation drawn as a figure (GLADIUS the
  * Sword, ALEA the Die…) hanging somewhere in a sky bigger than the eyepiece, among ordinary stars. Zoom in and
- * hold one in the crosshair: its lines draw in, its stars take the genre's colour and it goes on your star
+ * hold one in the crosshair: its lines draw in, its stars take the genre's color and it goes on your star
  * chart. Click (or A) a star to pick that game up. The coin runs out after two minutes; there are always more.
  *
  * Mouse: drag to look, wheel / pinch / the knob to zoom, double-click to zoom in there. Keys: arrows look,
@@ -47,7 +47,7 @@ const starLine = (st: SkyStar) => {
   return `${st.item.title.toUpperCase()} · ${st.item.played ? (hrs > 0 ? `${hrs} H` : 'UNDER AN HOUR') : 'SEALED'}`;
 };
 
-// glow sprites, one per colour, drawn once
+// glow sprites, one per color, drawn once
 const sprites = new Map<string, HTMLCanvasElement>();
 function glow(color: string) {
   let c = sprites.get(color);
@@ -295,7 +295,7 @@ export function GalaxyView({
           }
         }
       }
-      // the games: near-white until their constellation's found, then its colour
+      // the games: near-white until their constellation's found, then its color
       for (const st of sky.stars) {
         const [x, y] = toScreen(st.x, st.y);
         if (!on(x, y, 40)) continue;

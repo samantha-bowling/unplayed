@@ -73,7 +73,7 @@ function wrapTitle(g: CanvasRenderingContext2D, title: string, maxW: number, max
   return lines.slice(0, maxLines);
 }
 
-/** Procedural box art: genre colour, a stripe, the title. Used until (or instead of) the Steam art. */
+/** Procedural box art: genre color, a stripe, the title. Used until (or instead of) the Steam art. */
 function drawPlaceholder(g: CanvasRenderingContext2D, w: number, h: number, item: StoreItem, color: number) {
   const base = new THREE.Color(color);
   g.fillStyle = hex(base.getHex());

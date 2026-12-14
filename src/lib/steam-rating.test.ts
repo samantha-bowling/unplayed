@@ -59,10 +59,10 @@ describe("players' picks (Staff Picks, Hidden Gems)", () => {
   it('Staff Picks go by the players, not the critics', () => {
     const inv = buildInventory([
       row('Critics Darling', { game: { metacritic_score: 96, steam_review_score: 7, steam_review_percent: 79, steam_review_count: 3000 } }),
-      row('Players Favourite', { game: { metacritic_score: null, steam_review_score: 9, steam_review_percent: 97, steam_review_count: 40000 } }),
-      row('Played Favourite', { playtime_minutes: 600, game: { steam_review_score: 9, steam_review_percent: 99, steam_review_count: 90000 } }),
+      row('Players Favorite', { game: { metacritic_score: null, steam_review_score: 9, steam_review_percent: 97, steam_review_count: 40000 } }),
+      row('Played Favorite', { playtime_minutes: 600, game: { steam_review_score: 9, steam_review_percent: 99, steam_review_count: 90000 } }),
     ]);
-    expect(hiddenGems(inv, 1).map((i) => i.title)).toEqual(['Players Favourite']);
+    expect(hiddenGems(inv, 1).map((i) => i.title)).toEqual(['Players Favorite']);
   });
 });
 

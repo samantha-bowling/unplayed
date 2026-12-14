@@ -7,7 +7,7 @@ the day"). Steam's appdetails has them (`pc_requirements.minimum`, HTML); nothin
 **After this:**
 
 - `games.min_requirements` (jsonb) holds each game's five lines, cleaned (`supabase/functions/shared/requirements.ts`):
-  `{ os, cpu, memory, video, storage }`, or `{ text }` for old store pages without labelled lines.
+  `{ os, cpu, memory, video, storage }`, or `{ text }` for old store pages without labeled lines.
   `null` = not looked up yet; `{}` = Steam lists none.
 - The enrichment job (`fetch-steam-app-details`) fills it for every game it enriches from now on.
 - The rest fill **lazily**: the first time anyone picks a game up, the new public function `steam-requirements`

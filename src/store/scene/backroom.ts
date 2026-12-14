@@ -589,7 +589,7 @@ export function createBackroom(deps: BackroomDeps) {
       const file = memberFile(dna, YOUR_NUMBER);
       stage?.reception.setPaperwork(file);
       handOver(file);
-      bobSays(pick(["Seven! Fill these out while you wait. It's mostly about you.", 'Seven! Paperwork. My favourite part.', "Seven! Here's your file. Pen's attached. Pen's not attached."]));
+      bobSays(pick(["Seven! Fill these out while you wait. It's mostly about you.", 'Seven! Paperwork. My favorite part.', "Seven! Here's your file. Pen's attached. Pen's not attached."]));
     }
   }
   /** The reception routine, a step at a time. */
@@ -1154,8 +1154,8 @@ export function createBackroom(deps: BackroomDeps) {
       };
       const side = new THREE.Vector3().crossVectors(pizzaPts.up, new THREE.Vector3(0, 1, 0)).normalize();
       return {
-        centre: ndc(pizzaPts.centre),
-        rim: ndc(pizzaPts.centre.clone().addScaledVector(side, pizzaPts.radius)),
+        center: ndc(pizzaPts.center),
+        rim: ndc(pizzaPts.center.clone().addScaledVector(side, pizzaPts.radius)),
         slices: pizzaPts.slices.map(ndc),
       };
     },
@@ -1205,7 +1205,7 @@ export function createBackroom(deps: BackroomDeps) {
         camera.up.set(0, 1, 0);
         if (pizzaPts && e > 0) {
           camera.position.lerp(pizzaPts.eye, e);
-          standLook.lerp(pizzaPts.centre, e);
+          standLook.lerp(pizzaPts.center, e);
           camera.up.lerp(pizzaPts.up, e).normalize();
         }
         if (inspectK > 0) {
@@ -1225,7 +1225,7 @@ export function createBackroom(deps: BackroomDeps) {
       }
       if (!stage) return;
       if (editing) {
-        // arrange mode flies the camera: the room it's working in (and its neighbours) are the ones drawn
+        // arrange mode flies the camera: the room it's working in (and its neighbors) are the ones drawn
         stage.focus(editAt.y, editAt.x);
         const fog = stage.scene.fog as THREE.Fog | null;
         if (fog && editFog) {

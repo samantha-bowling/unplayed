@@ -20,7 +20,7 @@
 | Removed games | Games no longer in your Steam library are marked removed on the next import and left out, not deleted. They come back if they reappear. |
 
 **What also changes:**
-- **Dust is always current:** it's rescored when a game's details arrive, and again every night for anything whose score changed (games ageing, coming-soon games releasing).
+- **Dust is always current:** it's rescored when a game's details arrive, and again every night for anything whose score changed (games aging, coming-soon games releasing).
 - **One refresh updates everything:** recalculating metrics also refreshes spending, top genres and shelf life, so they never drift apart. Hiding a game or marking it played recalculates them straight away.
 - **The nightly leaderboard job recalculates first:** it updates everyone's numbers, then takes the snapshot.
 - **"You saved $X from sales" goes away.** Steam never tells us what someone actually paid, so that number was a guess based on today's prices.

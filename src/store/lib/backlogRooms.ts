@@ -28,7 +28,7 @@ export interface WhyRoom {
 
 /**
  * In the order the rooms sit round the Rotunda (the Backlog's wedge order: west near the Lobby, round by
- * the exit, east back to the Lobby). Neighbours in this list share a side door; the ends fold.
+ * the exit, east back to the Lobby). Neighbors in this list share a side door; the ends fold.
  */
 export const WHY_ROOMS: WhyRoom[] = [
   { id: 'tried', name: 'Tried it once', phrase: 'tried it once' },

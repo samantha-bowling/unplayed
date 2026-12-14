@@ -999,7 +999,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     setHeld({ item, via });
   }, []);
 
-  // a visit: SAM names one of their sealed games for you to tell them about (players' favourites first, no repeats)
+  // a visit: SAM names one of their sealed games for you to tell them about (players' favorites first, no repeats)
   const pickedForThem = useRef(new Set<number>());
   const pickForThem = useCallback(() => {
     if (!visit) return;
@@ -1456,7 +1456,7 @@ const hitLabel = (h: InteriorHit, guestName?: string): string | null =>
   h?.kind === 'item' ? h.item.title : h?.kind === 'wish' ? h.wish.title : h?.kind === 'wishlist' ? 'The list' : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? (guestName ? `${possessive(guestName)} card` : 'Your membership card') : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'tv' ? 'Watch trailers' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : h?.kind === 'lib-book' ? h.label : h?.kind === 'lib-sam' ? 'SAM' : h?.kind === 'lib-directory' ? 'Directory' : null;
 
 /** The middle of the screen (the reticle), in the pointer's -1..1 coordinates. */
-const CENTRE = new THREE.Vector2(0, 0);
+const CENTER = new THREE.Vector2(0, 0);
 /** How far round the pointer a click looks for something small, and at how many points. */
 const NEAR_PX = 14;
 const NEAR_RING = 8;
@@ -1795,7 +1795,7 @@ function GameCanvas({
         if (e.repeat) return;
         setKeyAim(true);
         const api = apiRef.current;
-        if (api) latest.current.onHit(hitNear(api, CENTRE));
+        if (api) latest.current.onHit(hitNear(api, CENTER));
         return;
       }
       if (JOG.includes(e.code)) return apiRef.current?.key(e.code, true);
@@ -1867,7 +1867,7 @@ function GameCanvas({
     if (!keyAim || place !== 'inside') return;
     const id = window.setInterval(() => {
       const api = apiRef.current;
-      if (api) setHover(hitLabel(hitNear(api, CENTRE), visitName));
+      if (api) setHover(hitLabel(hitNear(api, CENTER), visitName));
     }, 120);
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1937,9 +1937,9 @@ function GameCanvas({
   const backArea = useRef<'floor' | BackArea>('floor');
   useEffect(() => {
     const reader = createPadReader();
-    const centre = new THREE.Vector2(0, 0);
+    const center = new THREE.Vector2(0, 0);
     const key = (k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, bubbles: true }));
-    const curve = (v: number) => Math.sign(v) * v * v; // fine aim near the centre, quick at full tilt
+    const curve = (v: number) => Math.sign(v) * v * v; // fine aim near the center, quick at full tilt
     let raf = 0;
     let last = performance.now();
     let hoverAt = 0;
@@ -2023,7 +2023,7 @@ function GameCanvas({
       }
       if (f.look.x || f.look.y) api.look(curve(f.look.x) * 600 * dt, curve(f.look.y) * 480 * dt);
       if (f.rt || f.lt) api.zoom((f.rt - f.lt) * 1.6 * dt);
-      if (f.pressed(PAD.A)) latest.current.onHit(hitNear(api, centre));
+      if (f.pressed(PAD.A)) latest.current.onHit(hitNear(api, center));
       if (f.pressed(PAD.B)) key('Escape');
       if (!c.closed) {
         if (f.pressed(PAD.X)) onPanel('ask');
@@ -2043,7 +2043,7 @@ function GameCanvas({
       // the label for whatever the reticle is on
       if (c.padOn && now - hoverAt > 100) {
         hoverAt = now;
-        setHover(hitLabel(hitNear(api, centre), padCtx.current.visitName));
+        setHover(hitLabel(hitNear(api, center), padCtx.current.visitName));
       }
     };
     const wake = () => {

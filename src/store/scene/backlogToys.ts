@@ -32,7 +32,7 @@ export interface Toy {
   hit: ToyHit;
   /** Runs when it's clicked (before the hit is handled). */
   act?: () => FortuneStep | void;
-  /** How far away it can be clicked, in metres (most toys are within arm's reach; a jellyfish in the dome isn't). */
+  /** How far away it can be clicked, in meters (most toys are within arm's reach; a jellyfish in the dome isn't). */
   reach?: number;
   /** False while it can't be used (it's in a room you're not in): it's skipped for hover and click. */
   active?: () => boolean;
@@ -55,7 +55,7 @@ export interface ToyOptions {
   roomDepth: number;
   /** 0..1 how faded room i is */
   fade: (ri: number) => number;
-  /** Desaturate a colour toward dust by f. */
+  /** Desaturate a color toward dust by f. */
   dusty: (hex: number, f: number) => number;
   rnd: () => number;
   obstacles: Rect[];
@@ -96,7 +96,7 @@ export function addBacklogToys(o: ToyOptions) {
   };
   const zOff = o.zOffset ?? 0;
   const block = (ri: number, r: Rect) => o.obstacles.push([r[0], r[1], r[2] + zOff - ri * o.roomDepth, r[3] + zOff - ri * o.roomDepth]);
-  /** Sam's model in place of the stand-in when it lands: scaled evenly to height h (its own proportions), centred, base on the floor, front +z turned by `turn`. */
+  /** Sam's model in place of the stand-in when it lands: scaled evenly to height h (its own proportions), centered, base on the floor, front +z turned by `turn`. */
   const model = (name: string, holder: THREE.Object3D, standIn: THREE.Object3D, h: number, turn = 0, onLand?: () => void) => {
     void loadProp(`${import.meta.env.BASE_URL}models/props/${name}.glb`, { place: { at: [0, 0], height: h, rotateY: turn } }).then((m) => {
       if (!m || !alive) return;
@@ -115,7 +115,7 @@ export function addBacklogToys(o: ToyOptions) {
   const fortuneRoom = Math.floor(rnd() * N);
   const fortuneZ = [-5.2, -3.9, -9.6][Math.floor(rnd() * 3)];
 
-  // ---- the inchworm: one segment per genre in the aisle colours, its head your most-played genre.
+  // ---- the inchworm: one segment per genre in the aisle colors, its head your most-played genre.
   // Each segment is as dusty as that genre is still sealed (and dustier the deeper it goes). It
   // inches along the floor down the line of doorways like the real thing: tail planted while the
   // body throws itself into a loop, then the head reaches out and feels for the next step. At the
@@ -164,7 +164,7 @@ export function addBacklogToys(o: ToyOptions) {
         parts.push({ m: ball, r: sg.r, mat, color: sg.color, sealed: share(sg) });
         toys.push({ obj: ball, hit: { kind: 'note', label: `Inchworm: ${sg.genre}`, lines: [lineFor(sg)] } });
       });
-      // where each segment sits along the body, from the head: neighbours overlap a little
+      // where each segment sits along the body, from the head: neighbors overlap a little
       const along: number[] = [0];
       for (let i = 1; i < parts.length; i++) along.push(along[i - 1] + (parts[i - 1].r + parts[i].r) * 0.75);
       const L = along[along.length - 1] || 0.01;
@@ -271,7 +271,7 @@ export function addBacklogToys(o: ToyOptions) {
         const s = (1 - Math.cos(c * Math.PI * 2)) / 2;
         const tail = c < 0.5 ? anchor + dir * L * STEP * s : anchor + dir * L * STEP;
         const headP = c < 0.5 ? anchor + dir * L : tail + dir * L * (1 - STEP * s);
-        // the centre line, head to tail, measured along its length
+        // the center line, head to tail, measured along its length
         const h = archHeight(Math.abs(headP - tail));
         curve.length = 0;
         let acc = 0;
@@ -427,7 +427,7 @@ export function addBacklogToys(o: ToyOptions) {
     // her front panel is the cabinet model's own (Sam: no plate; the trait dials moved to Bob's member file)
     // the card it prints, in the slot: portrait, like the fortune card it opens into (a little copy of its front).
     // It comes out of the cabinet's left slot (the coin slot is the one on the right), measured from
-    // fortuneteller.glb at this height: slot 0.23 m left of centre, its lower lip 0.59 m up, the base's front at z 0.5
+    // fortuneteller.glb at this height: slot 0.23 m left of center, its lower lip 0.59 m up, the base's front at z 0.5
     const CARD_SLOT = { x: -0.23, top: 0.59, z: 0.512 };
     const card = mesh(
       new THREE.PlaneGeometry(0.1, 0.16),
@@ -596,8 +596,8 @@ export function addBacklogToys(o: ToyOptions) {
     const PASSAGE = 0.9;
     const backZ = o.planetariumAt ? o.planetariumAt.backZ : zOff - N * o.roomDepth; // the last room's far wall
     const doorX = o.planetariumAt ? o.planetariumAt.doorX : o.lane.x;
-    const edgeAt = Math.sqrt(PR * PR - doorX * doorX); // how far the circle's edge is from its centre, in line with the doorway
-    const centre = new THREE.Vector3(0, 0, backZ - PASSAGE - edgeAt);
+    const edgeAt = Math.sqrt(PR * PR - doorX * doorX); // how far the circle's edge is from its center, in line with the doorway
+    const center = new THREE.Vector3(0, 0, backZ - PASSAGE - edgeAt);
     extraDepth = PASSAGE + edgeAt + PR + 0.1;
     rooms[0].parent!.add(dome);
     const dark = (c: number) => new THREE.MeshBasicMaterial({ color: c, fog: false });
@@ -617,15 +617,15 @@ export function addBacklogToys(o: ToyOptions) {
       o.obstacles.push([-5, doorX - 0.6, backZ - 0.06, backZ + 0.06], [doorX + 0.6, 5, backZ - 0.06, backZ + 0.06]);
 
       // the round room: a carpeted floor, a low wall with the store's pink stripe, then the dome
-      const floor = mesh(new THREE.CircleGeometry(PR, 40), dark(0x1d1a36), dome, centre.x, 0.003, centre.z);
+      const floor = mesh(new THREE.CircleGeometry(PR, 40), dark(0x1d1a36), dome, center.x, 0.003, center.z);
       floor.rotation.x = -Math.PI / 2;
       const gapAt = Math.atan2(doorX, edgeAt);
       const gapHalf = Math.asin(0.68 / PR);
       const wall = new THREE.Mesh(new THREE.CylinderGeometry(PR, PR, WALL_H, 48, 1, true, gapAt + gapHalf, Math.PI * 2 - gapHalf * 2), new THREE.MeshBasicMaterial({ color: 0x232042, side: THREE.BackSide, fog: false }));
-      wall.position.set(centre.x, WALL_H / 2, centre.z);
+      wall.position.set(center.x, WALL_H / 2, center.z);
       dome.add(wall);
       const stripe = new THREE.Mesh(new THREE.CylinderGeometry(PR - 0.01, PR - 0.01, 0.06, 48, 1, true, gapAt + gapHalf, Math.PI * 2 - gapHalf * 2), new THREE.MeshBasicMaterial({ color: 0x7a2a8a, side: THREE.BackSide, fog: false }));
-      stripe.position.set(centre.x, 0.95, centre.z);
+      stripe.position.set(center.x, 0.95, center.z);
       dome.add(stripe);
       // above the passage's mouth, the wall carries on (a lintel)
       const lintel = mesh(new THREE.PlaneGeometry(1.36, WALL_H - 2.1), dark(0x232042), dome, doorX, 2.15, backZ - PASSAGE);
@@ -634,8 +634,8 @@ export function addBacklogToys(o: ToyOptions) {
       for (let i = 0; i < 40; i++) {
         const t = (i / 40) * Math.PI * 2;
         if (Math.abs(Math.atan2(Math.sin(t - gapAt), Math.cos(t - gapAt))) < gapHalf + 0.05) continue;
-        const x = centre.x + Math.sin(t) * (PR + 0.25);
-        const z = centre.z + Math.cos(t) * (PR + 0.25);
+        const x = center.x + Math.sin(t) * (PR + 0.25);
+        const z = center.z + Math.cos(t) * (PR + 0.25);
         o.obstacles.push([x - 0.45, x + 0.45, z - 0.45, z + 0.45]);
       }
 
@@ -692,13 +692,13 @@ export function addBacklogToys(o: ToyOptions) {
       skyTex.repeat.x = -1;
       const sphere = new THREE.Mesh(new THREE.SphereGeometry(PR, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false }));
       sphere.scale.y = 0.55;
-      sphere.position.set(centre.x, WALL_H, centre.z);
+      sphere.position.set(center.x, WALL_H, center.z);
       dome.add(sphere);
       toys.push({ obj: sphere, hit: { kind: 'note', label: 'The dome', lines: [faint("That's your library up there."), faint(`${sky.stars.length} stars. The bright ones you've played.`)] } });
 
       // the viewer, in the middle, aimed at the far side of the sky
       const holder = new THREE.Group();
-      holder.position.set(centre.x + 0.6, 0, centre.z + 0.4);
+      holder.position.set(center.x + 0.6, 0, center.z + 0.4);
       holder.rotation.y = Math.PI;
       dome.add(holder);
       o.obstacles.push([holder.position.x - 0.32, holder.position.x + 0.32, holder.position.z - 0.32, holder.position.z + 0.32]);
@@ -722,8 +722,8 @@ export function addBacklogToys(o: ToyOptions) {
 
       // EXIT, on the far side: a fire door in the curve. Click it or walk into it.
       const exitAt = gapAt + Math.PI;
-      const ex = centre.x + Math.sin(exitAt) * (PR - 0.04);
-      const ez = centre.z + Math.cos(exitAt) * (PR - 0.04);
+      const ex = center.x + Math.sin(exitAt) * (PR - 0.04);
+      const ez = center.z + Math.cos(exitAt) * (PR - 0.04);
       const door = new THREE.Group();
       door.position.set(ex, 0, ez);
       door.rotation.y = exitAt + Math.PI; // facing the middle

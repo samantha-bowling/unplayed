@@ -1,5 +1,5 @@
 /**
- * The Great Unplayed Library's rules that don't need a scene: section order and colours, what a
+ * The Great Unplayed Library's rules that don't need a scene: section order and colors, what a
  * shelf mark reads like, how member counts are worded, and which of SAM's candidates to offer.
  * (The database already rounds the counts and hides them under five owners: see
  * docs/runbooks/great-library-2026-12.md.)
@@ -8,7 +8,7 @@
 /** The genre sections, front of the library to the back (as the database orders them). */
 export const LIBRARY_SECTIONS = ['Action', 'Adventure', 'Casual', 'Indie', 'Massively Multiplayer', 'Racing', 'RPG', 'Simulation', 'Sports', 'Strategy', 'Miscellany'] as const;
 
-/** Muted cloth-binding colours, one per section (the spines are only ever this, never cover art). */
+/** Muted cloth-binding colors, one per section (the spines are only ever this, never cover art). */
 const SECTION_COLORS: Record<string, string> = {
   Action: '#8a2a36',
   Adventure: '#2f4a86',

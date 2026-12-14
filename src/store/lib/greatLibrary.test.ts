@@ -27,7 +27,7 @@ describe('great library', () => {
     expect(pickUnowned(list, () => true, 3, false)).toEqual([]);
   });
 
-  it('has a colour for every section and a stable hash per shelf place', () => {
+  it('has a color for every section and a stable hash per shelf place', () => {
     expect(sectionColor('RPG')).toMatch(/^#/);
     expect(sectionColor('Something new')).toBe(sectionColor('Miscellany'));
     expect(shelfHash(1234)).toBe(shelfHash(1234));
@@ -39,7 +39,7 @@ describe('great library', () => {
     }
   });
 
-  it('makes a sample catalogue that lines up with its own shelf plan', async () => {
+  it('makes a sample catalog that lines up with its own shelf plan', async () => {
     const lib = sampleLibrary(3000);
     const plan = await lib.plan();
     expect(plan.sample).toBe(true);

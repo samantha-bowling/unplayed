@@ -13,7 +13,7 @@ import {
   asphaltTexture,
   bulkheadTileTexture,
   concreteTexture,
-  neighbourGlassTexture,
+  neighborGlassTexture,
   securityGateTexture,
   storefrontGlassTexture,
   stuccoTexture,
@@ -85,7 +85,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   };
 
   let alive = true;
-  // a sky dome: horizon (the fog colour) up to the zenith, so the sky isn't one flat colour
+  // a sky dome: horizon (the fog color) up to the zenith, so the sky isn't one flat color
   const skyGeo = new THREE.SphereGeometry(70, 16, 12);
   const skyCols = new Float32Array(skyGeo.attributes.position.count * 3);
   skyGeo.setAttribute('color', new THREE.BufferAttribute(skyCols, 3));
@@ -144,12 +144,12 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     w.rotation.y = Math.abs(x - 4.5) < 0.1 ? 0.12 : Math.abs(x + 10.5) < 0.1 ? -0.08 : 0;
   }
 
-  // strip mall: the neighbours (open by day, gated after dark) and the store
+  // strip mall: the neighbors (open by day, gated after dark) and the store
   const stucco = lam(0xffffff, { map: stuccoTexture('#6f6c80', 18, 2.3) });
   const trim = lam(0x3b3848);
   box(36, 4.6, 6, stucco, 0, 2.3, -3);
   box(36, 0.5, 6.2, trim, 0, 4.85, -3);
-  const neighbours = ([
+  const neighbors = ([
     [-10.5, 'laundry', 'COIN LAUNDRY', '#2a6f9a', '#f6f3ea', ['dawn', 'day']],
     [10.5, 'pawn', 'PAWN & GOLD', '#ffd866', '#5a1420', ['day']],
   ] as const).map(([x, kind, name, bg, fg, hours]) => {
@@ -171,7 +171,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
         gateMesh.visible = closed.visible = signOff.visible = !isOpen;
         glass.visible = open.visible = signOn.visible = isOpen;
         if (isOpen) {
-          if (!tex.has(phase)) tex.set(phase, neighbourGlassTexture(phase, kind));
+          if (!tex.has(phase)) tex.set(phase, neighborGlassTexture(phase, kind));
           glassM.map = tex.get(phase)!;
           glassM.needsUpdate = true;
         }
@@ -260,7 +260,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   // the dust inspection grade, posted where the health department would put it (once the library's in)
   const gradeM = new THREE.MeshBasicMaterial();
   const gradeCard = add(new THREE.PlaneGeometry(0.3, 0.4), gradeM, -1.3, 1.27, 0.06);
-  gradeCard.rotation.z = 0.06; // taped up crooked, not quite centred on the pillar
+  gradeCard.rotation.z = 0.06; // taped up crooked, not quite centered on the pillar
   const setDustGrade = (g: DustGrade | undefined) => {
     gradeCard.visible = !!g;
     if (!g) return;
@@ -292,7 +292,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   box(8.8, 0.08, 0.55, lam(0xa3f7bf), 0, 2.9, 0.12);
   box(7.4, 0.07, 0.06, lam(0x4a4658), 0, 3.32, 0.38); // raceway the letters mount on, tucked under them
   const word = 'UNPLAYED';
-  const on = new THREE.Color(1, 1, 1); // brightness only: the tubes carry their own colour
+  const on = new THREE.Color(1, 1, 1); // brightness only: the tubes carry their own color
   const tubeStyle = { color: 'rgba(255,107,255,0.95)', core: '#ffe4ff', width: 9 };
   const letters = [...word].map((ch, i) => {
     const lit = neonWordTexture(ch, tubeStyle, { w: 128, h: 160 });
@@ -360,7 +360,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   car.rotation.y = -0.12;
   scene.add(car);
   const body = lam(0x2ed3b7);
-  const tyre = lam(0x10141c);
+  const tire = lam(0x10141c);
   const glass = lam(0x1b2a3a);
   ([[2.0, 0.6, 3.8, 0, 0.55, 0, body], [1.8, 0.55, 2.0, 0, 1.1, 0.3, body], [1.82, 0.42, 1.6, 0, 1.12, 0.35, glass]] as const).forEach(([w, h, d, x, y, z, m]) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -368,7 +368,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     car.add(mesh);
   });
   [[-0.9, -1.2], [0.9, -1.2], [-0.9, 1.2], [0.9, 1.2]].forEach(([x, z]) => {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.25, 8), tyre);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.25, 8), tire);
     m.rotation.z = Math.PI / 2;
     m.position.set(x, 0.33, z);
     car.add(m);
@@ -400,7 +400,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     doorMat.map = glassFor(k, 'door');
     [winL, winR, doorMat].forEach((m) => (m.needsUpdate = true));
     lotMat.color.setHex(LOT_TINT[k]);
-    neighbours.forEach((n) => n.set(k));
+    neighbors.forEach((n) => n.set(k));
     on.setScalar(c.sign >= 0.8 ? 1 : c.sign >= 0.5 ? 0.85 : 0.6); // washed out by daylight
     signBoost = c.sign;
     spill.forEach((l) => (l.intensity = c.spill));
@@ -469,7 +469,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
       alive = false;
       window.clearInterval(clock);
       glassTex.forEach((t) => t.dispose());
-      neighbours.forEach((n) => n.dispose());
+      neighbors.forEach((n) => n.dispose());
       disposeScene(scene);
     },
   };

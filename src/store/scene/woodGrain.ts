@@ -2,7 +2,7 @@
  * Wood grain for the library's drawn woodwork, at almost no cost: one small shared texture, sampled in
  * world space along each face's longer side (so a 30 m cornice and a 0.1 m stile both get grain the same
  * size, running the way a joiner would cut it), plus a little darkening near the floor where real rooms
- * collect shadow. A Lambert material keeps everything else it had (colour, lights, fog).
+ * collect shadow. A Lambert material keeps everything else it had (color, lights, fog).
  *
  * The direction comes from the object's own scale: the drawn boxes are a unit cube scaled to size, so the
  * longer of a face's two axes is the board's length. Rotations and instancing are taken into account.
@@ -14,7 +14,7 @@ let shared: THREE.CanvasTexture | null = null;
 /**
  * The grain: streaks along u (the board's length) that wander, split and fade the way real growth rings do,
  * with no repeating rhythm inside the tile: every streak has its own drift (a sum of periodic noises with
- * random phases and rates), and darker figure comes and goes along its length. Grey around 0.55.
+ * random phases and rates), and darker figure comes and goes along its length. Gray around 0.55.
  */
 function grainTexture(): THREE.CanvasTexture {
   if (shared) return shared;
@@ -40,7 +40,7 @@ function grainTexture(): THREE.CanvasTexture {
     for (let y = y0; y < Math.min(H, y0 + w); y++) profile[y] = tone + (y === y0 ? -0.16 * rnd() : 0);
     y0 += w;
   }
-  // each row drifts on its own path; neighbouring rows share most of it, so streaks stay coherent
+  // each row drifts on its own path; neighboring rows share most of it, so streaks stay coherent
   const drifts = Array.from({ length: 8 }, () => wobble(4, 7, 3.5));
   const figure = Array.from({ length: 8 }, () => wobble(3, 9, 0.09));
   const img = g.createImageData(W, H);
@@ -73,7 +73,7 @@ function grainTexture(): THREE.CanvasTexture {
 export interface GrainOpts {
   /** How strongly the grain shows (0 none … 1 strong). */
   k?: number;
-  /** Metres of board per repeat of the texture, along and across. */
+  /** Meters of board per repeat of the texture, along and across. */
   along?: number;
   across?: number;
   /** How much darker the wood gets right at the floor (0 none). */

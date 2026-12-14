@@ -6,12 +6,12 @@ import { isDemoItem } from '../data/demo';
  * Real cover art on every shelf box, cheaply.
  *
  * - One atlas texture (2048x1024, 64x21 tiles of 32x48) shared by the whole InstancedMesh: still one
- *   draw call. A per-instance `aTile` attribute says which tile a box shows (-1 = genre colour).
+ *   draw call. A per-instance `aTile` attribute says which tile a box shows (-1 = genre color).
  * - Covers stream in by distance from the player (5 m radius, nearest first, 6 at a time). At the
  *   store's pixel resolution a box further away is a few pixels tall, so art there would be noise.
  * - Each cover is shrunk to 32x48 once and kept in IndexedDB, so the next visit costs no network.
  * - When the atlas is full, the farthest tile is recycled.
- * - Spine-out boxes show a thin vertical strip of their cover on the spine. Dusty covers fade to grey.
+ * - Spine-out boxes show a thin vertical strip of their cover on the spine. Dusty covers fade to gray.
  */
 
 const TILE_W = 32;
@@ -266,7 +266,7 @@ export class ShelfArt {
 
 /**
  * Teach the shelf material to read the atlas: the front face shows the tile, the spine faces show
- * a thin strip of it, everything else keeps the instance (genre/dust) colour.
+ * a thin strip of it, everything else keeps the instance (genre/dust) color.
  */
 function patchMaterial(mat: THREE.MeshLambertMaterial, atlas: THREE.Texture) {
   mat.onBeforeCompile = (shader) => {
@@ -309,7 +309,7 @@ if (vTile > -0.5 && vFace > 0.5) {
   float row = floor(vTile / ${COLS}.0);
   vec2 auv = vec2((col + inTile.x) / ${COLS}.0, 1.0 - (row + 1.0 - inTile.y) / ${ROWS}.0);
   vec3 art = texture2D(uAtlas, auv).rgb;
-  // dusty covers fade toward shelf grey
+  // dusty covers fade toward shelf gray
   diffuseColor.rgb = mix(art, vec3(0.25, 0.24, 0.29), vDust * 0.5);
 }`,
       );

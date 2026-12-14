@@ -8,7 +8,7 @@ export type Speaker = 'sam' | 'bob' | 'madame';
 export interface SpeakerLook {
   name: string;
   portrait: string;
-  /** Name tag colour. */
+  /** Name tag color. */
   tag: string;
   /** Behind the portrait while it loads. */
   bg: string;

@@ -182,7 +182,7 @@ export function Terminal({
             <div ref={viewport} className="relative mt-2 h-[112px] overflow-hidden border border-unplayed-mint/40 bg-black/40" aria-hidden="true">
               <div ref={strip} className="absolute left-0 top-[6px] flex will-change-transform" style={{ gap: CARD_GAP }}>
                 {deck.map((item, i) => {
-                  // Every card spins past as the same sealed case: no art, no colour, nothing to guess from.
+                  // Every card spins past as the same sealed case: no art, no color, nothing to guess from.
                   // Only the one under the needle turns over when it lands.
                   const lit = phase === 'landed' && i === LAND;
                   return (

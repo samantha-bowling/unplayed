@@ -13,7 +13,7 @@ export interface WalkInput {
 
 /**
  * This frame's step along the floor. Keys walk exactly as they always have; with no key held, the
- * stick walks in proportion to how far it's pushed (never past full speed). `sp` is metres for
+ * stick walks in proportion to how far it's pushed (never past full speed). `sp` is meters for
  * this frame at full speed.
  */
 export function walkStep(input: WalkInput, fwd: THREE.Vector3, right: THREE.Vector3, sp: number, out = new THREE.Vector3()): THREE.Vector3 {

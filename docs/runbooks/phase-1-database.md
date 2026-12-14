@@ -2,7 +2,7 @@
 
 > **Completed 2026-12-02.** 768 MB → 125 MB. 184 queue entries and 190,868 unowned games deleted; 24,122 owned games kept; 22,605 descriptions shortened. What differed from the steps below:
 > - The SQL Editor shows "No rows returned" for deletes and updates, not a row count. Wrap them as `with d as (delete ... returning 1) select count(*) from d;` to see the count.
-> - Step 5b timed out in the editor (cancelled, nothing deleted). Foreign-key checks were scanning tables without an index on `game_id`. Fix: indexes were added on every column that references `games(id)` (`user_games`, `game_dust_breakdowns`, `game_estimates`, `game_picks`, `user_shelf_life`), then the delete ran as a temporary `pg_cron` job (`purge-orphan-games`) removing 20,000 rows a minute, unscheduled when it finished.
+> - Step 5b timed out in the editor (canceled, nothing deleted). Foreign-key checks were scanning tables without an index on `game_id`. Fix: indexes were added on every column that references `games(id)` (`user_games`, `game_dust_breakdowns`, `game_estimates`, `game_picks`, `user_shelf_life`), then the delete ran as a temporary `pg_cron` job (`purge-orphan-games`) removing 20,000 rows a minute, unscheduled when it finished.
 > - `VACUUM FULL` can't run inside a transaction, so each line had to be run on its own, without the `set session characteristics` line.
 > - `users.steam_id` is unique (`users_steam_id_key`).
 

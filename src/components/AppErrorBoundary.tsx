@@ -2,7 +2,7 @@ import React from 'react';
 import { useLocation } from 'react-router-dom';
 
 /**
- * Last line of defence: if any page or widget throws while rendering, show a
+ * Last line of defense: if any page or widget throws while rendering, show a
  * friendly message with Reload / Home instead of a blank page.
  *
  * - Resets when the route changes, so navigating away recovers.

@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { canvasTexture, px } from '../engine/textures';
 
 // The party room's paper goods (Sam, 2026-12-09: a kids' birthday party; 2026-12-11: a kids' party meets a LAN
-// party, in the four player colours). Drawn small so they stay pixelly; the player colours everywhere so walls, floor
+// party, in the four player colors). Drawn small so they stay pixelly; the player colors everywhere so walls, floor
 // and ceiling read as one room.
 
-/** The four player colours (P1 red, P2 blue, P3 green, P4 yellow): the party room's whole palette, plus cream. */
+/** The four player colors (P1 red, P2 blue, P3 green, P4 yellow): the party room's whole palette, plus cream. */
 export const PARTY = ['#e8453c', '#3b7de0', '#3fb955', '#ffc53d'];
 export const PARTY_HEX = PARTY.map((c) => parseInt(c.slice(1), 16));
 export const PARTY_CREAM = '#fff4dc';
@@ -19,10 +19,10 @@ const wrap = (t: THREE.CanvasTexture) => {
   return t;
 };
 
-/** One tile of the side walls' paint, in metres. */
+/** One tile of the side walls' paint, in meters. */
 export const PARTY_STRIPE_TILE: [number, number] = [0.8, 0.8];
 
-/** The side walls: the room's paint with a scatter of confetti in the player colours, sparse so it stays calm. */
+/** The side walls: the room's paint with a scatter of confetti in the player colors, sparse so it stays calm. */
 export function partyStripesTex(): THREE.CanvasTexture {
   return wrap(
     canvasTexture(32, 32, (g) => {
@@ -58,7 +58,7 @@ export function sunburstTex(): THREE.CanvasTexture {
   });
 }
 
-/** Heights in metres of the cake's layers, bottom up: sponge, jam, sponge, jam, sponge, jam, then frosting. */
+/** Heights in meters of the cake's layers, bottom up: sponge, jam, sponge, jam, sponge, jam, then frosting. */
 const LAYERS: Array<[number, string]> = [
   [0.95, '#ffe0a3'],
   [0.12, '#e8453c'],
@@ -69,7 +69,7 @@ const LAYERS: Array<[number, string]> = [
 ];
 
 /**
- * The side of a layer cake, `w` x `h` metres (the party room's shop front, Sam: you walk in through a slice).
+ * The side of a layer cake, `w` x `h` meters (the party room's shop front, Sam: you walk in through a slice).
  * Sponge and jam up to the frosting, which drips down over the top layer, sprinkled.
  */
 export function cakeSideTex(w: number, h: number): THREE.CanvasTexture {
@@ -101,7 +101,7 @@ export function cakeSideTex(w: number, h: number): THREE.CanvasTexture {
   });
 }
 
-/** Inside the cake: sponge with sprinkles, for the entry wall seen from the room (tiles every metre). */
+/** Inside the cake: sponge with sprinkles, for the entry wall seen from the room (tiles every meter). */
 export function spongeTex(): THREE.CanvasTexture {
   return wrap(
     canvasTexture(32, 32, (g) => {
@@ -130,13 +130,13 @@ export function frostingDripsTex(): THREE.CanvasTexture {
   );
 }
 
-/** Wrapping paper: k picks the pattern and colours (stripes, dots, zigzag, confetti). */
+/** Wrapping paper: k picks the pattern and colors (stripes, dots, zigzag, confetti). */
 export function wrappingTex(k: number): THREE.CanvasTexture {
-  // every other paper is cream with the colour on it, so the walls of presents stay calm (Sam, 2026-12-11)
+  // every other paper is cream with the color on it, so the walls of presents stay calm (Sam, 2026-12-11)
   const col = PARTY[k % PARTY.length];
   const a = k % 2 ? PARTY_CREAM : col;
   const b = PARTY[(k + 2) % PARTY.length];
-  // the pattern turns over a step each time round the colours, so no two of the eight papers match
+  // the pattern turns over a step each time round the colors, so no two of the eight papers match
   const kind = (k + Math.floor(k / PARTY.length)) % 4;
   return canvasTexture(16, 16, (g) => {
     px(g, a, 0, 0, 16, 16);
@@ -178,7 +178,7 @@ export function balloonShapeTex(kind: 'heart' | 'star', hex: string): THREE.Canv
 }
 
 /**
- * A neon sign of several words, each word its own colour, all one size (LET'S PARTY UP: Sam, 2026-12-11). The same
+ * A neon sign of several words, each word its own color, all one size (LET'S PARTY UP: Sam, 2026-12-11). The same
  * three strokes as the mail room's neons (a wide soft glow, the tube, a hot core) on a clear canvas, redrawn once the
  * web font has loaded. Lay it on an additive plane.
  */

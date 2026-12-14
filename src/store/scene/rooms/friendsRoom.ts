@@ -557,7 +557,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   }
 
   // ---- the back wall: a sunburst in the room's paint, LET'S PARTY UP in big bold neon (Sam, 2026-12-11), a word per
-  // player colour
+  // player color
   const outW = 2 * halfAt(APOTHEM_OUT);
   add(planeGeo(outW, WEDGE_H), L(0xffffff, { map: sunburstTex() }), 0, WEDGE_H / 2, APOTHEM_OUT - 0.02, Math.PI);
   {
@@ -637,7 +637,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   const inRoom = (x: number, z: number, m: number) => z > SHOP_Z + 0.3 + m && z < APOTHEM_OUT - 0.12 - m && Math.abs(x) < halfAt(z) - 0.12 - m;
   HEAPS.forEach((hp, hi) => {
     const [ax, az] = hp.along;
-    // out of the heap towards the room: the along direction turned a quarter, whichever way points at the middle
+    // out of the heap toward the room: the along direction turned a quarter, whichever way points at the middle
     let [ox, oz] = [-az, ax];
     if ((0 - hp.c[0]) * ox + (20 - hp.c[1]) * oz < 0) [ox, oz] = [az, -ax];
     const cell = new Map<string, number>();
@@ -872,7 +872,7 @@ export function buildFriendsRoom(kit: RoomKit) {
 
   // ---- the bounce house (Sam's party-bouncehouse; Sam, 2026-12-11: twice the size, as big as the room's height
   // allows), in the back corner on the right as you face the back wall (room-local +x), its own little slide out
-  // towards the ball pit. Its baked-in window panels are swapped for real netting. It's the ride now: climb up its
+  // toward the ball pit. Its baked-in window panels are swapped for real netting. It's the ride now: climb up its
   // slide, bounce, and slide back down and off the end into the balls.
   /** A point on the model (its own x, y, z) in the room. */
   const onHouse = (mx: number, my: number, mz: number) =>
@@ -893,7 +893,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     box(3.8, 0.9, 3.6, L(PARTY_HEX[1]), 0, 0.45, -0.7, 0, blow);
     [-1, 1].forEach((s) => box(0.4, 2.4, 3.6, L(PARTY_HEX[0]), s * 1.7, 2.1, -0.7, 0, blow));
     box(3.8, 2.4, 0.4, L(PARTY_HEX[0]), 0, 2.1, -2.4, 0, blow);
-    /** Netting for the window panels: dark mesh you can see through, tiled in the room's metres. */
+    /** Netting for the window panels: dark mesh you can see through, tiled in the room's meters. */
     const netTex = (() => {
       const c = document.createElement('canvas');
       c.width = c.height = 16;
@@ -915,8 +915,8 @@ export function buildFriendsRoom(kit: RoomKit) {
     })();
     const netM = new THREE.MeshLambertMaterial({ map: netTex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     /**
-     * The model's window panels are painted (grey mesh with a made-up room behind it, from when it was made): find
-     * them by their texture (grey or pale, hardly any colour) and give them netting instead.
+     * The model's window panels are painted (gray mesh with a made-up room behind it, from when it was made): find
+     * them by their texture (gray or pale, hardly any color) and give them netting instead.
      */
     const netWindows = (root: THREE.Object3D) =>
       root.traverse((o) => {
@@ -961,7 +961,7 @@ export function buildFriendsRoom(kit: RoomKit) {
           const q = (y * cv.width + x) * 4;
           const mx = Math.max(px[q], px[q + 1], px[q + 2]) / 255;
           const mn = Math.min(px[q], px[q + 1], px[q + 2]) / 255;
-          // surely a window: grey or pale, hardly any colour
+          // surely a window: gray or pale, hardly any color
           T.strict = mx > 0.2 && (mx - mn) / mx < 0.3;
         }
         // A window is a rectangle on a wall. Per wall (x or z, which side) find it from the surely-window triangles
@@ -992,7 +992,7 @@ export function buildFriendsRoom(kit: RoomKit) {
             });
           });
         });
-        // reorder: the painted triangles first, the window panels after, with their own uvs in metres
+        // reorder: the painted triangles first, the window panels after, with their own uvs in meters
         const order = [...Array(n).keys()].sort((a, b) => Number(isWin[a]) - Number(isWin[b]));
         const nWin = isWin.filter(Boolean).length;
         const P = new Float32Array(n * 9);
@@ -1092,7 +1092,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     ride.fy = eyeAt(fx, fz);
     next('walk', Math.max(0.6, Math.hypot(FOOT[0] - fx, FOOT[1] - fz) / 3));
   };
-  /** Facing into the house (up its slide) and out (down it, towards the way in). */
+  /** Facing into the house (up its slide) and out (down it, toward the way in). */
   const IN = Math.atan2(-SLIDE_DIR[0], -SLIDE_DIR[1]);
   const OUT = Math.atan2(SLIDE_DIR[0], SLIDE_DIR[1]);
   const climbCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(FOOT[0], 0, FOOT[1]), SLIDE_TIP.clone(), SLIDE_MID.clone(), SLIDE_TOP.clone()]);
@@ -1200,7 +1200,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   };
 
   // ---- the LAN table (Sam, 2026-12-11: a kids' party meets a LAN party, and PC gaming at that): out in the room
-  // right of the pedestal, four chunky old PCs in party hats, one per player colour, their chairs empty (it's waiting
+  // right of the pedestal, four chunky old PCs in party hats, one per player color, their chairs empty (it's waiting
   // for friends), the screens waiting for players to join; cables everywhere, a hub blinking at the end, a pizza
   kit.propStart('kids-table', 'the LAN table');
   {
@@ -1512,7 +1512,7 @@ export function buildFriendsRoom(kit: RoomKit) {
       const t = add(planeGeo(0.3, 0.11), mats[i], PX - PW / 2 - 0.3, 1.38 - i * 0.03, PZ0 + 0.04 + i * 0.004);
       t.rotation.z = -Math.PI / 2 + (i - 1.5) * 0.1;
     }
-    // where the tail goes, in the poster's own metres (the dashed circle)
+    // where the tail goes, in the poster's own meters (the dashed circle)
     const TX = ((40 - 128) / 256) * PW;
     const TY = ((96 - 130) / 192) * PH;
     const tails: THREE.Mesh[] = [];
@@ -1712,7 +1712,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     tr.t = 0;
     tr.len = len;
   };
-  /** Off the train: float down from where you are to the floor a little way in towards the middle. */
+  /** Off the train: float down from where you are to the floor a little way in toward the middle. */
   const floatDown = () => {
     lift.visible = true;
     const [cx, cz] = [riderCar.g.position.x, riderCar.g.position.z];
@@ -1821,7 +1821,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     // nothing hangs where the train runs: it rides through up here (and so can you)
     const trackPts = trackCurve.getSpacedPoints(120);
     const nearTrack = (x: number, z: number, r: number) => trackPts.some((p) => Math.hypot(p.x - x, p.z - z) < r);
-    /** Two crepe ribbons twisted round each other along a curve, into the arrays for their two colours. */
+    /** Two crepe ribbons twisted round each other along a curve, into the arrays for their two colors. */
     const crepe = (curve: THREE.Curve<THREE.Vector3>, into: [number[], number[]], twists: number, w = 0.055, r = 0.03) => {
       const N = 70;
       const P = new THREE.Vector3();
@@ -1848,7 +1848,7 @@ export function buildFriendsRoom(kit: RoomKit) {
         }
       });
     };
-    const byColour: number[][] = PARTY_HEX.map(() => []);
+    const byColor: number[][] = PARTY_HEX.map(() => []);
     const hub = new THREE.Vector3(0, WEDGE_H - 0.04, 21.2);
     // to the walls: points round the room just under the ceiling, the back wall's over the neon
     const ends: THREE.Vector3[] = [];
@@ -1862,7 +1862,7 @@ export function buildFriendsRoom(kit: RoomKit) {
       const mid = hub.clone().lerp(e, 0.5);
       mid.y -= 0.12 + rnd() * 0.08;
       const curve = new THREE.QuadraticBezierCurve3(hub, mid, e);
-      crepe(curve, [byColour[k % 4], byColour[(k + 1) % 4]], 5 + Math.round(curve.getLength() / 1.2));
+      crepe(curve, [byColor[k % 4], byColor[(k + 1) % 4]], 5 + Math.round(curve.getLength() / 1.2));
     });
     // a rosette where they all meet
     const rosette = new THREE.Group();
@@ -1937,7 +1937,7 @@ export function buildFriendsRoom(kit: RoomKit) {
         f.rotation.y = -Math.atan2(t.z, t.x);
       }
     });
-    byColour.forEach((arr, k) => {
+    byColor.forEach((arr, k) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
       g.computeVertexNormals();
