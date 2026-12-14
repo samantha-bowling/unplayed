@@ -10,6 +10,7 @@ import { PlayOrTonight } from '../PlayOrTonight';
 import { SteamRatingLine, SteamRatingStamp } from '../SteamRatingStamp';
 import { useSteamRating } from '@/hooks/use-steam-rating';
 import { savePick } from '@/hooks/use-pick-history';
+import { useClaimMusicKeys } from '@/context/AudioPlayerContext';
 import {
   FILTER_GROUPS,
   MOODS,
@@ -186,6 +187,8 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
   }, [rerolls, pick, shuffle]);
 
   // SPACE shuffles, ENTER plays, R rerolls (not while typing or on a focused control)
+  // the header music leaves Space alone here (it used to start the music as well as the shuffle)
+  useClaimMusicKeys([' '], !visitor);
   useEffect(() => {
     if (visitor) return;
     const onKey = (e: KeyboardEvent) => {

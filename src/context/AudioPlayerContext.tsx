@@ -112,6 +112,8 @@ interface AudioPlayerContextType extends AudioPlayerState {
   currentTrack: typeof PLAYLIST[0];
   /** Stop the music and ignore its keys until the returned release is called (see useHushClassicMusic). */
   hush: () => () => void;
+  /** Leave these keys (KeyboardEvent.key values) to the page until the returned release is called (see useClaimMusicKeys). */
+  claimKeys: (keys: string[]) => () => void;
 }
 
 const AudioPlayerContext = createContext<AudioPlayerContextType | undefined>(undefined);
@@ -134,6 +136,8 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   // how many things on screen want this player quiet (the store, which has its own radio): while > 0 it
   // doesn't play and its keys (Space, M, the arrows) do nothing
   const hushRef = useRef(0);
+  // keys a page on screen uses for itself (Tonight's Pick shuffles on Space): the player leaves them alone
+  const claimsRef = useRef(new Map<string, number>());
 
   // Initialize audio element
   useEffect(() => {
@@ -313,6 +317,8 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const handleKeyDown = (e: KeyboardEvent) => {
       // the store's on screen: Space, M and the arrows are its controls, not this player's
       if (hushRef.current > 0) return;
+      // the page has its own use for this key
+      if (claimsRef.current.get(e.key)) return;
       // Don't trigger if user is typing in an input
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return;
@@ -430,6 +436,17 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     dispatch({ type: 'TOGGLE_REPEAT' });
   }, []);
 
+  const claimKeys = useCallback((keys: string[]) => {
+    const claims = claimsRef.current;
+    keys.forEach((k) => claims.set(k, (claims.get(k) ?? 0) + 1));
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      keys.forEach((k) => claims.set(k, (claims.get(k) ?? 1) - 1));
+    };
+  }, []);
+
   const hush = useCallback(() => {
     hushRef.current += 1;
     const audio = audioRef.current;
@@ -460,6 +477,7 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     toggleRepeat,
     currentTrack: PLAYLIST[state.currentTrackIndex],
     hush,
+    claimKeys,
   };
 
   return (
@@ -486,4 +504,15 @@ export const useAudioPlayer = () => {
 export const useHushClassicMusic = () => {
   const hush = useContext(AudioPlayerContext)?.hush;
   useEffect(() => (hush ? hush() : undefined), [hush]);
+};
+
+/**
+ * A classic page that uses some of the player's shortcut keys for itself (Space on Tonight's Pick and the Pile):
+ * while it's on screen (and `active`), the player ignores those keys, so they only do the page's thing. Pass
+ * KeyboardEvent.key values (' ' for Space). A no-op outside the provider.
+ */
+export const useClaimMusicKeys = (keys: string[], active = true) => {
+  const claimKeys = useContext(AudioPlayerContext)?.claimKeys;
+  const list = keys.join('\n');
+  useEffect(() => (active && claimKeys ? claimKeys(list.split('\n')) : undefined), [active, claimKeys, list]);
 };
