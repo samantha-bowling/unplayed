@@ -160,8 +160,9 @@ export function buildMoodRoom(kit: RoomKit) {
       const g = new THREE.ShapeGeometry(s);
       g.rotateX(-Math.PI / 2);
       add(g, kit.floorMat, 0, y, 0);
-      // its riser, facing the room
-      add(planeGeo(2 * halfAt(za), y - (za === RZ ? RH / 2 : 0)), darkWood, 0, (y + (za === RZ ? RH / 2 : 0)) / 2, za, 0);
+      // its riser, facing the room (turned round: facing the back wall it was culled from the room, and the night sky
+      // under the floor showed through it)
+      add(planeGeo(2 * halfAt(za), y - (za === RZ ? RH / 2 : 0)), darkWood, 0, (y + (za === RZ ? RH / 2 : 0)) / 2, za, Math.PI);
     };
     slab(RZ - 0.35, RZ, RH / 2);
     slab(RZ, APOTHEM_OUT, RH);
@@ -735,8 +736,9 @@ export function buildMoodRoom(kit: RoomKit) {
 
   // ---- the lighting: a starburst chandelier by the way in, globe pendants at every height, an arc lamp over the
   // sofa, and the mirror ball parked up over the pit. The room's wash (the floor pools) takes the mood's color.
-  const washes: THREE.Mesh[] = [pool(PCX, PCZ, 3.6, C.mustard, 0.15), pool(-4.5, 17.5, 2.4, C.mustard, 0.1), pool(4.5, 17.5, 2.4, C.mustard, 0.1), pool(0, 25.2, 2.8, C.mustard, 0.1)];
-  washes[0].position.y = PF + 0.012; // the pit's, on its floor
+  const washes: THREE.Mesh[] = [pool(PCX, PCZ, 3.4, C.mustard, 0.15), pool(-4.5, 17.5, 2.4, C.mustard, 0.1), pool(4.5, 17.5, 2.4, C.mustard, 0.1), pool(0, 25.2, 2.8, C.mustard, 0.1)];
+  washes[0].position.y = PF + 0.012; // the pit's, on its floor, inside the sofa (squashed to the pit's oval)
+  washes[0].scale.y = 0.5;
   washes[3].position.y = RH + 0.012;
   const globeM = new THREE.MeshBasicMaterial({ color: 0xfff3dc, fog: false });
   {
@@ -1385,9 +1387,12 @@ export function buildMoodRoom(kit: RoomKit) {
     });
   }
 
-  // ---- the egg chair by the plants (Sam's, on its own foot; a hanging one stands in): click to sit in it; it
-  // turns slowly round; any step gets you out
-  const EGG = new THREE.Vector3(-5.9, 0, 22.9);
+  // ---- the egg chair (Sam's, on its own foot; a hanging one stands in): click to sit in it; it turns slowly round;
+  // any step gets you out. Sam can move it in arrange mode; the ride goes wherever it is and faces the way it faces.
+  // Where the bird of paradise by the lamps stood, brought out from the corner (Sam, 2026-12-14: the chair there,
+  // that plant hidden for now; then out from the wall a bit), clear of the bar stools and the lamps.
+  const EGG = new THREE.Vector3(-7.4, 0, 22.5);
+  propStart('egg-chair', 'egg chair');
   const egg = new THREE.Group();
   egg.position.set(EGG.x, 0, EGG.z);
   room.add(egg);
@@ -1423,9 +1428,23 @@ export function buildMoodRoom(kit: RoomKit) {
       onModel: () => (onFoot = true),
     });
   }
+  propEnd();
   const SEAT_EYE = 1.35;
   const ride = { on: false, phase: 'in' as 'in' | 'sit' | 'out', t: 0, fx: 0, fz: 0, fy: EYE, th: 0 };
-  const faceTh = Math.atan2(PCX - EGG.x, PCZ - EGG.z);
+  /** Which way it faces as built (at the pit); arrange mode may have turned it since. */
+  const FACE0 = Math.atan2(PCX - EGG.x, PCZ - EGG.z);
+  let faceTh = FACE0;
+  const eggAt = new THREE.Vector3();
+  const eggDir = new THREE.Vector3();
+  const roomInv = new THREE.Matrix4();
+  /** Where the chair is now and which way it faces, in the room (wherever Sam's put it). */
+  const placeEgg = () => {
+    egg.updateWorldMatrix(true, false);
+    roomInv.copy(room.matrixWorld).invert();
+    eggAt.setFromMatrixPosition(egg.matrixWorld).applyMatrix4(roomInv);
+    eggDir.set(Math.sin(FACE0), 0, Math.cos(FACE0)).transformDirection(egg.matrixWorld).transformDirection(roomInv);
+    faceTh = Math.atan2(eggDir.x, eggDir.z);
+  };
   let wader: [number, number] | null = null;
   const frame = (lx: number, ly: number, lz: number, th: number, pitch: number): DriveFrame => {
     const [x, z] = toWorld(lx, lz);
@@ -1436,20 +1455,21 @@ export function buildMoodRoom(kit: RoomKit) {
     hit: { kind: 'note', label: 'Sit in the egg chair', lines: [] },
     active: () => !ride.on,
     act: () => {
-      const [fx, fz] = wader ?? [EGG.x + Math.sin(faceTh) * 1.2, EGG.z + Math.cos(faceTh) * 1.2];
-      Object.assign(ride, { on: true, phase: 'in', t: 0, fx, fz, fy: EYE + floorAt(fx, fz), th: Math.atan2(EGG.x - fx, EGG.z - fz) });
+      placeEgg();
+      const [fx, fz] = wader ?? [eggAt.x + Math.sin(faceTh) * 1.2, eggAt.z + Math.cos(faceTh) * 1.2];
+      Object.assign(ride, { on: true, phase: 'in', t: 0, fx, fz, fy: EYE + floorAt(fx, fz), th: Math.atan2(eggAt.x - fx, eggAt.z - fz) });
       sfx.rustle();
     },
   });
   kit.walk.drive = (dt, interrupt) => {
     if (!ride.on) return null;
     ride.t += Math.min(dt, 0.1);
-    const out = new THREE.Vector2(EGG.x + Math.sin(faceTh) * 1.1, EGG.z + Math.cos(faceTh) * 1.1);
+    const out = new THREE.Vector2(eggAt.x + Math.sin(faceTh) * 1.1, eggAt.z + Math.cos(faceTh) * 1.1);
     if (ride.phase === 'in') {
       const e = smooth(ride.t / 1.0);
       if (ride.t >= 1.0) Object.assign(ride, { phase: 'sit', t: 0 });
       const th = ride.th + (faceTh - ride.th) * e;
-      return frame(ride.fx + (EGG.x - ride.fx) * e, ride.fy + (SEAT_EYE - ride.fy) * e, ride.fz + (EGG.z - ride.fz) * e, th, -0.05 * e);
+      return frame(ride.fx + (eggAt.x - ride.fx) * e, ride.fy + (SEAT_EYE - ride.fy) * e, ride.fz + (eggAt.z - ride.fz) * e, th, -0.05 * e);
     }
     if (ride.phase === 'sit') {
       if (interrupt && ride.t > 0.4) {
@@ -1460,7 +1480,7 @@ export function buildMoodRoom(kit: RoomKit) {
       const th = faceTh + Math.sin(ride.t * 0.35) * 0.9;
       eggSwing.rotation.y = Math.sin(ride.t * 0.35) * 0.9;
       eggSwing.rotation.z = onFoot ? 0 : Math.sin(ride.t * 1.1) * 0.04;
-      return frame(EGG.x + (onFoot ? 0 : Math.sin(ride.t * 1.1) * 0.05), SEAT_EYE + Math.sin(ride.t * 2.2) * 0.02, EGG.z, th, -0.08);
+      return frame(eggAt.x + (onFoot ? 0 : Math.sin(ride.t * 1.1) * 0.05), SEAT_EYE + Math.sin(ride.t * 2.2) * 0.02, eggAt.z, th, -0.08);
     }
     const e = smooth(ride.t / 0.6);
     eggSwing.rotation.y *= 1 - e;
@@ -1470,7 +1490,7 @@ export function buildMoodRoom(kit: RoomKit) {
       wader = [out.x, out.y];
       lastY = EYE;
     }
-    return frame(EGG.x + (out.x - EGG.x) * e, SEAT_EYE + (EYE - SEAT_EYE) * e, EGG.z + (out.y - EGG.z) * e, faceTh, 0);
+    return frame(eggAt.x + (out.x - eggAt.x) * e, SEAT_EYE + (EYE - SEAT_EYE) * e, eggAt.z + (out.y - eggAt.z) * e, faceTh, 0);
   };
 
   // ---- walking: down into the pit (steps at the front), up onto the raised back; the room takes your step near them
