@@ -116,11 +116,12 @@ export function addBacklogToys(o: ToyOptions) {
   const fortuneZ = [-5.2, -3.9, -9.6][Math.floor(rnd() * 3)];
 
   // ---- the inchworm: one segment per genre in the aisle colours, its head your most-played genre.
-  // Each segment is as dusty as that genre is still sealed (and dustier the deeper it goes). It
-  // inches along the floor down the line of doorways like the real thing: tail planted while the
-  // body throws itself into a loop, then the head reaches out and feels for the next step. At the
-  // end of the line it rears up and turns round. It starts in the first rooms, where you'll meet it.
-  // You can't walk through it.
+  // One body (Sam, 2026-12-14: connected like a real inchworm, the colours still distinct): every
+  // segment is the same thickness, its length how many games that genre has, each one pinching into
+  // the next. Each segment is as dusty as that genre is still sealed (and dustier the deeper it goes).
+  // It inches along like the real thing: tail planted while the body throws itself into a loop, then
+  // the head reaches out and feels for the next step. True legs behind the head, prolegs at the tail,
+  // nothing in between (that's why it loops). You can't walk through it.
   {
     const segs = wormSegments(o.inventory, 0.2, 0.1);
     if (segs.length) {
@@ -130,11 +131,22 @@ export function addBacklogToys(o: ToyOptions) {
       // the head: whichever genre you've played longest (the first aisle if you've played nothing)
       const top = segs.reduce((best, sg) => (sg.hours > best.hours ? sg : best), segs[0]);
       const body = [top, ...segs.filter((sg) => sg !== top)];
-      type Part = { m: THREE.Object3D; r: number; mat: THREE.MeshLambertMaterial; color: number; sealed: number };
+      /** r: the body's thickness (it sits r off the floor); len: the segment's length along the body */
+      type Part = { m: THREE.Object3D; r: number; len: number; mat: THREE.MeshLambertMaterial; color: number; sealed: number };
+      const BODY_R = 0.12;
+      const segLen = (sg: (typeof segs)[number]) => 2.2 * sg.r;
+      // a segment: a squashed ball as long as its band, a little longer so it tucks into its neighbours
+      const segGeo = (len: number) => new THREE.SphereGeometry(1, 10, 6).scale(BODY_R, BODY_R * 0.96, (len / 2) * 1.32);
+      const legMat = lam(0x2a2730);
+      const legs = (seg: THREE.Object3D, len: number, stub: boolean) =>
+        [-1, 1].forEach((sx) => {
+          const leg = mesh(new THREE.CylinderGeometry(stub ? 0.022 : 0.011, stub ? 0.03 : 0.008, stub ? 0.07 : 0.09, 5), legMat, seg, sx * BODY_R * 0.55, -BODY_R * 0.88, stub ? -len * 0.1 : len * 0.12);
+          leg.rotation.z = sx * (stub ? 0.15 : 0.35);
+        });
       const parts: Part[] = [];
       const lineFor = (sg: (typeof segs)[number]) =>
         faint(`${sg.genre}: ${sg.games} game${sg.games === 1 ? '' : 's'}, ${sg.sealed} sealed, ${sg.hours} hour${sg.hours === 1 ? '' : 's'}.`);
-      const headR = top.r * 1.12;
+      const headR = BODY_R * 1.25;
       const head = new THREE.Group();
       const headMat = lam(top.color);
       const headBall = mesh(new THREE.IcosahedronGeometry(headR, 1), headMat, head);
@@ -149,7 +161,7 @@ export function addBacklogToys(o: ToyOptions) {
       });
       track.add(head);
       const share = (sg: (typeof segs)[number]) => (sg.games ? sg.sealed / sg.games : 0);
-      parts.push({ m: head, r: headR, mat: headMat, color: top.color, sealed: share(top) });
+      parts.push({ m: head, r: headR, len: headR * 2, mat: headMat, color: top.color, sealed: share(top) });
       toys.push({
         obj: headBall,
         hit: {
@@ -158,101 +170,53 @@ export function addBacklogToys(o: ToyOptions) {
           lines: [faint("Oh, the inchworm. It's measuring the rooms."), faint(`Its head is ${top.genre}. ${top.hours} hours. It knows where it's going.`), lineFor(top)],
         },
       });
-      body.slice(1).forEach((sg) => {
+      // the first genre's segment the colour of the head's: its neck
+      const rest = body.slice(1);
+      rest.forEach((sg, k) => {
         const mat = lam(sg.color);
-        const ball = mesh(new THREE.IcosahedronGeometry(sg.r, 1), mat, track);
-        parts.push({ m: ball, r: sg.r, mat, color: sg.color, sealed: share(sg) });
+        const len = segLen(sg);
+        const ball = mesh(segGeo(len), mat, track);
+        // true legs on the first three behind the head, prolegs on the last two
+        if (k < 3) legs(ball, len, false);
+        else if (k >= rest.length - 2) legs(ball, len, true);
+        parts.push({ m: ball, r: BODY_R, len, mat, color: sg.color, sealed: share(sg) });
         toys.push({ obj: ball, hit: { kind: 'note', label: `Inchworm: ${sg.genre}`, lines: [lineFor(sg)] } });
       });
-      // where each segment sits along the body, from the head: neighbours overlap a little
+      // where each segment's middle sits along the body, from the head's: end to end, tucked in a touch
       const along: number[] = [0];
-      for (let i = 1; i < parts.length; i++) along.push(along[i - 1] + (parts[i - 1].r + parts[i].r) * 0.75);
+      for (let i = 1; i < parts.length; i++) along.push(along[i - 1] + ((parts[i - 1].len + parts[i].len) / 2) * 0.9);
+      // each segment points along the body at the one ahead of it (the head away from the one behind)
+      const ahead = new THREE.Vector3();
+      const orient = () => {
+        parts.forEach((p, i) => {
+          if (i === 0) {
+            if (parts.length < 2) return;
+            ahead.copy(p.m.position).multiplyScalar(2).sub(parts[1].m.position);
+          } else ahead.copy(parts[i - 1].m.position);
+          // across a fold the two are in different places: leave it as it was
+          if (ahead.distanceTo(p.m.position) > 1.2) return;
+          p.m.lookAt(ahead);
+        });
+      };
       const L = along[along.length - 1] || 0.01;
       wormParts = parts.map((p) => p.m);
       // its footprint, moved with it, so you walk round it
       const foot: Rect = [0, 0, 0, 0];
       o.obstacles.push(foot);
 
-      let lastRoom = -1;
-      // Circular folded-space ring mode: the inchworm glides endlessly around the 6 year wedges!
-      if (o.ring) {
-        const { cx, cz, r, sectorAngles } = o.ring;
-        const sectorSpan = Math.PI / 4; // 45° per wedge
-        const totalArc = sectorAngles.length * sectorSpan; // 6 * 45° = 270° of real space folded into a continuous loop
-        let headArc = rnd() * totalArc;
-        // walk the wedges in the order they sit round the Rotunda, so it crawls straight through each side
-        // door into the room next door; the only jumps are the two folds, through the static, like you
-        const order = sectorAngles.map((_, i) => i).sort((a, b) => sectorAngles[a] - sectorAngles[b]);
-        const roomAt = (sArc: number) => order[Math.floor((((sArc % totalArc) + totalArc) % totalArc) / sectorSpan) % order.length];
-        const arcToWorld = (sArc: number): [number, number, number] => {
-          const wrapped = ((sArc % totalArc) + totalArc) % totalArc;
-          const k = Math.floor(wrapped / sectorSpan) % order.length;
-          const local = wrapped - k * sectorSpan - sectorSpan / 2;
-          const theta = sectorAngles[order[k]] + local;
-          return [cx + Math.sin(theta) * r, cz + Math.cos(theta) * r, theta];
-        };
-        const placeRing = (tNow: number) => {
-          let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-          parts.forEach((p, i) => {
-            const segArc = headArc - along[i] / r;
-            const [wx, wz, theta] = arcToWorld(segArc);
-            const hop = Math.max(0, Math.sin(tNow * 3.2 - i * 0.65)) * 0.08;
-            const k = o.squeeze?.(wx, wz) ?? 0;
-            const sk = 1 - 0.65 * k * k * (3 - 2 * k);
-            p.m.scale.setScalar(sk);
-            p.m.position.set(wx, (p.r + hop) * (1 - k) + (o.squeezeY ?? p.r) * k, wz);
-            if (i === 0) head.rotation.y = theta + Math.PI / 2;
-            // mid-fold the body is in two places: the footprint keeps to the head's side
-            if (i > 0 && Math.hypot(wx - parts[0].m.position.x, wz - parts[0].m.position.z) > L + 1) return;
-            x0 = Math.min(x0, wx - p.r);
-            x1 = Math.max(x1, wx + p.r);
-            z0 = Math.min(z0, wz - p.r);
-            z1 = Math.max(z1, wz + p.r);
-          });
-          foot[0] = x0 - 0.08;
-          foot[1] = x1 + 0.08;
-          foot[2] = z0 - 0.08;
-          foot[3] = z1 + 0.08;
-          const sIdx = roomAt(headArc);
-          if (sIdx !== lastRoom) {
-            lastRoom = sIdx;
-            const f = o.fade(sIdx);
-            parts.forEach((p) => p.mat.color.setHex(o.dusty(p.color, Math.min(0.75, f * 0.2 + p.sealed * 0.6))));
-          }
-        };
-        placeRing(0);
-        ticks.push((dt, tNow) => {
-          headArc = (headArc + (dt * 0.65) / r) % totalArc;
-          feelers.rotation.x = Math.sin(tNow * 5) * 0.14;
-          placeRing(tNow);
-        });
-      } else {
-      // the gait: the tail catches up (the body loops up off the floor), then the head reaches out
-      // (it lies flat again): a step of 35% of its length a cycle. p runs along the lane, 0 at the front.
-      const span = o.lane.z0 - o.lane.z1;
-      const STEP = 0.35;
-      let dir = rnd() < 0.5 ? 1 : -1; // 1: deeper
-      // somewhere in the first room or so, so you run into it, but not on top of you at the door
-      const room0 = Math.min(span - L * (1 + STEP), o.roomDepth * 1.4);
-      const clear = Math.min(2, Math.max(0, room0 - L));
-      let anchor = clear + rnd() * Math.max(0, room0 - L - clear);
-      if (dir < 0) anchor += L; // facing the front: the tail's the deeper end
-      let c = rnd();
-      let turn = -1; // seconds into turning round, or -1
-
       // the loop's height for a body of length L whose ends are `chord` apart (a sine arch)
       const archLen = (chord: number, h: number) => {
-        let s = 0;
+        let len = 0;
         let px = 0;
         let py = 0;
         for (let i = 1; i <= 32; i++) {
           const x = (chord * i) / 32;
           const y = h * Math.sin((Math.PI * i) / 32);
-          s += Math.hypot(x - px, y - py);
+          len += Math.hypot(x - px, y - py);
           px = x;
           py = y;
         }
-        return s;
+        return len;
       };
       const archHeight = (chord: number) => {
         if (chord >= L - 1e-4) return 0;
@@ -265,13 +229,10 @@ export function addBacklogToys(o: ToyOptions) {
         }
         return lo;
       };
-      const pts = parts.map(() => new THREE.Vector3());
+      // the centre line from the head (at `headP` along the ground) to the tail, measured along its length:
+      // [distance along the body, distance along the ground, height]
       const curve: Array<[number, number, number]> = [];
-      const place = () => {
-        const s = (1 - Math.cos(c * Math.PI * 2)) / 2;
-        const tail = c < 0.5 ? anchor + dir * L * STEP * s : anchor + dir * L * STEP;
-        const headP = c < 0.5 ? anchor + dir * L : tail + dir * L * (1 - STEP * s);
-        // the centre line, head to tail, measured along its length
+      const centreLine = (headP: number, tail: number) => {
         const h = archHeight(Math.abs(headP - tail));
         curve.length = 0;
         let acc = 0;
@@ -287,22 +248,117 @@ export function addBacklogToys(o: ToyOptions) {
           py = y;
           curve.push([acc, x, y]);
         }
-        const total = acc || 1;
+        return acc || 1;
+      };
+      /** Where segment i is on the centre line: [along the ground, height]. */
+      const onCurve = (i: number, total: number): [number, number] => {
+        const want = (along[i] / L) * total;
+        let j = 1;
+        while (j < curve.length - 1 && curve[j][0] < want) j++;
+        const [a0, x0, y0] = curve[j - 1];
+        const [a1, x1, y1] = curve[j];
+        const k = a1 > a0 ? (want - a0) / (a1 - a0) : 0;
+        return [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k];
+      };
+      // the gait: the tail catches up (the body loops up off the floor), then the head reaches out
+      // (it lies flat again): a step of 35% of its length a cycle
+      const STEP = 0.35;
+
+      let lastRoom = -1;
+      // Circular folded-space ring mode: the inchworm inches endlessly round the 6 year wedges
+      if (o.ring) {
+        const { cx, cz, r, sectorAngles } = o.ring;
+        const sectorSpan = Math.PI / 4; // 45° per wedge
+        const totalArc = sectorAngles.length * sectorSpan; // 6 * 45° = 270° of real space folded into a continuous loop
+        const ringLen = totalArc * r;
+        // where its tail's planted, in metres round the ring
+        let anchor = rnd() * ringLen;
+        let c = rnd();
+        // walk the wedges in the order they sit round the Rotunda, so it crawls straight through each side
+        // door into the room next door; the only jumps are the two folds, through the static, like you
+        const order = sectorAngles.map((_, i) => i).sort((a, b) => sectorAngles[a] - sectorAngles[b]);
+        const roomAt = (sArc: number) => order[Math.floor((((sArc % totalArc) + totalArc) % totalArc) / sectorSpan) % order.length];
+        const arcToWorld = (sArc: number): [number, number] => {
+          const wrapped = ((sArc % totalArc) + totalArc) % totalArc;
+          const k = Math.floor(wrapped / sectorSpan) % order.length;
+          const local = wrapped - k * sectorSpan - sectorSpan / 2;
+          const theta = sectorAngles[order[k]] + local;
+          return [cx + Math.sin(theta) * r, cz + Math.cos(theta) * r];
+        };
+        const placeRing = (tNow: number) => {
+          const s = (1 - Math.cos(c * Math.PI * 2)) / 2;
+          const tail = c < 0.5 ? anchor + L * STEP * s : anchor + L * STEP;
+          const headP = c < 0.5 ? anchor + L : tail + L * (1 - STEP * s);
+          const total = centreLine(headP, tail);
+          // stretching out: the head lifts and feels for the next step
+          const reach = c > 0.5 ? Math.sin(Math.PI * (c - 0.5) * 2) : 0;
+          feelers.rotation.x = Math.sin(tNow * 5) * 0.14;
+          feelers.rotation.z = Math.sin(c * Math.PI * 6) * reach * 0.25;
+          let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+          parts.forEach((p, i) => {
+            const [g, y] = onCurve(i, total);
+            const [wx, wz] = arcToWorld(g / r);
+            const k = o.squeeze?.(wx, wz) ?? 0;
+            const ks = k * k * (3 - 2 * k);
+            p.m.scale.setScalar(1 - 0.65 * ks);
+            // through a secret door it flattens out and threads the hole
+            const lift = (y + (i === 0 ? reach * 0.12 : 0)) * (1 - ks);
+            p.m.position.set(wx, (p.r + lift) * (1 - k) + (o.squeezeY ?? p.r) * k, wz);
+            // mid-fold the body is in two places: the footprint keeps to the head's side
+            if (i > 0 && Math.hypot(wx - parts[0].m.position.x, wz - parts[0].m.position.z) > L + 1) return;
+            const ext = Math.max(p.r, p.len / 2);
+            x0 = Math.min(x0, wx - ext);
+            x1 = Math.max(x1, wx + ext);
+            z0 = Math.min(z0, wz - ext);
+            z1 = Math.max(z1, wz + ext);
+          });
+          orient();
+          foot[0] = x0 - 0.08;
+          foot[1] = x1 + 0.08;
+          foot[2] = z0 - 0.08;
+          foot[3] = z1 + 0.08;
+          const sIdx = roomAt(headP / r);
+          if (sIdx !== lastRoom) {
+            lastRoom = sIdx;
+            const f = o.fade(sIdx);
+            parts.forEach((p) => p.mat.color.setHex(o.dusty(p.color, Math.min(0.75, f * 0.2 + p.sealed * 0.6))));
+          }
+        };
+        placeRing(0);
+        ticks.push((dt, tNow) => {
+          c += dt * 0.42;
+          if (c >= 1) {
+            c -= 1;
+            anchor = (anchor + L * STEP) % ringLen;
+          }
+          placeRing(tNow);
+        });
+      } else {
+      // down the lane of doorways instead: p runs along the lane, 0 at the front
+      const span = o.lane.z0 - o.lane.z1;
+      let dir = rnd() < 0.5 ? 1 : -1; // 1: deeper
+      // somewhere in the first room or so, so you run into it, but not on top of you at the door
+      const room0 = Math.min(span - L * (1 + STEP), o.roomDepth * 1.4);
+      const clear = Math.min(2, Math.max(0, room0 - L));
+      let anchor = clear + rnd() * Math.max(0, room0 - L - clear);
+      if (dir < 0) anchor += L; // facing the front: the tail's the deeper end
+      let c = rnd();
+      let turn = -1; // seconds into turning round, or -1
+      const pts = parts.map(() => new THREE.Vector3());
+      const place = () => {
+        const s = (1 - Math.cos(c * Math.PI * 2)) / 2;
+        const tail = c < 0.5 ? anchor + dir * L * STEP * s : anchor + dir * L * STEP;
+        const headP = c < 0.5 ? anchor + dir * L : tail + dir * L * (1 - STEP * s);
+        const total = centreLine(headP, tail);
         parts.forEach((p, i) => {
-          const want = (along[i] / L) * total;
-          let j = 1;
-          while (j < curve.length - 1 && curve[j][0] < want) j++;
-          const [a0, x0, y0] = curve[j - 1];
-          const [a1, x1, y1] = curve[j];
-          const k = a1 > a0 ? (want - a0) / (a1 - a0) : 0;
-          pts[i].set(0, p.r + y0 + (y1 - y0) * k, x0 + (x1 - x0) * k);
+          const [g, y] = onCurve(i, total);
+          pts[i].set(0, p.r + y, g);
         });
         // stretching out: the head lifts and feels for the next step
         const reach = c > 0.5 ? Math.sin(Math.PI * (c - 0.5) * 2) : 0;
         pts[0].y += reach * 0.12;
         pts[0].z += dir * reach * 0.03;
         feelers.rotation.z = Math.sin(c * Math.PI * 6) * reach * 0.25;
-        let yaw = dir > 0 ? Math.PI : 0;
         // turning round: rear up, then swing round about the middle (head out into the room), then down
         if (turn >= 0) {
           const rear = turn < 0.7 ? turn / 0.7 : turn < 1.5 ? 1 : Math.max(0, 1 - (turn - 1.5) / 0.7);
@@ -316,7 +372,6 @@ export function addBacklogToys(o: ToyOptions) {
             v.x = rel * Math.sin(th);
             v.z = mid + rel * Math.cos(th);
           });
-          yaw += th;
         }
         // lane coordinates to the room: p runs deeper (-z) from the lane's front
         let x0 = Infinity;
@@ -327,12 +382,13 @@ export function addBacklogToys(o: ToyOptions) {
           const wx = o.lane.x - pts[i].x;
           const wz = o.lane.z0 - pts[i].z;
           p.m.position.set(wx, pts[i].y, wz);
-          x0 = Math.min(x0, wx - p.r);
-          x1 = Math.max(x1, wx + p.r);
-          z0 = Math.min(z0, wz - p.r);
-          z1 = Math.max(z1, wz + p.r);
+          const ext = Math.max(p.r, p.len / 2);
+          x0 = Math.min(x0, wx - ext);
+          x1 = Math.max(x1, wx + ext);
+          z0 = Math.min(z0, wz - ext);
+          z1 = Math.max(z1, wz + ext);
         });
-        head.rotation.y = yaw;
+        orient();
         foot[0] = x0 - 0.1;
         foot[1] = x1 + 0.1;
         foot[2] = z0 - 0.1;
