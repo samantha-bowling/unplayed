@@ -2265,6 +2265,127 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     t.repeat.set(perMeter, perMeter);
     return t;
   };
+  /** Which wood floor the 70s room has (see moodFloorTex). */
+  const MOOD_FLOOR: 'herringbone' | 'basket' | 'double' | 'wide' = 'double';
+  /**
+   * The 70s room's wood floor (Sam, 2026-12-14: "review the parquet"): real planks, each its own tone with a little
+   * grain along it and a dark seam round it, mipmapped so it doesn't shimmer far off.
+   *  - herringbone: 7 x 35 cm oak planks in a true herringbone (one tile is two plank lengths square)
+   *  - basket: 70s mosaic parquet, squares of five slats turned alternately
+   *  - double: double basket weave (Sam's pick, 2026-12-14): oak planks laid in pairs, each pair at right angles to
+   *    the next, round small walnut squares, so it reads as a weave (a pinwheel: the pairs are 14 x 28 cm, the
+   *    squares 14 cm; it repeats on a 70 cm square)
+   *  - wide: long walnut boards of random lengths
+   */
+  const moodFloorTex = (kind: 'herringbone' | 'basket' | 'double' | 'wide') => {
+    const OAK = ['#b9834a', '#a8713c', '#c48f56', '#9d6634', '#b37a42', '#aa7840', '#c08a50'];
+    const WALNUT = ['#6e4220', '#5f381a', '#7a4a26', '#664020', '#573318', '#74462a'];
+    const SEAM = kind === 'wide' ? '#2e1a0c' : '#5a3418';
+    let sd = 23;
+    const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    let tones = kind === 'wide' ? WALNUT : OAK;
+    // one plank: a rectangle (wrapped round the tile), its tone, grain streaks along it, a seam on its top/left edges
+    const plank = (g: CanvasRenderingContext2D, T: number, x: number, y: number, w: number, h: number) => {
+      const tone = tones[Math.floor(r() * tones.length)];
+      const along = w >= h;
+      const put = (px0: number, py0: number, pw: number, ph: number, col: string) => {
+        g.fillStyle = col;
+        for (const dx of [0, -T, T]) for (const dy of [0, -T, T]) g.fillRect(px0 + dx, py0 + dy, pw, ph);
+      };
+      put(x, y, w, h, tone);
+      // grain: a few thin streaks a shade off, running the plank's length
+      for (let k = 0; k < 3; k++) {
+        const c = new THREE.Color(tone).offsetHSL(0, 0, (r() - 0.5) * 0.06).getStyle();
+        if (along) put(x + Math.floor(r() * w * 0.3), y + 1 + Math.floor(r() * (h - 2)), Math.floor(w * (0.4 + r() * 0.5)), 1, c);
+        else put(x + 1 + Math.floor(r() * (w - 2)), y + Math.floor(r() * h * 0.3), 1, Math.floor(h * (0.4 + r() * 0.5)), c);
+      }
+      put(x, y, w, 1, SEAM);
+      put(x, y, 1, h, SEAM);
+    };
+    let T = 0;
+    let perMeter = 1;
+    const tex = (() => {
+      if (kind === 'herringbone') {
+        const W = 6;
+        const Lp = 30;
+        T = 2 * Lp;
+        // a plank is 7 cm wide (6 px), so the tile is 70 cm
+        perMeter = 1 / (0.07 * (T / W));
+        return canvasTexture(T, T, (g) => {
+          // a staircase of horizontal and vertical planks, the next one a plank's width along and down; the
+          // staircases repeat every two plank lengths
+          for (let t = 0; t < T / W; t++) {
+            const o = t * W;
+            plank(g, T, o, o, Lp, W);
+            plank(g, T, o, o + W, W, Lp);
+          }
+        });
+      }
+      if (kind === 'double') {
+        // in plank widths (W = 7 cm, 5 px): a pinwheel of a square (2 x 2), a pair lying across (4 x 2) and a pair
+        // standing up (2 x 4), repeated along (4, 2) and (-2, 4); that comes round on a 10 x 10 square
+        const W = 5;
+        T = 10 * W;
+        perMeter = 1 / (0.07 * 10);
+        return canvasTexture(T, T, (g) => {
+          const wrapIn = (v: number) => ((v % 10) + 10) % 10;
+          // (the five steps of (4, 2) land on every unit the tile holds)
+          for (let m = 0; m < 5; m++) {
+            const ox = wrapIn(m * 4);
+            const oy = wrapIn(m * 2);
+            // the pair lying across: two planks, one above the other
+            const hx = wrapIn(ox - 2);
+            const hy = wrapIn(oy + 2);
+            plank(g, T, hx * W, hy * W, 4 * W, W);
+            plank(g, T, hx * W, (hy + 1) * W, 4 * W, W);
+            // the pair standing up: two planks side by side
+            const vx = wrapIn(ox + 2);
+            plank(g, T, vx * W, oy * W, W, 4 * W);
+            plank(g, T, (vx + 1) * W, oy * W, W, 4 * W);
+            // the square, in walnut
+            const keep = tones;
+            tones = WALNUT;
+            plank(g, T, ox * W, oy * W, 2 * W, 2 * W);
+            tones = keep;
+          }
+        });
+      }
+      if (kind === 'basket') {
+        const S = 40;
+        const n = 5;
+        T = 2 * S;
+        perMeter = 1 / 0.6;
+        return canvasTexture(T, T, (g) => {
+          for (let i = 0; i < 2; i++)
+            for (let j = 0; j < 2; j++)
+              for (let k = 0; k < n; k++) {
+                const w = S / n;
+                if ((i + j) % 2) plank(g, T, i * S + k * w, j * S, w, S);
+                else plank(g, T, i * S, j * S + k * w, S, w);
+              }
+        });
+      }
+      // wide boards: 16 cm, random lengths, each row's joints staggered
+      T = 128;
+      perMeter = 1 / 1.6;
+      return canvasTexture(T, T, (g) => {
+        const H = 13;
+        for (let row = 0; row * H < T; row++) {
+          let x = Math.floor(r() * 40);
+          const h = Math.min(H, T - row * H);
+          const start = x;
+          while (x < start + T) {
+            const len = Math.min(40 + Math.floor(r() * 70), start + T - x);
+            plank(g, T, x % T, row * H, len, h);
+            x += len;
+          }
+        }
+      });
+    })();
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    return repeatTex(tex, perMeter);
+  };
   const floorTex = (m: Motif) => {
     const [a, b] = m.floor;
     if (m.floorKind === 'check')
@@ -2274,20 +2395,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         }),
         1.5,
       );
-    if (m.floorKind === 'herringbone')
-      return repeatTex(
-        canvasTexture(16, 16, (g) => {
-          // herringbone parquet (the mood room): blocks of four planks, alternating
-          px(g, a, 0, 0, 16, 16);
-          for (let i = 0; i < 4; i++) {
-            px(g, b, 0, i * 4, 8, 1);
-            px(g, b, 8 + i * 2, 0, 1, 8);
-            px(g, b, i * 2, 8, 1, 8);
-            px(g, b, 8, 8 + i * 2, 8, 1);
-          }
-        }),
-        0.8,
-      );
+    if (m.floorKind === 'herringbone') return moodFloorTex(MOOD_FLOOR);
     if (m.floorKind === 'confetti') {
       const terrazzo = repeatTex(
         canvasTexture(128, 128, (g, W) => {
@@ -2415,6 +2523,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     portal?: Array<{ face: THREE.Object3D; trig: [number, number, number, number]; exit: [number, number] }>;
   };
   const secretDoors: SecretDoor[] = [];
+  /** The 70s room's fireplace (Sam's model), times life size: 2.25 (Sam, 2026-12-14: it was 3, too big for the room). */
+  const FIREPLACE_S = 2.25;
   /** You're this small near an open one. */
   const SMALL = 0.2;
   /** The hole's half-width along the wall, at the ring. */
@@ -3167,14 +3277,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         } else if (def.id === 'mood' && WHY_ROOMS[next].id !== 'free') {
           // the other way (across the Rotunda): Sam's orange enamel cone fireplace on the lava-lamp wall, three
           // times life size (Sam: 3x), its flue going up through the ceiling and static where the fire should be.
-          // Open its fire screen and walk into the fire: it's a portal (Sam, 2026-12-14), out of the outhouse.
+          // Walk into the fire: it's a portal (Sam, 2026-12-14), out of the outhouse. No fire screen (Sam didn't like it).
           const orange = L(0xc4561a);
           const black = L(0x1b1410);
           // a portal now (Sam, 2026-12-14): the wall behind it is whole; the way through is the fire itself
           faceWall(0);
-          // three times the size it was (Sam): 7.2 m tall to the top of its flue, which goes on up through the
-          // ceiling; the bowl 2.8 m across on its legs, half a meter clear of the floor
-          const S = 3;
+          // 2.25 times life size (FIREPLACE_S): 5.4 m to the top of its flue, which goes on up through the ceiling;
+          // the bowl about 2.1 m across on its legs
+          const S = FIREPLACE_S;
           const FZ = 0.48 * S;
           // the code-built fireplace stands in till Sam's (70s-fireplace) loads: a round black plinth, an enamel
           // firebox open at the front, the hood narrowing up to the flue (all at life size, then scaled up)
@@ -3189,58 +3299,29 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             add(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 24), black, 0, 0.84, 0, 0, standIn),
             add(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 12), orange, 0, 2.4, 0, 0, standIn),
           ];
-          // Sam's fireplace: its bowl stands on legs, so when you're small you crawl in under it to the hole
-          dress('70s-fireplace', face, [1.0 * S, 2.4 * S, 1.0 * S], [0, 0, FZ], 0, fire, { uniform: true });
+          // Sam's fireplace (what you click: it, its stand-in and its static)
+          const fp = new THREE.Group();
+          face.add(fp);
+          dress('70s-fireplace', fp, [1.0 * S, 2.4 * S, 1.0 * S], [0, 0, FZ], 0, fire, { uniform: true });
           // static where the fire should be: a half-moon the shape of the opening, flat on the bowl and arched under
-          // the hood, set into the bowl as far as it'll go (Sam: blend in). Walk into it and you're through.
+          // the hood, set into the bowl as far as it'll go (Sam: blend in). Walk into it and you're through. (Measured
+          // at three times life size: 1.85 m by 1 m, 0.68 m up, 0.62 m in front of the bowl's middle.)
           const moon = new THREE.CircleGeometry(1, 40, 0, Math.PI);
-          moon.scale(1.85 / 2, 1.0, 1);
-          add(moon, makeStatic(), 0, 0.68, FZ + 0.62, 0, face);
+          moon.scale((0.617 * S) / 2, 0.333 * S, 1);
+          add(moon, makeStatic(), 0, 0.227 * S, FZ + 0.207 * S, 0, fp);
           // the static's cold flicker, the only light the fireplace gives (the room's lamp-lit)
           {
             const sl = new THREE.PointLight(0xc8d4ff, 0, 4.5, 1.6);
-            sl.position.set(0, 1.0, FZ + 0.2);
+            sl.position.set(0, 0.33 * S, FZ + 0.3 * S);
             face.add(sl);
             lamps.push({ ri, l: sl, base: 1.6, flicker: 0.6, ph: 3 });
           }
-          // the fire screen: a curved mesh guard round the front of the bowl, brass top and bottom, hinged at one
-          // end so it swings out
-          // (her bowl's rim is 1.41 m out at 0.6 m up; the hood's open at the front from there to 1.9 m)
-          const SR = 1.36;
-          const SA = 1.0;
-          const SY0 = 0.64;
-          const SY1 = 1.42;
-          const hingeAt = new THREE.Vector3(Math.sin(-SA) * SR, 0, FZ + Math.cos(-SA) * SR);
-          const pivot = new THREE.Group();
-          pivot.position.copy(hingeAt);
-          face.add(pivot);
-          const guard = add(
-            new THREE.CylinderGeometry(SR, SR, SY1 - SY0, 18, 1, true, -SA, SA * 2),
-            new THREE.MeshLambertMaterial({ color: 0x1e1e1e, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false }),
-            -hingeAt.x,
-            (SY0 + SY1) / 2,
-            FZ - hingeAt.z,
-            0,
-            pivot,
-          );
-          guard.renderOrder = 1;
-          [SY0, SY1].forEach((y) => {
-            const pts: THREE.Vector3[] = [];
-            for (let k = 0; k <= 18; k++) {
-              const a = -SA + (k / 18) * SA * 2;
-              pts.push(new THREE.Vector3(Math.sin(a) * SR - hingeAt.x, y, FZ + Math.cos(a) * SR - hingeAt.z));
-            }
-            add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.035, 5, false), L(0xd9a85a), 0, 0, 0, 0, pivot);
-          });
-          // a brass knob to pull it by
-          add(new THREE.SphereGeometry(0.07, 8, 6), L(0xd9a85a), Math.sin(SA) * (SR + 0.06) - hingeAt.x, (SY0 + SY1) / 2, FZ + Math.cos(SA) * (SR + 0.06) - hingeAt.z, 0, pivot);
-          swing(pivot, 0.8);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const [cx, cz] = onFace(0, FZ);
           block(cx, cz, 0.4 * S, 0.4 * S, ry);
           // walk up to its open front and you're in the fire; you come out the front of the outhouse
-          (secret.portal ??= []).push({ face, trig: [-0.85, 0.85, 0, FZ + 0.4 * S + 0.45], exit: [0, FZ + 0.4 * S + 1.05] });
-          heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'The fireplace', lines: [] }, act: () => openSecret(secret) });
+          (secret.portal ??= []).push({ face, trig: [-0.28 * S, 0.28 * S, 0, FZ + 0.4 * S + 0.45], exit: [0, FZ + 0.4 * S + 1.05] });
+          heroToys.push({ obj: fp, hit: { kind: 'note', label: 'The fireplace', lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'mood') {
           // more of the record wall, walnut cubes of LPs right across the doorway (Sam: blend in, no tag); the
           // bottom cube in the middle has a little louvred door instead of records, and static behind it
@@ -4566,12 +4647,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         let popT = -1;
         // Sam's big green button, full size on the floor beside the pedestal (Sam: not on the pedestal): press it
         // and the room runs. It stays for every run after the first.
-        const pedButton = group(hx + 1.05, pedFloor, hz - 0.4, -0.35);
+        // (in the 70s room it stands further out, clear of the coffee table round the pedestal)
+        const [bdx, bdz] = def.id === 'mood' ? [1.85, -0.25] : [1.05, -0.4];
+        const pedButton = group(hx + bdx, pedFloor, hz + bdz, -0.35);
         const cap = new THREE.Group();
         pedButton.add(cap);
         const capStand = box(0.9, 0.7, 0.85, L(0x7a7e88), 0, 0.35, 0, 0, cap);
         dress('bigbutton', cap, [1.0, 0.75, 0.9], [0, 0, 0], 0, [capStand], { uniform: true });
-        block(hx + 1.05, hz - 0.4, 0.52, 0.48, -0.35);
+        block(hx + bdx, hz + bdz, 0.52, 0.48, -0.35);
         let pushT = -1;
         heroToys.push({
           obj: pedButton,

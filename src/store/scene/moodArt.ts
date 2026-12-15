@@ -57,6 +57,28 @@ export function shagTex(base: string, hi: string, lo: string): THREE.CanvasTextu
  * the middle, the fabric puffed up between them and pulled into creases along the diagonals. Velvet: a soft sheen
  * on each puff, darker in the folds.
  */
+/** Travertine (the coffee table): warm cream stone in soft horizontal bands, with its little pits. */
+export function travertineTex(): THREE.CanvasTexture {
+  return wrap(
+    canvasTexture(64, 64, (g) => {
+      px(g, '#d6c7a8', 0, 0, 64, 64);
+      let s = 7;
+      const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+      // the bands: long thin streaks a shade lighter or darker, running across
+      for (let i = 0; i < 46; i++) {
+        const y = Math.floor(r() * 64);
+        const x = Math.floor(r() * 64);
+        const len = 10 + Math.floor(r() * 40);
+        g.fillStyle = r() < 0.5 ? '#e2d5b8' : '#c4b391';
+        g.fillRect(x, y, len, 1);
+        if (x + len > 64) g.fillRect(0, y, x + len - 64, 1);
+      }
+      // the pits: tiny dark flecks, stretched along the bands
+      for (let i = 0; i < 60; i++) px(g, r() < 0.6 ? '#a8956f' : '#8f7c58', Math.floor(r() * 64), Math.floor(r() * 64), 1 + Math.floor(r() * 2), 1);
+    }),
+  );
+}
+
 export function tuftTex(base: string, hi: string, lo: string): THREE.CanvasTexture {
   const t = canvasTexture(64, 64, (g, w, h) => {
     g.fillStyle = lo;
