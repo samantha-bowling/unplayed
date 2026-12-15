@@ -2415,6 +2415,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     portal?: Array<{ face: THREE.Object3D; trig: [number, number, number, number]; exit: [number, number] }>;
   };
   const secretDoors: SecretDoor[] = [];
+  /** The 70s room's fireplace (Sam's model), times life size. It was 3. */
+  const FIREPLACE_S = 3;
   /** You're this small near an open one. */
   const SMALL = 0.2;
   /** The hole's half-width along the wall, at the ring. */
@@ -3167,14 +3169,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         } else if (def.id === 'mood' && WHY_ROOMS[next].id !== 'free') {
           // the other way (across the Rotunda): Sam's orange enamel cone fireplace on the lava-lamp wall, three
           // times life size (Sam: 3x), its flue going up through the ceiling and static where the fire should be.
-          // Open its fire screen and walk into the fire: it's a portal (Sam, 2026-12-14), out of the outhouse.
+          // Walk into the fire: it's a portal (Sam, 2026-12-14), out of the outhouse. No fire screen (Sam didn't like it).
           const orange = L(0xc4561a);
           const black = L(0x1b1410);
           // a portal now (Sam, 2026-12-14): the wall behind it is whole; the way through is the fire itself
           faceWall(0);
           // three times the size it was (Sam): 7.2 m tall to the top of its flue, which goes on up through the
           // ceiling; the bowl 2.8 m across on its legs, half a meter clear of the floor
-          const S = 3;
+          const S = FIREPLACE_S;
           const FZ = 0.48 * S;
           // the code-built fireplace stands in till Sam's (70s-fireplace) loads: a round black plinth, an enamel
           // firebox open at the front, the hood narrowing up to the flue (all at life size, then scaled up)
@@ -3189,58 +3191,29 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             add(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 24), black, 0, 0.84, 0, 0, standIn),
             add(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 12), orange, 0, 2.4, 0, 0, standIn),
           ];
-          // Sam's fireplace: its bowl stands on legs, so when you're small you crawl in under it to the hole
-          dress('70s-fireplace', face, [1.0 * S, 2.4 * S, 1.0 * S], [0, 0, FZ], 0, fire, { uniform: true });
+          // Sam's fireplace (what you click: it, its stand-in and its static)
+          const fp = new THREE.Group();
+          face.add(fp);
+          dress('70s-fireplace', fp, [1.0 * S, 2.4 * S, 1.0 * S], [0, 0, FZ], 0, fire, { uniform: true });
           // static where the fire should be: a half-moon the shape of the opening, flat on the bowl and arched under
-          // the hood, set into the bowl as far as it'll go (Sam: blend in). Walk into it and you're through.
+          // the hood, set into the bowl as far as it'll go (Sam: blend in). Walk into it and you're through. (Measured
+          // at three times life size: 1.85 m by 1 m, 0.68 m up, 0.62 m in front of the bowl's middle.)
           const moon = new THREE.CircleGeometry(1, 40, 0, Math.PI);
-          moon.scale(1.85 / 2, 1.0, 1);
-          add(moon, makeStatic(), 0, 0.68, FZ + 0.62, 0, face);
+          moon.scale((0.617 * S) / 2, 0.333 * S, 1);
+          add(moon, makeStatic(), 0, 0.227 * S, FZ + 0.207 * S, 0, fp);
           // the static's cold flicker, the only light the fireplace gives (the room's lamp-lit)
           {
             const sl = new THREE.PointLight(0xc8d4ff, 0, 4.5, 1.6);
-            sl.position.set(0, 1.0, FZ + 0.2);
+            sl.position.set(0, 0.33 * S, FZ + 0.3 * S);
             face.add(sl);
             lamps.push({ ri, l: sl, base: 1.6, flicker: 0.6, ph: 3 });
           }
-          // the fire screen: a curved mesh guard round the front of the bowl, brass top and bottom, hinged at one
-          // end so it swings out
-          // (her bowl's rim is 1.41 m out at 0.6 m up; the hood's open at the front from there to 1.9 m)
-          const SR = 1.36;
-          const SA = 1.0;
-          const SY0 = 0.64;
-          const SY1 = 1.42;
-          const hingeAt = new THREE.Vector3(Math.sin(-SA) * SR, 0, FZ + Math.cos(-SA) * SR);
-          const pivot = new THREE.Group();
-          pivot.position.copy(hingeAt);
-          face.add(pivot);
-          const guard = add(
-            new THREE.CylinderGeometry(SR, SR, SY1 - SY0, 18, 1, true, -SA, SA * 2),
-            new THREE.MeshLambertMaterial({ color: 0x1e1e1e, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false }),
-            -hingeAt.x,
-            (SY0 + SY1) / 2,
-            FZ - hingeAt.z,
-            0,
-            pivot,
-          );
-          guard.renderOrder = 1;
-          [SY0, SY1].forEach((y) => {
-            const pts: THREE.Vector3[] = [];
-            for (let k = 0; k <= 18; k++) {
-              const a = -SA + (k / 18) * SA * 2;
-              pts.push(new THREE.Vector3(Math.sin(a) * SR - hingeAt.x, y, FZ + Math.cos(a) * SR - hingeAt.z));
-            }
-            add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.035, 5, false), L(0xd9a85a), 0, 0, 0, 0, pivot);
-          });
-          // a brass knob to pull it by
-          add(new THREE.SphereGeometry(0.07, 8, 6), L(0xd9a85a), Math.sin(SA) * (SR + 0.06) - hingeAt.x, (SY0 + SY1) / 2, FZ + Math.cos(SA) * (SR + 0.06) - hingeAt.z, 0, pivot);
-          swing(pivot, 0.8);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const [cx, cz] = onFace(0, FZ);
           block(cx, cz, 0.4 * S, 0.4 * S, ry);
           // walk up to its open front and you're in the fire; you come out the front of the outhouse
-          (secret.portal ??= []).push({ face, trig: [-0.85, 0.85, 0, FZ + 0.4 * S + 0.45], exit: [0, FZ + 0.4 * S + 1.05] });
-          heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'The fireplace', lines: [] }, act: () => openSecret(secret) });
+          (secret.portal ??= []).push({ face, trig: [-0.28 * S, 0.28 * S, 0, FZ + 0.4 * S + 0.45], exit: [0, FZ + 0.4 * S + 1.05] });
+          heroToys.push({ obj: fp, hit: { kind: 'note', label: 'The fireplace', lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'mood') {
           // more of the record wall, walnut cubes of LPs right across the doorway (Sam: blend in, no tag); the
           // bottom cube in the middle has a little louvred door instead of records, and static behind it
@@ -4566,12 +4539,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         let popT = -1;
         // Sam's big green button, full size on the floor beside the pedestal (Sam: not on the pedestal): press it
         // and the room runs. It stays for every run after the first.
-        const pedButton = group(hx + 1.05, pedFloor, hz - 0.4, -0.35);
+        // (in the 70s room it stands further out, clear of the coffee table round the pedestal)
+        const [bdx, bdz] = def.id === 'mood' ? [1.85, -0.25] : [1.05, -0.4];
+        const pedButton = group(hx + bdx, pedFloor, hz + bdz, -0.35);
         const cap = new THREE.Group();
         pedButton.add(cap);
         const capStand = box(0.9, 0.7, 0.85, L(0x7a7e88), 0, 0.35, 0, 0, cap);
         dress('bigbutton', cap, [1.0, 0.75, 0.9], [0, 0, 0], 0, [capStand], { uniform: true });
-        block(hx + 1.05, hz - 0.4, 0.52, 0.48, -0.35);
+        block(hx + bdx, hz + bdz, 0.52, 0.48, -0.35);
         let pushT = -1;
         heroToys.push({
           obj: pedButton,
