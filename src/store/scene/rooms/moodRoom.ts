@@ -75,6 +75,17 @@ export function buildMoodRoom(kit: RoomKit) {
   // the lamps, smooth-shaded; and travertine
   const satin = (hex: number) => new THREE.MeshPhongMaterial({ color: hex, specular: 0x8a8070, shininess: 38, emissive: 0x120c06 });
   const lampBrass = satin(0xb8894a);
+  /** A turned rod from one point to another (inside `parent`), thicker at `from` by default: legs, arms, rails. */
+  const strut = (parent: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, rFrom: number, rTo: number, mat: THREE.Material, seg = 10) => {
+    const len = from.distanceTo(to);
+    // CylinderGeometry's top is +y: point +y from `from` to `to`
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rTo, rFrom, len, seg), mat);
+    m.position.copy(from).add(to).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+    parent.add(m);
+    return m;
+  };
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   /** A group inside another, at (x, y, z). */
   const sub = (parent: THREE.Object3D, x: number, y: number, z: number) => {
     const g = new THREE.Group();
@@ -1155,17 +1166,20 @@ export function buildMoodRoom(kit: RoomKit) {
     // the drawer's face and its pull
     box(0.44, 0.12, 0.01, L(0x5a3218), 0.45, 0.6, 0.195, 0, b);
     add(new THREE.CylinderGeometry(0.012, 0.012, 0.08, 10), lampBrass, 0.45, 0.6, 0.21, 0, b).rotation.z = Math.PI / 2;
-    [
-      [-0.68, -0.15],
-      [-0.68, 0.15],
-      [0.66, -0.15],
-      [0.66, 0.15],
-    ].forEach(([x, z]) => {
-      const leg = add(new THREE.CylinderGeometry(0.022, 0.012, 0.42, 10), walS, x, 0.2, z, 0, b);
-      leg.rotation.z = x < 0 ? 0.15 : -0.15;
-      leg.rotation.x = z < 0 ? -0.1 : 0.1;
-    });
-    box(1.36, 0.02, 0.02, darkWood, 0, 0.2, 0, 0, b);
+    // tapered legs splayed out to the floor from right under the seat's and the table's undersides, a rail across
+    // each end between its pair and one down the middle joining them
+    const LEGS: Array<[number, number]> = [
+      [-0.68, 0.375],
+      [0.64, 0.44],
+    ];
+    LEGS.forEach(([x, top]) =>
+      [-1, 1].forEach((sz) => {
+        const out = Math.sign(x);
+        strut(b, V(x + out * 0.07, 0, sz * 0.19), V(x, top, sz * 0.15), 0.011, 0.02, walS);
+      }),
+    );
+    LEGS.forEach(([x]) => strut(b, V(x + Math.sign(x) * 0.042, 0.17, -0.168), V(x + Math.sign(x) * 0.042, 0.17, 0.168), 0.011, 0.011, walS, 8));
+    strut(b, V(-0.68 - 0.042, 0.17, 0), V(0.64 + 0.042, 0.17, 0), 0.011, 0.011, walS, 8);
     block(-3.4, EZ + 0.32, 0.75, 0.25);
     phone.position.set(0.45, 0.74, 0);
     b.add(phone);
@@ -1281,23 +1295,29 @@ export function buildMoodRoom(kit: RoomKit) {
     const wal = L(C.walnut, { flatShading: false });
     add(new THREE.CylinderGeometry(0.022, 0.03, 1.72, 16), wal, 0, 0.95, 0, 0, cs);
     add(new THREE.SphereGeometry(0.04, 16, 10), wal, 0, 1.83, 0, 0, cs);
+    // three legs splayed out to the floor from a collar low on the pole
     [0, 1, 2].forEach((k) => {
       const a = (k / 3) * Math.PI * 2 + 0.3;
-      const leg = add(new THREE.CylinderGeometry(0.014, 0.024, 0.5, 10), wal, Math.cos(a) * 0.15, 0.21, Math.sin(a) * 0.15, 0, cs);
-      leg.rotation.set(Math.sin(a) * 0.62, 0, -Math.cos(a) * 0.62);
+      strut(cs, V(Math.cos(a) * 0.3, 0.01, Math.sin(a) * 0.3), V(Math.cos(a) * 0.025, 0.36, Math.sin(a) * 0.025), 0.012, 0.022, wal);
+      add(new THREE.SphereGeometry(0.016, 10, 8), lampBrass, Math.cos(a) * 0.3, 0.014, Math.sin(a) * 0.3, 0, cs);
     });
-    // the hooks: two tiers of brass, each a little arm with a ball on the end
+    add(new THREE.CylinderGeometry(0.04, 0.04, 0.05, 16), wal, 0, 0.36, 0, 0, cs);
+    // the hooks: two tiers of brass, each an arm angling up out of the pole with a ball on the end
+    const hookTip: THREE.Vector3[] = [];
     [1.72, 1.52].forEach((y, tier) =>
       [0, 1, 2, 3].forEach((k) => {
         const a = (k / 4) * Math.PI * 2 + tier * 0.78;
-        const arm = add(new THREE.CylinderGeometry(0.008, 0.008, 0.14, 8), lampBrass, Math.cos(a) * 0.06, y, Math.sin(a) * 0.06, 0, cs);
-        arm.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1);
-        add(new THREE.SphereGeometry(0.016, 10, 8), lampBrass, Math.cos(a) * 0.12, y + 0.05, Math.sin(a) * 0.12, 0, cs);
+        const tip = V(Math.cos(a) * 0.13, y + 0.06, Math.sin(a) * 0.13);
+        strut(cs, V(Math.cos(a) * 0.02, y - 0.03, Math.sin(a) * 0.02), tip, 0.009, 0.007, lampBrass, 8);
+        add(new THREE.SphereGeometry(0.016, 10, 8), lampBrass, tip.x, tip.y, tip.z, 0, cs);
+        hookTip.push(tip);
       }),
     );
-    // a rust felt hat on the top hooks: a crown with a dent and a brim
-    const hat = sub(cs, 0, 1.86, 0);
-    hat.rotation.y = 0.4;
+    // a rust felt hat hung off a top hook by its brim, tipped forward the way a hat hangs (Sam: not sat square on
+    // the top)
+    const h0 = hookTip[0];
+    const hat = sub(cs, h0.x + 0.07, h0.y - 0.13, h0.z);
+    hat.rotation.set(0.15, 0, -1.25);
     const felt = L(C.rust, { flatShading: false });
     add(new THREE.CylinderGeometry(0.085, 0.1, 0.11, 24), felt, 0, 0.055, 0, 0, hat);
     add(new THREE.CylinderGeometry(0.2, 0.2, 0.012, 32), felt, 0, 0.004, 0, 0, hat);

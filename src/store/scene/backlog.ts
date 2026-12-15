@@ -2265,6 +2265,95 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     t.repeat.set(perMeter, perMeter);
     return t;
   };
+  /** Which wood floor the 70s room has (see moodFloorTex). */
+  const MOOD_FLOOR: 'herringbone' | 'basket' | 'wide' = 'herringbone';
+  /**
+   * The 70s room's wood floor (Sam, 2026-12-14: "review the parquet"): real planks, each its own tone with a little
+   * grain along it and a dark seam round it, mipmapped so it doesn't shimmer far off.
+   *  - herringbone: 7 x 35 cm oak planks in a true herringbone (one tile is two plank lengths square)
+   *  - basket: 70s mosaic parquet, squares of five slats turned alternately
+   *  - wide: long walnut boards of random lengths
+   */
+  const moodFloorTex = (kind: 'herringbone' | 'basket' | 'wide') => {
+    const OAK = ['#b9834a', '#a8713c', '#c48f56', '#9d6634', '#b37a42', '#aa7840', '#c08a50'];
+    const WALNUT = ['#6e4220', '#5f381a', '#7a4a26', '#664020', '#573318', '#74462a'];
+    const SEAM = kind === 'wide' ? '#2e1a0c' : '#5a3418';
+    let sd = 23;
+    const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const tones = kind === 'wide' ? WALNUT : OAK;
+    // one plank: a rectangle (wrapped round the tile), its tone, grain streaks along it, a seam on its top/left edges
+    const plank = (g: CanvasRenderingContext2D, T: number, x: number, y: number, w: number, h: number) => {
+      const tone = tones[Math.floor(r() * tones.length)];
+      const along = w >= h;
+      const put = (px0: number, py0: number, pw: number, ph: number, col: string) => {
+        g.fillStyle = col;
+        for (const dx of [0, -T, T]) for (const dy of [0, -T, T]) g.fillRect(px0 + dx, py0 + dy, pw, ph);
+      };
+      put(x, y, w, h, tone);
+      // grain: a few thin streaks a shade off, running the plank's length
+      for (let k = 0; k < 3; k++) {
+        const c = new THREE.Color(tone).offsetHSL(0, 0, (r() - 0.5) * 0.06).getStyle();
+        if (along) put(x + Math.floor(r() * w * 0.3), y + 1 + Math.floor(r() * (h - 2)), Math.floor(w * (0.4 + r() * 0.5)), 1, c);
+        else put(x + 1 + Math.floor(r() * (w - 2)), y + Math.floor(r() * h * 0.3), 1, Math.floor(h * (0.4 + r() * 0.5)), c);
+      }
+      put(x, y, w, 1, SEAM);
+      put(x, y, 1, h, SEAM);
+    };
+    let T = 0;
+    let perMeter = 1;
+    const tex = (() => {
+      if (kind === 'herringbone') {
+        const W = 6;
+        const Lp = 30;
+        T = 2 * Lp;
+        // a plank is 7 cm wide (6 px), so the tile is 70 cm
+        perMeter = 1 / (0.07 * (T / W));
+        return canvasTexture(T, T, (g) => {
+          // a staircase of horizontal and vertical planks, the next one a plank's width along and down; the
+          // staircases repeat every two plank lengths
+          for (let t = 0; t < T / W; t++) {
+            const o = t * W;
+            plank(g, T, o, o, Lp, W);
+            plank(g, T, o, o + W, W, Lp);
+          }
+        });
+      }
+      if (kind === 'basket') {
+        const S = 40;
+        const n = 5;
+        T = 2 * S;
+        perMeter = 1 / 0.6;
+        return canvasTexture(T, T, (g) => {
+          for (let i = 0; i < 2; i++)
+            for (let j = 0; j < 2; j++)
+              for (let k = 0; k < n; k++) {
+                const w = S / n;
+                if ((i + j) % 2) plank(g, T, i * S + k * w, j * S, w, S);
+                else plank(g, T, i * S, j * S + k * w, S, w);
+              }
+        });
+      }
+      // wide boards: 16 cm, random lengths, each row's joints staggered
+      T = 128;
+      perMeter = 1 / 1.6;
+      return canvasTexture(T, T, (g) => {
+        const H = 13;
+        for (let row = 0; row * H < T; row++) {
+          let x = Math.floor(r() * 40);
+          const h = Math.min(H, T - row * H);
+          const start = x;
+          while (x < start + T) {
+            const len = Math.min(40 + Math.floor(r() * 70), start + T - x);
+            plank(g, T, x % T, row * H, len, h);
+            x += len;
+          }
+        }
+      });
+    })();
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    return repeatTex(tex, perMeter);
+  };
   const floorTex = (m: Motif) => {
     const [a, b] = m.floor;
     if (m.floorKind === 'check')
@@ -2274,20 +2363,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         }),
         1.5,
       );
-    if (m.floorKind === 'herringbone')
-      return repeatTex(
-        canvasTexture(16, 16, (g) => {
-          // herringbone parquet (the mood room): blocks of four planks, alternating
-          px(g, a, 0, 0, 16, 16);
-          for (let i = 0; i < 4; i++) {
-            px(g, b, 0, i * 4, 8, 1);
-            px(g, b, 8 + i * 2, 0, 1, 8);
-            px(g, b, i * 2, 8, 1, 8);
-            px(g, b, 8, 8 + i * 2, 8, 1);
-          }
-        }),
-        0.8,
-      );
+    if (m.floorKind === 'herringbone') return moodFloorTex(MOOD_FLOOR);
     if (m.floorKind === 'confetti') {
       const terrazzo = repeatTex(
         canvasTexture(128, 128, (g, W) => {
