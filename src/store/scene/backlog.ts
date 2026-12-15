@@ -2415,8 +2415,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     portal?: Array<{ face: THREE.Object3D; trig: [number, number, number, number]; exit: [number, number] }>;
   };
   const secretDoors: SecretDoor[] = [];
-  /** The 70s room's fireplace (Sam's model), times life size. It was 3. */
-  const FIREPLACE_S = 3;
+  /** The 70s room's fireplace (Sam's model), times life size: 2.25 (Sam, 2026-12-14: it was 3, too big for the room). */
+  const FIREPLACE_S = 2.25;
   /** You're this small near an open one. */
   const SMALL = 0.2;
   /** The hole's half-width along the wall, at the ring. */
@@ -3174,8 +3174,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const black = L(0x1b1410);
           // a portal now (Sam, 2026-12-14): the wall behind it is whole; the way through is the fire itself
           faceWall(0);
-          // three times the size it was (Sam): 7.2 m tall to the top of its flue, which goes on up through the
-          // ceiling; the bowl 2.8 m across on its legs, half a meter clear of the floor
+          // 2.25 times life size (FIREPLACE_S): 5.4 m to the top of its flue, which goes on up through the ceiling;
+          // the bowl about 2.1 m across on its legs
           const S = FIREPLACE_S;
           const FZ = 0.48 * S;
           // the code-built fireplace stands in till Sam's (70s-fireplace) loads: a round black plinth, an enamel
