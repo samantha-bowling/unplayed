@@ -20,6 +20,7 @@ import {
   SEVENTIES_HEX as C,
   shagTex,
   sunburstMirrorTex,
+  travertineTex,
   tuftTex,
 } from '../moodArt';
 import { createLavaMotion, createLavaWax } from '../lavaWax';
@@ -70,6 +71,17 @@ export function buildMoodRoom(kit: RoomKit) {
   const darkWood = L(C.dark);
   const brass = L(0xd9a85a, { emissive: 0x2a1a08 });
   const chrome = L(0xc8d0d8, { emissive: 0x1a1e24 });
+  // (Sam, 2026-12-14: a realism pass, "a room in Architectural Digest or Atomic Ranch") satin metal that catches
+  // the lamps, smooth-shaded; and travertine
+  const satin = (hex: number) => new THREE.MeshPhongMaterial({ color: hex, specular: 0x8a8070, shininess: 38, emissive: 0x120c06 });
+  const lampBrass = satin(0xb8894a);
+  /** A group inside another, at (x, y, z). */
+  const sub = (parent: THREE.Object3D, x: number, y: number, z: number) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    parent.add(g);
+    return g;
+  };
   // ---- the den's haze (Sam, 2026-12-11: a lava-lamp den, cool and moody): a soft glow round every lamp, as if the
   // air were a little smoky; it comes up with the lamps. Sprites, no lights.
   const haloTex = (() => {
@@ -180,16 +192,19 @@ export function buildMoodRoom(kit: RoomKit) {
     wg.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3));
     wg.computeVertexNormals();
     add(wg, L(C.walnut, { side: THREE.DoubleSide }), 0, 0, 0);
-    const shag = shagTex(SEVENTIES.orange, '#e07a2e', '#a8460f');
+    // an oatmeal wool shag (was burnt orange: the sofa's one colour reads against it now)
+    const shag = shagTex('#cdb994', '#ddcdab', '#ad9a76');
     shag.repeat.set(1.4, 1.4);
     const floorGeo = new THREE.ShapeGeometry(new THREE.Shape(pitPts.map((p) => new THREE.Vector2(p.x, -p.y))));
     floorGeo.rotateX(-Math.PI / 2);
     add(floorGeo, L(0xffffff, { map: shag }), 0, PF, 0);
     const rim = new THREE.CatmullRomCurve3(
-      pitPts.map((p) => new THREE.Vector3(p.x, 0.025, p.y)),
+      pitPts.map((p) => new THREE.Vector3(p.x, 0.07, p.y)),
       true,
     );
-    add(new THREE.TubeGeometry(rim, 160, 0.06, 6, true), darkWood, 0, 0, 0);
+    // a walnut cap round the edge: wide and flat with rounded edges (a squashed tube), not a rail
+    const cap = add(new THREE.TubeGeometry(rim, 200, 0.12, 10, true), L(C.walnut, { flatShading: false }), 0, 0, 0);
+    cap.scale.y = 0.3;
     // two carpeted steps down at the front
     const shagM = L(0xffffff, { map: shag });
     [
@@ -204,7 +219,8 @@ export function buildMoodRoom(kit: RoomKit) {
     const SEAT = PF + 0.46;
     const velvet = (hex: number) => L(hex, { flatShading: false, side: THREE.DoubleSide });
     const backM = velvet(0xb04c16);
-    const seatM = velvet(C.mustard);
+    // one colour all round, back and seat (was mustard seats on an orange back), as a real pit sofa would be
+    const seatM = velvet(0xc4602a);
     const pipeM = L(C.rust, { flatShading: false });
     const plinthM = L(0x24150c);
     const tuft = tuftTex('#c4561a', '#da763c', '#8a3410');
@@ -393,7 +409,7 @@ export function buildMoodRoom(kit: RoomKit) {
           if (t < 0.03 || t > 0.97) continue;
           pts.push(onSofa(a0 + (a1 - a0) * t, 0.765, SEAT - 0.005));
         }
-        add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.014, 5, false), L(0xb07a12, { flatShading: false }), 0, 0, 0);
+        add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.014, 5, false), L(0x7a2e0c, { flatShading: false }), 0, 0, 0);
       }
     }
     // what stops you walking through it: the same boxes as ever, in sections all the way round
@@ -414,21 +430,38 @@ export function buildMoodRoom(kit: RoomKit) {
       const nl = Math.hypot(nx, nz);
       block(mid.x + (nx / nl) * 0.38, mid.y + (nz / nl) * 0.38, len / 2, 0.38, ry);
     }
-    // the coffee table: the pedestal comes up through its middle; two lids slide apart for it
+    // the coffee table: a travertine drum (was walnut); the pedestal comes up through its middle and two lids slide
+    // apart for it
     const TOP = PF + 0.42;
-    add(new THREE.CylinderGeometry(0.72, 0.72, TOP - PF - 0.04, 20, 1, true), walnut, PCX, (TOP + PF) / 2 - 0.02, PCZ);
-    const ring = add(new THREE.RingGeometry(0.25, 0.82, 24), walnut, PCX, TOP + 0.003, PCZ);
+    const trav = travertineTex();
+    trav.repeat.set(3, 1);
+    const stone = L(0xffffff, { map: trav, flatShading: false });
+    const topTex = travertineTex();
+    topTex.repeat.set(1.4, 1.4);
+    const stoneTop = L(0xffffff, { map: topTex, flatShading: false });
+    // its sides run in a little under the top's lip, the way a carved drum does
+    add(new THREE.CylinderGeometry(0.74, 0.7, TOP - PF - 0.05, 48, 1, true), stone, PCX, (TOP + PF) / 2 - 0.025, PCZ);
+    const ring = add(new THREE.RingGeometry(0.25, 0.8, 48), stoneTop, PCX, TOP + 0.003, PCZ);
     ring.rotation.x = -Math.PI / 2;
-    add(new THREE.TorusGeometry(0.82, 0.03, 4, 24), darkWood, PCX, TOP, PCZ).rotation.x = Math.PI / 2;
+    // the top's eased edge
+    add(new THREE.TorusGeometry(0.8, 0.035, 8, 64), stone, PCX, TOP - 0.01, PCZ).rotation.x = Math.PI / 2;
     block(PCX, PCZ, 0.8, 0.8);
+    // the lids a shade darker, so their seam shows
+    const lidM = L(0xd8cbb0, { map: topTex, flatShading: false });
     lids = [-1, 1].map((sd) => {
-      const lid = add(new THREE.CircleGeometry(0.27, 16, sd < 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI), darkWood, PCX, TOP + 0.006, PCZ);
+      const lid = add(new THREE.CircleGeometry(0.27, 24, sd < 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI), lidM, PCX, TOP + 0.006, PCZ);
       lid.rotation.x = -Math.PI / 2;
       return lid;
     });
-    // things on it: a stack of records, a bowl, a little plant
-    for (let k = 0; k < 4; k++) add(new THREE.CylinderGeometry(0.15, 0.15, 0.012, 16), L([0x1b1410, C.orange, 0x1b1410, C.mustard][k]), PCX - 0.5, TOP + 0.01 + k * 0.013, PCZ + 0.2);
-    add(new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(C.avocado, { side: THREE.DoubleSide }), PCX + 0.48, TOP + 0.16, PCZ - 0.18);
+    // things on it, styled: a stack of records, two big art books squared off with a ceramic bowl on top, an
+    // avocado-glaze pot
+    for (let k = 0; k < 4; k++) add(new THREE.CylinderGeometry(0.15, 0.15, 0.012, 24), L([0x1b1410, C.orange, 0x1b1410, C.mustard][k]), PCX - 0.5, TOP + 0.01 + k * 0.013, PCZ + 0.2);
+    const books = group(PCX + 0.16, TOP + 0.004, PCZ + 0.5, 0.18);
+    box(0.36, 0.035, 0.28, L(0xe9e1d0), 0, 0.018, 0, 0, books);
+    box(0.33, 0.03, 0.25, L(0x2e3a4a), 0.01, 0.05, -0.005, 0.06, books);
+    const bowl = add(new THREE.SphereGeometry(0.075, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(0xf0e8da, { side: THREE.DoubleSide, flatShading: false }), 0, 0.14, 0, 0, books);
+    bowl.scale.y = 0.6;
+    add(new THREE.SphereGeometry(0.16, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(C.avocado, { side: THREE.DoubleSide, flatShading: false }), PCX + 0.48, TOP + 0.16, PCZ - 0.18);
   }
 
   // ---- the walls: the supergraphic's three bands come round the corner from the entry wall at the same height and
@@ -782,11 +815,25 @@ export function buildMoodRoom(kit: RoomKit) {
     propStart('arc-lamp', 'arc lamp');
     const foot = [5.6, 22.9];
     const head = new THREE.Vector3(2.9, 2.55, 21.9);
-    add(new THREE.CylinderGeometry(0.22, 0.24, 0.3, 4), L(0xe8e2d8), foot[0], 0.15, foot[1], Math.PI / 4);
+    // (realism pass) a white marble block with eased edges, a brushed-steel arc, a satin dome lit warm inside
+    {
+      const sq = new THREE.Shape();
+      sq.moveTo(-0.19, -0.19);
+      sq.lineTo(0.19, -0.19);
+      sq.lineTo(0.19, 0.19);
+      sq.lineTo(-0.19, 0.19);
+      sq.lineTo(-0.19, -0.19);
+      const blockGeo = new THREE.ExtrudeGeometry(sq, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.035, bevelSegments: 3 });
+      blockGeo.rotateX(-Math.PI / 2);
+      const marble = add(blockGeo, satin(0xeeeae3), foot[0], 0.035, foot[1], Math.PI / 4);
+      (marble.material as THREE.MeshPhongMaterial).shininess = 60;
+    }
     const arc = new THREE.CatmullRomCurve3([new THREE.Vector3(foot[0], 0.3, foot[1]), new THREE.Vector3(foot[0] - 0.2, 2.4, foot[1] - 0.2), new THREE.Vector3(foot[0] - 1.2, 3.3, foot[1] - 0.6), new THREE.Vector3(head.x + 0.4, 3.0, head.z + 0.1), new THREE.Vector3(head.x, head.y + 0.25, head.z)]);
-    add(new THREE.TubeGeometry(arc, 30, 0.035, 6, false), chrome, 0, 0, 0);
-    add(new THREE.SphereGeometry(0.34, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), L(0xd8dde4, { side: THREE.DoubleSide }), head.x, head.y, head.z);
-    add(new THREE.SphereGeometry(0.12, 10, 8), globeM, head.x, head.y - 0.06, head.z);
+    add(new THREE.TubeGeometry(arc, 90, 0.026, 10, false), satin(0xc4c8cc), 0, 0, 0);
+    add(new THREE.SphereGeometry(0.34, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), satin(0xd6dade), head.x, head.y, head.z);
+    // the inside of the dome, glowing with the bulb
+    add(new THREE.SphereGeometry(0.33, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe9c2, side: THREE.BackSide, fog: false }), head.x, head.y - 0.002, head.z);
+    add(new THREE.SphereGeometry(0.12, 16, 10), globeM, head.x, head.y - 0.06, head.z);
     lamp(0xffe2b0, 2.8, 6, head.x, head.y - 0.25, head.z);
     halo(0xffe2b0, 1.3, head.x, head.y - 0.2, head.z, room, 0.45);
     block(foot[0], foot[1], 0.26, 0.26);
@@ -876,17 +923,41 @@ export function buildMoodRoom(kit: RoomKit) {
       propStart(`lava-lamp-${k + 1}`, `lava lamp ${k + 1}`);
       const g = group(x, 0, z, 0);
       const R = 0.17 + H * 0.06;
-      add(new THREE.CylinderGeometry(R * 0.7, R * 1.25, H * 0.24, 14), chrome, 0, H * 0.12, 0, 0, g);
-      // the glass shows the wax through it
+      // the base: a tall cone that flares at its foot and waists in under the glass, in satin brass, turned smooth
+      // (it was a 14-sided chrome cone)
+      const baseProf = [
+        [1.32, 0],
+        [1.34, 0.02],
+        [1.22, 0.05],
+        [1.0, 0.3],
+        [0.86, 0.62],
+        [0.76, 0.9],
+        [0.78, 0.97],
+        [0.72, 1],
+      ].map(([r, y]) => new THREE.Vector2(R * r, H * 0.24 * y));
+      add(new THREE.LatheGeometry(baseProf, 40), lampBrass, 0, 0, 0, 0, g);
+      // the glass shows the wax through it: the classic shape, widest a third of the way up, easing in to the neck
       const glassM = new THREE.MeshBasicMaterial({ color: LAVA[k][1], fog: false, transparent: true, opacity: 0.34, depthWrite: false });
-      const prof = [new THREE.Vector2(R * 0.72, 0), new THREE.Vector2(R * 1.05, H * 0.2), new THREE.Vector2(R * 1.02, H * 0.36), new THREE.Vector2(R * 0.55, H * 0.56), new THREE.Vector2(R * 0.45, H * 0.6)];
+      const key = [new THREE.Vector2(R * 0.72, 0), new THREE.Vector2(R * 1.05, H * 0.2), new THREE.Vector2(R * 1.02, H * 0.36), new THREE.Vector2(R * 0.55, H * 0.56), new THREE.Vector2(R * 0.45, H * 0.6)];
+      const spline = new THREE.SplineCurve(key);
+      const prof = spline.getPoints(11);
       // the wax first (drawn in the glass's shape, inside it), then the glass over it
       const wax = createLavaWax(prof, LAVA[k][0], LAVA[k][1]);
       wax.mesh.position.set(0, H * 0.24, 0);
       g.add(wax.mesh);
-      const glass = add(new THREE.LatheGeometry(prof, 16), glassM, 0, H * 0.24, 0, 0, g);
+      const glass = add(new THREE.LatheGeometry(prof, 40), glassM, 0, H * 0.24, 0, 0, g);
       glass.renderOrder = 2;
-      add(new THREE.CylinderGeometry(R * 0.3, R * 0.48, H * 0.16, 14), chrome, 0, H * 0.92, 0, 0, g);
+      // the cap: a little cone with a lip at the bottom and a rounded top, in the base's brass
+      const capProf = [
+        [1.0, 0],
+        [1.06, 0.04],
+        [0.98, 0.1],
+        [0.62, 0.86],
+        [0.5, 0.95],
+        [0.3, 1],
+        [0, 1.01],
+      ].map(([r, y]) => new THREE.Vector2(R * 0.48 * r, H * 0.16 * y));
+      add(new THREE.LatheGeometry(capProf, 40), lampBrass, 0, H * 0.84, 0, 0, g);
       // every other one lights the floor and the wall round it in its color, a slow wobble
       const light = k % 2 === 0 ? lamp(LAVA[k][1], 3.6, 4.4, 0, H * 0.5, 0.25, g, 0.15) : null;
       halo(LAVA[k][1], H * 1.3, 0, H * 0.45, 0, g, 0.75);
@@ -1052,30 +1123,116 @@ export function buildMoodRoom(kit: RoomKit) {
   // the phone bench
   propStart('phone-bench', 'phone bench');
   const phone = new THREE.Group();
+  /** The handset (it lifts when you pick up) and a rebuild of the cord to follow it. */
+  let phoneSet: THREE.Object3D | null = null;
+  let phoneCord = () => {};
   const phoneHit = { kind: 'note' as const, label: 'The phone', lines: [] as string[] };
   {
     const b = group(-3.4, 0, EZ + 0.32, 0);
-    box(0.9, 0.12, 0.42, L(C.orange), -0.3, 0.46, 0, 0, b);
-    box(0.55, 0.04, 0.42, walnut, 0.45, 0.72, 0, 0, b);
-    box(0.5, 0.28, 0.38, walnut, 0.45, 0.56, 0, 0, b);
+    // (realism pass) a walnut gossip bench: a soft upholstered seat with eased edges, the phone's table with a
+    // drawer and a brass pull, on tapered splayed legs
+    const softBox = (w: number, h: number, d: number, r: number) => {
+      const sh = new THREE.Shape();
+      sh.moveTo(-w / 2 + r, -d / 2);
+      sh.lineTo(w / 2 - r, -d / 2);
+      sh.quadraticCurveTo(w / 2, -d / 2, w / 2, -d / 2 + r);
+      sh.lineTo(w / 2, d / 2 - r);
+      sh.quadraticCurveTo(w / 2, d / 2, w / 2 - r, d / 2);
+      sh.lineTo(-w / 2 + r, d / 2);
+      sh.quadraticCurveTo(-w / 2, d / 2, -w / 2, d / 2 - r);
+      sh.lineTo(-w / 2, -d / 2 + r);
+      sh.quadraticCurveTo(-w / 2, -d / 2, -w / 2 + r, -d / 2);
+      const g = new THREE.ExtrudeGeometry(sh, { depth: h - 0.04, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 3, curveSegments: 6 });
+      g.rotateX(-Math.PI / 2);
+      g.translate(0, -h / 2 + 0.02, 0);
+      return g;
+    };
+    const walS = L(C.walnut, { flatShading: false });
+    add(softBox(0.92, 0.05, 0.42, 0.03), walS, -0.3, 0.4, 0, 0, b);
+    add(softBox(0.86, 0.1, 0.38, 0.05), L(C.orange, { flatShading: false }), -0.3, 0.48, 0, 0, b);
+    add(softBox(0.56, 0.04, 0.42, 0.02), walS, 0.45, 0.72, 0, 0, b);
+    add(softBox(0.5, 0.26, 0.38, 0.01), walS, 0.45, 0.57, 0, 0, b);
+    // the drawer's face and its pull
+    box(0.44, 0.12, 0.01, L(0x5a3218), 0.45, 0.6, 0.195, 0, b);
+    add(new THREE.CylinderGeometry(0.012, 0.012, 0.08, 10), lampBrass, 0.45, 0.6, 0.21, 0, b).rotation.z = Math.PI / 2;
     [
       [-0.68, -0.15],
       [-0.68, 0.15],
       [0.66, -0.15],
       [0.66, 0.15],
     ].forEach(([x, z]) => {
-      const leg = box(0.04, 0.42, 0.04, darkWood, x, 0.2, z, 0, b);
+      const leg = add(new THREE.CylinderGeometry(0.022, 0.012, 0.42, 10), walS, x, 0.2, z, 0, b);
       leg.rotation.z = x < 0 ? 0.15 : -0.15;
+      leg.rotation.x = z < 0 ? -0.1 : 0.1;
     });
-    box(1.4, 0.02, 0.02, darkWood, 0, 0.3, 0, 0, b);
+    box(1.36, 0.02, 0.02, darkWood, 0, 0.2, 0, 0, b);
     block(-3.4, EZ + 0.32, 0.75, 0.25);
     phone.position.set(0.45, 0.74, 0);
     b.add(phone);
-    box(0.24, 0.1, 0.2, L(C.mustard), 0, 0.05, 0, 0, phone);
-    const dialDisc = add(new THREE.CylinderGeometry(0.07, 0.07, 0.01, 14), L(0xfff3dc), 0, 0.105, 0.04, 0, phone);
-    dialDisc.rotation.x = 0.3;
-    const handset = add(new THREE.CapsuleGeometry(0.035, 0.18, 4, 8), L(C.mustard), 0, 0.14, -0.04, 0, phone);
-    handset.rotation.z = Math.PI / 2;
+    // (realism pass) a rotary phone in glossy mustard plastic: a sloped body with soft edges, a cream dial with its
+    // finger holes, the handset on two cradle prongs, a coiled cord to it
+    const plastic = new THREE.MeshPhongMaterial({ color: C.mustard, specular: 0x6a5a40, shininess: 70, emissive: 0x1a1004 });
+    {
+      const side = new THREE.Shape();
+      // its side, front (+) to back: low at the front, sloping up to a high back
+      side.moveTo(-0.11, 0);
+      side.lineTo(0.11, 0);
+      side.lineTo(0.09, 0.06);
+      side.lineTo(-0.02, 0.115);
+      side.lineTo(-0.1, 0.115);
+      side.lineTo(-0.11, 0);
+      const body = new THREE.ExtrudeGeometry(side, { depth: 0.17, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.018, bevelSegments: 3 });
+      body.translate(0, 0, -0.085);
+      // (its side shape's x is front to back: turned so the front faces the phone's +z)
+      body.rotateY(-Math.PI / 2);
+      add(body, plastic, 0, 0.018, 0, 0, phone);
+    }
+    // the dial on the sloped front, tipped toward you
+    const dial = sub(phone, 0, 0.12, 0.05);
+    dial.rotation.x = 0.47;
+    add(new THREE.CylinderGeometry(0.058, 0.058, 0.008, 32), L(0xf4ecdc, { flatShading: false }), 0, 0, 0, 0, dial);
+    for (let k = 0; k < 10; k++) {
+      const a = -0.9 + (k / 10) * Math.PI * 1.6;
+      add(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 10), L(0x2a2218), Math.cos(a) * 0.04, 0.002, Math.sin(a) * 0.04, 0, dial);
+    }
+    add(new THREE.CylinderGeometry(0.016, 0.016, 0.011, 16), L(C.mustard), 0, 0.001, 0, 0, dial);
+    // the cradle's prongs
+    [-1, 1].forEach((sd) => add(new THREE.CylinderGeometry(0.012, 0.014, 0.035, 10), plastic, sd * 0.07, 0.15, -0.06, 0, phone));
+    // the handset: a grip with an ear cup and a mouth cup, lying across the prongs
+    const handset = sub(phone, 0, 0.175, -0.06);
+    const grip = add(new THREE.CapsuleGeometry(0.022, 0.16, 6, 12), plastic, 0, 0, 0, 0, handset);
+    grip.rotation.z = Math.PI / 2;
+    [-1, 1].forEach((sd) => {
+      const cup = add(new THREE.CylinderGeometry(0.034, 0.028, 0.04, 20), plastic, sd * 0.1, -0.02, 0, 0, handset);
+      cup.rotation.z = sd * 0.25;
+    });
+    // the coiled cord from the body's side down and back up to the handset's end (rebuilt when it's picked up)
+    const cordM = L(0x9a7410, { flatShading: false });
+    const cord = new THREE.Mesh(new THREE.BufferGeometry(), cordM);
+    phone.add(cord);
+    const cordFrom = new THREE.Vector3(-0.12, 0.04, 0);
+    const cordTo = new THREE.Vector3();
+    phoneCord = () => {
+      cordTo.set(-0.12, -0.02, 0).applyMatrix4(handset.matrix);
+      const pts: THREE.Vector3[] = [];
+      const N = 90;
+      const sag = Math.max(0.05, 0.16 - cordFrom.distanceTo(cordTo) * 0.3);
+      for (let i = 0; i <= N; i++) {
+        const t = i / N;
+        const c = cordFrom.clone().lerp(cordTo, t);
+        c.y -= Math.sin(Math.PI * t) * sag;
+        c.x -= Math.sin(Math.PI * t) * 0.05;
+        // the coil: a little loop round the line every 2 cm
+        const w = t * 36 * Math.PI;
+        c.y += Math.cos(w) * 0.008;
+        c.z += Math.sin(w) * 0.008;
+        pts.push(c);
+      }
+      cord.geometry.dispose();
+      cord.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), N * 2, 0.0035, 4, false);
+    };
+    phoneSet = handset;
+    phoneCord();
     // a framed abstract print above it
     const art = document.createElement('canvas');
     art.width = 96;
@@ -1119,16 +1276,38 @@ export function buildMoodRoom(kit: RoomKit) {
   // the coat stand
   propStart('coat-stand', 'coat stand');
   {
+    // (realism pass) a turned walnut pole on three splayed legs, brass hooks, a felt hat and a scarf over a hook
     const cs = group(-1.75, 0, EZ + 0.4, 0);
-    box(0.05, 1.8, 0.05, darkWood, 0, 0.9, 0, 0, cs);
+    const wal = L(C.walnut, { flatShading: false });
+    add(new THREE.CylinderGeometry(0.022, 0.03, 1.72, 16), wal, 0, 0.95, 0, 0, cs);
+    add(new THREE.SphereGeometry(0.04, 16, 10), wal, 0, 1.83, 0, 0, cs);
     [0, 1, 2].forEach((k) => {
-      const a = (k / 3) * Math.PI * 2;
-      const leg = box(0.04, 0.4, 0.04, darkWood, Math.cos(a) * 0.14, 0.16, Math.sin(a) * 0.14, 0, cs);
-      leg.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6);
+      const a = (k / 3) * Math.PI * 2 + 0.3;
+      const leg = add(new THREE.CylinderGeometry(0.014, 0.024, 0.5, 10), wal, Math.cos(a) * 0.15, 0.21, Math.sin(a) * 0.15, 0, cs);
+      leg.rotation.set(Math.sin(a) * 0.62, 0, -Math.cos(a) * 0.62);
     });
-    add(new THREE.CylinderGeometry(0.11, 0.12, 0.12, 12), L(C.rust), 0, 1.86, 0, 0, cs);
-    add(new THREE.CylinderGeometry(0.26, 0.26, 0.015, 16), L(C.rust), 0, 1.8, 0, 0, cs);
-    box(0.08, 0.7, 0.02, L(C.avocado), 0.08, 1.35, 0.03, 0, cs).rotation.z = 0.1;
+    // the hooks: two tiers of brass, each a little arm with a ball on the end
+    [1.72, 1.52].forEach((y, tier) =>
+      [0, 1, 2, 3].forEach((k) => {
+        const a = (k / 4) * Math.PI * 2 + tier * 0.78;
+        const arm = add(new THREE.CylinderGeometry(0.008, 0.008, 0.14, 8), lampBrass, Math.cos(a) * 0.06, y, Math.sin(a) * 0.06, 0, cs);
+        arm.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1);
+        add(new THREE.SphereGeometry(0.016, 10, 8), lampBrass, Math.cos(a) * 0.12, y + 0.05, Math.sin(a) * 0.12, 0, cs);
+      }),
+    );
+    // a rust felt hat on the top hooks: a crown with a dent and a brim
+    const hat = sub(cs, 0, 1.86, 0);
+    hat.rotation.y = 0.4;
+    const felt = L(C.rust, { flatShading: false });
+    add(new THREE.CylinderGeometry(0.085, 0.1, 0.11, 24), felt, 0, 0.055, 0, 0, hat);
+    add(new THREE.CylinderGeometry(0.2, 0.2, 0.012, 32), felt, 0, 0.004, 0, 0, hat);
+    add(new THREE.TorusGeometry(0.1, 0.008, 6, 32), L(0x3a1a08), 0, 0.02, 0, 0, hat).rotation.x = Math.PI / 2;
+    // an avocado scarf hung over a lower hook, its two ends hanging
+    [-1, 1].forEach((sd) => {
+      const pts = [new THREE.Vector3(0.11, 1.55, 0), new THREE.Vector3(0.14 + sd * 0.02, 1.4, sd * 0.03), new THREE.Vector3(0.15 + sd * 0.03, 1.15, sd * 0.05), new THREE.Vector3(0.14 + sd * 0.04, 0.95 + sd * 0.06, sd * 0.06)];
+      const tail = add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.03, 6, false), L(C.avocado, { flatShading: false }), 0, 0, 0, 0, cs);
+      tail.scale.z = 0.5;
+    });
     block(-1.75, EZ + 0.4, 0.18, 0.18);
   }
   propEnd();
@@ -1720,6 +1899,13 @@ export function buildMoodRoom(kit: RoomKit) {
       if (tvCh % 4 === 1 && Math.floor(t * 12) !== Math.floor((t - d) * 12)) drawTvNow(t);
       if (Math.floor(t / 20) !== Math.floor((t - d) / 20)) tickClock();
       // the phone rings now and then while you're about
+      // picked up: the handset comes up off the cradle and tips toward you while the line plays, then goes back down
+      if (phoneSet && (saidT >= 0 || phoneSet.position.y > 0.176)) {
+        const up = saidT >= 0 ? Math.min(1, saidT / 0.35) * (saidT > 7.5 ? Math.max(0, (8 - saidT) / 0.5) : 1) : 0;
+        phoneSet.position.set(0.02 * up, 0.175 + up * 0.22, -0.06 + up * 0.08);
+        phoneSet.rotation.set(-up * 0.5, 0, up * 0.35);
+        phoneCord();
+      }
       if (saidT >= 0) {
         saidT += d;
         if (saidT > 8) {
@@ -1738,7 +1924,12 @@ export function buildMoodRoom(kit: RoomKit) {
       if (ringT >= 0) {
         ringT += d;
         const on = ringT % 3 < 1.2;
-        phone.position.y = 0.74 + (on ? Math.abs(Math.sin(ringT * 40)) * 0.02 : 0);
+        phone.position.y = 0.74 + (on ? Math.abs(Math.sin(ringT * 40)) * 0.012 : 0);
+        // the handset rattles on its cradle
+        if (phoneSet) {
+          phoneSet.position.y = 0.175 + (on ? Math.abs(Math.sin(ringT * 33)) * 0.03 : 0);
+          phoneSet.rotation.z = on ? Math.sin(ringT * 27) * 0.12 : 0;
+        }
         if (on && Math.floor(ringT * 3) !== Math.floor((ringT - d) * 3)) sfx.ding();
         if (ringT > 12) {
           ringT = -1;
