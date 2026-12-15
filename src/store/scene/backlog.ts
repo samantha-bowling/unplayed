@@ -2266,21 +2266,24 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     return t;
   };
   /** Which wood floor the 70s room has (see moodFloorTex). */
-  const MOOD_FLOOR: 'herringbone' | 'basket' | 'wide' = 'herringbone';
+  const MOOD_FLOOR: 'herringbone' | 'basket' | 'double' | 'wide' = 'double';
   /**
    * The 70s room's wood floor (Sam, 2026-12-14: "review the parquet"): real planks, each its own tone with a little
    * grain along it and a dark seam round it, mipmapped so it doesn't shimmer far off.
    *  - herringbone: 7 x 35 cm oak planks in a true herringbone (one tile is two plank lengths square)
    *  - basket: 70s mosaic parquet, squares of five slats turned alternately
+   *  - double: double basket weave (Sam's pick, 2026-12-14): oak planks laid in pairs, each pair at right angles to
+   *    the next, round small walnut squares, so it reads as a weave (a pinwheel: the pairs are 14 x 28 cm, the
+   *    squares 14 cm; it repeats on a 70 cm square)
    *  - wide: long walnut boards of random lengths
    */
-  const moodFloorTex = (kind: 'herringbone' | 'basket' | 'wide') => {
+  const moodFloorTex = (kind: 'herringbone' | 'basket' | 'double' | 'wide') => {
     const OAK = ['#b9834a', '#a8713c', '#c48f56', '#9d6634', '#b37a42', '#aa7840', '#c08a50'];
     const WALNUT = ['#6e4220', '#5f381a', '#7a4a26', '#664020', '#573318', '#74462a'];
     const SEAM = kind === 'wide' ? '#2e1a0c' : '#5a3418';
     let sd = 23;
     const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-    const tones = kind === 'wide' ? WALNUT : OAK;
+    let tones = kind === 'wide' ? WALNUT : OAK;
     // one plank: a rectangle (wrapped round the tile), its tone, grain streaks along it, a seam on its top/left edges
     const plank = (g: CanvasRenderingContext2D, T: number, x: number, y: number, w: number, h: number) => {
       const tone = tones[Math.floor(r() * tones.length)];
@@ -2315,6 +2318,35 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             const o = t * W;
             plank(g, T, o, o, Lp, W);
             plank(g, T, o, o + W, W, Lp);
+          }
+        });
+      }
+      if (kind === 'double') {
+        // in plank widths (W = 7 cm, 5 px): a pinwheel of a square (2 x 2), a pair lying across (4 x 2) and a pair
+        // standing up (2 x 4), repeated along (4, 2) and (-2, 4); that comes round on a 10 x 10 square
+        const W = 5;
+        T = 10 * W;
+        perMeter = 1 / (0.07 * 10);
+        return canvasTexture(T, T, (g) => {
+          const wrapIn = (v: number) => ((v % 10) + 10) % 10;
+          // (the five steps of (4, 2) land on every unit the tile holds)
+          for (let m = 0; m < 5; m++) {
+            const ox = wrapIn(m * 4);
+            const oy = wrapIn(m * 2);
+            // the pair lying across: two planks, one above the other
+            const hx = wrapIn(ox - 2);
+            const hy = wrapIn(oy + 2);
+            plank(g, T, hx * W, hy * W, 4 * W, W);
+            plank(g, T, hx * W, (hy + 1) * W, 4 * W, W);
+            // the pair standing up: two planks side by side
+            const vx = wrapIn(ox + 2);
+            plank(g, T, vx * W, oy * W, W, 4 * W);
+            plank(g, T, (vx + 1) * W, oy * W, W, 4 * W);
+            // the square, in walnut
+            const keep = tones;
+            tones = WALNUT;
+            plank(g, T, ox * W, oy * W, 2 * W, 2 * W);
+            tones = keep;
           }
         });
       }
