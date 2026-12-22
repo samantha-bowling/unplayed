@@ -168,7 +168,7 @@ export function buildRucksack(kit: RoomKit, g: THREE.Group, H: number): THREE.Gr
   return flap;
 }
 
-const WHEN = ['this weekend', 'next weekend', 'the one after', 'long weekend', 'when it rains', 'after the finale', 'once the patch lands', 'soon'];
+const WHEN = ['this weekend', 'next weekend', 'the one after', 'long weekend', 'when it rains', 'after the finale', 'after the patch', 'soon'];
 const clean = (t: string) => t.replace(/[^\x20-\x7e]/g, '').trim();
 
 /** The trail register: the games that have waited longest, signed in as hikers. */
@@ -273,12 +273,12 @@ export function buildEyes(kit: RoomKit, spots: Array<[number, number, number]>, 
         if (e.wait > 0) {
           e.wait -= d;
           // (they don't open again while you're standing there)
-          if (e.wait <= 0 && near(e, 5)) e.wait = 2;
+          if (e.wait <= 0 && near(e, 5.8)) e.wait = 2;
           e.m.visible = e.wait <= 0;
           e.blink = t + 1.5;
           return;
         }
-        if (near(e, 3.6)) {
+        if (near(e, 4.4)) {
           e.m.visible = false;
           e.wait = 9 + i * 1.7;
           onGone();

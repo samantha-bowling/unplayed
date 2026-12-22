@@ -159,10 +159,10 @@ export function trailMapTex(): THREE.CanvasTexture {
     g.fillStyle = '#6b4a2a';
     g.font = 'bold 18px serif';
     g.textAlign = 'left';
-    g.fillText('TRAIL MAP', 14, 26);
+    g.fillText('TRAIL MAP', 30, 26);
     g.font = '10px monospace';
     g.textAlign = 'right';
-    g.fillText('YOU ARE HERE ▲', 244, 180);
+    g.fillText('YOU ARE HERE ▲', 226, 183);
     g.fillStyle = '#c8d8a8';
     g.beginPath();
     g.moveTo(16, 172);
