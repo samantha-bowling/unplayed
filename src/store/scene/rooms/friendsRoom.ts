@@ -6,13 +6,14 @@ import type { Readable } from '../../engine/readable';
 import { sfx } from '../../engine/sfx';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import type { DriveFrame } from '../greatLibrary';
-import { neonWordsTex, PARTY, PARTY_HEX, PARTY_TRIO, PARTY_TRIO_HEX, sunburstTex } from '../partyArt';
+import { PARTY, PARTY_HEX, PARTY_TRIO, PARTY_TRIO_HEX, sunburstTex } from '../partyArt';
 import { clothTex, crt, foldingChair, keysAndMouse, kidsChair, pcTower } from './partyFurniture';
 import { seeded } from '../campArt';
 import { GIFT_RIBBON, giftGeo, type GiftKind, giftPapers } from './partyGifts';
 import { buildJackBox } from './partyJack';
 import { lanGame, type LanScreen, lanScreen } from './partyLan';
 import { buildPartyLight, PARTY_DIM, partyWash, screenGlow } from './partyLights';
+import { buildPartyNeon } from './partyNeon';
 import { buildStreamers } from './partyStreamers';
 import { buildPartyWalls } from './partyWalls';
 import { partyOutfit } from './bobGear';
@@ -576,23 +577,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   const outW = 2 * halfAt(APOTHEM_OUT);
   const SIGN_X = 4.0;
   add(planeGeo(outW, WEDGE_H), L(0xffffff, { map: sunburstTex(0.5 - SIGN_X / outW) }), 0, WEDGE_H / 2, APOTHEM_OUT - 0.02, Math.PI);
-  {
-    const NZ = APOTHEM_OUT - 0.4;
-    const steel = L(0x8a8f99);
-    const H = 1.7;
-    const line = (words: Array<[string, string]>, cw: number, y: number) => {
-      const w = (H * cw) / 330;
-      const map = neonWordsTex(words, "'Space Grotesk', 'Arial Black', sans-serif", cw, 330);
-      add(planeGeo(w, H), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }), SIGN_X, y, NZ, Math.PI).renderOrder = 2;
-      [-0.3, 0.3].forEach((f0) => box(0.035, 0.035, 0.36, steel, SIGN_X + f0 * w, y + 0.2, APOTHEM_OUT - 0.22));
-    };
-    line([["LET'S", PARTY[3]]], 900, 3.42);
-    line([['PARTY', PARTY[1]], ['UP', PARTY[0]]], 1500, 2.28);
-    [
-      [SIGN_X + 1.6, PARTY_HEX[1]],
-      [SIGN_X - 2.0, PARTY_HEX[0]],
-    ].forEach(([x, hex]) => kit.pool(x, NZ - 1.3, 2.0, hex, 0.3));
-  }
+  buildPartyNeon(kit, SIGN_X, APOTHEM_OUT - 0.4, () => runT >= BURST);
 
   // ---- the presents (Sam, 2026-12-11: organic piles, not walls): heaps of them against the walls with the room's
   // navy showing between, every size, every which way, a few tumbled off onto the floor. A game in every one of the

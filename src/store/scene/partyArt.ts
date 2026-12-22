@@ -51,7 +51,10 @@ export function sunburstTex(u = 0.5): THREE.CanvasTexture {
  */
 export function neonWordsTex(words: Array<[string, string]>, family: string, cw: number, ch: number, weight = '700'): THREE.CanvasTexture {
   const font = (sz: number) => `${weight} ${sz}px ${family}`;
+  /** Where each letter starts and ends, 0 to 1 along the sign. */
+  let letters: Array<[number, number]> = [];
   const draw = (g: CanvasRenderingContext2D, w: number, h: number) => {
+    letters = [];
     g.clearRect(0, 0, w, h);
     g.textAlign = 'left';
     g.textBaseline = 'middle';
@@ -70,6 +73,7 @@ export function neonWordsTex(words: Array<[string, string]>, family: string, cw:
       const tubeC = '#' + c.clone().lerp(new THREE.Color(0xffffff), 0.45).getHexString();
       const coreC = '#' + c.clone().lerp(new THREE.Color(0xffffff), 0.85).getHexString();
       const y = h / 2 + 4 * k;
+      for (let n = 0; n < t.length; n++) letters.push([(x + g.measureText(t.slice(0, n)).width) / w, (x + g.measureText(t.slice(0, n + 1)).width) / w]);
       g.shadowColor = hex;
       g.shadowBlur = 30 * k;
       g.strokeStyle = hex;
@@ -87,6 +91,7 @@ export function neonWordsTex(words: Array<[string, string]>, family: string, cw:
     });
   };
   const t = canvasTexture(cw, ch, draw);
+  t.userData.letters = letters;
   t.minFilter = THREE.LinearFilter;
   t.magFilter = THREE.LinearFilter;
   document.fonts
@@ -94,6 +99,7 @@ export function neonWordsTex(words: Array<[string, string]>, family: string, cw:
     .then(() => {
       const c = t.image as HTMLCanvasElement;
       draw(c.getContext('2d')!, c.width, c.height);
+      t.userData.letters = letters;
       t.needsUpdate = true;
     })
     .catch(() => {});
