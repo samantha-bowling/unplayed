@@ -570,25 +570,27 @@ export function buildFriendsRoom(kit: RoomKit) {
   buildPartyLight(kit, [0, WEDGE_H - 0.42, 20.0]);
   buildPartyWalls(kit);
 
-  // ---- the back wall: a sunburst in the room's paint, LET'S PARTY UP in big bold neon (Sam, 2026-12-11), a word per
-  // player color
+  // ---- the back wall: a sunburst in the room's paint, and LET'S PARTY UP in big bold neon (Sam, 2026-12-11), a word
+  // per player color. Stacked in two lines in the clear stretch of wall left of the bounce house, under the train's
+  // track, with the rays coming out from behind it (Sam, 2026-12-22: the one long line up high sat oddly)
   const outW = 2 * halfAt(APOTHEM_OUT);
-  add(planeGeo(outW, WEDGE_H), L(0xffffff, { map: sunburstTex() }), 0, WEDGE_H / 2, APOTHEM_OUT - 0.02, Math.PI);
+  const SIGN_X = 4.0;
+  add(planeGeo(outW, WEDGE_H), L(0xffffff, { map: sunburstTex(0.5 - SIGN_X / outW) }), 0, WEDGE_H / 2, APOTHEM_OUT - 0.02, Math.PI);
   {
     const NZ = APOTHEM_OUT - 0.4;
-    const neonM = (tex: THREE.Texture) => new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
     const steel = L(0x8a8f99);
-    // (off to the left of the bounce house as you face it, so the castle doesn't hide it from the way in)
-    const W = 9.6;
-    const SX = 3.3;
-    // high on the wall, so it shows over the bounce house
-    const sign = add(planeGeo(W, 2.0), neonM(neonWordsTex([["LET'S", PARTY[3]], ['PARTY', PARTY[1]], ['UP', PARTY[0]]], "'Space Grotesk', 'Arial Black', sans-serif", 2048, 330)), SX, 3.75, NZ, Math.PI);
-    sign.renderOrder = 2;
-    [-0.42, -0.14, 0.14, 0.42].forEach((f0) => box(0.035, 0.035, 0.36, steel, SX + f0 * W, 4.1, APOTHEM_OUT - 0.22));
+    const H = 1.7;
+    const line = (words: Array<[string, string]>, cw: number, y: number) => {
+      const w = (H * cw) / 330;
+      const map = neonWordsTex(words, "'Space Grotesk', 'Arial Black', sans-serif", cw, 330);
+      add(planeGeo(w, H), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }), SIGN_X, y, NZ, Math.PI).renderOrder = 2;
+      [-0.3, 0.3].forEach((f0) => box(0.035, 0.035, 0.36, steel, SIGN_X + f0 * w, y + 0.2, APOTHEM_OUT - 0.22));
+    };
+    line([["LET'S", PARTY[3]]], 900, 3.42);
+    line([['PARTY', PARTY[1]], ['UP', PARTY[0]]], 1500, 2.28);
     [
-      [SX + 3.0, PARTY_HEX[3]],
-      [SX, PARTY_HEX[1]],
-      [SX - 3.4, PARTY_HEX[0]],
+      [SIGN_X + 1.6, PARTY_HEX[1]],
+      [SIGN_X - 2.0, PARTY_HEX[0]],
     ].forEach(([x, hex]) => kit.pool(x, NZ - 1.3, 2.0, hex, 0.3));
   }
 

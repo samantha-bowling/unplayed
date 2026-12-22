@@ -25,8 +25,8 @@ const wrap = (t: THREE.CanvasTexture) => {
   return t;
 };
 
-/** The back wall: rays from the floor up in two tones of the room's paint, behind the neon. */
-export function sunburstTex(): THREE.CanvasTexture {
+/** The back wall: rays from the floor up in two tones of the room's paint, behind the neon, from `u` of the way along it. */
+export function sunburstTex(u = 0.5): THREE.CanvasTexture {
   return canvasTexture(256, 96, (g, w, h) => {
     px(g, PARTY_PAINT.wall, 0, 0, w, h);
     const RAYS = 40;
@@ -35,9 +35,9 @@ export function sunburstTex(): THREE.CanvasTexture {
       const a1 = Math.PI + ((i + 1) / RAYS) * Math.PI;
       g.fillStyle = PARTY_PAINT.wallHi;
       g.beginPath();
-      g.moveTo(w / 2, h + 4);
-      g.lineTo(w / 2 + Math.cos(a0) * w, h + 4 + Math.sin(a0) * w);
-      g.lineTo(w / 2 + Math.cos(a1) * w, h + 4 + Math.sin(a1) * w);
+      g.moveTo(w * u, h + 4);
+      g.lineTo(w * u + Math.cos(a0) * w, h + 4 + Math.sin(a0) * w);
+      g.lineTo(w * u + Math.cos(a1) * w, h + 4 + Math.sin(a1) * w);
       g.closePath();
       g.fill();
     }
