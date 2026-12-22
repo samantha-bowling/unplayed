@@ -582,11 +582,11 @@ export function partyOutfit(kit: GearKit & Pick<RoomKit, 'dress'>, prop: THREE.G
 /** The laundromat: folded towels and odd socks, heaped up to the rim of the basket on his head. */
 export function laundryOutfit(kit: GearKit & Pick<RoomKit, 'dress'>, prop: THREE.Group) {
   const { L, add } = kit;
-  const head = hatOn(prop, { steady: [-0.136, 0.44, 0.02] });
-  void kit.dress('laundrybasket', head, [0.37, 0.39, 0.37], [0, 0.245, 0], 0, [], { uniform: true });
+  const head = hatOn(prop, { steady: [-0.186, 0.43, 0.02] });
+  void kit.dress('laundrybasket', head, [0.46, 0.6, 0.46], [0, 0.245, 0], 0, [], { uniform: true });
   const g = new THREE.Group();
-  g.position.y = 0.478;
-  g.scale.setScalar(0.56);
+  g.position.y = 0.595;
+  g.scale.setScalar(0.84);
   head.add(g);
   const terry = (c: string, dark: string, stripe: string, seed: number) => {
     const t = canvasTexture(48, 48, (x, W, H) => {
