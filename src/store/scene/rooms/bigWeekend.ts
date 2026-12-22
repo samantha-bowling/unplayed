@@ -6,6 +6,8 @@ import { sfx } from '../../engine/sfx';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import type { DriveFrame } from '../greatLibrary';
 import { CAMP_HEX as C, CAMPSITE, canvasWeaveTex, seeded, TREELINE, clearingTex, drawSummitSign, GROUND_TILE, groundTex, type SummitSign, trailMapTex } from '../campArt';
+import { CAMP_LOOK, groundPainting } from '../campForest';
+import { buildCampScenery } from './campScenery';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -68,12 +70,12 @@ export function buildBigWeekend(kit: RoomKit) {
     shape.lineTo(halfAt(APOTHEM_OUT), -APOTHEM_OUT);
     shape.lineTo(-halfAt(APOTHEM_OUT), -APOTHEM_OUT);
     shape.closePath();
-    const t = groundTex();
-    t.repeat.set(1 / GROUND_TILE, 1 / GROUND_TILE);
+    const t = CAMP_LOOK ? groundPainting(CAMP_LOOK) : groundTex();
+    if (!CAMP_LOOK) t.repeat.set(1 / GROUND_TILE, 1 / GROUND_TILE);
     add(flat(new THREE.ShapeGeometry(shape)), L(0xffffff, { map: t }), 0, 0, 0);
-    add(flat(planeGeo(6.4, 6.4)), new THREE.MeshLambertMaterial({ map: clearingTex(), transparent: true, depthWrite: false }), FX, 0.006, FZ + 0.4);
+    if (!CAMP_LOOK) add(flat(planeGeo(6.4, 6.4)), new THREE.MeshLambertMaterial({ map: clearingTex(), transparent: true, depthWrite: false }), FX, 0.006, FZ + 0.4);
     // a worn path from the tent flap to the fire
-    add(flat(planeGeo(1.3, FZ - SHOP_Z - 1.6)), new THREE.MeshLambertMaterial({ color: 0x5e4c32, transparent: true, opacity: 0.6, depthWrite: false }), 0, 0.005, (SHOP_Z + FZ - 1.6) / 2 + 0.3);
+    if (!CAMP_LOOK) add(flat(planeGeo(1.3, FZ - SHOP_Z - 1.6)), new THREE.MeshLambertMaterial({ color: 0x5e4c32, transparent: true, opacity: 0.6, depthWrite: false }), 0, 0.005, (SHOP_Z + FZ - 1.6) / 2 + 0.3);
   }
 
   // ---- the mountain: Sam's mountain (adventure-mountain) as a relief on the back wall (Sam, 2026-12-09: split in
@@ -369,6 +371,8 @@ export function buildBigWeekend(kit: RoomKit) {
       for (let i = 0; i < n; i++) {
         const z = zc + (i - (n - 1) / 2) * (1.1 + r() * 0.6) + (r() - 0.5) * 0.4;
         if (nearDoor(z)) continue;
+        // (the open ridge keeps one of each pair)
+        if (CAMP_LOOK === 'c' && i) continue;
         pine(sd * (halfAt(z) - 0.8 - r() * 1.1), z, 3.2 + r() * 1.4, k++);
       }
     });
@@ -389,6 +393,14 @@ export function buildBigWeekend(kit: RoomKit) {
   ).forEach(([x, z, h, kind], i) => pine(x, z, h, 20 + i, kind));
   deadTree(-(halfAt(19.6) - 0.9), 19.6, 4.3);
   deadTree(9.0, 24.3, 3.8);
+
+  if (CAMP_LOOK) {
+    const [tents, clear]: [Array<[number, number, number]>, Array<[number, number, number]>] = [
+      [[4.2, 22.0, 1.3], [-4.6, 20.6, 1.3], [-2.4, 22.6, 1.3]],
+      [[-4.4, 17.3, 1.1], [PX, PZ, 0.8], [-PX, PZ, 0.6], [-2.0, 14.5, 0.5], [-3.4, 15.2, 0.9], [0, 22.7, 0.6]],
+    ];
+    buildCampScenery(kit, CAMP_LOOK, nearDoor, (x, z) => ![...tents, ...clear].some(([a, b, q]) => Math.hypot(x - a, z - b) < q) && !(Math.abs(x) > halfAt(z) - 1.3 && z > gapA - 0.3 && z < gapB + 0.3));
+  }
 
   // ---- tents, a picnic table with a lantern, lantern posts round the camp
   (
