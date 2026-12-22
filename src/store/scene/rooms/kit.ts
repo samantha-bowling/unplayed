@@ -48,6 +48,8 @@ export interface RoomKit {
   group: (x: number, y: number, z: number, ry: number) => THREE.Group<THREE.Object3DEventMap>;
   halfAt: (z: number) => number;
   heroToys: Toy[];
+  /** A clickable thing that turns up after the room's built (heroToys is only read once, when the stage is made). */
+  addToy: (t: Toy) => void;
   inward: (sd: number) => number;
   items: StoreItem[];
   labelOn: (parent: THREE.Object3D<THREE.Object3DEventMap>, text: string, x: number, y: number, z: number, ry: number, w?: number) => void;

@@ -635,6 +635,14 @@ export function buildFriendsRoom(kit: RoomKit) {
   type Piece = { x: number; z: number; base: number; w: number; h: number; d: number; yaw: number; tx: number; tz: number; e: number; heap: number; outer: boolean };
   const pieces: Piece[] = [];
   const inRoom = (x: number, z: number, m: number) => z > SHOP_Z + 0.3 + m && z < APOTHEM_OUT - 0.12 - m && Math.abs(x) < halfAt(z) - 0.12 - m;
+  /** A present's place, slid in off the side wall if a corner of it would go through. */
+  const offWall = (x: number, z: number, w: number, d: number, yaw: number): [number, number] => {
+    const sd = Math.sign(x);
+    const [nx, nz] = [sd * Math.cos(Math.PI / 8), -Math.sin(Math.PI / 8)];
+    const reach = Math.abs(Math.cos(yaw) * nx - Math.sin(yaw) * nz) * (w / 2) + Math.abs(Math.sin(yaw) * nx + Math.cos(yaw) * nz) * (d / 2);
+    const over = x * nx + z * nz + reach + 0.08;
+    return over > 0 ? [x - nx * over, z - nz * over] : [x, z];
+  };
   HEAPS.forEach((hp, hi) => {
     const [ax, az] = hp.along;
     // out of the heap toward the room: the along direction turned a quarter, whichever way points at the middle
@@ -672,7 +680,8 @@ export function buildFriendsRoom(kit: RoomKit) {
       // facing out of the heap (the front, where a game would slide out), give or take
       const out = Math.atan2(ox * 0.6 + (x - hp.c[0]) * 0.4, oz * 0.6 + (z - hp.c[1]) * 0.4);
       const yaw = out + (rnd() - 0.5) * (base > 1.2 ? 2.4 : 0.9);
-      pieces.push({ x, z, base, w, h, d, yaw, tx: base > 0 ? (rnd() - 0.5) * 0.2 : 0, tz: base > 0 ? (rnd() - 0.5) * 0.2 : 0, e, heap: hi, outer: v > hp.rv * 0.15 && base < 1.25 });
+      const [px, pz] = offWall(x, z, w, d, yaw);
+      pieces.push({ x: px, z: pz, base, w, h, d, yaw, tx: base > 0 ? (rnd() - 0.5) * 0.2 : 0, tz: base > 0 ? (rnd() - 0.5) * 0.2 : 0, e, heap: hi, outer: v > hp.rv * 0.15 && base < 1.25 });
       placed++;
     }
     // and a few tumbled off onto the floor round the front
@@ -1549,8 +1558,8 @@ export function buildFriendsRoom(kit: RoomKit) {
     (
       [
         [-4.4, 13.9],
-        [-6.6, 17.4],
-        [-8.6, 21.6],
+        [-6.4, 17.4],
+        [-8.0, 21.6],
         [-8.4, 25.4],
         [-5.6, 26.75],
         [-1.0, 26.6],
@@ -1563,9 +1572,9 @@ export function buildFriendsRoom(kit: RoomKit) {
         [4.8, 19.4],
         [5.6, 23.6],
         [7.4, 26.3],
-        [9.3, 24.0],
-        [8.6, 19.4],
-        [6.6, 15.6],
+        [8.9, 24.0],
+        [7.1, 19.4],
+        [5.6, 15.8],
         [3.6, 13.7],
         [0.6, 14.5],
         [-1.9, 13.7],
@@ -1612,6 +1621,8 @@ export function buildFriendsRoom(kit: RoomKit) {
       const p = trackCurve.getPointAt(u);
       const t = trackCurve.getTangentAt(u);
       const side = new THREE.Vector3(-t.z, 0, t.x).normalize().multiplyScalar(k % 2 ? 0.5 : -0.5);
+      // on the room's side where the track runs along a wall
+      if (halfAt(p.z + side.z) - Math.abs(p.x + side.x) < 0.15) side.negate();
       box(0.03, WEDGE_H - TRACK_Y + 0.1, 0.03, rodM, p.x + side.x, (WEDGE_H + TRACK_Y - 0.1) / 2, p.z + side.z);
       const arm = box(0.52, 0.03, 0.03, rodM, p.x + side.x / 2, TRACK_Y - 0.085, p.z + side.z / 2);
       arm.rotation.y = -Math.atan2(side.z, side.x);
