@@ -53,7 +53,7 @@ const WHEEL_COLS = [YARD.red, YARD.yellow, YARD.blue, YARD.green, YARD.orange, '
  * wooden fence along the walls and sky above it. Machine: the haggle wheel on a card table (the game comes out of a
  * big cardboard box on the driveway). Browse: games laid out on folding tables, each with its list price on a dot
  * sticker; the rest in a box to dig through. Readout: the price tag on its string. Toys: the price gun on the SALE
- * sign's post, the sprinkler, the lemonade stand. The way in (a picket gate under a rose arbor) and the two side
+ * sign's post, the sprinkler, the lemonade stand. The way in (a picket gate under a heap of sale finds) and the two side
  * doors (a doghouse, a playhouse) are in backlog.ts.
  */
 export function buildUnderTen(kit: RoomKit) {
