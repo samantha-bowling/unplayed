@@ -3,6 +3,7 @@ import type { StoreItem } from '../../data/inventory';
 import { sfx } from '../../engine/sfx';
 import { pedestalPick } from '../../lib/backlogRooms';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { wornOn } from '../clerkRig';
 import type { RoomKit } from './kit';
 
 /** The laundromat (Tried it once): built into its wedge by backlog.ts's buildWhyRoom. */
@@ -358,9 +359,10 @@ export function buildLaundromat(kit: RoomKit) {
   // Bob's beat: a loop round the front of the room, a laundry basket balanced on his head
   {
     const prop = new THREE.Group();
-    dress('laundrybasket', prop, [0.56, 0.34, 0.42], [0, 1.84, 0], 0, [], { uniform: true });
+    const head = wornOn(prop, 'head');
+    dress('laundrybasket', head, [0.56, 0.34, 0.42], [0, 0.29, 0], 0, [], { uniform: true });
     [0x5aa0d8, 0xe89ab8, 0xe8c84a].forEach((c, k) => {
-      const sk = box(0.16, 0.07, 0.26, L(c), -0.12 + k * 0.12, 2.12, (k - 1) * 0.06, k * 0.7, prop);
+      const sk = box(0.16, 0.07, 0.26, L(c), -0.12 + k * 0.12, 0.6, (k - 1) * 0.06, k * 0.7, head);
       sk.rotation.x = 0.4 - k * 0.3;
     });
     beats[ri] = {

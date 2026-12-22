@@ -35,6 +35,19 @@ const SIT_DOWN = 'sit-down';
 const SIT_IDLE = 'sit-idle';
 const SIT_TALK = 'sit-talk';
 
+/**
+ * Where something is worn or carried. 'head' and 'back' turn with those bones; 'hand' (his left) and 'hand-r' go where
+ * the hand goes but stay upright, the way a watering can or a bunch of balloons does.
+ */
+export type WearAt = 'head' | 'back' | 'hand' | 'hand-r';
+/** A part of a costume: build it round the joint it's on (x to his left, y up, z forward, in the model's own meters). */
+export function wornOn(costume: THREE.Object3D, at: WearAt): THREE.Group {
+  const g = new THREE.Group();
+  g.userData.wear = at;
+  costume.add(g);
+  return g;
+}
+
 export interface ClerkController {
   /** Position and turn this; clicks hit anything inside it. */
   holder: THREE.Group;
@@ -44,6 +57,8 @@ export interface ClerkController {
   /** Turn her head (and a little of her neck) toward a world point, within a natural reach; null lets the clip lead. */
   lookAt(target: THREE.Vector3 | null): void;
   update(dt: number, t: number): void;
+  /** Put a costume on (its wornOn() parts each go where they're worn), or take it off (null). */
+  wear(costume: THREE.Object3D | null): void;
   /** Switch her base loop. Reactions play over it and return to it. */
   setMode(mode: ClerkMode): void;
   /** Ground speed of her walk, m/s, so the store can move her in step (0 on the stand-in). */
@@ -55,6 +70,8 @@ export interface ClerkController {
 
 interface Rig {
   root: THREE.Object3D;
+  /** What each worn thing hangs from. */
+  anchors: Partial<Record<WearAt, THREE.Object3D>>;
   walkSpeed: number;
   /** `instant`: straight into the pose, no blend (catching up on a mode asked for before the model loaded). */
   setMode(mode: ClerkMode, instant?: boolean): void;
@@ -149,6 +166,39 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
   root.traverse((o) => {
     o.frustumCulled = false; // skinned bounds don't follow the animation
   });
+  // where costumes hang. The model stands facing +z with its arms out before anything plays, so an anchor that undoes a
+  // bone's own turn and scale here has the model's axes, and then moves as the bone does
+  root.updateMatrixWorld(true);
+  const bone = (name: string) => root.getObjectByName(`mixamorig${name}`) ?? root.getObjectByName(`mixamorig:${name}`);
+  const anchors: Rig['anchors'] = {};
+  (
+    [
+      ['head', 'Head'],
+      ['back', 'Spine2'],
+    ] as const
+  ).forEach(([at, name]) => {
+    const b = bone(name);
+    if (!b) return;
+    const a = new THREE.Group();
+    a.quaternion.copy(b.getWorldQuaternion(new THREE.Quaternion())).invert();
+    a.scale.setScalar(1 / b.getWorldScale(new THREE.Vector3()).x);
+    b.add(a);
+    anchors[at] = a;
+  });
+  // hands: they follow the hand, upright
+  const carried = (
+    [
+      ['hand', 'LeftHand'],
+      ['hand-r', 'RightHand'],
+    ] as const
+  ).flatMap(([at, name]) => {
+    const b = bone(name);
+    if (!b) return [];
+    const a = new THREE.Group();
+    root.add(a);
+    anchors[at] = a;
+    return [{ a, b }];
+  });
   const mixer = new THREE.AnimationMixer(root);
   const actions = new Map<string, THREE.AnimationAction>();
   // The walk carries root motion (the hips travel ~2 m per cycle). Pin it in place and keep the
@@ -187,6 +237,7 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
   const fore = root.getObjectByName('mixamorigRightForeArm') ?? root.getObjectByName('mixamorig:RightForeArm');
   return {
     root,
+    anchors,
     walkSpeed,
     setMode(mode, instant = false) {
       if (instant) {
@@ -241,6 +292,11 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
         if (neck) faceBone(neck, look, lw * 0.4, 0.5);
         faceBone(head, look, lw, 1.1);
       }
+      carried.forEach(({ a, b }) => {
+        if (!a.children.length) return;
+        b.updateWorldMatrix(true, false);
+        root.worldToLocal(a.position.setFromMatrixPosition(b.matrixWorld));
+      });
     },
     dispose() {
       mixer.stopAllAction();
@@ -249,7 +305,7 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
   };
 }
 
-const emptyRig = (): Rig => ({ root: new THREE.Group(), walkSpeed: 1.1, setMode() {}, react() {}, update() {}, dispose() {} });
+const emptyRig = (): Rig => ({ root: new THREE.Group(), anchors: {}, walkSpeed: 1.1, setMode() {}, react() {}, update() {}, dispose() {} });
 
 export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): ClerkController {
   const { url = SAM_MODEL_URL, idle = IDLE } = opts;
@@ -272,6 +328,19 @@ export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): Cle
   let lastLook: THREE.Vector3 | null = null; // keeps turning while the head goes back to the clip
   let lw = 0;
 
+  let costume: THREE.Object3D | null = null;
+  let worn: THREE.Object3D[] = [];
+  const dress = () => {
+    if (!costume) return;
+    worn = costume.children.filter((c) => rig.anchors[c.userData.wear as WearAt]);
+    worn.forEach((c) => rig.anchors[c.userData.wear as WearAt]!.add(c));
+  };
+  /** Everything back in the costume, so whoever built it can put it on again (or throw it out). */
+  const undress = () => {
+    worn.forEach((c) => costume?.add(c));
+    worn = [];
+  };
+
   // with no stand-in, a failed download would leave the counter empty: try once more after a moment
   const land = (m: Rig) => {
     if (disposed) return m.dispose();
@@ -280,6 +349,7 @@ export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): Cle
     rig = m;
     holder.add(m.root);
     if (mode) m.setMode(mode, true);
+    dress();
     loaded = true;
     onLoaded?.();
   };
@@ -301,6 +371,11 @@ export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): Cle
       rig.setMode(next);
     },
     react: (clip) => rig.react(clip),
+    wear(next) {
+      undress();
+      costume = next;
+      dress();
+    },
     pointAt(target) {
       point = target ? target.clone() : null;
       if (point) lastPoint = point;

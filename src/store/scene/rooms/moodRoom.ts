@@ -24,6 +24,7 @@ import {
   tuftTex,
 } from '../moodArt';
 import { createLavaMotion, createLavaWax } from '../lavaWax';
+import { wornOn } from '../clerkRig';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -1805,14 +1806,16 @@ export function buildMoodRoom(kit: RoomKit) {
   // Bob's beat: round the front of the room in a wide collar, with a watering can
   {
     const prop = new THREE.Group();
-    add(new THREE.CylinderGeometry(0.14, 0.16, 0.26, 12), L(C.avocado), 0.32, 0.95, 0.05, 0, prop);
-    const spout = add(new THREE.CylinderGeometry(0.02, 0.03, 0.34, 6), L(C.avocado), 0.32, 1.0, 0.28, 0, prop);
+    const can = wornOn(prop, 'hand');
+    const chest = wornOn(prop, 'back');
+    add(new THREE.CylinderGeometry(0.14, 0.16, 0.26, 12), L(C.avocado), 0.05, -0.35, 0.05, 0, can);
+    const spout = add(new THREE.CylinderGeometry(0.02, 0.03, 0.34, 6), L(C.avocado), 0.05, -0.3, 0.28, 0, can);
     spout.rotation.x = 1.0;
-    box(0.03, 0.18, 0.16, L(C.avocado), 0.32, 1.14, -0.02, 0, prop);
+    box(0.03, 0.18, 0.16, L(C.avocado), 0.05, -0.16, 0.02, 0, can);
     // the collar: two wide points
     [-1, 1].forEach((s) => {
-      const c = box(0.14, 0.02, 0.12, L(0xfff3dc), s * 0.09, 1.5, 0.12, 0, prop);
-      c.rotation.set(0.5, s * 0.5, s * -0.3);
+      const c = box(0.1, 0.015, 0.15, L(0xfff3dc), s * 0.075, 0.085, 0.14, 0, chest);
+      c.rotation.set(1.15, 0, s * -0.6);
     });
     beats[ri] = {
       path: ([[-3.2, 15.4], [0, 14.6], [3.4, 15.4], [5.4, 17.4], [5.0, 23.0], [-4.8, 23.1], [-5.6, 17.6]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
@@ -1820,9 +1823,9 @@ export function buildMoodRoom(kit: RoomKit) {
       machine: toWorld(0, HZ),
       run: () => runT,
       greet: [
-        `The mood room. ${items.length} games waiting for the right evening. I water the plants till it comes.`,
-        'Press RETURN on the big computer. Or just sink into the pit for a bit. Both count.',
-        'The phone rings sometimes. Nobody knows who it is. I always pick up.',
+        `The mood room! ${items.length} ${items.length === 1 ? 'game' : 'games'} waiting for the right evening. I water the plants till it comes!`,
+        'Press RETURN on the big computer! Or sink into the pit for a bit. Both count!',
+        'The phone rings sometimes! Nobody knows who it is. I always pick up!',
       ],
     };
   }
