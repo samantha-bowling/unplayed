@@ -17,8 +17,8 @@ import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibra
 import { envelopeBackTex, envelopeFrontTex, sheetFor, STAMP_TILE, stampSheetTex, WORM_STAMP } from './mailroomArt';
 import { cakeSideTex, frostingDripsTex, PARTY, PARTY_HEX, PARTY_PAINT, PARTY_STRIPE_TILE, partyStripesTex, spongeTex } from './partyArt';
 import { beadStrandTex, entryWallTex, MOOD_BAND_Y, MOOD_PIT, MOOD_PIT_FLOOR, SEVENTIES, WALNUT_TILE, walnutSlatsTex } from './moodArt';
-import { CAMP_LOOK, FOOT, forestEntry, forestWall } from './campForest';
-import { CAMP, CAMPSITE, FOREST_TILE, forestEntryTex, forestWallTex, STARS_TILE, starsTex, tentFrontTex } from './campArt';
+import { CAMP, CAMPSITE, STARS_TILE, starsTex, tentFrontTex } from './campArt';
+import { FOREST_FOOT, FOREST_TILE, forestEntryTex, forestWallTex } from './campForest';
 import { FENCE_TILE, fenceTex, GARAGE, gardenFrontTex, SKY_TILE, SKY_ZENITH, skyTex, streetWallTex, STICKERS, YARD, YARD_HEX } from './garageArt';
 import type { RoomKit, RoomWalk, Slot } from './rooms/kit';
 import { buildLaundromat } from './rooms/laundromat';
@@ -2631,11 +2631,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // the garage sale's walls are sky (a fence runs along their foot, built with the room)
     const sky = def.id === 'bin' ? skyTex() : null;
     // the campground's walls: night sky down to a line of pines
-    const forest = def.id === 'big' ? (CAMP_LOOK ? forestWall(CAMP_LOOK) : forestWallTex()) : null;
+    const forest = def.id === 'big' ? forestWallTex() : null;
     /** The campground's painted forest: each stretch of wall starts somewhere else along it, so no two match. */
     let forestAt = 0.13;
     /** The campground's wainscot: the foot of the painted forest, unlit like the forest above it. */
-    const wainsM = forest ? new THREE.MeshBasicMaterial({ color: CAMP_LOOK ? FOOT[CAMP_LOOK] : 0x132a19 }) : null;
+    const wainsM = forest ? new THREE.MeshBasicMaterial({ color: FOREST_FOOT }) : null;
     const wainsOf = (hex: number) => (wainsM && hex === M.wains ? wainsM : L(hex));
     /**
      * The room's wall paint for a w x h patch whose foot is y0 up. `along`: how far along its wall the patch's left
@@ -3858,7 +3858,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       face.lineTo(-wHalf, WEDGE_H);
       face.closePath();
       const faceGeo = new THREE.ShapeGeometry(face, 1);
-      const inner = (CAMP_LOOK ? forestEntry.bind(null, CAMP_LOOK) : forestEntryTex)(2 * wHalf, WEDGE_H, OPEN_W, OPEN_H);
+      const inner = forestEntryTex(2 * wHalf, WEDGE_H, OPEN_W, OPEN_H);
       inner.repeat.set(1 / (2 * wHalf), 1 / WEDGE_H);
       inner.offset.set(0.5, 0);
       add(faceGeo, new THREE.MeshBasicMaterial({ map: inner, transparent: true, alphaTest: 0.5 }), 0, 0, SHOP_Z + 0.125, 0);

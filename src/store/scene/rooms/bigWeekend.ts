@@ -2,11 +2,14 @@ import * as THREE from 'three';
 import type { StoreItem } from '../../data/inventory';
 import { type CrowdCounts, libraryCounts } from '../../data/libraryCounts';
 import type { Readable } from '../../engine/readable';
+import { canvasTexture } from '../../engine/textures';
 import { sfx } from '../../engine/sfx';
+import { speak } from '../../engine/speech';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import type { DriveFrame } from '../greatLibrary';
-import { CAMP_HEX as C, CAMPSITE, canvasWeaveTex, seeded, TREELINE, clearingTex, drawSummitSign, GROUND_TILE, groundTex, type SummitSign, trailMapTex } from '../campArt';
-import { CAMP_LOOK, groundPainting } from '../campForest';
+import { CAMP_HEX as C, CAMPSITE, canvasWeaveTex, drawSummitSign, seeded, type SummitSign, trailMapTex } from '../campArt';
+import { groundTex, TREELINE } from '../campForest';
+import { buildEyes, buildRucksack, noticeBackTex, trailRegister } from './campGear';
 import { buildCampScenery } from './campScenery';
 import type { RoomKit } from './kit';
 
@@ -41,7 +44,7 @@ const ON_TRAIL = 60;
  * hammock; the back wall rises into a mountain with a switchback trail to a flag at the summit, every game waiting on
  * the trail under its own little light. Machine: ring the camp triangle; a hiker climbs, plants the flag, and the game
  * comes down a zipline in a backpack. Browse: the trail map, a pin per game. Readout: the game's signpost. Toys: roast
- * a marshmallow; lie in the hammock. The way in (a tent flap) and the side doors (an outhouse, a hollow stump) are
+ * a marshmallow; lie in the hammock; sit on a log. Round the back of the map: the trail register. The way in (a tent flap) and the side doors (an outhouse, a hollow stump) are
  * in backlog.ts.
  *
  * Sam's models (adventure-*.glb, 2026-12-09): the mountain (one relief on the back wall), campfire, tents, pines (from her tree collection), dead evergreens, lamp posts, picnic table,
@@ -62,7 +65,7 @@ export function buildBigWeekend(kit: RoomKit) {
     return geo;
   };
 
-  // ---- the ground: grass and needles, a beaten clearing round the fire
+  // ---- the ground: moss and needles, a worn path from the tent flap to a beaten clearing round the fire
   {
     const shape = new THREE.Shape();
     shape.moveTo(-halfAt(12), -12);
@@ -70,12 +73,8 @@ export function buildBigWeekend(kit: RoomKit) {
     shape.lineTo(halfAt(APOTHEM_OUT), -APOTHEM_OUT);
     shape.lineTo(-halfAt(APOTHEM_OUT), -APOTHEM_OUT);
     shape.closePath();
-    const t = CAMP_LOOK ? groundPainting(CAMP_LOOK) : groundTex();
-    if (!CAMP_LOOK) t.repeat.set(1 / GROUND_TILE, 1 / GROUND_TILE);
-    add(flat(new THREE.ShapeGeometry(shape)), L(0xffffff, { map: t }), 0, 0, 0);
-    if (!CAMP_LOOK) add(flat(planeGeo(6.4, 6.4)), new THREE.MeshLambertMaterial({ map: clearingTex(), transparent: true, depthWrite: false }), FX, 0.006, FZ + 0.4);
-    // a worn path from the tent flap to the fire
-    if (!CAMP_LOOK) add(flat(planeGeo(1.3, FZ - SHOP_Z - 1.6)), new THREE.MeshLambertMaterial({ color: 0x5e4c32, transparent: true, opacity: 0.6, depthWrite: false }), 0, 0.005, (SHOP_Z + FZ - 1.6) / 2 + 0.3);
+    // (the path, the clearing and the soot round the fire are painted into it)
+    add(flat(new THREE.ShapeGeometry(shape)), L(0xffffff, { map: groundTex() }), 0, 0, 0);
   }
 
   // ---- the mountain: Sam's mountain (adventure-mountain) as a relief on the back wall (Sam, 2026-12-09: split in
@@ -331,6 +330,9 @@ export function buildBigWeekend(kit: RoomKit) {
       mat.emissive?.setHex(glow);
       mesh.material = mat;
     });
+  /** How wide each kind is for its height, so none reaches through the wall it stands by. */
+  const PINE_W = [0.47, 0.49, 0.39, 0.62, 0.62, 0.88, 0.63, 0.73, 0.66, 0.56, 0.71, 0.89];
+  const wallX = (sd: number, z: number, inset: number) => sd * (halfAt(z) - inset / Math.cos(Math.PI / 8));
   let pineN = 0;
   let deadN = 0;
   const pine = (x: number, z: number, h: number, k: number, kind = k % PINES) => {
@@ -371,16 +373,19 @@ export function buildBigWeekend(kit: RoomKit) {
       for (let i = 0; i < n; i++) {
         const z = zc + (i - (n - 1) / 2) * (1.1 + r() * 0.6) + (r() - 0.5) * 0.4;
         if (nearDoor(z)) continue;
-        // (the open ridge keeps one of each pair)
-        if (CAMP_LOOK === 'c' && i) continue;
-        pine(sd * (halfAt(z) - 0.8 - r() * 1.1), z, 3.2 + r() * 1.4, k++);
+        const off = 0.8 + r() * 1.1;
+        const h = 3.2 + r() * 1.4;
+        pine(wallX(sd, z, Math.max(off, (PINE_W[k % PINES] * h) / 2)), z, h, k++);
       }
     });
   }
   const HAM_A = new THREE.Vector3(6.3, 1.0, 18.3);
   const HAM_B = new THREE.Vector3(7.2, 1.0, 20.9);
-  pine(HAM_A.x, HAM_A.z, 4.0, 1, 4);
-  pine(HAM_B.x, HAM_B.z, 4.3, 2, 9);
+  // the hammock's two: slim ones, standing back past its ends so their branches stay off it
+  const hamDir = HAM_B.clone().sub(HAM_A).normalize();
+  const HAM_TREES = [HAM_A.clone().addScaledVector(hamDir, -0.55), HAM_B.clone().addScaledVector(hamDir, 0.55)];
+  pine(HAM_TREES[0].x, HAM_TREES[0].z, 4.0, 1, 2);
+  pine(HAM_TREES[1].x, HAM_TREES[1].z, 4.3, 2, 2);
   // small ones at the mountain's foot, and two dead evergreens
   (
     [
@@ -391,17 +396,56 @@ export function buildBigWeekend(kit: RoomKit) {
       [7.3, 25.4, 2.3, 8],
     ] as Array<[number, number, number, number]>
   ).forEach(([x, z, h, kind], i) => pine(x, z, h, 20 + i, kind));
+  // a second rank close to the walls, in the gaps (Sam, 2026-12-22: misty valley); none behind the hammock
+  {
+    const r = seeded(9);
+    const KINDS = [0, 2, 1, 9, 2, 0];
+    let k = 0;
+    [-1, 1].forEach((sd) => {
+      for (let z = 13.3; z < 25.6; z += 1.5 + r() * 0.9) {
+        if (nearDoor(z) || (sd > 0 && z > 16.8 && z < 22.4)) continue;
+        const kind = KINDS[k++ % KINDS.length];
+        const h = 2.3 + r() * 1.3;
+        pine(wallX(sd, z, (PINE_W[kind] * h) / 2 + 0.1), z, h, k, kind);
+      }
+    });
+  }
   deadTree(-(halfAt(19.6) - 0.9), 19.6, 4.3);
   deadTree(9.0, 24.3, 3.8);
 
-  if (CAMP_LOOK) {
-    const [tents, clear]: [Array<[number, number, number]>, Array<[number, number, number]>] = [
-      [[4.2, 22.0, 1.3], [-4.6, 20.6, 1.3], [-2.4, 22.6, 1.3]],
-      [[-4.4, 17.3, 1.1], [PX, PZ, 0.8], [-PX, PZ, 0.6], [-2.0, 14.5, 0.5], [-3.4, 15.2, 0.9], [0, 22.7, 0.6]],
+  // ---- the undergrowth and the mist, clear of what stands about and of the side doors' way through
+  {
+    const KEEP: Array<[number, number, number]> = [
+      [4.2, 22.0, 1.3],
+      [-4.6, 20.6, 1.3],
+      [-2.4, 22.6, 1.3],
+      [-4.4, 17.3, 1.1],
+      [PX, PZ, 0.9],
+      [PX + 1.05, PZ - 0.4, 0.8],
+      [-PX, PZ, 0.6],
+      [-2.0, 14.5, 0.8],
+      [-3.4, 15.2, 0.9],
+      [0, 22.7, 0.6],
     ];
-    buildCampScenery(kit, CAMP_LOOK, nearDoor, (x, z) => ![...tents, ...clear].some(([a, b, q]) => Math.hypot(x - a, z - b) < q) && !(Math.abs(x) > halfAt(z) - 1.3 && z > gapA - 0.3 && z < gapB + 0.3));
+    const doorWay = (x: number, z: number) => Math.abs(x) > halfAt(z) - 1.3 && z > gapA - 0.3 && z < gapB + 0.3;
+    buildCampScenery(kit, (x, z) => !doorWay(x, z) && !KEEP.some(([a, b, q]) => Math.hypot(x - a, z - b) < q));
   }
 
+  /** The soft glow round a small flame: the lanterns, the hiker's headlamp. */
+  const haloM = new THREE.SpriteMaterial({
+    map: canvasTexture(32, 32, (g, W, H) => {
+      const gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W / 2);
+      gr.addColorStop(0, 'rgba(255,240,180,0.6)');
+      gr.addColorStop(0.4, 'rgba(255,220,140,0.18)');
+      gr.addColorStop(1, 'rgba(255,220,140,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, W, H);
+    }),
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
   // ---- tents, a picnic table with a lantern, lantern posts round the camp
   (
     [
@@ -465,8 +509,12 @@ export function buildBigWeekend(kit: RoomKit) {
     dress('adventure-lightpost', g, [0.78, 2.0, 0.26], [0, 0, 0], 0, stand, {
       uniform: true,
       onModel: () => {
-        lamp.scale.set(0.6, 0.55, 0.6);
-        lamp.position.y = 1.5;
+        // (its own lantern has glass and a flame: just the glow round it)
+        lamp.visible = false;
+        const s = new THREE.Sprite(haloM);
+        s.scale.setScalar(0.7);
+        s.position.set(-0.24, 1.32, 0);
+        g.add(s);
       },
     });
     block(x, z, 0.1, 0.1);
@@ -474,6 +522,7 @@ export function buildBigWeekend(kit: RoomKit) {
     kit.propEnd();
   });
 
+  const logSeats: Array<{ g: THREE.Group; x: number; z: number; a: number }> = [];
   // ---- the campfire: a ring of stones, logs, flames that lick, sparks going up; the triangle on its tripod
   const flames: THREE.Mesh[] = [];
   const sparks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.022, 0.022, 0.022), new THREE.MeshBasicMaterial({ color: 0xffb04a, fog: false }), 18);
@@ -515,6 +564,7 @@ export function buildBigWeekend(kit: RoomKit) {
     // a circle of logs to sit on round the fire (Sam, 2026-12-09): Sam's log five times, evenly round, the path in
     // between the front two; the triangle and the pedestal stand just outside
     LOG_RING.forEach((a, i) => {
+      // (the marshmallow stick's log isn't one to sit on: it has the stick)
       const x = FX + Math.sin(a) * LOG_R;
       const z = FZ + Math.cos(a) * LOG_R;
       const seatG = group(x, 0, z, a + (i % 2 ? 0.08 : -0.06));
@@ -522,6 +572,7 @@ export function buildBigWeekend(kit: RoomKit) {
       seat.rotation.z = Math.PI / 2;
       dress('adventure-log', seatG, [1.5, 0.4, 0.43], [0, 0, 0], i % 2 ? Math.PI : 0, [seat], { uniform: true });
       block(x, z, 0.75, 0.22, a);
+      if (i < 4) logSeats.push({ g: seatG, x, z, a });
     });
     // the trailhead: everybody's packs in a heap by the map
     const packs = group(-3.4, 0, 15.2, 0.7);
@@ -557,36 +608,40 @@ export function buildBigWeekend(kit: RoomKit) {
 
   // ---- the pedestal: in a big backpack by the fire. Its flap flips open when the game comes down
   const PACK_H = 1.0;
-  const packFlap = new THREE.Group();
-  {
-    const g = group(PX, 0, PZ, 0);
-    const green = L(0x3a6a3a);
-    [-1, 1].forEach((s) => {
-      box(0.74, PACK_H, 0.04, green, 0, PACK_H / 2, s * 0.3, 0, g);
-      box(0.04, PACK_H, 0.6, green, s * 0.37, PACK_H / 2, 0, 0, g);
-    });
-    // pockets, straps, a bedroll tied on the side
-    box(0.4, 0.3, 0.1, L(0x2f5a2e), 0, 0.35, -0.35, 0, g);
-    [-0.2, 0.2].forEach((x) => box(0.06, 0.9, 0.04, L(0x2a2a2a), x, 0.55, 0.33, 0, g));
-    const roll = add(new THREE.CylinderGeometry(0.14, 0.14, 0.7, 10), L(0xd62828), 0.5, 0.5, 0, 0, g);
-    roll.rotation.x = Math.PI / 2;
-    packFlap.position.set(0, PACK_H, 0.3);
-    g.add(packFlap);
-    box(0.78, 0.05, 0.64, L(0x2f5a2e), 0, 0, -0.32, 0, packFlap);
-    block(PX, PZ, 0.42, 0.36);
-  }
+  const packG = group(PX, 0, PZ, 0);
+  const packFlap = buildRucksack(kit, packG, PACK_H);
+  block(PX, PZ - 0.08, 0.46, 0.48);
   let flapOpen = 0;
   let flapWant = 0;
   // the little hiker who does the climbing, and the backpack that rides the zipline
   const hiker = new THREE.Group();
   {
-    box(0.1, 0.16, 0.08, L(0xe8742a), 0, 0.14, 0, 0, hiker);
-    add(new THREE.SphereGeometry(0.05, 8, 6), L(0xf1c27d), 0, 0.27, 0, 0, hiker);
-    box(0.08, 0.12, 0.05, L(0x3a6a3a), 0, 0.16, 0.06, 0, hiker);
-    [-0.025, 0.025].forEach((x) => box(0.03, 0.08, 0.03, L(0x2e3a5a), x, 0.03, 0, 0, hiker));
+    box(0.1, 0.13, 0.08, L(0xff8a3a, { emissive: 0x5a2408 }), 0, 0.155, 0, 0, hiker);
+    add(new THREE.SphereGeometry(0.045, 8, 6), L(0xf1c27d), 0, 0.27, 0, 0, hiker);
+    // a woolly hat, and his headlamp
+    add(new THREE.SphereGeometry(0.05, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), L(0xd62828, { emissive: 0x3a0808 }), 0, 0.278, 0, 0, hiker);
+    add(new THREE.SphereGeometry(0.014, 6, 4), L(0xf4efe2), 0, 0.335, 0, 0, hiker);
+    box(0.03, 0.022, 0.02, glow(0xfff6c8), 0, 0.285, -0.048, 0, hiker);
+    // a pack with a bedroll on it, on the side you see as he climbs
+    box(0.09, 0.13, 0.06, L(0x5a7a48, { emissive: 0x101a0c }), 0, 0.165, 0.065, 0, hiker);
+    const mini = add(new THREE.CylinderGeometry(0.022, 0.022, 0.12, 8), L(0xa83228), 0, 0.245, 0.065, 0, hiker);
+    mini.rotation.z = Math.PI / 2;
   }
+  const hikerLegs = [-0.026, 0.026].map((x) => {
+    const leg = new THREE.Group();
+    leg.position.set(x, 0.095, 0);
+    hiker.add(leg);
+    box(0.034, 0.075, 0.036, L(0x2e3a5a), 0, -0.035, 0, 0, leg);
+    box(0.036, 0.024, 0.052, L(0x4a2c18), 0, -0.083, -0.008, 0, leg);
+    return leg;
+  });
+  // his lamp's glow, so you can follow him up the dark face from the fire
+  const halo = new THREE.Sprite(haloM.clone());
+  halo.scale.setScalar(0.34);
+  halo.position.set(0, 0.28, -0.08);
+  hiker.add(halo);
   // toy-sized, so you can follow him up from the fire
-  hiker.scale.setScalar(2.2);
+  hiker.scale.setScalar(2.7);
   room.add(hiker);
   const rider = box(0.18, 0.22, 0.12, L(0x3a6a3a), 0, -5, 0);
 
@@ -678,8 +733,23 @@ export function buildBigWeekend(kit: RoomKit) {
   const pinsG = new THREE.Group();
   {
     [-0.7, 0.7].forEach((x) => box(0.1, 1.9, 0.1, wood, x, 0.95, 0, 0, mapG));
-    box(1.6, 1.0, 0.06, [wood, wood, wood, wood, L(0xffffff, { map: trailMapTex() }), wood], 0, 1.35, 0, 0, mapG);
-    box(1.8, 0.1, 0.4, woodDark, 0, 1.92, 0.05, 0, mapG).rotation.x = -0.2;
+    box(1.6, 1.0, 0.06, [wood, wood, wood, wood, L(0xffffff, { map: trailMapTex() }), L(0xffffff, { map: noticeBackTex() })], 0, 1.35, 0, 0, mapG);
+    box(1.8, 0.05, 0.36, woodDark, 0, 1.95, 0.14, 0, mapG).rotation.x = 0.3;
+    box(1.8, 0.05, 0.36, woodDark, 0, 1.95, -0.14, 0, mapG).rotation.x = -0.3;
+    // round the back, facing the fire: the camp's notices, and the trail register on its little shelf
+    const reg = trailRegister([...byWait].reverse());
+    const book = new THREE.Group();
+    book.position.set(0, 1.3, -0.075);
+    book.rotation.set(0.12, Math.PI, 0);
+    mapG.add(book);
+    const page0 = canvasTexture(66, 80, (g, w, h) => reg.draw(g, w, h));
+    box(0.42, 0.5, 0.03, L(0x4a2c18), 0, 0, 0, 0, book);
+    box(0.38, 0.46, 0.02, [wood, wood, wood, wood, L(0xffffff, { map: page0 }), wood], 0, 0, 0.015, 0, book);
+    box(0.1, 0.03, 0.02, L(0xc8c4b8), 0, 0.23, 0.03, 0, book);
+    const pen = box(0.015, 0.17, 0.015, L(0xffd23f), 0.25, -0.06, 0.02, 0, book);
+    pen.rotation.z = 0.2;
+    box(0.5, 0.03, 0.1, woodDark, 0, 1.03, -0.08, 0, mapG);
+    heroToys.push({ obj: book, hit: { kind: 'note', label: 'The trail register', lines: [], read: reg } });
     // the box under the map where the picked game turns up
     box(0.6, 0.05, 0.3, wood, 0, 0.66, 0.15, 0, mapG);
     pinsG.position.set(0, 1.35, 0.035);
@@ -767,22 +837,86 @@ export function buildBigWeekend(kit: RoomKit) {
   }
   const mallow = add(new THREE.CylinderGeometry(0.04, 0.04, 0.07, 8), L(0xfff6e8), 0, 0.55, 0.92, 0, stick);
   mallow.rotation.x = Math.PI / 2;
-  const ROAST = [0xfff6e8, 0xf2d08a, 0xb8742a, 0x3a2a1a];
-  let roast = 0;
+  const mallowM = mallow.material as THREE.MeshLambertMaterial;
+  /** Its color as it toasts: seconds over the fire, white through gold to charcoal. */
+  const TOAST: Array<[number, THREE.Color]> = ([[0, 0xfff6e8], [2, 0xf6e2b0], [4, 0xe0a850], [6, 0xa8642a], [7.5, 0x3a2418]] as Array<[number, number]>).map(([t, c]) => [t, new THREE.Color(c)]);
+  const CATCH = 7.5;
+  /** What you've got when you take it off, and what Bob makes of it: until how many seconds. */
+  const DONE: Array<{ until: number; label: string; bob: string[] }> = [
+    { until: 2, label: 'Barely warm', bob: ["That's a marshmallow with a tan line. Still counts!", 'Warm on the outside, brave on the inside.'] },
+    { until: 3.6, label: 'Nearly golden', bob: ['Ooh, so close to golden. I would eat ten of those.'] },
+    { until: 5.4, label: 'Golden', bob: ["Golden! That's the one. That's the one they put on the bag.", 'Perfect. I got a little emotional.'] },
+    { until: CATCH, label: 'Well done', bob: ['Crispy! My favorite. They are all my favorite.'] },
+  ];
+  let toast = -1; // seconds over the fire, or not cooking
   let burning = -1;
+  let fresh = -1; // until the next one's on the stick
+  let roasts = 0;
+  const stickHit = { kind: 'note' as const, label: 'Roast a marshmallow', lines: [] as string[] };
   heroToys.push({
     obj: stick,
-    hit: { kind: 'note', label: 'Roast a marshmallow', lines: [] },
+    hit: stickHit,
+    active: () => burning < 0 && fresh < 0,
     act: () => {
-      if (burning >= 0) return;
-      roast++;
-      if (roast <= 3) {
-        (mallow.material as THREE.MeshLambertMaterial).color.setHex(ROAST[roast]);
-        sfx.tick(0.8 + roast * 0.2);
-        if (roast === 3) burning = 0;
+      if (toast < 0) {
+        toast = 0;
+        stickHit.label = 'Take it off the fire';
+        sfx.tick(0.8);
+        return;
       }
+      const got = DONE.find((x) => toast < x.until) ?? DONE[DONE.length - 1];
+      speak([got.bob[roasts++ % got.bob.length]], 'bob');
+      if (got.label === 'Golden') sfx.twinkle();
+      else sfx.tick(1.2);
+      toast = -1;
+      fresh = 0;
+      mallow.visible = false;
+      stickHit.label = `Roast another (last one: ${got.label.toLowerCase()})`;
     },
   });
+  const tickMallow = (d: number, t: number) => {
+    if (toast >= 0) {
+      toast += d;
+      const i = Math.min(TOAST.length - 1, Math.max(1, TOAST.findIndex(([at]) => at > toast)));
+      const [[t0, c0], [t1, c1]] = [TOAST[i - 1], TOAST[i]];
+      mallowM.color.copy(c0).lerp(c1, Math.min(1, (toast - t0) / (t1 - t0)));
+      // it puffs up, and turns slowly on the stick
+      mallow.scale.setScalar(1 + Math.min(0.35, toast * 0.06));
+      mallow.rotation.z = t * 0.8;
+      if (toast >= CATCH) {
+        toast = -1;
+        burning = 0;
+        stickHit.label = 'Roast another (last one: on fire)';
+        sfx.whirr();
+        speak(["It's on fire! That's okay! That's how it lets you know it's done!"], 'bob');
+      }
+    }
+    mallowFire.visible = burning >= 0 && mallow.visible;
+    if (burning >= 0) {
+      burning += d;
+      mallowFire.scale.setScalar(0.8 + Math.sin(burning * 24) * 0.25);
+      if (burning > 2.2 && mallow.visible) {
+        mallow.visible = false;
+        flare = 1;
+        sfx.thump();
+      }
+      if (burning > 3.4) {
+        burning = -1;
+        fresh = 0;
+      }
+    }
+    if (fresh >= 0) {
+      fresh += d;
+      if (fresh > 1.4) {
+        fresh = -1;
+        mallow.visible = true;
+        mallow.scale.setScalar(1);
+        mallowM.color.copy(TOAST[0][1]);
+      }
+    }
+  };
+  const mallowFire = add(new THREE.ConeGeometry(0.055, 0.2, 6), glow(0xffa030), 0, 0.64, 0.92, 0, stick);
+  mallowFire.visible = false;
 
   // ---- toys: the hammock between two pines; lie back and look at the stars, any step gets you out
   const ham = new THREE.Group();
@@ -809,53 +943,81 @@ export function buildBigWeekend(kit: RoomKit) {
     ham.position.copy(hamMid);
     ham.rotation.y = hamTh - Math.PI / 2;
     // its ropes to the trunks
-    [HAM_A, HAM_B].forEach((p) => {
-      const d = p.clone().sub(hamMid);
-      const r = box(d.length(), 0.015, 0.015, L(0xd8c79a), 0, 0, 0);
-      r.position.copy(hamMid).addScaledVector(d, 0.5);
-      r.position.y = 1.05;
-      r.rotation.y = -Math.atan2(d.z, d.x);
+    [-1, 1].forEach((s) => {
+      const end = hamMid.clone().addScaledVector(hamDir, (s * len) / 2);
+      const tree = HAM_TREES[s < 0 ? 0 : 1].clone().setY(1.3);
+      const d = tree.sub(end);
+      const r = box(d.length(), 0.02, 0.02, L(0xd8c79a), 0, 0, 0);
+      r.position.copy(end).addScaledVector(d, 0.5);
+      r.rotation.set(0, -Math.atan2(d.z, d.x), Math.atan2(d.y, Math.hypot(d.x, d.z)), 'YZX');
     });
     block(hamMid.x, hamMid.z, 0.5, 1.0, hamTh);
   }
-  const ride = { on: false, phase: 'in' as 'in' | 'lie' | 'out', t: 0 };
-  const front = new THREE.Vector2(hamMid.x - Math.cos(hamTh) * 1.1, hamMid.z + Math.sin(hamTh) * 1.1);
+  /** Where you last stood in the room (room-local): getting up puts you back there. */
+  let stood: [number, number] | null = null;
+  /** Somewhere to rest: where you are in it, how high your eyes are, which way you look, where you get up to. */
+  type Rest = { x: number; z: number; y: number; th: number; pitch: number; out: [number, number]; sway?: THREE.Object3D };
+  let rest: Rest | null = null;
+  const ride = { phase: 'in' as 'in' | 'rest' | 'out', t: 0 };
+  const settle = (r: Rest) => {
+    // back where you stood, if that was close by
+    if (stood && Math.hypot(stood[0] - r.x, stood[1] - r.z) < 3) r.out = stood;
+    rest = r;
+    Object.assign(ride, { phase: 'in', t: 0 });
+    sfx.rustle();
+  };
   const frame = (lx: number, ly: number, lz: number, th: number, pitch: number): DriveFrame => {
     const [x, z] = toWorld(lx, lz);
     return { x, y: ly, z, yaw: kit.yawToWorld(th), pitch };
   };
-  const lookTh = Math.atan2(FX - hamMid.x, FZ - hamMid.z);
   heroToys.push({
     obj: ham,
     hit: { kind: 'note', label: 'Lie in the hammock', lines: [] },
-    active: () => !ride.on,
-    act: () => {
-      Object.assign(ride, { on: true, phase: 'in', t: 0 });
-      sfx.rustle();
-    },
+    active: () => !rest,
+    act: () =>
+      settle({
+        x: hamMid.x,
+        z: hamMid.z,
+        y: 1.0,
+        th: Math.atan2(FX - hamMid.x, FZ - hamMid.z),
+        pitch: 1.05,
+        out: [hamMid.x - Math.cos(hamTh) * 1.1, hamMid.z + Math.sin(hamTh) * 1.1],
+        sway: ham,
+      }),
   });
+  // and the logs round the fire: sit down and watch it
+  logSeats.forEach(({ g, x, z, a }) =>
+    heroToys.push({
+      obj: g,
+      hit: { kind: 'note', label: 'Sit by the fire', lines: [] },
+      active: () => !rest,
+      act: () => settle({ x, z, y: 1.12, th: a + Math.PI, pitch: -0.12, out: [FX + Math.sin(a) * (LOG_R - 0.62), FZ + Math.cos(a) * (LOG_R - 0.62)] }),
+    }),
+  );
   kit.walk.drive = (dt, interrupt) => {
-    if (!ride.on) return null;
+    if (!rest) return null;
+    const r = rest;
     ride.t += Math.min(dt, 0.1);
-    const LIE_Y = 1.0;
+    const [ox, oz] = r.out;
     if (ride.phase === 'in') {
       const e = smooth(ride.t / 1.2);
-      if (ride.t >= 1.2) Object.assign(ride, { phase: 'lie', t: 0 });
-      return frame(front.x + (hamMid.x - front.x) * e, EYE + (LIE_Y - EYE) * e, front.y + (hamMid.z - front.y) * e, lookTh, 1.05 * e);
+      if (ride.t >= 1.2) Object.assign(ride, { phase: 'rest', t: 0 });
+      return frame(ox + (r.x - ox) * e, EYE + (r.y - EYE) * e, oz + (r.z - oz) * e, r.th, r.pitch * e);
     }
-    if (ride.phase === 'lie') {
+    if (ride.phase === 'rest') {
       if (interrupt && ride.t > 0.4) {
         Object.assign(ride, { phase: 'out', t: 0 });
         sfx.rustle();
       }
+      if (!r.sway) return frame(r.x, r.y + Math.sin(ride.t * 1.3) * 0.008, r.z, r.th + Math.sin(ride.t * 0.25) * 0.12, r.pitch);
       const sway = Math.sin(ride.t * 0.9) * 0.08;
-      ham.rotation.z = sway * 0.6;
-      return frame(hamMid.x + Math.cos(hamTh) * sway, LIE_Y, hamMid.z - Math.sin(hamTh) * sway, lookTh + Math.sin(ride.t * 0.2) * 0.3, 1.05);
+      r.sway.rotation.z = sway * 0.6;
+      return frame(r.x + Math.cos(hamTh) * sway, r.y, r.z - Math.sin(hamTh) * sway, r.th + Math.sin(ride.t * 0.2) * 0.3, r.pitch);
     }
     const e = smooth(ride.t / 0.8);
-    ham.rotation.z *= 1 - e;
-    if (ride.t >= 0.8) ride.on = false;
-    return frame(hamMid.x + (front.x - hamMid.x) * e, LIE_Y + (EYE - LIE_Y) * e, hamMid.z + (front.y - hamMid.z) * e, lookTh, 1.05 * (1 - e));
+    if (r.sway) r.sway.rotation.z *= 1 - e;
+    if (ride.t >= 0.8) rest = null;
+    return frame(r.x + (ox - r.x) * e, r.y + (EYE - r.y) * e, r.z + (oz - r.z) * e, r.th, r.pitch * (1 - e));
   };
 
   // ---- the ground's flat: walking here always puts you back at standing height (coming in from the party you can
@@ -866,8 +1028,23 @@ export function buildBigWeekend(kit: RoomKit) {
     const stuck = kit.blockedAt(x, z, r);
     if (!stuck && kit.blockedAt(tx, z, r)) tx = x;
     if (!stuck && kit.blockedAt(tx, tz, r)) tz = z;
+    stood = kit.toLocal(tx, tz);
     return { x: tx, z: tz, y: EYE, turn: 0 };
   };
+
+  // ---- something's watching from the trees: eyes that blink, and go with a rustle when you come near
+  {
+    let lastGone = -1e9;
+    buildEyes(
+      kit,
+      ([[-1, 17.5, 0.7], [-1, 20.4, 1.5], [-1, 23.5, 0.9], [1, 22.7, 1.3], [1, 24.9, 0.7]] as Array<[number, number, number]>).map(([sd, z, y]) => [wallX(sd, z, 0.12), y, z]),
+      () => stood,
+      () => {
+        if (performance.now() - lastGone > 4000) sfx.rustle();
+        lastGone = performance.now();
+      },
+    );
+  }
 
   // ---- Bob's beat: round the fire with his bucket hat and a backpack too big for him
   {
@@ -938,7 +1115,15 @@ export function buildBigWeekend(kit: RoomKit) {
       const hp = trailAt(hu);
       hiker.position.set(hp.x, hp.y, hp.z - 0.2);
       hiker.visible = !run || now < 6.0 || now > RUN - 0.1;
-      if (run && now > 1.0 && now < 5.5) hiker.position.y += Math.abs(Math.sin(now * 12)) * 0.06;
+      const walking = run && now > 1.0 && now < 5.5;
+      if (walking) hiker.position.y += Math.abs(Math.sin(now * 12)) * 0.05;
+      hikerLegs.forEach((l, i) => (l.rotation.x = walking ? Math.sin(now * 12 + i * Math.PI) * 0.7 : 0));
+      // he leans the way he's going
+      if (walking) {
+        const to = trailAt(Math.min(1, hu + 0.02)).x - hp.x;
+        hiker.rotation.y += ((to < 0 ? 0.7 : -0.7) - hiker.rotation.y) * Math.min(1, d * 8);
+      } else hiker.rotation.y *= 1 - Math.min(1, d * 4);
+      (halo.material as THREE.SpriteMaterial).opacity = run ? 1 : 0.45;
       // the flag goes up at the summit, and stays up till the next run
       if (run && now >= 5.3) flagUp = Math.min(1, flagUp + d * 2);
       flag.position.y = 0.1 + flagUp * 0.48;
@@ -989,23 +1174,7 @@ export function buildBigWeekend(kit: RoomKit) {
         flies.setMatrixAt(i, m4);
       });
       flies.instanceMatrix.needsUpdate = true;
-      // the marshmallow: once it's caught, it burns, then drops into the fire; a fresh one after
-      if (burning >= 0) {
-        burning += d;
-        mallow.scale.setScalar(1 + Math.sin(burning * 20) * 0.08);
-        if (burning > 2.2 && mallow.visible) {
-          mallow.visible = false;
-          flare = 1;
-          sfx.thump();
-        }
-        if (burning > 4.5) {
-          burning = -1;
-          roast = 0;
-          mallow.visible = true;
-          mallow.scale.setScalar(1);
-          (mallow.material as THREE.MeshLambertMaterial).color.setHex(ROAST[0]);
-        }
-      }
+      tickMallow(d, t);
     },
   });
 }
