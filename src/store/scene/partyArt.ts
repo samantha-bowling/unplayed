@@ -11,6 +11,18 @@ export const PARTY_HEX = PARTY.map((c) => parseInt(c.slice(1), 16));
 export const PARTY_CREAM = '#fff4dc';
 /** The room's paint, lights down (Sam, 2026-12-11): navy walls, a darker wainscot, a navy ceiling. */
 export const PARTY_PAINT = { wall: '#1d2547', wallHi: '#252f5a', wains: 0x141a36, ceil: 0x1a2142 };
+/**
+ * What's behind the toys (Sam, 2026-12-22: too many colors competing): the carpet, the pipes and the party light stay
+ * in one family of blues, and the balloons and streamers keep to two colors each, so the player colors belong to the
+ * toys, the PCs, the cake and the gifts.
+ */
+export const PARTY_QUIET = {
+  floor: ['#33479a', '#43409a', '#2c6690', '#5560b8'],
+  pipes: [0x2c3f94, 0x3a55b0, 0x43409a, 0x2a6a96],
+  light: [0x6a8cff, 0x8a7aff],
+  streamers: [0x6f8ae0, 0xf0e2c0],
+  balloons: [PARTY_HEX[0], PARTY_HEX[3]],
+};
 const INK = '#1b1c22';
 
 const wrap = (t: THREE.CanvasTexture) => {
@@ -35,35 +47,6 @@ export function sunburstTex(): THREE.CanvasTexture {
       g.closePath();
       g.fill();
     }
-  });
-}
-
-/** A balloon that isn't round: a heart or a star, cut out (for the ceiling). */
-export function balloonShapeTex(kind: 'heart' | 'star', hex: string): THREE.CanvasTexture {
-  return canvasTexture(32, 32, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = hex;
-    g.strokeStyle = INK;
-    g.lineWidth = 2;
-    g.beginPath();
-    if (kind === 'heart') {
-      g.moveTo(16, 28);
-      g.bezierCurveTo(2, 18, 2, 6, 9, 5);
-      g.bezierCurveTo(13, 4, 16, 8, 16, 10);
-      g.bezierCurveTo(16, 8, 19, 4, 23, 5);
-      g.bezierCurveTo(30, 6, 30, 18, 16, 28);
-    } else
-      for (let i = 0; i < 10; i++) {
-        const r = i % 2 ? 6 : 14;
-        const a = -Math.PI / 2 + (i * Math.PI) / 5;
-        if (i) g.lineTo(16 + Math.cos(a) * r, 17 + Math.sin(a) * r);
-        else g.moveTo(16 + Math.cos(a) * r, 17 + Math.sin(a) * r);
-      }
-    g.closePath();
-    g.fill();
-    g.stroke();
-    g.globalAlpha = 0.6;
-    px(g, '#ffffff', 10, 9, 3, 2);
   });
 }
 

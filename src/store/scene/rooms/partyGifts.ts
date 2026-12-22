@@ -5,8 +5,8 @@ import { seeded } from '../campArt';
 import { PARTY, PARTY_CREAM } from '../partyArt';
 
 /**
- * The party room's gifts (Sam, 2026-12-22: more varied in size, shape and design): twenty wrapping papers from the
- * player colors and a few louder 90s ones, and ten shapes to wrap in them, some of them giving away what's inside.
+ * The party room's gifts (Sam, 2026-12-22: more varied in size, shape and design): ten wrapping papers in reds, blues,
+ * golds and brown card, and ten shapes to wrap in them, some of them giving away what's inside.
  */
 type G = CanvasRenderingContext2D;
 const INK = '#1b1c22';
@@ -67,50 +67,23 @@ const PAPERS: Array<(g: G) => void> = [
     at4.slice(0, 2).forEach(([x, y]) => dot(g, PARTY_CREAM, x, y, 9));
     at4.slice(2).forEach(([x, y]) => dot(g, YELLOW, x, y, 5));
   },
+  (g) => foil(g, '#d8a83a'),
   (g) => {
-    // squiggles on purple
-    px(g, PURPLE, 0, 0, N, N);
-    g.lineWidth = 4;
-    g.lineCap = 'round';
-    at4.forEach(([x, y], i) =>
-      tile(g, x, y, () => {
-        g.rotate(i * 0.9);
-        g.strokeStyle = [TEAL, YELLOW, PINK, PARTY_CREAM][i];
-        g.beginPath();
-        for (let u = -12; u <= 12; u += 2) g.lineTo(u, Math.sin(u * 0.5) * 4);
-        g.stroke();
-      }),
-    );
-  },
-  (g) => {
+    // gingham
     px(g, PARTY_CREAM, 0, 0, N, N);
-    const r = seeded(4);
-    for (let i = 0; i < 34; i++) {
-      const [x, y, c] = [r() * N, r() * N, [...PARTY, PINK, TEAL][i % 6]];
-      tile(g, x, y, () => {
-        g.rotate(r() * 3);
-        px(g, c, -4, -1, 7, 3);
-      });
+    for (let i = 0; i < 4; i++) {
+      px(g, 'rgba(232,69,60,0.5)', i * 16, 0, 8, N);
+      px(g, 'rgba(232,69,60,0.5)', 0, i * 16, N, 8);
     }
   },
+  (g) => diag(g, [BLUE, BLUE, PARTY_CREAM, YELLOW]),
   (g) => {
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(g, (x + y) % 2 ? INK : '#ffffff', x * 8, y * 8, 8, 8);
+    // brown paper, stamped by hand
+    px(g, '#b98f58', 0, 0, N, N);
+    const r = seeded(6);
+    for (let i = 0; i < 160; i++) px(g, 'rgba(90,60,25,0.25)', Math.floor(r() * N), Math.floor(r() * N), 3, 1);
+    at4.slice(0, 2).forEach(([x, y]) => tile(g, x, y, () => star(g, '#c8382f', 9)));
   },
-  (g) => {
-    // balloons
-    px(g, '#bfe0ff', 0, 0, N, N);
-    at4.forEach(([x, y], i) =>
-      tile(g, x, y, () => {
-        px(g, '#6a7a9a', 0, 8, 1, 11);
-        g.fillStyle = PARTY[i];
-        g.beginPath();
-        g.ellipse(0, 0, 7, 9, 0, 0, Math.PI * 2);
-        g.fill();
-        px(g, 'rgba(255,255,255,0.7)', -3, -5, 2, 3);
-      }),
-    );
-  },
-  (g) => foil(g, '#d8a83a'),
   (g) => {
     // floppy disks
     px(g, YELLOW, 0, 0, N, N);
@@ -126,15 +99,7 @@ const PAPERS: Array<(g: G) => void> = [
       }),
     );
   },
-  (g) => {
-    // chevrons
-    const cols = [TEAL, PARTY_CREAM, PINK, PARTY_CREAM];
-    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) px(g, cols[Math.floor((((y + Math.abs((x % 32) - 16)) % N) + N) % N / 16)], x, y, 1, 1);
-  },
-  (g) => {
-    px(g, GREEN, 0, 0, N, N);
-    at4.forEach(([x, y], i) => tile(g, x, y, () => star(g, i % 2 ? YELLOW : PARTY_CREAM, i < 2 ? 11 : 7)));
-  },
+  (g) => foil(g, '#c4ccd8'),
   (g) => {
     // the funny pages, for whoever ran out of paper: panels, balloons, gray type
     px(g, '#d8d4c4', 0, 0, N, N);
@@ -152,72 +117,6 @@ const PAPERS: Array<(g: G) => void> = [
     });
     for (let y = 43; y < N; y += 3) for (let c = 0; c < 2; c++) px(g, '#8a8880', 3 + c * 31, y, 20 + r() * 7, 1);
   },
-  (g) => {
-    // gingham
-    px(g, PARTY_CREAM, 0, 0, N, N);
-    for (let i = 0; i < 4; i++) {
-      px(g, 'rgba(232,69,60,0.5)', i * 16, 0, 8, N);
-      px(g, 'rgba(232,69,60,0.5)', 0, i * 16, N, 8);
-    }
-  },
-  (g) => foil(g, '#c4ccd8'),
-  (g) => {
-    // mouse pointers
-    px(g, TEAL, 0, 0, N, N);
-    at4.forEach(([x, y]) =>
-      tile(g, x - 6, y - 9, () => {
-        for (let j = 0; j < 17; j++) {
-          const w = j < 11 ? j + 1 : 0;
-          if (w) {
-            px(g, INK, 0, j, w + 1, 1);
-            if (w > 2) px(g, '#ffffff', 1, j, w - 1, 1);
-          }
-        }
-        px(g, INK, 4, 10, 5, 7);
-        px(g, '#ffffff', 5, 9, 3, 7);
-      }),
-    );
-  },
-  (g) => [RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE, PINK, PARTY_CREAM].forEach((c, i) => px(g, c, 0, i * 8, N, 8)),
-  (g) => {
-    // triangles
-    px(g, INK, 0, 0, N, N);
-    const r = seeded(12);
-    for (let i = 0; i < 11; i++) {
-      const c = [PINK, TEAL, YELLOW, PARTY_CREAM][i % 4];
-      const a = r() * 6;
-      tile(g, r() * N, r() * N, () => {
-        g.rotate(a);
-        g.fillStyle = c;
-        g.beginPath();
-        g.moveTo(0, -6);
-        g.lineTo(6, 5);
-        g.lineTo(-6, 5);
-        g.fill();
-      });
-    }
-  },
-  (g) => {
-    // brown paper, stamped by hand
-    px(g, '#b98f58', 0, 0, N, N);
-    const r = seeded(6);
-    for (let i = 0; i < 160; i++) px(g, 'rgba(90,60,25,0.25)', Math.floor(r() * N), Math.floor(r() * N), 3, 1);
-    at4.slice(0, 2).forEach(([x, y]) => tile(g, x, y, () => star(g, '#c8382f', 9)));
-  },
-  (g) => {
-    // smileys
-    px(g, PINK, 0, 0, N, N);
-    at4.slice(0, 2).forEach(([x, y]) => {
-      dot(g, INK, x, y, 12);
-      dot(g, YELLOW, x, y, 11);
-      px(g, INK, x - 5, y - 5, 3, 5);
-      px(g, INK, x + 2, y - 5, 3, 5);
-      px(g, INK, x - 6, y + 3, 2, 2);
-      px(g, INK, x + 4, y + 3, 2, 2);
-      px(g, INK, x - 4, y + 5, 8, 2);
-    });
-  },
-  (g) => diag(g, [BLUE, BLUE, PARTY_CREAM, YELLOW]),
   (g) => foil(g, '#b8384a'),
 ];
 
@@ -229,7 +128,7 @@ export const giftPapers = () =>
     return t;
   });
 /** The ribbons that go with them: whichever stands out on that paper. */
-export const GIFT_RIBBON = [BLUE, RED, YELLOW, PURPLE, RED, YELLOW, '#c8342c', RED, PURPLE, RED, RED, BLUE, PINK, ORANGE, '#ffffff', '#ffffff', GREEN, TEAL, RED, '#f0cc60'];
+export const GIFT_RIBBON = [BLUE, RED, '#c8342c', BLUE, RED, RED, RED, BLUE, RED, '#f0cc60'];
 
 export type GiftKind = 'box' | 'lid' | 'flat' | 'hatbox' | 'hex' | 'bag' | 'roll' | 'ball' | 'joystick' | 'monitor';
 

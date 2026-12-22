@@ -36,7 +36,7 @@ export function buildPresentPortal({ L, add, box }: Kit, face: THREE.Object3D, s
   const BACK = 0.7;
   const r = seeded(19);
   const papers = giftPapers();
-  const PAPER = 5; // balloons
+  const PAPER = 1; // dots
   const paper = (w?: number, h?: number) => paperOn(L, papers[PAPER], w, h);
   const red = L(PARTY_HEX[0], { side: THREE.DoubleSide });
   const kraft = L(0xb98f58, { side: THREE.DoubleSide });
@@ -110,8 +110,8 @@ export function buildPresentPortal({ L, add, box }: Kit, face: THREE.Object3D, s
     add(gift.trim, trimM, 0, 0, 0, 0, g);
   };
   more('hatbox', 0.66, 0.42, 0.66, H + 0.02, -0.16, 0.4, 0.14, 0);
-  more('bag', 0.3, 0.36, 0.34, H + 0.02, 0.4, 0.5, -0.4, 2);
-  more('box', 0.4, 0.34, 0.38, H + 0.44, -0.14, 0.4, -0.25, 9);
+  more('bag', 0.3, 0.36, 0.34, H + 0.02, 0.4, 0.5, -0.4, 5);
+  more('box', 0.4, 0.34, 0.38, H + 0.44, -0.14, 0.4, -0.25, 3);
   cold(face, 0.36, D - 0.1, 1.1);
   return { back: BACK, front: D };
 }

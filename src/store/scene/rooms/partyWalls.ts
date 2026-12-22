@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { TeapotGeometry } from 'three/examples/jsm/geometries/TeapotGeometry.js';
 import { canvasTexture, px } from '../../engine/textures';
 import { seeded } from '../campArt';
-import { PARTY } from '../partyArt';
+import { PARTY_QUIET } from '../partyArt';
 import type { RoomKit } from './kit';
 
 /**
@@ -43,7 +43,7 @@ function paintCarpet(g: G, W: number, H: number, seed: number, n: number, alpha:
     const y = ((Math.floor(i / cols) + 0.25 + r() * 0.5) * H) / rows;
     const a = r() * Math.PI * 2;
     const k = 0.7 + r() * 0.5;
-    const col = PARTY[(i * 3 + Math.floor(r() * 2)) % 4];
+    const col = PARTY_QUIET.floor[(i * 3 + Math.floor(r() * 2)) % 4];
     const kind = i % 5;
     wrap(x, y, () => {
       g.rotate(a);
@@ -63,9 +63,9 @@ function paintCarpet(g: G, W: number, H: number, seed: number, n: number, alpha:
       g.stroke();
     });
   }
-  for (let i = 0; i < n * 5; i++) {
+  for (let i = 0; i < n * 2; i++) {
     const [x, y] = [Math.floor(r() * W), Math.floor(r() * H)];
-    px(g, PARTY[i % 4], x, y, 2, 2);
+    px(g, PARTY_QUIET.floor[i % 4], x, y, 2, 2);
   }
   g.globalAlpha = 1;
 }
@@ -119,7 +119,7 @@ export function buildPartyWalls(kit: RoomKit) {
   const C = 0.46;
   const nx = Math.floor(LEN / C);
   const ny = 9;
-  const HEX = [...[0xe8453c, 0x3b7de0, 0x3fb955, 0xffc53d], 0x9a6aff, 0x17b3a6];
+  const HEX = PARTY_QUIET.pipes;
   const MAX = 900;
   const R = 0.085;
   const tubes = new THREE.InstancedMesh(new THREE.CylinderGeometry(R, R, 1, 10), L(0xffffff, { emissive: 0x181818 }), MAX);

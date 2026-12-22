@@ -3525,7 +3525,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const overflow: Array<[number, number, number]> = [];
     let labelFn: (s: Slot, text: string) => void = (s, t) => labelOn(s.parent, t, s.x, s.y + 0.32, s.z + 0.1, 0);
     /** A room whose machine hands over the pedestal's game: the pedestal waits empty until `reveal` is called. */
-    const pedGate: { on: boolean; start?: () => void; reveal?: (item: StoreItem) => void; sink?: () => void } = { on: false };
+    const pedGate: RoomKit['pedGate'] = { on: false };
     /** What this room is, for its split-flap board: name, the rule in a line, how many. */
     const purposeRows = (): string[] => {
       const n = items.length;
@@ -3744,14 +3744,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
       pool(x, z, 1.5, lightHex, def.id === 'tried' ? 0.25 : def.id === 'friends' ? 0.18 : 0.5);
     });
-    if (def.id === 'friends')
-      [-1, 1].forEach((sd) => {
-        for (let i = 0; i < 16; i++) {
-          const z = APOTHEM_IN + 0.5 + i * 0.45;
-          box(0.07, 0.07, 0.07, glow(PARTY_HEX[i % PARTY_HEX.length]), sd * (halfAt(z) - 0.15), WEDGE_H - 0.4 - Math.sin(i) * 0.15, z);
-        }
-      });
-
     // ---- the shop front: a wall across the room just inside the grand door, the room's own door in it.
     // Its Rotunda side is the shop's face (in the room's sign color), seen through the open grand door.
     const wHalf = halfAt(SHOP_Z);
@@ -4518,10 +4510,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         m.position.y = y as number;
         fallback.add(m);
       });
-      pedestalSlots.push({ group: standGroup, fallback });
+      const own = pedGate.stand;
+      if (own) {
+        standGroup.remove(fallback);
+        standGroup.add(own.group);
+      } else pedestalSlots.push({ group: standGroup, fallback });
       const trim = new THREE.Mesh(boxGeo(0.42, 0.025, 0.42), trimGlow);
       trim.position.y = 0.945;
-      standGroup.add(trim);
+      if (!own) standGroup.add(trim);
       const why =
         def.id === 'tried'
           ? `${pick.playtimeMinutes} MIN IN`
@@ -4552,7 +4548,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         g.fillText('CLICK TO PICK', w / 2, 53);
       });
       const badge = new THREE.Mesh(planeGeo(0.3, 0.2), new THREE.MeshBasicMaterial({ map: badgeTex }));
-      badge.position.set(0, 0.56, 0.215);
+      badge.position.set(...(own?.badge ?? ([0, 0.56, 0.215] as const)));
       standGroup.add(badge);
       const heroBox = gameBox(pick, 0, 0, 0, 0, 1.85, standGroup);
       heroBox.position.set(0, 1.24, 0);
@@ -4567,6 +4563,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Post a letter', friends: 'Pull the piñata rope', mood: 'Press RETURN', bin: 'Spin the wheel', big: 'Ring the triangle' };
         const pedToy: (typeof heroToys)[number] = { obj: standGroup, hit: { kind: 'note', label: startLabel[def.id] ?? 'Start it', lines: [] }, act: () => pedGate.start?.() };
         let popT = -1;
+        /** Where the game starts, down inside what it comes out of. */
+        const IN = own?.from ?? 0.95;
         // Sam's big green button, full size on the floor beside the pedestal (Sam: not on the pedestal): press it
         // and the room runs. It stays for every run after the first.
         // (in the 70s room it stands further out, clear of the coffee table round the pedestal)
@@ -4633,7 +4631,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             const d = Math.min(dt, 0.1);
             if (sinkT >= 0) {
               sinkT = Math.min(1, sinkT + d / 0.45);
-              stand.baseY = 1.24 - 0.3 * sinkT;
+              stand.baseY = 1.24 - (1.24 - IN) * sinkT;
               stand.box.scale.setScalar(Math.max(0.05, 1 - sinkT));
               if (sinkT >= 1) {
                 stand.box.visible = false;
@@ -4682,7 +4680,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             // out of the plinth with a little overshoot
             const k = popT;
             const ease = 1 - Math.pow(1 - k, 3) + Math.sin(k * Math.PI) * 0.18;
-            stand.baseY = 0.95 + 0.29 * ease;
+            stand.baseY = IN + (1.24 - IN) * ease;
             stand.box.scale.setScalar(Math.max(0.05, Math.min(1.08, ease)));
             if (popT >= 1) {
               stand.baseY = 1.24;
@@ -4692,6 +4690,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           },
         });
         heroToys.push(pedToy);
+        if (own) roomTicks.push({ room, tick: () => own.follow(stand.box.position.y - 0.22 * stand.box.scale.y, stand.box.visible) });
       } else heroToys.push({ obj: standGroup, hit });
       // the pedestal's glow on the floor round it (on the pit's floor in the 70s room, where it rises from)
       pool(hx, hz, 1.2, trimCol, 0.6).position.y = pedFloor + 0.012;

@@ -6,12 +6,14 @@ import type { Readable } from '../../engine/readable';
 import { sfx } from '../../engine/sfx';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import type { DriveFrame } from '../greatLibrary';
-import { balloonShapeTex, neonWordsTex, PARTY, PARTY_HEX, sunburstTex } from '../partyArt';
+import { neonWordsTex, PARTY, PARTY_HEX, PARTY_QUIET, sunburstTex } from '../partyArt';
 import { clothTex, crt, foldingChair, keysAndMouse, kidsChair, pcTower } from './partyFurniture';
 import { seeded } from '../campArt';
 import { GIFT_RIBBON, giftGeo, type GiftKind, giftPapers } from './partyGifts';
+import { buildJackBox } from './partyJack';
 import { lanGame, type LanScreen, lanScreen } from './partyLan';
 import { buildPartyLight, PARTY_DIM, partyWash, screenGlow } from './partyLights';
+import { buildStreamers } from './partyStreamers';
 import { buildPartyWalls } from './partyWalls';
 import { partyOutfit } from './bobGear';
 import type { RoomKit } from './kit';
@@ -830,10 +832,10 @@ export function buildFriendsRoom(kit: RoomKit) {
     tower.add(sway);
     let y = 0;
     ([
-      ['lid', 1.45, 1.05, 2],
-      ['hatbox', 1.2, 0.8, 5],
-      ['box', 0.86, 0.82, 17],
-      ['hex', 0.66, 0.6, 8],
+      ['lid', 1.45, 1.05, 1],
+      ['hatbox', 1.2, 0.8, 2],
+      ['box', 0.86, 0.82, 0],
+      ['hex', 0.66, 0.6, 4],
     ] as Array<[GiftKind, number, number, number]>).forEach(([kind, s, h, pi], i) => {
       const g = new THREE.Group();
       g.position.y = y + h / 2;
@@ -1678,7 +1680,7 @@ export function buildFriendsRoom(kit: RoomKit) {
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
       const y = 2.3 + (k % 3) * 0.2 + (k ? 0 : 0.35);
-      add(new THREE.SphereGeometry(0.24, 10, 8), L(PARTY_HEX[k % PARTY_HEX.length]), x, y, z, 0, lift).scale.y = 1.18;
+      add(new THREE.SphereGeometry(0.24, 10, 8), L(PARTY_QUIET.balloons[k % PARTY_QUIET.balloons.length]), x, y, z, 0, lift).scale.y = 1.18;
       strs.push(0, 0.3, 0, x, y - 0.28, z);
     }
     const sg = new THREE.BufferGeometry();
@@ -1812,135 +1814,14 @@ export function buildFriendsRoom(kit: RoomKit) {
     },
   });
 
-  // ---- the ceiling (Sam, 2026-12-11: more streamers, fewer balloons): twisted crepe streamers swagged from the middle
-  // out to every wall, spirals hanging and turning, a string of pennants on LAN cable across the front, and a few
-  // balloons left in bunches, kept in off the train's track
+  // ---- the ceiling: streamers put up by hand (partyStreamers.ts) and a few balloons left in bunches, kept in off the
+  // train's track
   {
     // nothing hangs where the train runs: it rides through up here (and so can you)
     const trackPts = trackCurve.getSpacedPoints(120);
     const nearTrack = (x: number, z: number, r: number) => trackPts.some((p) => Math.hypot(p.x - x, p.z - z) < r);
-    /** Two crepe ribbons twisted round each other along a curve, into the arrays for their two colors. */
-    const crepe = (curve: THREE.Curve<THREE.Vector3>, into: [number[], number[]], twists: number, w = 0.055, r = 0.03) => {
-      const N = 70;
-      const P = new THREE.Vector3();
-      const T = new THREE.Vector3();
-      const A = new THREE.Vector3();
-      const B = new THREE.Vector3();
-      const UP = new THREE.Vector3(0, 1, 0);
-      [0, 1].forEach((k) => {
-        const out = into[k];
-        let prev: THREE.Vector3[] | null = null;
-        for (let n = 0; n <= N; n++) {
-          const u = n / N;
-          curve.getPointAt(u, P);
-          curve.getTangentAt(u, T);
-          A.crossVectors(T, UP).normalize();
-          B.crossVectors(A, T).normalize();
-          const th = u * twists * Math.PI * 2 + k * Math.PI;
-          const off = A.clone().multiplyScalar(Math.cos(th) * r).addScaledVector(B, Math.sin(th) * r);
-          const wd = A.clone().multiplyScalar(-Math.sin(th) * w).addScaledVector(B, Math.cos(th) * w);
-          const c = P.clone().add(off);
-          const row = [c.clone().add(wd), c.clone().sub(wd)];
-          if (prev) out.push(...prev[0].toArray(), ...prev[1].toArray(), ...row[0].toArray(), ...prev[1].toArray(), ...row[1].toArray(), ...row[0].toArray());
-          prev = row;
-        }
-      });
-    };
-    const byColor: number[][] = PARTY_HEX.map(() => []);
-    const hub = new THREE.Vector3(0, WEDGE_H - 0.04, 21.2);
-    // to the walls: points round the room just under the ceiling, the back wall's over the neon
-    const ends: THREE.Vector3[] = [];
-    for (let k = 0; k <= 3; k++) ends.push(new THREE.Vector3(-halfAt(SHOP_Z + 0.4) + 0.3 + (k / 3) * 2 * (halfAt(SHOP_Z + 0.4) - 0.3), WEDGE_H - 0.3, SHOP_Z + 0.4));
-    for (let k = 1; k <= 3; k++) {
-      const z = SHOP_Z + 0.4 + (k / 4) * (APOTHEM_OUT - SHOP_Z - 0.8);
-      [-1, 1].forEach((sd) => ends.push(new THREE.Vector3(sd * (halfAt(z) - 0.25), WEDGE_H - 0.3, z)));
-    }
-    for (let k = 0; k <= 3; k++) ends.push(new THREE.Vector3(-halfAt(APOTHEM_OUT - 0.4) + 0.4 + (k / 3) * 2 * (halfAt(APOTHEM_OUT - 0.4) - 0.4), WEDGE_H - 0.3, APOTHEM_OUT - 0.4));
-    ends.forEach((e, k) => {
-      const mid = hub.clone().lerp(e, 0.5);
-      mid.y -= 0.12 + rnd() * 0.08;
-      const curve = new THREE.QuadraticBezierCurve3(hub, mid, e);
-      crepe(curve, [byColor[k % 4], byColor[(k + 1) % 4]], 5 + Math.round(curve.getLength() / 1.2));
-    });
-    // a rosette where they all meet
-    const rosette = new THREE.Group();
-    rosette.position.copy(hub).setY(WEDGE_H - 0.1);
-    room.add(rosette);
-    for (let k = 0; k < 8; k++) {
-      const petal = add(new THREE.SphereGeometry(0.22, 8, 6), L(PARTY_HEX[k % 4]), Math.cos((k / 8) * Math.PI * 2) * 0.22, 0, Math.sin((k / 8) * Math.PI * 2) * 0.22, 0, rosette);
-      petal.scale.set(1, 0.35, 0.6);
-      petal.rotation.y = -(k / 8) * Math.PI * 2;
-    }
-    // spirals hanging down here and there, turning slowly
-    const spiralGeo = (() => {
-      const pos: number[] = [];
-      const N = 60;
-      for (let n = 0; n < N; n++) {
-        const at = (m: number, side: number) => {
-          const u = m / N;
-          const a = u * Math.PI * 2 * 4;
-          const rr = 0.07 * (1 - u * 0.4);
-          return new THREE.Vector3(Math.cos(a) * rr, -u * 1.1 + side * 0.025, Math.sin(a) * rr);
-        };
-        const a0 = at(n, 1);
-        const a1 = at(n, -1);
-        const b0 = at(n + 1, 1);
-        const b1 = at(n + 1, -1);
-        pos.push(...a0.toArray(), ...a1.toArray(), ...b0.toArray(), ...a1.toArray(), ...b1.toArray(), ...b0.toArray());
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.computeVertexNormals();
-      return g;
-    })();
-    const spiralM = PARTY_HEX.map((hex) => L(hex, { side: THREE.DoubleSide }));
-    const spirals: THREE.Mesh[] = [];
-    for (let i = 0, tries = 0; i < 22 && tries < 200; tries++) {
-      const z = 14.4 + rnd() * (APOTHEM_OUT - 15.4);
-      const x = (rnd() - 0.5) * 2 * (halfAt(z) - 1.3);
-      // clear of the piñata's frame, the slide tower and the train
-      if ((Math.abs(z - PZ) < 0.8 && Math.abs(x) < POST + 0.5) || nearTrack(x, z, 0.9) || Math.hypot(x - HOUSE_C[0], z - HOUSE_C[1]) < 3.0) continue;
-      const m = add(spiralGeo, spiralM[i % 4], x, WEDGE_H - 0.02, z, rnd() * 6);
-      m.scale.y = 0.8 + rnd() * 0.5;
-      spirals.push(m);
-      i++;
-    }
-    roomTicks.push({ room, tick: (dt) => spirals.forEach((m, i) => (m.rotation.y += Math.min(dt, 0.1) * (0.4 + (i % 3) * 0.15) * (i % 2 ? 1 : -1))) });
-    // pennants on a LAN cable, three strings across the front half of the room, a plug at each end
-    const flagGeo = new THREE.BufferGeometry();
-    flagGeo.setAttribute('position', new THREE.Float32BufferAttribute([-0.13, 0, 0, 0.13, 0, 0, 0, -0.28, 0], 3));
-    flagGeo.computeVertexNormals();
-    const flagM = PARTY_HEX.map((hex) => L(hex, { side: THREE.DoubleSide }));
-    const cableM = L(0x2f6fd6);
-    // (tied up at the walls above the train's track, so the train runs under them)
-    [
-      [14.2, 16.6, 4.88],
-      [16.0, 14.6, 4.86],
-      [17.4, 19.4, 4.9],
-    ].forEach(([z0, z1, y], si) => {
-      const a = new THREE.Vector3(halfAt(z0) - 0.2, y, z0);
-      const b = new THREE.Vector3(-(halfAt(z1) - 0.2), y, z1);
-      const mid = a.clone().lerp(b, 0.5);
-      mid.y -= 0.3;
-      const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
-      add(new THREE.TubeGeometry(curve, 40, 0.012, 4, false), cableM, 0, 0, 0);
-      [a, b].forEach((p) => box(0.05, 0.04, 0.08, L(0xe6ecf2), p.x, p.y - 0.02, p.z));
-      const n = Math.round(curve.getLength() / 0.42);
-      for (let k = 1; k < n; k++) {
-        // none near the walls, where the train runs under the cable
-        if (nearTrack(curve.getPointAt(k / n).x, curve.getPointAt(k / n).z, 0.9)) continue;
-        const p = curve.getPointAt(k / n);
-        const t = curve.getTangentAt(k / n);
-        const f = add(flagGeo, flagM[(k + si) % 4], p.x, p.y, p.z);
-        f.rotation.y = -Math.atan2(t.z, t.x);
-      }
-    });
-    byColor.forEach((arr, k) => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
-      g.computeVertexNormals();
-      add(g, L(PARTY_HEX[k], { side: THREE.DoubleSide }), 0, 0, 0);
-    });
+    // (the piñata's rig counts too)
+    buildStreamers(kit, (x, z) => Math.min(Math.hypot(x, z - PZ) - 1.6, Math.hypot(x - HOUSE_C[0], z - HOUSE_C[1]) - 2.6, ...trackPts.map((p) => Math.hypot(p.x - x, p.z - z))));
     // Sam's party popper (party-popperemojidecor), big, on the floor just in from the way in, as if it set all the
     // streamers off
     {
@@ -1950,7 +1831,7 @@ export function buildFriendsRoom(kit: RoomKit) {
       block(-1.9, 14.5, 0.55, 0.55);
     }
     // what's left of the balloons: a few bunches up in the corners and along the walls
-    const N = 46;
+    const N = 24;
     const round = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
     const bob: Array<{ x: number; y: number; z: number; r: number; ph: number }> = [];
     const strings: number[] = [];
@@ -1972,7 +1853,7 @@ export function buildFriendsRoom(kit: RoomKit) {
       const r = 0.16 + rnd() * 0.14;
       const y = WEDGE_H - r * 1.2 - rnd() * 0.15;
       bob.push({ x, y, z, r, ph: rnd() * 6.3 });
-      round.setColorAt(bob.length - 1, c.set(PARTY_HEX[bob.length % PARTY_HEX.length]));
+      round.setColorAt(bob.length - 1, c.set(PARTY_QUIET.balloons[bob.length % PARTY_QUIET.balloons.length]));
       strings.push(x, y - r * 1.15, z, x + (rnd() - 0.5) * 0.08, y - r * 1.15 - 0.35 - rnd() * 0.7, z);
     }
     round.count = bob.length;
@@ -1981,14 +1862,6 @@ export function buildFriendsRoom(kit: RoomKit) {
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.Float32BufferAttribute(strings, 3));
     room.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0x8a8f99 })));
-    const shapes = (['heart', 'star'] as const).flatMap((kind) => PARTY.map((hex) => new THREE.MeshLambertMaterial({ map: balloonShapeTex(kind, hex), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide })));
-    for (let i = 0, tries = 0; i < 8 && tries < 80; tries++) {
-      const [sd, bz] = bunches[(i + 2) % bunches.length];
-      const z = bz + (rnd() - 0.5) * 1.2;
-      if (nearTrack(sd * (halfAt(z) - 1.8), z, 1.0)) continue;
-      i++;
-      add(planeGeo(0.55, 0.55), shapes[i % shapes.length], sd * (halfAt(z) - 1.8), WEDGE_H - 0.45 - rnd() * 0.15, z, rnd() * Math.PI);
-    }
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const sc = new THREE.Vector3();
@@ -2006,10 +1879,10 @@ export function buildFriendsRoom(kit: RoomKit) {
     roomTicks.push({ room, tick: (_d, t) => place(t) });
   }
 
-  // ---- the machine: the piñata hangs from the ceiling over the pedestal (Sam, 2026-12-11: no frame, no pillars), a
+  // ---- the machine: the piñata hangs from the ceiling over the jack-in-the-box (Sam, 2026-12-11: no frame, no pillars), a
   // bat on a spring arm off a rod from the ceiling, and a rope to pull hanging down beside it. A run: the rope lowers
-  // it, it sways, the bat bonks it four times, it bursts (candy everywhere, the train races), the game pops up on the
-  // pedestal, and a new piñata comes down from the ceiling.
+  // it, it sways, the bat bonks it four times, it bursts (candy everywhere, the train races), the game springs
+  // out of the box, and a new piñata comes down from the ceiling.
   pedGate.on = true;
   const rig = group(0, 0, PZ, 0);
   const steelM = L(0x8a8f99);
@@ -2157,6 +2030,8 @@ export function buildFriendsRoom(kit: RoomKit) {
     sfx.rustle();
   };
   pedGate.start = startRun;
+  // it's wound the whole time, and the lid goes at the end of it
+  pedGate.stand = buildJackBox(kit, () => (runT < 0 || runT >= REVEAL ? 0 : 0.35 + 0.65 * (runT / REVEAL)));
   heroToys.push({ obj: handle, hit: { kind: 'note', label: 'Pull the piñata rope', lines: [] }, active: () => runT < 0, act: startRun });
   heroToys.push({ obj: star, hit: { kind: 'note', label: 'The piñata', lines: [] }, active: () => runT < 0, act: startRun });
 
@@ -2189,7 +2064,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   {
     const prop = new THREE.Group();
     // the present hangs from its ribbon in one hand, the balloons are in the other
-    const bunch = partyOutfit(kit, prop, paper[2], ribbonM[0], PARTY_HEX);
+    const bunch = partyOutfit(kit, prop, paper[0], ribbonM[1], PARTY_QUIET.balloons);
     roomTicks.push({
       room,
       tick: (_, t) => bunch.rotation.set(Math.sin(t * 0.9) * 0.05, 0, Math.sin(t * 0.63 + 1) * 0.06),

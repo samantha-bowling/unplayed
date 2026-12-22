@@ -55,7 +55,10 @@ export interface RoomKit {
   labelOn: (parent: THREE.Object3D<THREE.Object3DEventMap>, text: string, x: number, y: number, z: number, ry: number, w?: number) => void;
   mood: MoodId | null;
   overflow: [number, number, number][];
-  pedGate: { on: boolean; start?: () => void; reveal?: (item: StoreItem) => void; sink?: () => void; };
+  pedGate: { on: boolean; start?: () => void; reveal?: (item: StoreItem) => void; sink?: () => void;
+    /** What the game comes up out of here, in the pedestal's place: it starts `from` up inside it, `badge` is where its
+     * tag goes, and `follow` hears where the bottom of the game has got to. */
+    stand?: { group: THREE.Group; from: number; badge: [number, number, number]; follow: (y: number, out: boolean) => void }; };
   planeGeo: (w: number, h: number) => THREE.PlaneGeometry;
   pool: (x: number, z: number, r: number, hex: number, strength?: number) => THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[], THREE.Object3DEventMap>;
   purposeRows: () => string[];
