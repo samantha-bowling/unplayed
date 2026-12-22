@@ -86,109 +86,6 @@ export function starsTex(): THREE.CanvasTexture {
 }
 export const STARS_TILE = 32;
 
-/**
- * The walls: night sky down to a forest edge, drawn as one long strip that never repeats in the room (Sam,
- * 2026-12-09: the background trees more organic). A far ridge, then pines in clumps and gaps, a few taller ones.
- * One tile = 40 m by 5 m, its foot on the top of the wainscot (0.95 m up), so the tallest trees reach about 3.6 m and
- * the stars above them (rooms/bigWeekend.ts) never sit on a tree. Each wall starts at a different place along it.
- */
-export function forestWallTex(): THREE.CanvasTexture {
-  const S = 16;
-  const W = 40 * S;
-  const H = 5 * S;
-  return wrap(
-    canvasTexture(W, H, (g) => {
-      const r = seeded(11);
-      const grad = g.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, CAMP.sky);
-      grad.addColorStop(1, CAMP.skyHi);
-      g.fillStyle = grad;
-      g.fillRect(0, 0, W, H);
-      // the far ridge: a soft line of hills, blue with distance; it wraps, so its ends meet
-      g.fillStyle = '#1c2a40';
-      g.beginPath();
-      g.moveTo(0, H);
-      for (let x = 0; x <= W; x += 4) {
-        const u = (x / W) * Math.PI * 2;
-        const hgt = 0.9 + Math.sin(u * 2 + 0.6) * 0.3 + Math.sin(u * 5 + 2.1) * 0.18 + Math.sin(u * 11) * 0.06;
-        g.lineTo(x, H - hgt * S);
-      }
-      g.lineTo(W, H);
-      g.closePath();
-      g.fill();
-      /** A pine: a trunk and a few ragged tiers, wider at the bottom. Drawn twice across the seam so it wraps. */
-      const pine = (cx: number, h: number, c: string) => {
-        const tiers = 4 + Math.floor(r() * 3);
-        const lean = (r() - 0.5) * 0.06 * h;
-        [cx, cx - W, cx + W].forEach((x0) => {
-          if (x0 < -h || x0 > W + h) return;
-          g.fillStyle = c;
-          for (let k = 0; k < tiers; k++) {
-            const t0 = k / tiers;
-            const top = H - h * (0.15 + 0.85 * ((k + 1) / tiers)) - (k === tiers - 1 ? h * 0.08 : 0);
-            const bot = H - h * (0.1 + 0.85 * t0);
-            const half = h * 0.26 * (1 - t0 * 0.75) * (0.85 + r() * 0.3);
-            const x = x0 + lean * t0;
-            g.beginPath();
-            g.moveTo(x + lean * 0.3, top);
-            g.lineTo(x + half, bot);
-            g.lineTo(x + half * 0.5, bot - h * 0.03);
-            g.lineTo(x - half * 0.5, bot - h * 0.03);
-            g.lineTo(x - half, bot);
-            g.closePath();
-            g.fill();
-          }
-          g.fillRect(x0 - 1, H - h * 0.15, 2, h * 0.15);
-        });
-      };
-      // clumps with gaps between: a clump center, then trees spread about it
-      const layer = (count: number, minH: number, maxH: number, c: string, spread: number) => {
-        let x = r() * 40;
-        while (x < W) {
-          const n = 1 + Math.floor(r() * count);
-          for (let i = 0; i < n; i++) pine(x + (r() - 0.5) * spread, (minH + r() * (maxH - minH)) * S, c);
-          x += spread * (1 + r() * 2.2);
-        }
-      };
-      layer(4, 0.8, 1.5, '#1a3324', 30);
-      layer(3, 1.2, 2.1, '#17301d', 40);
-      // the forest floor: one dark band so the trees stand on something
-      g.fillStyle = '#132a19';
-      g.fillRect(0, H - 0.3 * S, W, 0.3 * S);
-      layer(2, 1.7, 2.5, '#11261a', 70);
-    }),
-  );
-}
-export const FOREST_TILE: [number, number] = [40, 5];
-/** Where the painted trees stop: stars go above this on the walls. */
-export const TREELINE = 3.7;
-
-/** Grass at night with pine needles, for the ground. One tile = 3 m. */
-export function groundTex(): THREE.CanvasTexture {
-  return wrap(
-    canvasTexture(48, 48, (g) => {
-      px(g, CAMP.grass, 0, 0, 48, 48);
-      for (let i = 0; i < 90; i++) px(g, i % 3 ? CAMP.grassLight : '#26402a', (i * 17) % 48, (i * 31) % 48, i % 4 ? 1 : 2, 1);
-      for (let i = 0; i < 12; i++) px(g, '#5a4a30', (i * 13) % 48, (i * 41) % 48, 2, 1);
-    }),
-  );
-}
-export const GROUND_TILE = 3;
-
-/** The beaten-earth clearing round the fire (transparent at its edge). */
-export function clearingTex(): THREE.CanvasTexture {
-  return canvasTexture(64, 64, (g) => {
-    g.clearRect(0, 0, 64, 64);
-    const grad = g.createRadialGradient(32, 32, 6, 32, 32, 31);
-    grad.addColorStop(0, '#6b5638');
-    grad.addColorStop(0.75, '#5e4c32');
-    grad.addColorStop(1, 'rgba(94,76,50,0)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 64, 64);
-    for (let i = 0; i < 40; i++) px(g, '#7a6444', 10 + ((i * 17) % 44), 10 + ((i * 29) % 44), 1, 1);
-  });
-}
-
 /** Canvas for the tents: a soft weave. */
 export function canvasWeaveTex(hex: string): THREE.CanvasTexture {
   return wrap(
@@ -198,100 +95,6 @@ export function canvasWeaveTex(hex: string): THREE.CanvasTexture {
       for (let i = 0; i < 16; i += 3) px(g, 'rgba(255,255,255,0.06)', 0, i, 16, 1);
     }),
   );
-}
-
-/**
- * The front from the Rotunda: the room's whole face is a giant orange tent (Sam picked A). Night sky round it,
- * guy ropes, pegs; the door (the opening) is left clear. w x h meters, the opening openW x openH at the bottom center.
- */
-export function tentFrontTex(w: number, h: number, openW: number, openH: number): THREE.CanvasTexture {
-  const S = 24;
-  const W = Math.round(w * S);
-  const H = Math.round(h * S);
-  return canvasTexture(W, H, (g) => {
-    const y = (m: number) => H - m * S;
-    const x = (m: number) => W / 2 + m * S;
-    px(g, CAMP.sky, 0, 0, W, H);
-    for (let i = 0; i < W / 4; i++) px(g, i % 3 ? CAMP.star : CAMP.starWarm, (i * 37) % W, (i * 23) % Math.round(H * 0.7), 1, 1);
-    // the tent: a big triangle, its seams, a darker panel each side of the door
-    g.fillStyle = CAMP.tent;
-    g.beginPath();
-    g.moveTo(x(0), y(h - 0.15));
-    g.lineTo(x(w / 2 - 0.2), y(0));
-    g.lineTo(x(-w / 2 + 0.2), y(0));
-    g.closePath();
-    g.fill();
-    g.strokeStyle = '#b8541a';
-    g.lineWidth = 3;
-    [-0.5, 0.5].forEach((k) => {
-      g.beginPath();
-      g.moveTo(x(0), y(h - 0.15));
-      g.lineTo(x(k * (w / 2 - 0.2)), y(0));
-      g.stroke();
-    });
-    g.fillStyle = '#c85a1a';
-    g.beginPath();
-    g.moveTo(x(0), y(h - 0.6));
-    g.lineTo(x(openW / 2 + 0.5), y(0));
-    g.lineTo(x(-openW / 2 - 0.5), y(0));
-    g.closePath();
-    g.fill();
-    // guy ropes out to pegs, and the ground
-    g.strokeStyle = '#d8c79a';
-    g.lineWidth = 2;
-    [-1, 1].forEach((sd) => {
-      g.beginPath();
-      g.moveTo(x(sd * (w / 4)), y(h / 2));
-      g.lineTo(x(sd * (w / 2 - 0.1)), y(0.1));
-      g.stroke();
-    });
-    px(g, CAMP.grass, 0, y(0.15), W, 0.15 * S);
-    // the zip up the middle, and the door's opening clear
-    for (let m = openH; m < h - 0.7; m += 0.12) px(g, '#d8c79a', x(-0.02), y(m), 2, 2);
-    g.clearRect(x(-openW / 2), y(openH), openW * S, openH * S);
-  });
-}
-
-/** Inside the entry wall: the forest at night, pines close up, stars; the tent's flap (the way out) left clear. */
-export function forestEntryTex(w: number, h: number, openW: number, openH: number): THREE.CanvasTexture {
-  const S = 24;
-  const W = Math.round(w * S);
-  const H = Math.round(h * S);
-  return canvasTexture(W, H, (g) => {
-    const y = (m: number) => H - m * S;
-    const x = (m: number) => W / 2 + m * S;
-    px(g, CAMP.sky, 0, 0, W, H);
-    for (let i = 0; i < W / 3; i++) px(g, i % 3 ? CAMP.star : CAMP.starWarm, (i * 41) % W, (i * 19) % Math.round(H * 0.6), 1, 1);
-    // the moon
-    g.fillStyle = '#fff6d8';
-    g.beginPath();
-    g.arc(x(w * 0.32), y(h - 0.9), 0.45 * S, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = CAMP.sky;
-    g.beginPath();
-    g.arc(x(w * 0.32 + 0.16), y(h - 0.82), 0.4 * S, 0, Math.PI * 2);
-    g.fill();
-    const pine = (cx: number, top: number, half: number, c: string) => {
-      g.fillStyle = c;
-      g.beginPath();
-      g.moveTo(x(cx), y(top));
-      g.lineTo(x(cx + half), y(0));
-      g.lineTo(x(cx - half), y(0));
-      g.closePath();
-      g.fill();
-    };
-    for (let m = -w / 2; m < w / 2; m += 0.9) pine(m, 2.6 + ((Math.abs(m * 7) % 5) * 0.35), 0.7, '#17301d');
-    for (let m = -w / 2 + 0.45; m < w / 2; m += 1.3) pine(m, 1.8 + ((Math.abs(m * 5) % 4) * 0.3), 0.6, CAMP.pine);
-    // the tent's inside round the flap: orange canvas, so you see where you came in
-    g.fillStyle = '#c85a1a';
-    g.beginPath();
-    g.moveTo(x(0), y(openH + 0.7));
-    g.lineTo(x(openW / 2 + 0.6), y(0));
-    g.lineTo(x(-openW / 2 - 0.6), y(0));
-    g.closePath();
-    g.fill();
-    g.clearRect(x(-openW / 2), y(openH), openW * S, openH * S);
-  });
 }
 
 /** The trail map at the trailhead: the mountain, its switchbacks, the summit flag. Pins are separate meshes. */
@@ -304,10 +107,10 @@ export function trailMapTex(): THREE.CanvasTexture {
     g.fillStyle = '#6b4a2a';
     g.font = 'bold 18px serif';
     g.textAlign = 'left';
-    g.fillText('TRAIL MAP', 14, 26);
+    g.fillText('TRAIL MAP', 30, 26);
     g.font = '10px monospace';
     g.textAlign = 'right';
-    g.fillText('YOU ARE HERE ▲', 244, 180);
+    g.fillText('YOU ARE HERE ▲', 226, 183);
     g.fillStyle = '#c8d8a8';
     g.beginPath();
     g.moveTo(16, 172);
