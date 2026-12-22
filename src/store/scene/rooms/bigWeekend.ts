@@ -46,7 +46,7 @@ const ON_TRAIL = 60;
  * log and hiking gear, each over a code stand-in. Her outhouse and hollow stump are the side doors (backlog.ts).
  */
 export function buildBigWeekend(kit: RoomKit) {
-  const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, beats, block, box, def, dress, gameBox, glow, group, halfAt, heroToys, items, pedGate, planeGeo, pool, ri, rnd, room, roomTicks, toWorld } = kit;
+  const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, addToy, beats, block, box, def, dress, gameBox, glow, group, halfAt, heroToys, items, pedGate, planeGeo, pool, ri, rnd, room, roomTicks, toWorld } = kit;
   const [FX, FZ] = CAMPSITE.fire;
   const [PX, PZ] = CAMPSITE.ped;
   const PEAK = CAMPSITE.peak;
@@ -698,7 +698,7 @@ export function buildBigWeekend(kit: RoomKit) {
       pin.position.set(-(p.x / MT_HALF) * 0.7, -0.4 + (p.y / PEAK) * 0.72, 0.02);
       pinsG.add(pin);
       const hit = { kind: 'note' as const, label: item.title, lines: [] as string[], read: undefined as Readable | undefined };
-      heroToys.push({
+      addToy({
         obj: pin,
         hit,
         active: () => pin.parent === pinsG,
@@ -710,7 +710,7 @@ export function buildBigWeekend(kit: RoomKit) {
           const mesh = gameBox(item, 0, 0.69, 0.15, 0, 1.2, mapG);
           shown = { mesh, item };
           // the game in the box under the map opens like any other
-          heroToys.push({ obj: mesh, hit: { kind: 'item', item }, active: () => mesh.parent === mapG });
+          addToy({ obj: mesh, hit: { kind: 'item', item }, active: () => mesh.parent === mapG });
           hit.label = 'Read its signpost';
           const info = signFor(item);
           hit.read = { title: 'The signpost', w: 300, h: 380, draw: (gg, w, h) => drawSummitSign(gg, w, h, info) };
@@ -723,11 +723,17 @@ export function buildBigWeekend(kit: RoomKit) {
   // more games than the trail holds: turn the map over to the next stretch
   if (pages > 1) {
     const lever = box(0.08, 0.3, 0.08, L(0xd62828), 0.72, 1.0, 0.06, 0, mapG);
+    const leverHit = { kind: 'note' as const, label: `Next stretch of trail (1 of ${pages})`, lines: [] as string[] };
     heroToys.push({
       obj: lever,
-      hit: { kind: 'note', label: `Next stretch of trail (${page + 1} of ${pages})`, lines: [] },
+      hit: leverHit,
       act: () => {
         page = (page + 1) % pages;
+        leverHit.label = `Next stretch of trail (${page + 1} of ${pages})`;
+        // whatever was picked off the last stretch goes back
+        flashK = -1;
+        if (shown) mapG.remove(shown.mesh);
+        shown = null;
         layTrail();
         layPins();
         sfx.rustle();

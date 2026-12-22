@@ -53,7 +53,7 @@ const WHEEL_COLS = [YARD.red, YARD.yellow, YARD.blue, YARD.green, YARD.orange, '
  * doors (a doghouse, a playhouse) are in backlog.ts.
  */
 export function buildUnderTen(kit: RoomKit) {
-  const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, beats, block, box, def, dress, gameBox, glow, group, halfAt, heroToys, items, pedGate, planeGeo, pool, prop, propEnd, propStart, ri, rnd, room, roomTicks, toWorld } = kit;
+  const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, beats, block, box, def, dress, gameBox, glow, group, halfAt, heroToys, inward, items, pedGate, planeGeo, pool, prop, propEnd, propStart, ri, rnd, room, roomTicks, toWorld } = kit;
   const GZ = GARAGE.z;
   const GH = GARAGE.half;
   const DR = GARAGE.drive;
@@ -141,7 +141,8 @@ export function buildUnderTen(kit: RoomKit) {
       if (sd > 0) fenceAlong(halfAt(APOTHEM_OUT) - 0.1, APOTHEM_OUT - IN, GH + 0.05, APOTHEM_OUT - IN);
       else fenceAlong(-GH - 0.05, APOTHEM_OUT - IN, -halfAt(APOTHEM_OUT) + 0.1, APOTHEM_OUT - IN);
     });
-    // shrubs poking over the fence: low green clumps against the wall
+    // shrubs poking over the fence: low green clumps pressed flat against the wall, so none come out in the party
+    // room on its other side
     const leaf = [L(0x3f8f2f), L(0x4fa63a), L(0x2f7a22)];
     const geo = new THREE.IcosahedronGeometry(1, 0);
     [-1, 1].forEach((sd) => {
@@ -150,8 +151,11 @@ export function buildUnderTen(kit: RoomKit) {
         const n = 2 + Math.floor(rnd() * 3);
         for (let k = 0; k < n; k++) {
           const s = 0.35 + rnd() * 0.3;
-          const m = add(geo, leaf[(k + Math.floor(z)) % 3], sd * (halfAt(z) - 0.25), GARAGE.fenceH + s * 0.4, z + (k - n / 2) * 0.4);
-          m.scale.set(s * 0.7, s, s);
+          const sz = z + (k - n / 2) * 0.4;
+          const press = group(sd * (halfAt(sz) - (s * 0.4 + 0.06) / Math.cos(Math.PI / 8)), GARAGE.fenceH + s * 0.4, sz, inward(sd));
+          press.scale.z = 0.4;
+          const m = add(geo, leaf[(k + Math.floor(z)) % 3], 0, 0, 0, 0, press);
+          m.scale.set(s, s, s * 0.7);
           m.rotation.set(rnd(), rnd(), rnd());
         }
       }
@@ -245,7 +249,7 @@ export function buildUnderTen(kit: RoomKit) {
           const up = k < 2 ? h * (0.55 + k * 0.2) : h * (0.25 + rnd() * 0.35);
           const s = (w / 2) * (k < 2 ? 0.62 : 0.45 + rnd() * 0.15);
           const out = k < 2 ? 0 : (w / 2) * (0.35 + rnd() * 0.15);
-          const m = add(geo, greens.laurel[(k + Math.floor(x * 3)) % 3], x + Math.cos(a) * out, up, z + Math.sin(a) * out * 0.7);
+          const m = add(geo, greens.laurel[(k + (Math.floor(x * 3) % 3) + 3) % 3], x + Math.cos(a) * out, up, z + Math.sin(a) * out * 0.7);
           m.scale.set(s, s * 1.05, s);
           m.rotation.set(rnd() * 3, rnd() * 3, 0);
         }
@@ -962,7 +966,11 @@ export function buildUnderTen(kit: RoomKit) {
       act: () => {
         sprOn = !sprOn;
         sprHit.label = sprOn ? 'Turn the sprinkler off' : 'Turn the sprinkler on';
-        sfx.water();
+        // a burst as it comes on, just the tap going off
+        if (sprOn) {
+          const hiss = sfx.water();
+          window.setTimeout(() => hiss.stop(), 900);
+        } else sfx.tick(0.45);
       },
     });
   }

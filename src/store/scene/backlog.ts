@@ -357,6 +357,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const flickers: Array<{ mat: THREE.MeshBasicMaterial; on: number; off: number; room: THREE.Group; phase: number; rate: number; harsh: boolean }> = [];
   const heroStands: Array<{ box: THREE.Object3D; room: THREE.Group; baseY: number; phase: number }> = [];
   const heroToys: Toy[] = [];
+  /** Where a thing that turns up later goes: the list above while building, the stage's own once it's made. */
+  let liveToys = heroToys;
   /** The north door opens on the Great Unplayed Library (its own module; this file only hooks it in). */
   const LIBRARY = opts.library !== false;
   const pedestalSlots: Array<{ group: THREE.Group; fallback: THREE.Group }> = [];
@@ -3690,6 +3692,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       group,
       halfAt,
       heroToys,
+      addToy: (t: Toy) => liveToys.push(t),
       inward,
       items,
       labelOn,
@@ -5316,5 +5319,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       disposeScene(scene);
     },
   };
+  liveToys = stageRef.toys;
   return stageRef;
 }
