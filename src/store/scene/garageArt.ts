@@ -70,15 +70,46 @@ const wrap = (t: THREE.CanvasTexture) => {
   return t;
 };
 
-/** The sky, bottom (y 0) to top (the ceiling at 5 m): pale and hazy down by the fences, a deeper blue overhead. */
-const SKY_STOPS: Array<[number, string]> = [
-  [0, '#e2f1f7'],
-  [1.8, '#cbe7f6'],
-  [3.2, '#9dd1f2'],
-  [5.0, '#6cb4e8'],
-];
+/**
+ * The light in the yard: early on a Saturday, the sun just over the left-hand fence (Sam's pick, 2026-12-22, over late
+ * morning and golden hour).
+ */
+export const LOOK: {
+  sky: Array<[number, string]>;
+  /** Where the sun is from the middle of the yard, room-local. */
+  sun: [number, number, number];
+  /** What direct sun does to the ground and the leaves. */
+  lit: [number, number, number];
+  /** The shadows' color, and how dark they are. */
+  shade: number;
+  strength: number;
+  /** How far the house lights go down, and what they, the ceiling light and the haze turn to. */
+  dim: number;
+  house: number;
+  wash: number;
+  haze: number;
+  cloud: number;
+} = {
+  sky: [
+    [0, '#f6dcb4'],
+    [1.6, '#f3d9b8'],
+    [2.8, '#cfd8d4'],
+    [5, '#86b4d2'],
+  ],
+  sun: [0.86, 0.42, -0.3],
+  lit: [1.7, 1.5, 1.12],
+  shade: 0x1c2a3c,
+  strength: 0.55,
+  dim: 0.26,
+  house: 0xffdcae,
+  wash: 0xffc27a,
+  haze: 0xf3d9b8,
+  cloud: 0xffe9d2,
+};
+/** The walls' sky, bottom (y 0) to top (the ceiling at 5 m): warm and hazy down by the fences, blue overhead. */
+const SKY_STOPS = LOOK.sky;
 /** The ceiling's color: the top of the walls' sky, so the two meet without a line. */
-export const SKY_ZENITH = 0x6cb4e8;
+export const SKY_ZENITH = new THREE.Color(LOOK.sky[3][1]).getHex();
 /** Fills `g` with the sky: canvas row 0 is `top` meters up, `S` pixels a meter. */
 function paintSky(g: CanvasRenderingContext2D, W: number, H: number, S: number, top: number) {
   const gr = g.createLinearGradient(0, 0, 0, H);
@@ -142,59 +173,38 @@ export function cloudTex(seed: number): THREE.CanvasTexture {
   return t;
 }
 
-/** The wooden privacy fence: boards with a gap between, two rails. One tile = 1.2 m wide, the fence's full height. */
+/**
+ * The wooden privacy fence: weathered cedar boards, no two the same brown, dog-eared at the top, grain and knots,
+ * nails along two rails, damp at the foot. One tile = 1.2 m wide, the fence's full height.
+ */
 export function fenceTex(): THREE.CanvasTexture {
   return wrap(
-    canvasTexture(24, 36, (g) => {
-      px(g, YARD.fence, 0, 0, 24, 36);
-      for (let x = 0; x < 24; x += 6) {
-        px(g, YARD.fenceDark, x + 5, 0, 1, 36);
-        px(g, '#c9995e', x + 1, 0, 1, 36);
-        px(g, '#a77a44', x + 2 + ((x * 3) % 3), 6 + ((x * 7) % 20), 1, 3);
+    canvasTexture(72, 108, (g, W, H) => {
+      const r = seeded(91);
+      const BOARDS = ['#a97c48', '#9d7140', '#b48650', '#94693a', '#a5794a', '#8c6741'];
+      const bw = W / 8;
+      for (let i = 0; i < 8; i++) {
+        const x = i * bw;
+        px(g, BOARDS[(i * 5) % 6], x, 0, bw, H);
+        for (let k = 0; k < 26; k++) px(g, r() < 0.55 ? 'rgba(70,44,18,0.28)' : 'rgba(226,186,130,0.2)', x + 1 + Math.floor(r() * (bw - 2)), Math.floor(r() * H), 1, 6 + Math.floor(r() * 34));
+        for (let k = 0; k < 2; k++) {
+          const [kx, ky] = [x + 2 + Math.floor(r() * (bw - 5)), 14 + Math.floor(r() * (H - 34))];
+          px(g, '#7a5228', kx - 1, ky, 4, 3);
+          px(g, '#54361a', kx, ky + 1, 2, 1);
+        }
+        // the gap to the next board, its lit edge, its nails
+        px(g, '#4a3018', x + bw - 1, 0, 1, H);
+        px(g, '#c79a62', x, 0, 1, H);
+        [18, 84].forEach((y) => [2, bw - 4].forEach((n) => px(g, '#5c564e', x + n, y, 1, 1)));
+        // weathered gray at the top, damp and moss at the foot
+        for (let k = 0; k < 16; k++) px(g, 'rgba(150,140,124,0.4)', x + Math.floor(r() * (bw - 1)), Math.floor(r() * r() * 26), 1, 3);
+        for (let k = 0; k < 22; k++) px(g, k % 3 ? 'rgba(52,36,18,0.4)' : 'rgba(74,92,44,0.45)', x + Math.floor(r() * (bw - 1)), H - 1 - Math.floor(r() * r() * 20), 1, 2);
       }
-      px(g, YARD.fenceDark, 0, 0, 24, 1);
+      px(g, '#4a3018', 0, 0, W, 1);
     }),
   );
 }
 export const FENCE_TILE: [number, number] = [1.2, GARAGE.fenceH];
-
-/** Mown lawn: light and dark stripes, a few daisies and dandelions. One tile = 3 m. */
-export function lawnTex(): THREE.CanvasTexture {
-  return wrap(
-    canvasTexture(48, 48, (g) => {
-      for (let x = 0; x < 48; x += 12) {
-        px(g, YARD.lawn, x, 0, 6, 48);
-        px(g, YARD.lawnLight, x + 6, 0, 6, 48);
-      }
-      for (let i = 0; i < 40; i++) px(g, i % 2 ? '#56a438' : '#74d052', (i * 17) % 48, (i * 29) % 48, 1, 2);
-      [
-        [7, 9, '#ffffff'],
-        [30, 21, YARD.yellow],
-        [19, 38, '#ffffff'],
-        [42, 5, '#ffffff'],
-        [40, 40, YARD.yellow],
-      ].forEach(([x, y, c]) => {
-        px(g, c as string, (x as number) - 1, y as number, 3, 1);
-        px(g, c as string, x as number, (y as number) - 1, 1, 3);
-        px(g, YARD.yellow, x as number, y as number, 1, 1);
-      });
-    }),
-  );
-}
-export const LAWN_TILE = 3;
-
-/** Driveway concrete: one slab per tile, its joints along two edges, a few speckles. One tile = 2.6 m. */
-export function concreteTex(): THREE.CanvasTexture {
-  return wrap(
-    canvasTexture(32, 32, (g) => {
-      px(g, YARD.concrete, 0, 0, 32, 32);
-      for (let i = 0; i < 50; i++) px(g, i % 3 ? '#bfbbb0' : '#d4d0c6', (i * 13) % 32, (i * 23) % 32, 1, 1);
-      px(g, YARD.joint, 0, 0, 32, 1);
-      px(g, YARD.joint, 0, 0, 1, 32);
-    }),
-  );
-}
-export const CONCRETE_TILE = 2.6;
 
 /** Chalk drawings on the driveway: a hopscotch, a sun and some squiggles (transparent). */
 export function chalkTex(kind: 'hopscotch' | 'sun' | 'squiggle'): THREE.CanvasTexture {
@@ -365,7 +375,7 @@ export function handSignTex(lines: string[], bg = '#ffffff', fg = YARD.red, w = 
  * Sized w x h meters, with the gate's opening (openW x openH, centered at the bottom) left clear.
  */
 export function streetWallTex(w: number, h: number, openW: number, openH: number): THREE.CanvasTexture {
-  const S = 24; // pixels per meter
+  const S = 48; // pixels per meter
   const W = Math.round(w * S);
   const H = Math.round(h * S);
   return canvasTexture(W, H, (g) => {
@@ -373,40 +383,103 @@ export function streetWallTex(w: number, h: number, openW: number, openH: number
     const x = (m: number) => W / 2 + m * S;
     // the same sky as the walls (no clouds on the walls)
     paintSky(g, W, H, S, h);
-    // across the road, softened by the distance (mixed toward the sky's haze): a line of trees, two houses in front
-    const haze = (hex: string, k = 0.32) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#d6ecf6'), k).getHexString();
+    // across the road, softened by the morning haze: trees, two houses in front of them with the sun on their left
+    const haze = (hex: string, k = 0.3) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#f0dcbc'), k).getHexString();
     const r = seeded(7);
-    g.fillStyle = haze('#3f7f34', 0.42);
-    g.beginPath();
-    g.moveTo(0, y(1.0));
-    for (let m = -w / 2; m <= w / 2 + 0.3; m += 0.3) g.lineTo(x(m), y(1.9 + Math.sin(m * 1.7) * 0.18 + r() * 0.22));
-    g.lineTo(W, y(1.0));
-    g.fill();
+    const speck = (cols: string[], n: number, at: () => [number, number], sz = 2) => {
+      for (let i = 0; i < n; i++) {
+        const [mx, my] = at();
+        px(g, cols[Math.floor(r() * cols.length)], Math.round(x(mx)), Math.round(y(my)), sz + Math.floor(r() * 2), sz);
+      }
+    };
+    const crowns: Array<[number, number, number, number]> = [];
+    for (let m = -w / 2 + 0.9; m < w / 2 - 0.85; m += 0.7 + r() * 0.35) {
+      // lower toward the corners, down behind the side fences, so the trees don't stop dead where the wall does
+      const end = Math.min(1, (w / 2 - Math.abs(m) - 0.4) / 1.5);
+      crowns.push([m, 1.3 + end * (0.25 + r() * 0.45), 0.5 + end * (0.1 + r() * 0.35), 0.45 + end * (0.1 + r() * 0.3)]);
+    }
+    crowns.forEach(([cx, cy, rx, ry], i) => {
+      const [dk, md, lt] = i % 3 ? ['#4a6b3c', '#5e8048', '#8fa45c'] : ['#5a6a38', '#74823f', '#a8a558'];
+      g.fillStyle = haze(dk, 0.42);
+      g.beginPath();
+      g.ellipse(x(cx), y(cy), rx * S, ry * S, 0, 0, Math.PI * 2);
+      g.fill();
+      px(g, haze(dk, 0.42), x(cx - rx * 0.8), y(cy), rx * 1.6 * S, (cy - 0.9) * S);
+      speck([haze(md, 0.4), haze(md, 0.4), haze(dk, 0.38)], 90, () => {
+        const q = r() * 6.3;
+        const d = Math.sqrt(r());
+        return [cx + Math.cos(q) * d * rx, cy + Math.sin(q) * d * ry];
+      });
+      // the side the sun's on
+      speck([haze(lt, 0.36)], 40, () => {
+        const q = 1.6 + r() * 1.9;
+        const d = 0.6 + r() * 0.4;
+        return [cx + Math.cos(q) * d * rx, cy + Math.sin(q) * d * ry];
+      });
+    });
     const house = (cx: number, wide: number, top: number, wall: string, roof: string, door: string) => {
       const base = 0.95;
-      px(g, haze(wall), x(cx - wide / 2), y(top), wide * S, (top - base) * S);
-      g.fillStyle = haze(roof);
-      g.beginPath();
-      g.moveTo(x(cx - wide / 2 - 0.15), y(top));
-      g.lineTo(x(cx), y(top + wide * 0.26));
-      g.lineTo(x(cx + wide / 2 + 0.15), y(top));
-      g.fill();
-      px(g, haze(door), x(cx + wide * 0.2), y(base + 0.6), 0.28 * S, 0.6 * S);
-      px(g, haze('#ffffff'), x(cx - wide * 0.34), y(top - 0.3), 0.55 * S, 0.4 * S);
-      px(g, haze('#9fd8ff'), x(cx - wide * 0.34) + 2, y(top - 0.3) + 2, 0.55 * S - 4, 0.4 * S - 4);
+      const x0 = cx - wide / 2;
+      // clapboard, a corner board each end
+      px(g, haze(wall), x(x0), y(top), wide * S, (top - base) * S);
+      for (let m = base; m < top; m += 0.085) px(g, haze(wall === '#e9c3a4' ? '#c49a7c' : '#9ab39f'), x(x0), y(m), wide * S, 1);
+      [x0, x0 + wide - 0.06].forEach((m) => px(g, haze('#f4ecdc'), x(m), y(top), 0.06 * S, (top - base) * S));
+      // the roof: shingles, course by course, a lit ridge and a deep eave; a chimney behind it
+      const pk = wide * 0.27;
+      px(g, haze('#9a5a48'), x(cx + wide * 0.22), y(top + pk * 0.95), 0.2 * S, pk * 0.6 * S);
+      px(g, haze('#6e4034'), x(cx + wide * 0.22) + 0.14 * S, y(top + pk * 0.95), 0.06 * S, pk * 0.6 * S);
+      const rows = Math.round(pk * S);
+      for (let j = 0; j <= rows; j++) {
+        const half = (wide / 2 + 0.16) * (j / rows);
+        const c = new THREE.Color(roof).multiplyScalar(j % 5 === 0 ? 0.68 : 1);
+        px(g, haze('#' + c.getHexString()), x(cx - half), y(top + pk) + j, 2 * half * S, 1);
+        if (j % 5) for (let k = 0; k < half * 5; k++) px(g, haze('#' + new THREE.Color(roof).multiplyScalar(0.8 + r() * 0.5).getHexString()), x(cx - half + r() * half * 2), y(top + pk) + j, 3, 1);
+      }
+      px(g, haze('#f4ecdc'), x(x0 - 0.16), y(top + 0.02), (wide + 0.32) * S, 3);
+      px(g, 'rgba(60,50,60,0.28)', x(x0), y(top) + 2, wide * S, 5);
+      // windows: panes with the sky in them, curtains, shutters, a sill
+      [-0.34, -0.02].forEach((u) => {
+        const wx = x(cx + wide * u);
+        const [ww, wh] = [Math.round(0.46 * S), Math.round(0.46 * S)];
+        const wy = y(top - 0.26);
+        [-0.13 * S, ww + 0.02 * S].forEach((o) => px(g, haze(roof), wx + o, wy - 1, 0.11 * S, wh + 2));
+        px(g, haze('#f4ecdc'), wx - 2, wy - 2, ww + 4, wh + 4);
+        px(g, haze('#5f7684'), wx, wy, ww, wh);
+        px(g, haze('#f2cf96', 0.1), wx, wy, ww, Math.round(wh * 0.3));
+        [0, ww - 5].forEach((o) => px(g, haze('#e6dccb'), wx + o, wy, 5, wh));
+        px(g, haze('#f4ecdc'), wx + ww / 2 - 1, wy, 2, wh);
+        px(g, haze('#f4ecdc'), wx, wy + wh / 2 - 1, ww, 2);
+        px(g, haze('#8a8070'), wx - 3, wy + wh + 2, ww + 6, 2);
+      });
+      // the front door, a step, a porch light still on
+      const dx = x(cx + wide * 0.25);
+      px(g, haze('#f4ecdc'), dx - 2, y(base + 0.74), 0.34 * S + 4, 0.74 * S);
+      px(g, haze(door), dx, y(base + 0.7), 0.34 * S, 0.7 * S);
+      px(g, haze('#2a2420', 0.2), dx + 0.27 * S, y(base + 0.35), 2, 2);
+      px(g, '#fff0b8', dx - 9, y(base + 0.62), 4, 5);
+      // bushes under the windows
+      speck([haze('#3c5f30'), haze('#557a3c'), haze('#2f4c2a'), haze('#8a9c50')], 150, () => [x0 + 0.05 + r() * wide * 0.66, base + r() * r() * 0.32]);
     };
-    house(-3.6, 2.6, 2.2, '#f6c8a8', '#a8463a', YARD.blue);
-    house(3.4, 2.9, 2.25, '#b8dcc8', '#4a5a6a', YARD.red);
-    // their lawns and a hedge along the far curb, nearer so less hazy
-    px(g, haze('#5fb43f', 0.2), 0, y(1.0), W, 0.1 * S);
-    for (let m = -w / 2; m < w / 2; m += 0.25) px(g, haze('#3f8f2f', 0.15), x(m), y(0.98 + ((m * 7) % 3) * 0.02), 0.27 * S, 0.12 * S);
-    // the road, and the pavement this side of it; the pickets stand in front
-    px(g, '#7a7468', 0, y(0.86), W, 0.36 * S);
-    for (let m = -w / 2; m < w / 2; m += 1.2) px(g, '#e8c84a', x(m), y(0.69), 0.6 * S, 0.04 * S);
-    px(g, '#a8a397', 0, y(0.5), W, 0.06 * S);
-    px(g, '#c9c5bb', 0, y(0.44), W, 0.44 * S);
+    house(-3.15, 2.4, 2.05, '#e9c3a4', '#8c4a3c', '#355a86');
+    house(3, 2.6, 2.1, '#bcd2bf', '#56606a', '#9c3b30');
+    // their lawns, a hedge along the far curb
+    px(g, haze('#6c8a42', 0.15), 0, y(1.0), W, 0.16 * S);
+    speck([haze('#7f9c4c', 0.15), haze('#5a7a38', 0.15)], 500, () => [(r() - 0.5) * w, 0.86 + r() * 0.14], 1);
+    // the road, patched and dusty, its line worn; the pavement this side of it
+    px(g, '#7d766c', 0, y(0.86), W, 0.38 * S);
+    speck(['#8a8378', '#716a61', '#938b7e'], 900, () => [(r() - 0.5) * w, 0.5 + r() * 0.35], 1);
+    for (let m = -w / 2; m < w / 2; m += 1.2) {
+      px(g, '#c9a94c', x(m), y(0.69), 0.6 * S, 2);
+      for (let k = 0; k < 5; k++) px(g, '#7d766c', x(m + r() * 0.6), y(0.69), 2, 2);
+    }
+    px(g, '#8f887b', 0, y(0.5), W, 0.06 * S);
+    px(g, '#b9ae9a', 0, y(0.44), W, 0.45 * S);
+    speck(['#c6bba6', '#aba08c'], 700, () => [(r() - 0.5) * w, r() * 0.42], 1);
+    for (let m = -w / 2 + 0.3; m < w / 2; m += 0.95) px(g, '#8f8572', x(m), y(0.44), 1, 0.44 * S);
     // a telephone pole on the near curb with the flyer
-    px(g, '#7a5a2e', x(-3.2), y(4.4), 0.16 * S, 4.4 * S);
+    px(g, '#6e573c', x(-3.2), y(4.4), 0.16 * S, 4.4 * S);
+    px(g, '#927551', x(-3.2), y(4.4), 2, 4.4 * S);
+    for (let k = 0; k < 60; k++) px(g, 'rgba(50,34,18,0.35)', x(-3.19 + r() * 0.13), y(r() * 4.3), 1, 5 + Math.floor(r() * 12));
     px(g, '#7a5a2e', x(-3.8), y(4.1), 1.3 * S, 0.1 * S);
     px(g, '#ffffff', x(-3.3), y(1.9), 0.36 * S, 0.46 * S);
     g.fillStyle = YARD.red;
@@ -416,15 +489,12 @@ export function streetWallTex(w: number, h: number, openW: number, openH: number
     g.fillText('SAT →', x(-3.28), y(1.5));
     // the privacy fence turns the corner at each end, then steps down to the pickets: a post at the step
     const fw = 0.9;
+    const boards = fenceTex().image as HTMLCanvasElement;
     [-1, 1].forEach((sd) => {
       const x0 = sd < 0 ? 0 : W - fw * S;
-      px(g, YARD.fence, x0, y(GARAGE.fenceH), fw * S, GARAGE.fenceH * S);
-      for (let m = 0; m < fw; m += 0.25) {
-        px(g, YARD.fenceDark, x0 + m * S + 5, y(GARAGE.fenceH), 1, GARAGE.fenceH * S);
-        px(g, '#c9995e', x0 + m * S + 1, y(GARAGE.fenceH), 1, GARAGE.fenceH * S);
-      }
-      px(g, YARD.fenceDark, x0, y(GARAGE.fenceH), fw * S, 2);
-      px(g, YARD.fenceDark, sd < 0 ? x0 + fw * S - 4 : x0, y(GARAGE.fenceH + 0.08), 4, (GARAGE.fenceH + 0.08) * S);
+      g.drawImage(boards, 0, 0, boards.width * (fw / FENCE_TILE[0]), boards.height, x0, y(GARAGE.fenceH), fw * S, GARAGE.fenceH * S);
+      px(g, '#7a5228', sd < 0 ? x0 + fw * S - 6 : x0, y(GARAGE.fenceH + 0.08), 6, (GARAGE.fenceH + 0.08) * S);
+      px(g, '#b98a54', sd < 0 ? x0 + fw * S - 6 : x0, y(GARAGE.fenceH + 0.08), 2, (GARAGE.fenceH + 0.08) * S);
     });
     // the gate's opening: clear (the gate and its arbor are built in front)
     g.clearRect(x(-openW / 2), y(openH), openW * S, openH * S);
@@ -539,22 +609,14 @@ export function gardenFrontTex(w: number, h: number): THREE.CanvasTexture {
   return canvasTexture(W, H, (g) => {
     const y = (m: number) => H - m * S;
     paintSky(g, W, H, S, h);
-    (
-      [
-        [0.16, 3.4, 1.8, 2],
-        [0.58, 3.0, 2.3, 11],
-        [0.86, 3.6, 1.4, 17],
-      ] as Array<[number, number, number, number]>
-    ).forEach(([u, m, wm, seed]) => drawCloud(g, u * W, y(m), wm * S, seed));
-    // the hedge: a clipped green band with a bumpy top, roses dotted in it
-    px(g, '#3f8f2f', 0, y(1.7), W, 1.7 * S);
-    for (let x = 0; x < W; x += 10) px(g, '#4fa63a', x, y(1.78 + ((x * 7) % 5) * 0.02), 8, 4);
-    for (let i = 0; i < W / 9; i++) px(g, i % 3 ? '#56a438' : '#2f7a22', (i * 37) % W, y(0.2 + ((i * 13) % 14) * 0.1), 2, 2);
-    for (let i = 0; i < W / 40; i++) {
-      const rx = (i * 53) % W;
-      const ry = y(0.9 + ((i * 7) % 7) * 0.1);
-      px(g, i % 2 ? YARD.pink : YARD.red, rx, ry, 4, 4);
-      px(g, '#ffd6e6', rx + 1, ry + 1, 1, 1);
+    // over the hedge, somebody's trees, a long way off; then the hedge itself
+    const r = seeded(3);
+    for (let i = 0; i < W * 5; i++) {
+      const x = r() * W;
+      const top = 2.5 + Math.sin(x * 0.05) * 0.25 + Math.sin(x * 0.13) * 0.14;
+      px(g, ['#7f9a78', '#8fa884', '#718c6e'][i % 3], Math.round(x), y(1.5 + r() * (top - 1.5)), 3, 2);
     }
+    px(g, '#24471f', 0, y(1.75), W, 1.75 * S);
+    for (let i = 0; i < W * 9; i++) px(g, ['#2f5a26', '#3b6b2c', '#1c3a1a', '#4f7f36'][i % 4], Math.floor(r() * W), y(r() * 1.8), 2, 2);
   });
 }

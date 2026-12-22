@@ -3,20 +3,16 @@ import type { StoreItem } from '../../data/inventory';
 import { type CrowdCounts, libraryCounts } from '../../data/libraryCounts';
 import type { Readable } from '../../engine/readable';
 import { sfx } from '../../engine/sfx';
-import { canvasTexture } from '../../engine/textures';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import {
   chalkTex,
   cloudTex,
-  CONCRETE_TILE,
-  concreteTex,
   drawPriceTag,
   FENCE_TILE,
   fenceTex,
   GARAGE,
   handSignTex,
-  LAWN_TILE,
-  lawnTex,
+  LOOK,
   oilTex,
   pegboardTex,
   type PriceTag,
@@ -27,6 +23,13 @@ import {
   YARD,
   YARD_HEX as C,
 } from '../garageArt';
+import { yardGround } from '../yardPaint';
+import { hopscotch } from './hopscotch';
+import { yardSun } from './yardSun';
+import { leafy } from './yardGreens';
+import { glowTex } from './partyCake';
+import { movingBoxTex, stockShelf, wheelBackTex } from './garageClutter';
+import { flamingo, lemonadeStand } from './yardThings';
 import { saleOutfit } from './bobGear';
 import type { RoomKit } from './kit';
 
@@ -57,7 +60,6 @@ export function buildUnderTen(kit: RoomKit) {
   const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, beats, block, box, def, dress, gameBox, glow, group, halfAt, heroToys, inward, items, pedGate, planeGeo, pool, prop, propEnd, propStart, ri, rnd, room, roomTicks, toWorld } = kit;
   const GZ = GARAGE.z;
   const GH = GARAGE.half;
-  const DR = GARAGE.drive;
   const [PX, PZ] = GARAGE.ped;
   const white = L(C.white);
   const kraft = L(C.kraft);
@@ -66,35 +68,23 @@ export function buildUnderTen(kit: RoomKit) {
     geo.rotateX(-Math.PI / 2);
     return geo;
   };
-  const tiled = (t: THREE.Texture, per: number) => {
-    t.repeat.set(1 / per, 1 / per);
-    return t;
-  };
 
+  const SUN = new THREE.Vector3(...LOOK.sun).normalize();
+  const inside = L(0x16301a);
+  const BUSHES: Array<[number, number, number]> = [
+    [0x1c3f1e, 0x3f7030, 0x86a84c],
+    [0x1f3a1c, 0x4a6a2e, 0x94a650],
+    [0x173a26, 0x2f6a40, 0x6fa262],
+  ];
   // ---- the ground: lawn all over, the driveway down the middle, the garage's slab, curbs along the drive
   {
-    const lawn = new THREE.Shape();
-    lawn.moveTo(-halfAt(12), -12);
-    lawn.lineTo(halfAt(12), -12);
-    lawn.lineTo(halfAt(APOTHEM_OUT), -APOTHEM_OUT);
-    lawn.lineTo(-halfAt(APOTHEM_OUT), -APOTHEM_OUT);
-    lawn.closePath();
-    add(flat(new THREE.ShapeGeometry(lawn)), L(0xffffff, { map: tiled(lawnTex(), LAWN_TILE) }), 0, 0, 0);
-    const conc = L(0xffffff, { map: tiled(concreteTex(), CONCRETE_TILE) });
-    const drive = new THREE.Shape();
-    drive.moveTo(-DR, -SHOP_Z);
-    drive.lineTo(DR, -SHOP_Z);
-    drive.lineTo(DR, -GZ);
-    drive.lineTo(GH, -GZ);
-    drive.lineTo(GH, -APOTHEM_OUT);
-    drive.lineTo(-GH, -APOTHEM_OUT);
-    drive.lineTo(-GH, -GZ);
-    drive.lineTo(-DR, -GZ);
-    drive.closePath();
-    add(flat(new THREE.ShapeGeometry(drive)), conc, 0, 0.006, 0);
-    [-1, 1].forEach((sd) => box(0.12, 0.05, GZ - SHOP_Z, L(0xa8a397), sd * (DR + 0.06), 0.025, (SHOP_Z + GZ) / 2));
+    kit.lampLit({ depth: LOOK.dim, dark: LOOK.haze, house: LOOK.house, wash: (_t, c) => void c.setHex(LOOK.wash) });
+    const { geo, map } = yardGround([[6.6, 22.2, 1.6], [-6.6, 24.6, 1.5], [4.7, 17.3, 0.7], [-5.6, 19.0, 0.8]]);
+    const under = yardSun(kit, geo, { from: LOOK.sun, shade: LOOK.shade, strength: LOOK.strength });
+    under.skip.add(under.shade);
+    under.skip.add(add(geo, L(0xffffff, { map, color: new THREE.Color(...LOOK.lit) }), 0, 0.004, 0));
     // an oil stain where the car usually is, and chalk on the drive
-    prop('oil-stain', 'oil stain', () => add(flat(planeGeo(1.4, 1.0)), new THREE.MeshLambertMaterial({ map: oilTex(), transparent: true, depthWrite: false }), 0.6, 0.01, 22.6));
+    prop('oil-stain', 'oil stain', () => add(flat(new THREE.PlaneGeometry(1.4, 1.0)), new THREE.MeshLambertMaterial({ map: oilTex(), transparent: true, depthWrite: false }), 0.6, 0.01, 22.6));
     (
       [
         ['hopscotch', -1.4, 15.2, 1.6, 0.1],
@@ -103,8 +93,9 @@ export function buildUnderTen(kit: RoomKit) {
       ] as Array<['hopscotch' | 'sun' | 'squiggle', number, number, number, number]>
     ).forEach(([k, x, z, s, ry]) =>
       prop(`chalk-${k}`, `chalk ${k}`, () => {
-        const m = add(flat(planeGeo(s, s)), new THREE.MeshLambertMaterial({ map: chalkTex(k), transparent: true, depthWrite: false }), x, 0.011, z);
+        const m = add(flat(new THREE.PlaneGeometry(s, s)), new THREE.MeshLambertMaterial({ map: chalkTex(k), transparent: true, depthWrite: false }), x, 0.011, z);
         m.rotation.y = ry;
+        if (k === 'hopscotch') roomTicks.push({ room, tick: hopscotch(m, s, kit.you) });
       }),
     );
   }
@@ -146,6 +137,7 @@ export function buildUnderTen(kit: RoomKit) {
     // room on its other side
     const leaf = [L(0x3f8f2f), L(0x4fa63a), L(0x2f7a22)];
     const geo = new THREE.IcosahedronGeometry(1, 0);
+    const over: THREE.Mesh[] = [];
     [-1, 1].forEach((sd) => {
       for (let z = SHOP_Z + 1.2; z < APOTHEM_OUT - 0.6; z += 2.3 + rnd() * 1.2) {
         if (z > gapA - 0.6 && z < gapB + 0.6) continue;
@@ -158,9 +150,12 @@ export function buildUnderTen(kit: RoomKit) {
           const m = add(geo, leaf[(k + Math.floor(z)) % 3], 0, 0, 0, 0, press);
           m.scale.set(s, s, s * 0.7);
           m.rotation.set(rnd(), rnd(), rnd());
+          m.material = inside;
+          over.push(m);
         }
       }
     });
+    leafy(room, over, { greens: BUSHES[0], sun: SUN, seed: 31, size: 0.2, per: 60 });
   }
 
   // ---- a few bushes along the fence (Sam: sparingly), round clumps of leaves sat on the lawn
@@ -181,6 +176,7 @@ export function buildUnderTen(kit: RoomKit) {
     ).forEach(([x, z, r], i) =>
       prop(`bush-${i + 1}`, `bush ${i + 1}`, () => {
         const n = 4 + (i % 3);
+        const lumps: THREE.Mesh[] = [];
         for (let k = 0; k < n; k++) {
           const a = (k / n) * Math.PI * 2 + i;
           const out = k === 0 ? 0 : r * (0.45 + rnd() * 0.2);
@@ -192,7 +188,10 @@ export function buildUnderTen(kit: RoomKit) {
           const m = add(geo, leaves[k === 0 ? 1 : (k + i) % 3], mx, s * 0.8 + (k === 0 ? r * 0.25 : 0), mz);
           m.scale.set(s, s * 0.85, s);
           m.rotation.set(rnd() * 3, rnd() * 3, 0);
+          m.material = inside;
+          lumps.push(m);
         }
+        leafy(lumps[0].parent!, lumps, { greens: BUSHES[i % 3], sun: SUN, seed: 40 + i, size: 0.2, per: 70 });
         block(x, z, r * 0.9, r * 0.8);
       }),
     );
@@ -210,6 +209,13 @@ export function buildUnderTen(kit: RoomKit) {
     };
     const bark = L(0x6b4a2e);
     type Kind = keyof typeof greens;
+    let grow: THREE.Mesh[] = [];
+    const TREES: Record<Kind, [number, number, number]> = {
+      arbor: [0x1a3c20, 0x35663a, 0x7a9c4c],
+      cypress: [0x15332a, 0x2a5a44, 0x5f8a5c],
+      leyland: [0x1d3a1e, 0x3c6432, 0x7f9646],
+      laurel: [0x1a4020, 0x397034, 0x8cb052],
+    };
     /** A turned shape (radius by height), its rings nudged in and out so no two come out the same. */
     const lathe = (prof: Array<[number, number]>, sides: number, jit: number) => {
       const geo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), sides);
@@ -226,12 +232,12 @@ export function buildUnderTen(kit: RoomKit) {
       // emerald arborvitae: a dense column, rounded shoulders, a soft point
       arbor: (x, z, h, w) => {
         const r = w / 2;
-        add(lathe([[0, 0.05], [r * 0.8, 0.12], [r, h * 0.3], [r * 0.92, h * 0.6], [r * 0.6, h * 0.85], [0, h]], 8, 0.18), greens.arbor[Math.floor(rnd() * 2)], x, 0, z);
+        grow.push(add(lathe([[0, 0.05], [r * 0.8, 0.12], [r, h * 0.3], [r * 0.92, h * 0.6], [r * 0.6, h * 0.85], [0, h]], 8, 0.18), greens.arbor[Math.floor(rnd() * 2)], x, 0, z));
       },
       // Italian cypress: tall, thin, dark, a little wider a third of the way up
       cypress: (x, z, h, w) => {
         const r = w / 2;
-        add(lathe([[0, 0.05], [r * 0.7, 0.2], [r, h * 0.35], [r * 0.8, h * 0.7], [r * 0.35, h * 0.92], [0, h]], 7, 0.14), greens.cypress[Math.floor(rnd() * 2)], x, 0, z);
+        grow.push(add(lathe([[0, 0.05], [r * 0.7, 0.2], [r, h * 0.35], [r * 0.8, h * 0.7], [r * 0.35, h * 0.92], [0, h]], 7, 0.14), greens.cypress[Math.floor(rnd() * 2)], x, 0, z));
       },
       // leyland: a trunk, then cones stacked in tiers, the two greens taking turns
       leyland: (x, z, h, w) => {
@@ -243,6 +249,7 @@ export function buildUnderTen(kit: RoomKit) {
           const th = (h - 0.3) * (0.5 - k * 0.08);
           const m = add(new THREE.ConeGeometry(r, th, 7), greens.leyland[t % 2], x, 0.3 + (h - 0.3) * k * 0.78 + th / 2, z);
           m.rotation.y = rnd() * Math.PI;
+          grow.push(m);
         }
       },
       // cherry laurel: a broad, rounded mass of leaves, taller than wide only just
@@ -257,6 +264,7 @@ export function buildUnderTen(kit: RoomKit) {
           const m = add(geo, greens.laurel[(k + (Math.floor(x * 3) % 3) + 3) % 3], x + Math.cos(a) * out, up, z + Math.sin(a) * out * 0.7);
           m.scale.set(s, s * 1.05, s);
           m.rotation.set(rnd() * 3, rnd() * 3, 0);
+          grow.push(m);
         }
       },
     };
@@ -272,7 +280,11 @@ export function buildUnderTen(kit: RoomKit) {
       const [x, z] = at(w);
       n++;
       prop(`privacy-${n}`, `privacy tree ${n} (${side}, ${kind === 'arbor' ? 'arborvitae' : kind})`, () => {
+        const made: THREE.Mesh[] = [];
+        grow = made;
         build[kind](x, z, h, w);
+        made.forEach((m) => (m.material = inside));
+        leafy(made[0].parent!, made, { greens: TREES[kind], sun: SUN, seed: 90 + n, size: kind === 'laurel' ? 0.26 : 0.2, per: kind === 'laurel' ? 55 : 80 });
         block(x, z, w * 0.4, w * 0.4);
       });
     };
@@ -390,7 +402,7 @@ export function buildUnderTen(kit: RoomKit) {
       dress('garage-car', car, [4.4, 1.34, 1.97], [0, 0, 0], 0, body, { uniform: true });
       block(CX, CZ, 1.0, 2.2);
     });
-    // the store's steel shelving down each side wall, empty for now
+    // the store's steel shelving down each side wall, thirty years of garage on it
     (
       [
         [-1, GZ + 3.3],
@@ -401,9 +413,17 @@ export function buildUnderTen(kit: RoomKit) {
         const g = group(sd * (GW - 0.47), 0, z, -sd * (Math.PI / 2));
         const st = [box(2.0, 0.03, 0.4, L(0x3a3a3e), 0, 1.0, 0, 0, g), box(2.0, 0.03, 0.4, L(0x3a3a3e), 0, 1.6, 0, 0, g)];
         dress('shelf-steel', g, [2.07, 2.0, 0.41], [0, 0, 0], 0, st, { uniform: true });
+        stockShelf(kit, g, sd);
         block(sd * (GW - 0.47), z, 0.24, 1.05);
       }),
     );
+  }
+
+  // a little glow round each bulb: they've been on all night
+  {
+    const p = new THREE.BufferGeometry().setFromPoints(bulbs.map((b) => b.position));
+    const halo = new THREE.Points(p, new THREE.PointsMaterial({ map: glowTex(), color: 0xffc870, size: 0.55, transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    bulbs[0].parent!.add(halo);
   }
 
   // ---- the sky: fair-weather clouds drifting overhead, the sun
@@ -420,26 +440,25 @@ export function buildUnderTen(kit: RoomKit) {
         [5.5, 26.0, 3.0, 0.12, 15],
       ] as Array<[number, number, number, number, number]>
     ).forEach(([x, z, w, sp, seed], k) => {
-      const mat = new THREE.MeshBasicMaterial({ map: cloudTex(seed), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+      const mat = new THREE.MeshBasicMaterial({ map: cloudTex(seed), color: LOOK.cloud, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
       // flat overhead, seen from underneath: its base toward the gate, so it reads the right way up from the drive
       const m = add(planeGeo(w, w * 0.5), mat, x, WEDGE_H - 0.08 - k * 0.025, z);
       m.rotation.x = Math.PI / 2;
       m.renderOrder = 2 + k;
       clouds.push({ m, mat, z, sp, w });
     });
-    // the sun: a soft white-gold glow, no hard edge
-    const sunT = canvasTexture(64, 64, (g) => {
-      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-      gr.addColorStop(0, 'rgba(255,255,240,1)');
-      gr.addColorStop(0.22, 'rgba(255,250,215,1)');
-      gr.addColorStop(0.4, 'rgba(255,244,200,0.45)');
-      gr.addColorStop(1, 'rgba(255,240,200,0)');
-      g.fillStyle = gr;
-      g.fillRect(0, 0, 64, 64);
-    });
-    sunT.magFilter = THREE.LinearFilter;
-    const sun = add(planeGeo(2.6, 2.6), new THREE.MeshBasicMaterial({ map: sunT, transparent: true, depthWrite: false, fog: false }), 6.0, WEDGE_H - 0.02, 24.5);
-    sun.rotation.x = Math.PI / 2;
+    // the sun: just clear of the left-hand fence, where the shadows say it is, a soft gold glow with no hard edge
+    // (flat on the wall's sky: a sprite turns with the eye and gets cut off by the wall)
+    const sun = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 4.2),
+      new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffe2a0, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }),
+    );
+    const reach = (halfAt(17.6) - 0.1) / LOOK.sun[0];
+    sun.position.set(LOOK.sun[0] * reach, LOOK.sun[1] * reach, 20 + LOOK.sun[2] * reach);
+    // where the tilted wall really is at that height
+    sun.position.x = halfAt(sun.position.z) - 0.08;
+    sun.rotation.y = -Math.PI / 2 + Math.PI / 8;
+    room.add(sun);
   }
   // bunting: strings of flags from wall to wall, sagging a little
   {
@@ -481,15 +500,6 @@ export function buildUnderTen(kit: RoomKit) {
     prop('bunting-2', 'bunting 2', () => string(18.4, 17.0, 4.6));
     prop('bunting-3', 'bunting 3', () => string(19.9, 20.6, 4.5));
   }
-  // the morning sun on the lawn
-  [
-    [-4.5, 17.5],
-    [4.5, 17.5],
-    [0, 16.0],
-    [-6, 22.5],
-    [6, 22.5],
-  ].forEach(([x, z]) => pool(x, z, 2.6, 0xfff4d6, 0.22));
-
   // ---- the board, over the garage door (built with the garage, so it moves with it): what the room is, and you
   // against everyone
   const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
@@ -716,6 +726,7 @@ export function buildUnderTen(kit: RoomKit) {
   })();
   const disc = add(new THREE.CircleGeometry(WR, 32), new THREE.MeshBasicMaterial({ map: wheelTex, fog: false }), 0, 0, 0.035, 0, wheel);
   add(new THREE.CylinderGeometry(WR + 0.02, WR + 0.02, 0.04, 32), L(C.ink), 0, 0, 0, 0, wheel).rotation.x = Math.PI / 2;
+  add(new THREE.CircleGeometry(WR, 32), L(0xffffff, { map: wheelBackTex() }), 0, 0, -0.022, Math.PI, wheel);
   // pegs round the rim the clicker catches on
   for (let k = 0; k < WHEEL.length; k++) {
     const a = (k / WHEEL.length) * Math.PI * 2;
@@ -741,12 +752,19 @@ export function buildUnderTen(kit: RoomKit) {
     const t = new THREE.Group();
     t.position.set(PX, 0, PZ);
     room.add(t);
-    [-1, 1].forEach((sd) => {
-      box(BW, BOXH, 0.02, kraft, 0, BOXH / 2, sd * (BW / 2), 0, t);
-      box(0.02, BOXH, BW, kraft, sd * (BW / 2), BOXH / 2, 0, 0, t);
+    // card walls: what's written on each side, and plain card inside
+    (
+      [
+        [0, -1, ['MISC.', 'GAMES']],
+        [0, 1, ['THIS WAY', 'UP (?)']],
+        [-1, 0, ['FRAGILE', '-ISH']],
+        [1, 0, ["MOM'S", 'ATTIC']],
+      ] as Array<[number, number, string[]]>
+    ).forEach(([sx, sz, words], i) => {
+      const face = L(0xffffff, { map: movingBoxTex(words, 60 + i) });
+      add(planeGeo(BW, BOXH), face, (sx * BW) / 2, BOXH / 2, (sz * BW) / 2, Math.atan2(sx, sz), t);
+      add(planeGeo(BW, BOXH), kraftDark, sx * (BW / 2 - 0.012), BOXH / 2, sz * (BW / 2 - 0.012), Math.atan2(-sx, -sz), t);
     });
-    // packing tape down its sides
-    [-1, 1].forEach((sd) => box(0.12, BOXH, 0.025, L(0xd8c49a), 0, BOXH / 2, sd * (BW / 2), 0, t));
     block(PX, PZ, BW / 2 + 0.04, BW / 2 + 0.04);
   }
   const flaps: Array<{ p: THREE.Group; axis: 'x' | 'z'; s: number }> = [];
@@ -758,9 +776,10 @@ export function buildUnderTen(kit: RoomKit) {
       [1, 0, 'z'],
     ] as Array<[number, number, 'x' | 'z']>
   ).forEach(([sx, sz, axis]) => {
-    const p = group(PX + (sx * BW) / 2, BOXH, PZ + (sz * BW) / 2, 0);
-    if (axis === 'x') box(BW, 0.015, BW / 2, kraftDark, 0, 0, (-sz * BW) / 4, 0, p);
-    else box(BW / 2, 0.015, BW, kraftDark, (-sx * BW) / 4, 0, 0, 0, p);
+    const p = group(PX + (sx * BW) / 2, BOXH + (axis === 'x' ? 0.008 : 0), PZ + (sz * BW) / 2, 0);
+    const flapM = L(0xffffff, { map: movingBoxTex([], 70) });
+    if (axis === 'x') box(BW, 0.015, BW / 2, flapM, 0, 0, (-sz * BW) / 4, 0, p);
+    else box(BW / 2, 0.015, BW, flapM, (-sx * BW) / 4, 0, 0, 0, p);
     flaps.push({ p, axis, s: axis === 'x' ? sz : sx });
   });
   let flapOpen = 0;
@@ -874,28 +893,8 @@ export function buildUnderTen(kit: RoomKit) {
   propStart('lemonade', 'the lemonade stand');
   {
     const g = group(LEM[0], 0, LEM[1], LEM_RY);
-    box(1.0, 0.8, 0.5, L(C.yellow), 0, 0.4, 0, 0, g);
-    box(1.06, 0.04, 0.56, white, 0, 0.82, 0, 0, g);
-    add(planeGeo(0.8, 0.3), new THREE.MeshLambertMaterial({ map: handSignTex(['LEMONADE 5¢'], '#ffffff', YARD.red, 200, 72) }), 0, 0.5, 0.26, 0, g);
-    [-0.46, 0.46].forEach((dx) => box(0.04, 0.9, 0.04, white, dx, 1.27, -0.2, 0, g));
-    const aw = new THREE.CanvasTexture(
-      (() => {
-        const c = document.createElement('canvas');
-        c.width = 32;
-        c.height = 8;
-        const gg = c.getContext('2d')!;
-        for (let x = 0; x < 32; x += 8) {
-          gg.fillStyle = '#ffffff';
-          gg.fillRect(x, 0, 4, 8);
-          gg.fillStyle = YARD.pink;
-          gg.fillRect(x + 4, 0, 4, 8);
-        }
-        return c;
-      })(),
-    );
-    aw.magFilter = THREE.NearestFilter;
-    const awning = box(1.1, 0.04, 0.6, L(0xffffff, { map: aw }), 0, 1.72, 0.0, 0, g);
-    awning.rotation.x = 0.25;
+    lemonadeStand(kit, g);
+    add(planeGeo(0.8, 0.3), new THREE.MeshLambertMaterial({ map: handSignTex(['LEMONADE 5¢'], '#efe8d8', '#b3352c', 200, 72) }), 0, 0.5, 0.268, 0, g).rotation.z = 0.025;
     // the pitcher, and the cups lining up
     const pitcher = add(new THREE.CylinderGeometry(0.07, 0.08, 0.22, 12), new THREE.MeshLambertMaterial({ color: 0xfff27a, transparent: true, opacity: 0.85 }), -0.3, 0.95, 0, 0, g);
     for (let k = 0; k < 5; k++) {
@@ -1030,11 +1029,7 @@ export function buildUnderTen(kit: RoomKit) {
   {
     propStart('flamingo', 'lawn flamingo');
     const fl = group(-6.1, 0, 16.9, 0.4);
-    box(0.012, 0.6, 0.012, L(0x3a3530), 0, 0.3, 0, 0, fl);
-    add(new THREE.SphereGeometry(0.14, 8, 6), L(C.pink), 0, 0.68, 0, 0, fl).scale.set(1.3, 0.8, 0.7);
-    const neck = box(0.04, 0.26, 0.04, L(C.pink), 0.12, 0.82, 0, 0, fl);
-    neck.rotation.z = -0.4;
-    add(new THREE.SphereGeometry(0.05, 6, 4), L(C.pink), 0.17, 0.96, 0, 0, fl);
+    flamingo(kit, fl);
     spots.push({ x: -5.9, y: 0.7, z: 16.9, ry: Math.PI / 2, on: fl });
     propEnd();
     // the garden gnome (Sam's garage-gardengnome), looking out over the lawn
