@@ -8,6 +8,7 @@ import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import type { DriveFrame } from '../greatLibrary';
 import { balloonShapeTex, neonWordsTex, PARTY, PARTY_HEX, sunburstTex, wrappingTex } from '../partyArt';
 import { wornOn } from '../clerkRig';
+import { partyOutfit } from './bobGear';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -2203,24 +2204,11 @@ export function buildFriendsRoom(kit: RoomKit) {
   {
     const prop = new THREE.Group();
     // the present hangs from its ribbon in one hand, the balloons are in the other
-    const gift = wornOn(prop, 'hand');
-    box(0.34, 0.26, 0.3, paper[2], 0.1, -0.32, 0.02, 0.3, gift);
-    box(0.06, 0.27, 0.31, ribbonM[0], 0.1, -0.32, 0.02, 0.3, gift);
-    [-1, 1].forEach((s) => (box(0.02, 0.15, 0.03, ribbonM[0], 0.06 + s * 0.035, -0.13, 0.02, 0, gift).rotation.z = s * 0.45));
-    const bunch = wornOn(prop, 'hand-r');
-    const strs: number[] = [];
-    [
-      [-0.14, 1.5, -0.1],
-      [0.06, 1.68, 0.05],
-      [-0.34, 1.68, 0.08],
-      [-0.12, 1.88, -0.02],
-    ].forEach(([x, y, z], k) => {
-      add(new THREE.SphereGeometry(0.17, 10, 8), L(PARTY_HEX[k % PARTY_HEX.length]), x, y, z, 0, bunch).scale.y = 1.18;
-      strs.push(0, -0.1, 0.02, x, y - 0.2, z);
+    const bunch = partyOutfit(kit, prop, paper[2], ribbonM[0], PARTY_HEX);
+    roomTicks.push({
+      room,
+      tick: (_, t) => bunch.rotation.set(Math.sin(t * 0.9) * 0.05, 0, Math.sin(t * 0.63 + 1) * 0.06),
     });
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.Float32BufferAttribute(strs, 3));
-    bunch.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0x5a4a5a })));
     // and his party hat (Sam's party-partyhat), at an angle
     const hat = new THREE.Group();
     hat.position.set(0.03, 0.19, 0.03);

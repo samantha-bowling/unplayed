@@ -9,7 +9,7 @@ import type { RoomKit } from './kit';
 type G = CanvasRenderingContext2D;
 
 /** Waxed canvas: a weave, creases, and a scuffed foot. */
-function canvasTex(base: string, dark: string, light: string, seed: number): THREE.CanvasTexture {
+export function canvasTex(base: string, dark: string, light: string, seed: number): THREE.CanvasTexture {
   const t = canvasTexture(64, 64, (g, W, H) => {
     const r = seeded(seed);
     px(g, base, 0, 0, W, H);
@@ -31,7 +31,7 @@ function canvasTex(base: string, dark: string, light: string, seed: number): THR
 }
 
 /** A soft, stuffed shape: rounded-rectangle rings stacked up. Each ring is [height, half width, half depth]. */
-function sack(rings: Array<[number, number, number]>, capped = false): THREE.BufferGeometry {
+export function sack(rings: Array<[number, number, number]>, capped = false): THREE.BufferGeometry {
   const N = 28;
   const pos: number[] = [];
   const uv: number[] = [];
@@ -68,9 +68,10 @@ function sack(rings: Array<[number, number, number]>, capped = false): THREE.Buf
 /**
  * The backpack the pedestal stands in: a waxed-canvas rucksack taller than your waist, stuffed, with leather straps,
  * a front pocket, a tin mug and a bedroll lashed across its foot. Open at the top; its front (the pocket) is toward -z,
- * the way in. Returns the flap, hinged along the back: rotation.x 0 shut, negative open.
+ * the way in. Returns the flap, hinged along the back: rotation.x 0 shut, negative open. `worn`: on somebody's back, so
+ * its shoulder straps are up to them.
  */
-export function buildRucksack(kit: RoomKit, g: THREE.Group, H: number): THREE.Group {
+export function buildRucksack(kit: Pick<RoomKit, 'L' | 'add' | 'box'>, g: THREE.Group, H: number, worn = false): THREE.Group {
   const { L, add, box } = kit;
   const cloth = L(0xffffff, { map: canvasTex('#4a6238', '#3a5030', '#5e7848', 5), side: THREE.DoubleSide });
   const trim = L(0xffffff, { map: canvasTex('#3a4c30', '#2c3c26', '#4a5e3c', 6), side: THREE.DoubleSide });
@@ -121,7 +122,7 @@ export function buildRucksack(kit: RoomKit, g: THREE.Group, H: number): THREE.Gr
     box(0.05, 0.66, 0.014, leather, x, 0.58, -0.335, 0, g).rotation.x = 0.05;
     box(0.075, 0.06, 0.02, brass, x, 0.78, -0.33, 0, g);
   });
-  [-0.17, 0.17].forEach((x) => {
+  (worn ? [] : [-0.17, 0.17]).forEach((x) => {
     const s = new THREE.CatmullRomCurve3([new THREE.Vector3(x * 0.7, 0.9, 0.28), new THREE.Vector3(x, 0.8, 0.44), new THREE.Vector3(x * 1.3, 0.45, 0.46), new THREE.Vector3(x * 1.5, 0.12, 0.3)]);
     add(new THREE.TubeGeometry(s, 14, 0.028, 5), leather, 0, 0, 0, 0, g);
   });

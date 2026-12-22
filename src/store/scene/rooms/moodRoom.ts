@@ -24,7 +24,7 @@ import {
   tuftTex,
 } from '../moodArt';
 import { createLavaMotion, createLavaWax } from '../lavaWax';
-import { wornOn } from '../clerkRig';
+import { moodOutfit } from './bobGear';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -1806,17 +1806,7 @@ export function buildMoodRoom(kit: RoomKit) {
   // Bob's beat: round the front of the room in a wide collar, with a watering can
   {
     const prop = new THREE.Group();
-    const can = wornOn(prop, 'hand');
-    const chest = wornOn(prop, 'back');
-    add(new THREE.CylinderGeometry(0.14, 0.16, 0.26, 12), L(C.avocado), 0.05, -0.35, 0.05, 0, can);
-    const spout = add(new THREE.CylinderGeometry(0.02, 0.03, 0.34, 6), L(C.avocado), 0.05, -0.3, 0.28, 0, can);
-    spout.rotation.x = 1.0;
-    box(0.03, 0.18, 0.16, L(C.avocado), 0.05, -0.16, 0.02, 0, can);
-    // the collar: two wide points
-    [-1, 1].forEach((s) => {
-      const c = box(0.1, 0.015, 0.15, L(0xfff3dc), s * 0.075, 0.085, 0.14, 0, chest);
-      c.rotation.set(1.15, 0, s * -0.6);
-    });
+    moodOutfit(kit, prop);
     beats[ri] = {
       path: ([[-3.2, 15.4], [0, 14.6], [3.4, 15.4], [5.4, 17.4], [5.0, 23.0], [-4.8, 23.1], [-5.6, 17.6]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,

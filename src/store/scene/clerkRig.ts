@@ -37,7 +37,8 @@ const SIT_TALK = 'sit-talk';
 
 /**
  * Where something is worn or carried. 'head' and 'back' turn with those bones; 'hand' (his left) and 'hand-r' go where
- * the hand goes but stay upright, the way a watering can or a bunch of balloons does.
+ * the hand goes but stay upright, the way a watering can or a bunch of balloons does: they start in his closed fingers,
+ * so a handle goes through (0, 0, 0), front to back.
  */
 export type WearAt = 'head' | 'back' | 'hand' | 'hand-r';
 /** A part of a costume: build it round the joint it's on (x to his left, y up, z forward, in the model's own meters). */
@@ -117,6 +118,40 @@ function faceBone(bone: THREE.Object3D, target: THREE.Vector3, w: number, max: n
   bone.quaternion.slerp(local, w);
 }
 
+/** How far each finger joint closes round something he's holding, knuckles first. */
+const GRIP = [0.95, 1.25, 0.8].map((a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a));
+
+/**
+ * The models come with finger bones that move nothing: every bit of a hand follows the wrist. Hand the four fingers
+ * over to them (all together, like a mitten; the thumb stays put), so a hand can close.
+ */
+function jointFingers(root: THREE.Object3D, hand: THREE.Object3D, fingers: THREE.Object3D[]): void {
+  root.traverse((o) => {
+    const mesh = o as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh || fingers.length < 3) return;
+    const at = (b: THREE.Object3D) => mesh.skeleton.bones.indexOf(b as THREE.Bone);
+    const wrist = at(hand);
+    const joints = fingers.map(at);
+    if (wrist < 0 || joints.includes(-1)) return;
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    const toHand = mesh.skeleton.boneInverses[wrist].clone().multiply(mesh.bindMatrix);
+    // how far down the hand each joint is, and how much of it bends (the model's centimeters)
+    const bends: Array<[number, number]> = [[10.6, 1.4], [14.3, 1.1], [18.4, 0.9]];
+    const p = new THREE.Vector3();
+    for (let i = 0; i < position.count; i++) {
+      if (skinIndex.getX(i) !== wrist || skinWeight.getX(i) < 0.98) continue;
+      p.fromBufferAttribute(position, i).applyMatrix4(toHand);
+      if (p.y < 15.4 && (p.z > 1.9 || Math.abs(p.x) > 5.9)) continue; // the thumb
+      const past = bends.findIndex(([y, r]) => p.y < y + r);
+      const n = past < 0 ? 2 : past;
+      const [y, r] = bends[n];
+      const w = Math.min(1, Math.max(0, (p.y - y + r) / (2 * r)));
+      skinIndex.setXYZW(i, n ? joints[n - 1] : wrist, joints[n], 0, 0);
+      skinWeight.setXYZW(i, 1 - w, w, 0, 0);
+    }
+  });
+}
+
 /** How tall each model stands at scale 1. */
 const MODEL_HEIGHT: Record<string, number> = { [SAM_MODEL_URL]: 1.9, [BOB_MODEL_URL]: 2.03 };
 /** How tall they are in the store: Bob's a little shorter than the vending machine; SAM's about 5 in shorter. */
@@ -186,18 +221,21 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
     anchors[at] = a;
   });
   // hands: they follow the hand, upright
+  const rest = new THREE.Vector3();
   const carried = (
     [
-      ['hand', 'LeftHand'],
-      ['hand-r', 'RightHand'],
+      ['hand', 'LeftHandIndex'],
+      ['hand-r', 'RightHandIndex'],
     ] as const
   ).flatMap(([at, name]) => {
-    const b = bone(name);
+    // one chain of bones moves all four fingers
+    const [b, ...tips] = [1, 2, 3].flatMap((n) => bone(`${name}${n}`) ?? []);
     if (!b) return [];
+    if (b.parent) jointFingers(root, b.parent, [b, ...tips]);
     const a = new THREE.Group();
     root.add(a);
     anchors[at] = a;
-    return [{ a, b }];
+    return [{ a, fingers: [b, ...tips].map((f) => ({ f, open: f.quaternion.clone() })) }];
   });
   const mixer = new THREE.AnimationMixer(root);
   const actions = new Map<string, THREE.AnimationAction>();
@@ -292,10 +330,19 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
         if (neck) faceBone(neck, look, lw * 0.4, 0.5);
         faceBone(head, look, lw, 1.1);
       }
-      carried.forEach(({ a, b }) => {
-        if (!a.children.length) return;
-        b.updateWorldMatrix(true, false);
-        root.worldToLocal(a.position.setFromMatrixPosition(b.matrixWorld));
+      carried.forEach(({ a, fingers }) => {
+        const holding = a.children.length > 0;
+        // open as modeled (the clips' finger tracks were made for another hand), or closed round what he's holding
+        fingers.forEach(({ f, open }, i) => {
+          f.quaternion.copy(open);
+          if (holding) f.quaternion.multiply(GRIP[i]);
+        });
+        if (!holding) return;
+        // in the crook of the fingers: halfway round the fist
+        const [knuckle, tip] = [fingers[0].f, fingers[fingers.length - 1].f];
+        tip.updateWorldMatrix(true, false);
+        a.position.setFromMatrixPosition(knuckle.matrixWorld).lerp(rest.setFromMatrixPosition(tip.matrixWorld), 0.5);
+        root.worldToLocal(a.position);
       });
     },
     dispose() {

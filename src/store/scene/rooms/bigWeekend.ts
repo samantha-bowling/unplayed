@@ -13,7 +13,7 @@ import { buildEyes, buildRucksack, noticeBackTex, trailRegister } from './campGe
 import { buildGate } from './campGate';
 import { buildPortalSurrounds } from './campPortals';
 import { buildCampScenery } from './campScenery';
-import { wornOn } from '../clerkRig';
+import { campOutfit } from './bobGear';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -1056,20 +1056,7 @@ export function buildBigWeekend(kit: RoomKit) {
   // ---- Bob's beat: round the fire with his bucket hat and a backpack too big for him
   {
     const prop = new THREE.Group();
-    const pack = wornOn(prop, 'back');
-    const canvas = L(0x3a6a3a);
-    box(0.46, 0.6, 0.26, canvas, 0, -0.16, -0.28, 0, pack);
-    box(0.34, 0.24, 0.08, L(0x2f5a33), 0, -0.28, -0.45, 0, pack); // the front pocket
-    box(0.48, 0.1, 0.28, L(0x2f5a33), 0, 0.12, -0.28, 0, pack); // the lid
-    const roll = add(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 8), L(0xd62828), 0, 0.26, -0.28, 0, pack);
-    roll.rotation.z = Math.PI / 2;
-    [-1, 1].forEach((s) => {
-      box(0.05, 0.4, 0.02, L(0x5a4428), s * 0.13, -0.08, 0.18, 0, pack);
-      box(0.05, 0.02, 0.36, L(0x5a4428), s * 0.13, 0.12, 0, 0, pack);
-    });
-    const hat = wornOn(prop, 'head');
-    add(new THREE.CylinderGeometry(0.15, 0.17, 0.16, 12), L(0xd8c79a), 0, 0.31, -0.01, 0, hat);
-    add(new THREE.CylinderGeometry(0.17, 0.25, 0.05, 12), L(0xc9b788), 0, 0.225, -0.01, 0, hat);
+    campOutfit(kit, prop);
     beats[ri] = {
       path: ([[-0.6, 16.4], [1.6, 17.2], [2.4, 18.8], [1.0, 21.0], [-1.0, 21.2], [-2.6, 19.0], [-1.4, 16.8]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,
