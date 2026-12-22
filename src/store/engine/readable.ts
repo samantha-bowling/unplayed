@@ -22,7 +22,16 @@ const handListeners = new Set<HandListener>();
 
 /** Someone hands you paper to read (Bob's member file): the store UI opens it like a picked-up note. */
 export function handOver(read: Readable) {
+  inHand = handListeners.size > 0;
   handListeners.forEach((l) => l(read));
+}
+
+let inHand = false;
+/** Are you still reading what you were handed? (Bob waits before he calls your number.) */
+export const readingHandout = () => inHand;
+/** The store UI: the paper's been put down. */
+export function putDown() {
+  inHand = false;
 }
 
 /** The store UI listens; returns the unsubscribe. */

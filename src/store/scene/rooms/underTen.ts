@@ -27,6 +27,7 @@ import {
   YARD,
   YARD_HEX as C,
 } from '../garageArt';
+import { saleOutfit } from './bobGear';
 import type { RoomKit } from './kit';
 
 /** The side doors' place on the walls (backlog.ts's ring of doorways): keep the fence clear of them. */
@@ -1145,20 +1146,16 @@ export function buildUnderTen(kit: RoomKit) {
   // ---- Bob's beat: up and down the drive with his visor and the cash box, round the tables
   {
     const prop = new THREE.Group();
-    box(0.28, 0.12, 0.2, L(0x6b7a8a), 0.32, 0.95, 0.08, 0, prop);
-    box(0.1, 0.03, 0.04, L(0x3a3530), 0.32, 1.02, 0.08, 0, prop);
-    // the visor's green brim
-    const brim = box(0.26, 0.015, 0.14, new THREE.MeshLambertMaterial({ color: 0x00897b, transparent: true, opacity: 0.8 }), 0, 1.78, 0.16, 0, prop);
-    brim.rotation.x = 0.2;
+    saleOutfit(kit, prop);
     beats[ri] = {
       path: ([[1.6, 14.6], [1.8, 19.0], [1.4, 22.0], [0.8, 25.2], [0.5, 22.4], [0.3, 20.75], [-2.4, 20.6], [-1.8, 18.6], [-1.6, 14.6]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,
       machine: toWorld(0.9, WZ - 0.6),
       run: () => runT,
       greet: [
-        `The garage sale. ${items.length} ${items.length === 1 ? 'game' : 'games'}, every one under ten dollars. Make me an offer. Use the wheel.`,
-        "Everything's priced to go. I straighten the tables. Nobody's touched them. I straighten them anyway.",
-        "The lemonade's five cents. I'm not allowed to drink it. That's the rule.",
+        `The garage sale! ${items.length} ${items.length === 1 ? 'game' : 'games'}, every one under ten dollars. Make me an offer! Or spin the wheel!`,
+        "Everything's priced to go! I straightened the tables. Nobody's touched them. I'll straighten them again!",
+        "The lemonade's five cents! I'm not allowed to drink it. Great rule!",
       ],
     };
   }

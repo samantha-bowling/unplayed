@@ -13,6 +13,7 @@ import { GIFT_RIBBON, giftGeo, type GiftKind, giftPapers } from './partyGifts';
 import { lanGame, type LanScreen, lanScreen } from './partyLan';
 import { buildPartyLight, PARTY_DIM, partyWash, screenGlow } from './partyLights';
 import { buildPartyWalls } from './partyWalls';
+import { partyOutfit } from './bobGear';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -2185,28 +2186,12 @@ export function buildFriendsRoom(kit: RoomKit) {
   // Bob's beat: round the front of the room with a balloon bunch and a present under his arm
   {
     const prop = new THREE.Group();
-    box(0.34, 0.26, 0.3, paper[2], 0.26, 1.15, 0.02, 0.3, prop);
-    box(0.06, 0.27, 0.31, ribbonM[0], 0.26, 1.15, 0.02, 0.3, prop);
-    const strs: number[] = [];
-    [
-      [0.0, 2.45, -0.1],
-      [0.22, 2.6, 0.05],
-      [-0.18, 2.62, 0.08],
-      [0.08, 2.82, -0.02],
-    ].forEach(([x, y, z], k) => {
-      add(new THREE.SphereGeometry(0.17, 10, 8), L(PARTY_HEX[k % PARTY_HEX.length]), x, y, z, 0, prop).scale.y = 1.18;
-      strs.push(-0.28, 1.15, 0.1, x, y - 0.2, z);
+    // the present hangs from its ribbon in one hand, the balloons are in the other
+    const bunch = partyOutfit(kit, prop, paper[2], ribbonM[0], PARTY_HEX);
+    roomTicks.push({
+      room,
+      tick: (_, t) => bunch.rotation.set(Math.sin(t * 0.9) * 0.05, 0, Math.sin(t * 0.63 + 1) * 0.06),
     });
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.Float32BufferAttribute(strs, 3));
-    prop.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0x5a4a5a })));
-    // and his party hat (Sam's party-partyhat), at an angle
-    const hat = new THREE.Group();
-    hat.position.set(0.03, 1.84, 0);
-    hat.rotation.z = -0.22;
-    prop.add(hat);
-    const hatCone = add(new THREE.ConeGeometry(0.1, 0.28, 10), L(PARTY_HEX[0]), 0, 0.14, 0, 0, hat);
-    kit.dress('party-partyhat', hat, [0.22, 0.3, 0.22], [0, 0, 0], 0, [hatCone], { uniform: true, tint: 0xffffff });
     beats[ri] = {
       path: ([[0, 13.9], [1.2, 14.7], [1.3, 19.4], [-1.4, 19.7], [-1.3, 15.4]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,

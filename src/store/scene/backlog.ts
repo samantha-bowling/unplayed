@@ -147,16 +147,8 @@ export interface Reception {
   /** Set by the backroom: the bell, the ticket, a seat. */
   on?: (e: ReceptionEvent) => void;
 }
-export const BACKLOG_PALLET: [number, number] = [0, CZ];
-
 // 6 Year Room sector center angles (atan2(x, z - CZ)): SW, W, NW (newest->mid), NE, E, SE (mid->oldest)
 const YEAR_ANGLES = [-Math.PI / 4, -Math.PI / 2, (-3 * Math.PI) / 4, (3 * Math.PI) / 4, Math.PI / 2, Math.PI / 4];
-
-/** Bob spawn spots in world coords (1 in Rotunda + 1 inside each of the 6 year wedges). */
-export const BACKLOG_BOB_SPOTS: Array<[number, number]> = [
-  BACKLOG_BOB,
-  ...YEAR_ANGLES.map((a): [number, number] => [Math.sin(a) * (APOTHEM_IN + 2.2), CZ + Math.cos(a) * (APOTHEM_IN + 2.2)]),
-];
 
 /**
  * Bob's beat in a room that has a machine (Sam: "he always beats you there"): the loop he walks (world x, z),
@@ -191,6 +183,14 @@ export interface BacklogStage extends Stage {
   roomOf(x: number, z: number): number;
   /** Bob's beat in room `ri`, if that room has one. */
   bobBeat(ri: number): BobBeat | null;
+  /** The room whose doors are opening but don't show you anything yet, or -1. */
+  openingRoom(): number;
+  /** Room `ri`'s front way in: just inside it, just outside in the Rotunda, and out of sight beside the doors; is it open? */
+  doorway(ri: number): { inside: [number, number]; outside: [number, number]; aside: [number, number]; open: boolean };
+  /** Is a wall of one of the six rooms, or its shut front doors, between two spots? (Furniture doesn't count.) */
+  wallBetween(ax: number, az: number, bx: number, bz: number): boolean;
+  /** Which room Bob's in (-1: none), for the things in it he has a word about. */
+  setBobRoom(ri: number): void;
   /** How big you should be here: small next to an open secret door, 1 everywhere else. */
   shrinkFor(x: number, z: number): number;
   /** Check in with Bob at reception: buzzes open the Rotunda Hall door (returns true on first check-in). */
@@ -2176,6 +2176,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   let lampK = 0;
   let lampTarget = 0;
   const beats: Array<BobBeat | undefined> = [];
+  let bobIn = -1; // the room Bob's in
   /** A room's own ground (the party room's sunken ball pit, its slide): steps and rides it takes over. */
   const walkers: Array<RoomWalk | undefined> = [];
   /** Each door's opening (width, height), sized like the real thing (Sam): a garage door is wide and low, a club door is one leaf. */
@@ -3702,6 +3703,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       yawToWorld: (yLocal: number) => Math.PI - ang - yLocal,
       walk: (walkers[ri] = {}),
       blockedAt: (wx: number, wz: number, r = 0.25) => blocked(wx, wz, r),
+      bobHere: () => bobIn === ri,
       labelFn,
       prop,
       propStart,
@@ -5081,6 +5083,49 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     portal,
     roomOf,
     bobBeat: (ri: number) => beats[ri] ?? null,
+    openingRoom() {
+      for (const grand of grandDoors) {
+        if (grand.yi < 0 || grand.yi >= N || grand.target !== 1 || grand.t >= 1) continue;
+        // a room with no door of its own: only while the grand doors have hardly moved
+        const own = partitionDoors.find((p) => p.ri === grand.yi);
+        if (own ? own.door.t < 0.02 : grand.t < 0.12) return grand.yi;
+      }
+      return -1;
+    },
+    doorway(ri: number) {
+      const a = YEAR_ANGLES[ri];
+      const at = (lx: number, lz: number): [number, number] => [lx * Math.cos(a) + lz * Math.sin(a), CZ - lx * Math.sin(a) + lz * Math.cos(a)];
+      const shut = grandDoors.some((d) => d.yi === ri && d.t < 0.9) || partitionDoors.some((d) => d.ri === ri && d.door.t < 0.9);
+      return { inside: at(0, SHOP_Z + 0.75), outside: at(0, APOTHEM_IN - 1.1), aside: at(3.6, APOTHEM_IN - 1.1), open: !shut };
+    },
+    wallBetween(ax: number, az: number, bx: number, bz: number) {
+      const slope = Math.tan(Math.PI / 8); // half a room's width, per meter out
+      for (let ri = 0; ri < N; ri++) {
+        const cos = Math.cos(YEAR_ANGLES[ri]);
+        const sin = Math.sin(YEAR_ANGLES[ri]);
+        const local = (x: number, z: number) => [x * cos - (z - CZ) * sin, x * sin + (z - CZ) * cos];
+        const [ux, uz] = local(ax, az);
+        const [vx, vz] = local(bx, bz);
+        // the front wall: only through its doorway, while that's open
+        const wall = APOTHEM_IN + 0.15;
+        if (uz < wall !== vz < wall) {
+          const x = ux + ((vx - ux) * (wall - uz)) / (vz - uz);
+          const shut = () => grandDoors.some((d) => d.yi === ri && d.t < 0.5) || partitionDoors.some((d) => d.ri === ri && d.door.t < 0.5);
+          if (Math.abs(x) < wall * slope && (Math.abs(x) > GRAND_DOOR_HALF || shut())) return true;
+        }
+        // its two side walls, running out from the front one
+        for (const side of [-1, 1]) {
+          const u = uz * slope - side * ux;
+          const v = vz * slope - side * vx;
+          if (u < 0 === v < 0) continue;
+          if (uz + ((vz - uz) * u) / (u - v) > APOTHEM_IN) return true;
+        }
+      }
+      return false;
+    },
+    setBobRoom(ri: number) {
+      bobIn = ri;
+    },
     shrinkFor(x: number, z: number) {
       for (const d of secretDoors) {
         // a big portal takes you through at your own size

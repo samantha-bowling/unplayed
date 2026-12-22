@@ -96,6 +96,8 @@ export interface RoomKit {
   walk: RoomWalk;
   /** Whether a spot (world space) is blocked for walking; r is how wide you are (a step passes its own). */
   blockedAt: (wx: number, wz: number, r?: number) => boolean;
+  /** Is Bob in this room right now? (Only then does he have something to say about it.) */
+  bobHere: () => boolean;
   /**
    * Name a thing so Sam can move it in arrange mode: what `build` adds to the room, its collision boxes and its
    * models go in one group. `id` is its name in the room's layout file (keep it once it's in use), `label` what

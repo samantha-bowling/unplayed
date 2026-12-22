@@ -13,6 +13,7 @@ import { buildEyes, buildRucksack, noticeBackTex, trailRegister } from './campGe
 import { buildGate } from './campGate';
 import { buildPortalSurrounds } from './campPortals';
 import { buildCampScenery } from './campScenery';
+import { campOutfit } from './bobGear';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -867,7 +868,7 @@ export function buildBigWeekend(kit: RoomKit) {
         return;
       }
       const got = DONE.find((x) => toast < x.until) ?? DONE[DONE.length - 1];
-      speak([got.bob[roasts++ % got.bob.length]], 'bob');
+      if (kit.bobHere()) speak([got.bob[roasts++ % got.bob.length]], 'bob');
       if (got.label === 'Golden') sfx.twinkle();
       else sfx.tick(1.2);
       toast = -1;
@@ -890,7 +891,7 @@ export function buildBigWeekend(kit: RoomKit) {
         burning = 0;
         stickHit.label = 'Roast another (last one: on fire)';
         sfx.whirr();
-        speak(["It's on fire! That's okay! That's how it lets you know it's done!"], 'bob');
+        if (kit.bobHere()) speak(["It's on fire! That's okay! That's how it lets you know it's done!"], 'bob');
       }
     }
     mallowFire.visible = burning >= 0 && mallow.visible;
@@ -1055,20 +1056,16 @@ export function buildBigWeekend(kit: RoomKit) {
   // ---- Bob's beat: round the fire with his bucket hat and a backpack too big for him
   {
     const prop = new THREE.Group();
-    box(0.46, 0.6, 0.3, L(0x3a6a3a), 0, 1.15, 0.24, 0, prop);
-    const roll = add(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 8), L(0xd62828), 0, 1.52, 0.24, 0, prop);
-    roll.rotation.z = Math.PI / 2;
-    add(new THREE.CylinderGeometry(0.17, 0.2, 0.1, 10), L(0xd8c79a), 0, 1.9, 0, 0, prop);
-    add(new THREE.CylinderGeometry(0.26, 0.26, 0.015, 12), L(0xd8c79a), 0, 1.85, 0, 0, prop);
+    campOutfit(kit, prop);
     beats[ri] = {
       path: ([[-0.6, 16.4], [1.6, 17.2], [2.4, 18.8], [1.0, 21.0], [-1.0, 21.2], [-2.6, 19.0], [-1.4, 16.8]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,
       machine: toWorld(TRI[0] - 0.5, TRI[1] - 0.7),
       run: () => runT,
       greet: [
-        `The big weekend. ${items.length} ${items.length === 1 ? 'game' : 'games'} up the mountain, waiting for two days with nothing else in them. Pack snacks.`,
-        'Ring the triangle and somebody goes up for one. Not me. I mind the fire.',
-        "Lie in the hammock if you like. The stars don't do anything. That's the point.",
+        `The big weekend! ${items.length} ${items.length === 1 ? 'game' : 'games'} up the mountain, waiting for two days with nothing else in them. Pack snacks!`,
+        "Ring the triangle and somebody goes up for one! Not me. I'm on fire duty!",
+        "Try the hammock! The stars are free. All of them!",
       ],
     };
   }
