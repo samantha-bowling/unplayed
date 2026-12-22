@@ -665,7 +665,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     };
     const want = Math.round(Math.min(80, Math.max(10, hp.ru * hp.rv * hp.H * 6)));
     let placed = 0;
-    for (let tries = 0; tries < 6000 && placed < want; tries++) {
+    for (let tries = 0; tries < 12000 && placed < want; tries++) {
       const u = (roll() * 2 - 1) * hp.ru;
       const v = (roll() * 2 - 1) * hp.rv;
       const e = (u / hp.ru) ** 2 + (v / hp.rv) ** 2;
@@ -684,7 +684,7 @@ export function buildFriendsRoom(kit: RoomKit) {
       else if (kind === 'monitor') [w, h, d] = [0.52, 0.5, 0.5];
       else if (kind === 'joystick') [w, h, d] = [0.32, 0.4, 0.32];
       // most of the ones you can reach hold a game: boxes, big enough for it
-      if (!big && v > hp.rv * 0.15 && roll() < 0.7) [kind, w, h, d] = [roll() < 0.5 ? 'lid' : 'box', 0.42 + roll() * 0.26, 0.5 + roll() * 0.2, 0.4 + roll() * 0.2];
+      if (!big && v > 0 && roll() < 0.75) [kind, w, h, d] = [roll() < 0.5 ? 'lid' : 'box', 0.4 + roll() * 0.2, 0.5 + roll() * 0.18, 0.36 + roll() * 0.16];
       const r = Math.max(w, d) * 0.42;
       if (!inRoom(x, z, r * 0.8) || inset(x, z) > -0.35) continue;
       // facing out of the heap (the front, where a game would slide out), give or take, and nudged off the walls
@@ -693,22 +693,24 @@ export function buildFriendsRoom(kit: RoomKit) {
       const [px, pz] = offWall(x, z, w, d, yaw);
       const [pu, pv] = [(px - hp.c[0]) * ax + (pz - hp.c[1]) * az, (px - hp.c[0]) * ox + (pz - hp.c[1]) * oz];
       const base = heightUnder(pu, pv, r);
-      if (base > 0 && held(pu, pv, r, base) < 0.6) continue;
+      if (base > 0 && held(pu, pv, r, base) < 0.7) continue;
       // keep the mound's shape: high in the middle, low at the rim
       const top = hp.H * (1 - Math.sqrt(e) * 0.9);
       if (base + h > top + 0.2) continue;
       // (and nothing on top of a ball, a bag's tissue or a joystick)
       raise(pu, pv, r, base + h + (['ball', 'bag', 'joystick', 'roll'].includes(kind) ? 50 : 0));
-      pieces.push({ x: px, z: pz, base, w, h, d, yaw, tx: base > 0 ? (roll() - 0.5) * 0.08 : 0, tz: base > 0 ? (roll() - 0.5) * 0.08 : 0, e, heap: hi, kind, outer: v > hp.rv * 0.15 && base < 1.25 && h >= 0.5 && w >= 0.4 && (kind === 'box' || kind === 'lid') });
+      pieces.push({ x: px, z: pz, base, w, h, d, yaw, tx: base > 0 ? (roll() - 0.5) * 0.08 : 0, tz: base > 0 ? (roll() - 0.5) * 0.08 : 0, e, heap: hi, kind, outer: v > 0 && base < 1.6 && h >= 0.5 && w >= 0.4 && (kind === 'box' || kind === 'lid') });
       placed++;
     }
     // and a few tumbled off onto the floor round the front
-    for (let k = 0, tries = 0; k < 3 && tries < 40; tries++) {
+    for (let k = 0, tries = 0; k < 3 && tries < 150; tries++) {
       const u = (roll() * 2 - 1) * hp.ru * 0.8;
       const v = hp.rv * (1.05 + roll() * 0.35);
       const x = hp.c[0] + ax * u + ox * v;
       const z = hp.c[1] + az * u + oz * v;
       if (!inRoom(x, z, 0.3) || inset(x, z) > -0.5) continue;
+      // not where a game would slide out
+      if (pieces.some((q) => q.outer && q.base < 0.4 && Math.hypot(q.x + Math.sin(q.yaw) * 0.6 - x, q.z + Math.cos(q.yaw) * 0.6 - z) < 0.6)) continue;
       const sz = 0.3 + roll() * 0.2;
       pieces.push({ x, z, base: 0, w: sz, h: sz * 0.8, d: sz, yaw: roll() * 6.3, tx: 0, tz: 0, e: 1, heap: hi, kind: (['box', 'ball', 'hatbox', 'bag'] as const)[k % 4], outer: false });
       k++;

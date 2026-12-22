@@ -129,7 +129,7 @@ export function buildPartyWalls(kit: RoomKit) {
     room.add(m);
   });
   // one joint in every wallful comes out a teapot, as it always did
-  const teapot = add(new TeapotGeometry(R * 1.7, 4), L(HEX[0], { side: THREE.DoubleSide }), 0, 0, 0);
+  const teapot = add(new TeapotGeometry(R * 2.3, 5), L(HEX[0], { side: THREE.DoubleSide }), 0, 0, 0);
   let potAt = 0;
   const o = new THREE.Object3D();
   const a = new THREE.Vector3();
@@ -203,12 +203,12 @@ export function buildPartyWalls(kit: RoomKit) {
       order.push([nt, nj]);
       if (born >= 34 && heads.every((h) => h.dead)) break;
     }
-    // the teapot: on a joint about halfway through, at a height you'd see it
+    // the teapot: on a joint partway through, where you'd see it over the presents
     potAt = 0;
-    for (let j = Math.floor(nj * 0.35); j < nj && !potAt; j++) {
+    for (let j = Math.floor(nj * 0.1); j < nj && !potAt; j++) {
       joints.getMatrixAt(j, o.matrix);
       a.setFromMatrixPosition(o.matrix);
-      if (a.y < 2.2 || a.y > 3.2) continue;
+      if (a.y < 2.6 || a.y > 3.3 || a.z > 20) continue;
       potAt = j;
       teapot.position.copy(a);
       teapot.rotation.y = a.x < 0 ? 0.4 : Math.PI - 0.4;
