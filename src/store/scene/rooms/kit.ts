@@ -64,8 +64,11 @@ export interface RoomKit {
   roman: (n: number) => string;
   room: THREE.Group<THREE.Object3DEventMap>;
   roomTicks: { room: THREE.Object3D<THREE.Object3DEventMap>; tick: (dt: number, t: number) => void; }[];
-  /** This room is lit only by its own lamps: the house lights go down while you're in it. */
-  lampLit: () => void;
+  /**
+   * This room is lit by its own lamps: the house lights go down while you're in it, all the way or `depth` of it,
+   * the fog toward `dark` and what's left of the ambient light toward `house`; `wash` colors the room's ceiling light.
+   */
+  lampLit: (look?: { depth?: number; dark?: number; house?: number; wash?: (t: number, c: THREE.Color) => void }) => void;
   /**
    * A lamp's light, at (x, y, z) in `parent` (the room, or the thing it's part of so it moves with it): up to `base`
    * while you're in a lamp-lit room, nothing otherwise; `flicker` (0..1) for a fire or a screen.

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvasTexture, px } from '../../engine/textures';
 import { seeded } from '../campArt';
-import { PARTY, PARTY_HEX, wrappingTex } from '../partyArt';
+import { PARTY, PARTY_HEX } from '../partyArt';
 import { glowTex } from './partyCake';
+import { GIFT_RIBBON, giftGeo, type GiftKind, giftPapers } from './partyGifts';
 import type { RoomKit } from './kit';
 
 /**
@@ -22,42 +22,11 @@ const cold = (face: THREE.Object3D, y: number, z: number, s: number) => {
   face.add(m);
 };
 
-/** A shape's own meters as its UVs already; `m` meters to a tile of the paper. */
-const paper = (L: RoomKit['L'], k: number, m: number, w = 1, h = 1) => {
-  const t = wrappingTex(k);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(w / m, h / m);
+/** Paper by the meter for a face `w` x `h` whose UVs run 0 to 1 (or, left out, are in meters already). */
+const paperOn = (L: RoomKit['L'], map: THREE.Texture, w = 1, h = 1) => {
+  const t = map.clone();
+  t.repeat.set(w / 0.5, h / 0.5);
   return L(0xffffff, { map: t, side: THREE.DoubleSide });
-};
-
-/** A proper bow: loops of flat ribbon and two tails, `s` across. */
-const bowGeo = (s: number) => {
-  const strip = (pts: Array<[number, number]>, w: number) => {
-    const pos: number[] = [];
-    for (let i = 1; i < pts.length; i++) {
-      const [[a, b], [c, d]] = [pts[i - 1], pts[i]];
-      pos.push(a, b, w, a, b, -w, c, d, w, a, b, -w, c, d, -w, c, d, w);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.computeVertexNormals();
-    return g;
-  };
-  const loop: Array<[number, number]> = Array.from({ length: 13 }, (_, i) => {
-    const a = (i / 12) * Math.PI * 2;
-    return [(1 - Math.cos(a)) * 0.25 * s, Math.sin(a) * 0.13 * s + (1 - Math.cos(a)) * 0.06 * s];
-  });
-  const parts: THREE.BufferGeometry[] = [];
-  for (let k = 0; k < 6; k++) {
-    const g = strip(loop, 0.09 * s);
-    g.rotateZ(k % 2 ? 0.5 : 0.12);
-    g.rotateY((k / 6) * Math.PI * 2);
-    parts.push(g);
-  }
-  const knot = new THREE.SphereGeometry(0.09 * s, 8, 6).toNonIndexed();
-  knot.deleteAttribute('uv');
-  knot.translate(0, 0.07 * s, 0);
-  return mergeGeometries([...parts, knot])!;
 };
 
 export function buildPresentPortal({ L, add, box }: Kit, face: THREE.Object3D, stat: THREE.Material): Spot {
@@ -66,13 +35,15 @@ export function buildPresentPortal({ L, add, box }: Kit, face: THREE.Object3D, s
   const D = 0.86;
   const BACK = 0.7;
   const r = seeded(19);
+  const papers = giftPapers();
+  const PAPER = 5; // balloons
+  const paper = (w?: number, h?: number) => paperOn(L, papers[PAPER], w, h);
   const red = L(PARTY_HEX[0], { side: THREE.DoubleSide });
-  const blue = L(PARTY_HEX[1], { side: THREE.DoubleSide });
   const kraft = L(0xb98f58, { side: THREE.DoubleSide });
   // the big one: sides and top in paper, its front a sheet with a ragged tear in it, card showing round the tear
-  const side = paper(L, 5, 0.42, D, H);
+  const side = paper(D, H);
   [-1, 1].forEach((s) => box(0.02, H, D, side, s * (W / 2), H / 2, D / 2, 0, face));
-  box(W, 0.02, D, paper(L, 5, 0.42, W, D), 0, H, D / 2, 0, face);
+  box(W, 0.02, D, paper(W, D), 0, H, D / 2, 0, face);
   const tear = (rx: number, ry: number, jag: number, seed: number) => {
     const q = seeded(seed);
     const n = 26;
@@ -88,7 +59,7 @@ export function buildPresentPortal({ L, add, box }: Kit, face: THREE.Object3D, s
     add(new THREE.ShapeGeometry(sh), m, 0, 0, z, 0, face);
   };
   const paperHole = tear(0.4, 0.36, 0.22, 4);
-  sheet(paperHole, paper(L, 5, 0.42), D);
+  sheet(paperHole, paper(), D);
   sheet(tear(0.335, 0.3, 0.1, 9), kraft, D - 0.02);
   // the box's inside: card, then the static at the back of it
   const inner = L(0x8a6638, { side: THREE.BackSide });
@@ -119,7 +90,7 @@ export function buildPresentPortal({ L, add, box }: Kit, face: THREE.Object3D, s
   }
   // scraps on the floor in front
   for (let i = 0; i < 9; i++) {
-    const m = add(new THREE.PlaneGeometry(0.04 + r() * 0.06, 0.03 + r() * 0.04), i % 3 ? paper(L, 5, 0.42, 0.3, 0.2) : L(0xf4ecd8, { side: THREE.DoubleSide }), (r() - 0.5) * 1.1, 0.012 + i * 0.001, D + 0.1 + r() * 0.35, 0, face);
+    const m = add(new THREE.PlaneGeometry(0.04 + r() * 0.06, 0.03 + r() * 0.04), i % 3 ? paper(0.3, 0.2) : L(0xf4ecd8, { side: THREE.DoubleSide }), (r() - 0.5) * 1.1, 0.012 + i * 0.001, D + 0.1 + r() * 0.35, 0, face);
     m.rotation.set(-Math.PI / 2 + (r() - 0.5) * 0.25, 0, r() * 6);
   }
   // its ribbon, burst by the tear: the ends hang loose each side, whole over the top
@@ -127,26 +98,20 @@ export function buildPresentPortal({ L, add, box }: Kit, face: THREE.Object3D, s
   box(W + 0.02, 0.012, 0.12, red, 0, H + 0.014, D / 2, 0, face);
   [-1, 1].forEach((s) => box(0.012, H, 0.12, red, s * (W / 2 + 0.012), H / 2, D / 2, 0, face));
   box(0.12, 0.1, 0.012, red, 0, H - 0.04, D + 0.01, 0, face);
-  // three more on top, square on their corners, each with a lid, a ribbon and a bow
-  const pres = (w: number, h: number, d: number, y: number, x: number, z: number, ry: number, k: number, rib: THREE.Material) => {
+  // three more on top of it
+  const trimM = L(0xffffff, { vertexColors: true, side: THREE.DoubleSide });
+  const more = (kind: GiftKind, w: number, h: number, d: number, y: number, x: number, z: number, ry: number, k: number) => {
     const g = new THREE.Group();
     g.position.set(x, y, z);
     g.rotation.y = ry;
     face.add(g);
-    const p = paper(L, k, 0.3, w, h);
-    box(w, h, d, p, 0, h / 2, 0, 0, g);
-    box(w + 0.04, h * 0.24, d + 0.04, p, 0, h * 0.89, 0, 0, g);
-    box(0.07, h + 0.015, d + 0.055, rib, 0, h / 2 + 0.006, 0, 0, g);
-    box(w + 0.055, h + 0.015, 0.07, rib, 0, h / 2 + 0.006, 0, 0, g);
-    return g;
+    const gift = giftGeo(kind, w, h, d, GIFT_RIBBON[k], () => 0);
+    add(gift.paper, L(0xffffff, { map: papers[k], side: THREE.DoubleSide }), 0, 0, 0, 0, g);
+    add(gift.trim, trimM, 0, 0, 0, 0, g);
   };
-  const green = L(PARTY_HEX[2], { side: THREE.DoubleSide });
-  const yellow = L(PARTY_HEX[3], { side: THREE.DoubleSide });
-  pres(0.72, 0.46, 0.58, H + 0.02, -0.12, 0.4, 0.14, 1, yellow);
-  pres(0.32, 0.24, 0.3, H + 0.02, 0.42, 0.5, -0.4, 4, green);
-  const top = pres(0.46, 0.36, 0.42, H + 0.48, -0.06, 0.38, -0.25, 2, blue);
-  add(bowGeo(0.5), blue, 0, 0.37, 0, 0.3, top);
-  add(bowGeo(0.3), green, 0.42, H + 0.27, 0.5, 0, face);
+  more('hatbox', 0.66, 0.42, 0.66, H + 0.02, -0.16, 0.4, 0.14, 0);
+  more('bag', 0.3, 0.36, 0.34, H + 0.02, 0.4, 0.5, -0.4, 2);
+  more('box', 0.4, 0.34, 0.38, H + 0.44, -0.14, 0.4, -0.25, 9);
   cold(face, 0.36, D - 0.1, 1.1);
   return { back: BACK, front: D };
 }

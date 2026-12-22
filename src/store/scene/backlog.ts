@@ -2167,7 +2167,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
    * a real light at its fitting, its strength `base` times how far the room has come up (and a flicker, for a fire
    * or a screen). They're always in the scene (at nothing when you're elsewhere), so nothing recompiles.
    */
-  const lampRooms = new Set<number>();
+  /** How far down each one's house lights go (1: right down), and what they and the fog turn to on the way. */
+  const lampRooms = new Map<number, { depth: number; dark: THREE.Color; house: THREE.Color; wash?: (t: number, c: THREE.Color) => void }>();
+  let lampAt = -1;
+  const washC = new THREE.Color();
+  const wedgeBase = new THREE.Color(0xfff4e0);
   const lamps: Array<{ ri: number; l: THREE.PointLight; base: number; flicker: number; ph: number }> = [];
   let lampK = 0;
   let lampTarget = 0;
@@ -3677,7 +3681,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       roman,
       room,
       roomTicks,
-      lampLit: () => lampRooms.add(ri),
+      lampLit: ({ depth = 1, dark, house = 0xfff6e8, wash } = {}) => void lampRooms.set(ri, { depth, dark: dark === undefined ? LAMP_DARK : new THREE.Color(dark), house: new THREE.Color(house), wash }),
       lamp: (hex: number, base: number, dist: number, x: number, y: number, z: number, parent?: THREE.Object3D, flicker = 0) => {
         const l = new THREE.PointLight(hex, 0, dist, 1.6);
         l.position.set(x, y, z);
@@ -5014,7 +5018,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       shown = -98; // walking back out sets the Rotunda's fog again
       return;
     }
-    lampTarget = at >= 0 && lampRooms.has(at) ? 1 : 0;
+    lampTarget = lampRooms.get(at)?.depth ?? 0;
+    if (lampTarget) lampAt = at;
     if (at === shown) return;
     shown = at;
     toyBox.focus(Math.max(0, at));
@@ -5028,6 +5033,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const gCol = new THREE.Color(roomGenreColors[at] ?? 0xef5dff);
       wedgePool.intensity = 10;
       wedgePool.color.setHex(0xfff4e0).lerp(new THREE.Color(0xe9e4f2), fh).lerp(gCol, 0.35);
+      wedgeBase.copy(wedgePool.color);
       fog.color.setHex(roomLook[at]?.fog ?? hazeCol);
       (scene.background as THREE.Color).copy(fog.color);
       wedgePool.position.set(Math.sin(a) * (APOTHEM_IN + BAND), WEDGE_H - 0.3, CZ + Math.cos(a) * (APOTHEM_IN + BAND));
@@ -5189,7 +5195,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       if (lampK !== lampTarget || lampK > 0) {
         lampK = lampTarget > lampK ? Math.min(lampTarget, lampK + dt / 0.9) : Math.max(lampTarget, lampK - dt / 0.6);
         const k = lampK * lampK * (3 - 2 * lampK);
+        const look = lampRooms.get(lampAt)!;
         ambient.intensity = 1.25 - 1.16 * k;
+        ambient.color.setHex(0xfff6e8).lerp(look.house, Math.min(1, lampK / look.depth));
+        if (look.wash && shown === lampAt) {
+          look.wash(t, washC);
+          wedgePool.color.copy(wedgeBase).lerp(washC, lampK / look.depth);
+        }
         rotundaPool.intensity = 34 * (1 - 0.95 * k);
         seaLamps.forEach((l) => (l.intensity = 14 * (1 - 0.95 * k)));
         // (the room's pool: 10 in a room, 8 out of one; an archive room's flicker has set it this frame already)
@@ -5197,12 +5209,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         wedgePool.intensity = wb * (1 - 0.9 * k);
         const fog = scene.fog as THREE.Fog;
         if (shown >= 0) {
-          fog.color.setHex(roomLook[shown]?.fog ?? hazeCol).lerp(LAMP_DARK, 0.85 * k);
+          fog.color.setHex(roomLook[shown]?.fog ?? hazeCol).lerp(look.dark, 0.85 * k);
           (scene.background as THREE.Color).copy(fog.color);
         }
         for (const lp of lamps) {
           const fl = lp.flicker ? 1 - lp.flicker * (0.5 + 0.5 * Math.sin(t * 9.1 + lp.ph) * Math.sin(t * 3.7 + lp.ph * 1.3)) : 1;
-          lp.l.intensity = lp.base * k * fl * ((lp.l.userData.mult as number | undefined) ?? 1);
+          lp.l.intensity = lp.ri !== lampAt ? 0 : lp.base * k * fl * ((lp.l.userData.mult as number | undefined) ?? 1);
         }
       }
       for (const rt of roomTicks) if (rt.room.visible) rt.tick(dt, t);

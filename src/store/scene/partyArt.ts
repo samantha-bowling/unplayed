@@ -38,24 +38,6 @@ export function sunburstTex(): THREE.CanvasTexture {
   });
 }
 
-/** Wrapping paper: k picks the pattern and colors (stripes, dots, zigzag, confetti). */
-export function wrappingTex(k: number): THREE.CanvasTexture {
-  // every other paper is cream with the color on it, so the walls of presents stay calm (Sam, 2026-12-11)
-  const col = PARTY[k % PARTY.length];
-  const a = k % 2 ? PARTY_CREAM : col;
-  const b = PARTY[(k + 2) % PARTY.length];
-  // the pattern turns over a step each time round the colors, so no two of the eight papers match
-  const kind = (k + Math.floor(k / PARTY.length)) % 4;
-  return canvasTexture(16, 16, (g) => {
-    px(g, a, 0, 0, 16, 16);
-    const on = k % 2 ? col : PARTY_CREAM;
-    if (kind === 0) for (let x = 0; x < 16; x += 4) px(g, on, x, 0, 2, 16);
-    else if (kind === 1) for (let i = 0; i < 16; i += 4) for (let j = (i / 4) % 2 ? 2 : 0; j < 16; j += 4) px(g, on, j, i, 2, 2);
-    else if (kind === 2) for (let x = 0; x < 16; x++) px(g, b, x, 6 + (x % 4 < 2 ? x % 4 : 4 - (x % 4)), 1, 2);
-    else for (let i = 0; i < 10; i++) px(g, PARTY[(i + k) % PARTY.length], (i * 7) % 16, (i * 5 + 3) % 16, 2, 1);
-  });
-}
-
 /** A balloon that isn't round: a heart or a star, cut out (for the ceiling). */
 export function balloonShapeTex(kind: 'heart' | 'star', hex: string): THREE.CanvasTexture {
   return canvasTexture(32, 32, (g, w, h) => {
