@@ -184,7 +184,11 @@ export function buildUnderTen(kit: RoomKit) {
           const a = (k / n) * Math.PI * 2 + i;
           const out = k === 0 ? 0 : r * (0.45 + rnd() * 0.2);
           const s = r * (k === 0 ? 0.75 : 0.5 + rnd() * 0.15);
-          const m = add(geo, leaves[k === 0 ? 1 : (k + i) % 3], x + Math.cos(a) * out, s * 0.8 + (k === 0 ? r * 0.25 : 0), z + Math.sin(a) * out * 0.8);
+          // (kept off the side wall, so none of its leaves come out in the room next door)
+          const mz = z + Math.sin(a) * out * 0.8;
+          const reach = halfAt(mz) - (s + 0.05) / Math.cos(Math.PI / 8);
+          const mx = Math.max(-reach, Math.min(reach, x + Math.cos(a) * out));
+          const m = add(geo, leaves[k === 0 ? 1 : (k + i) % 3], mx, s * 0.8 + (k === 0 ? r * 0.25 : 0), mz);
           m.scale.set(s, s * 0.85, s);
           m.rotation.set(rnd() * 3, rnd() * 3, 0);
         }
