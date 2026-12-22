@@ -7,7 +7,6 @@ import { sfx } from '../../engine/sfx';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import type { DriveFrame } from '../greatLibrary';
 import { balloonShapeTex, neonWordsTex, PARTY, PARTY_HEX, sunburstTex, wrappingTex } from '../partyArt';
-import { wornOn } from '../clerkRig';
 import { partyOutfit } from './bobGear';
 import type { RoomKit } from './kit';
 
@@ -2209,13 +2208,6 @@ export function buildFriendsRoom(kit: RoomKit) {
       room,
       tick: (_, t) => bunch.rotation.set(Math.sin(t * 0.9) * 0.05, 0, Math.sin(t * 0.63 + 1) * 0.06),
     });
-    // and his party hat (Sam's party-partyhat), at an angle
-    const hat = new THREE.Group();
-    hat.position.set(0.03, 0.19, 0.03);
-    hat.rotation.z = -0.14;
-    wornOn(prop, 'head').add(hat);
-    const hatCone = add(new THREE.ConeGeometry(0.1, 0.28, 10), L(PARTY_HEX[0]), 0, 0.14, 0, 0, hat);
-    kit.dress('party-partyhat', hat, [0.22, 0.3, 0.22], [0, 0, 0], 0, [hatCone], { uniform: true, tint: 0xffffff });
     beats[ri] = {
       path: ([[0, 13.9], [1.2, 14.7], [1.3, 19.4], [-1.4, 19.7], [-1.3, 15.4]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,

@@ -37,8 +37,9 @@ const SIT_TALK = 'sit-talk';
 
 /**
  * Where something is worn or carried. 'head' and 'back' turn with those bones; 'hand' (his left) and 'hand-r' go where
- * the hand goes but stay upright, the way a watering can or a bunch of balloons does: they start in his closed fingers,
- * so a handle goes through (0, 0, 0), front to back.
+ * the hand goes but stay upright, the way a watering can or a bunch of balloons does: they start in his closed fingers.
+ * What's in 'hand' hangs from it by a handle: straight through (0, 0, 0), front to back, and clear of his fingers for
+ * 7 cm each way and 7 cm down.
  */
 export type WearAt = 'head' | 'back' | 'hand' | 'hand-r';
 /** A part of a costume: build it round the joint it's on (x to his left, y up, z forward, in the model's own meters). */
@@ -46,6 +47,24 @@ export function wornOn(costume: THREE.Object3D, at: WearAt): THREE.Group {
   const g = new THREE.Group();
   g.userData.wear = at;
   costume.add(g);
+  return g;
+}
+/** The same, for something hanging from his left hand: he holds his arm out enough that it (`half` its width) clears his leg. */
+export function heldBy(costume: THREE.Object3D, half: number): THREE.Group {
+  const g = wornOn(costume, 'hand');
+  g.userData.half = half;
+  return g;
+}
+/** How far out the outside of his leg is, pockets and all. */
+const LEG = 0.275;
+/**
+ * The same, for something that sits on his head: his mohawk's down under it (`reach`: only that near x, z). `steady`:
+ * where he's got his right palm against it, so it doesn't fall off.
+ */
+export function hatOn(costume: THREE.Object3D, { reach = Infinity, x = 0, z = 0, steady }: { reach?: number; x?: number; z?: number; steady?: [number, number, number] } = {}): THREE.Group {
+  const g = wornOn(costume, 'head');
+  g.userData.hair = { x, z, reach };
+  g.userData.steady = steady;
   return g;
 }
 
@@ -73,6 +92,8 @@ interface Rig {
   root: THREE.Object3D;
   /** What each worn thing hangs from. */
   anchors: Partial<Record<WearAt, THREE.Object3D>>;
+  /** Hair down under a hat centered at x, z (all of it within `reach`), or back up (null). */
+  pressHair(hat: { x: number; z: number; reach: number } | null): void;
   walkSpeed: number;
   /** `instant`: straight into the pose, no blend (catching up on a mode asked for before the model loaded). */
   setMode(mode: ClerkMode, instant?: boolean): void;
@@ -102,6 +123,32 @@ function aimBone(bone: THREE.Object3D, target: THREE.Vector3, w: number) {
 }
 
 const FWD = new THREE.Vector3(0, 0, 1);
+/** Turn a bone to a facing given in the world: where its +y (down the bone) and +z go. */
+function setFacing(bone: THREE.Object3D, y: THREE.Vector3, z: THREE.Vector3) {
+  if (!bone.parent) return;
+  const x = new THREE.Vector3().crossVectors(y, z).normalize();
+  const world = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
+  bone.parent.updateWorldMatrix(true, false);
+  bone.quaternion.copy(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world));
+}
+/** How far a turn goes round the bone it's on (its +y), -PI to PI. */
+const twistOf = (q: THREE.Quaternion) => {
+  const a = 2 * Math.atan2(q.y, q.w);
+  return Math.atan2(Math.sin(a), Math.cos(a));
+};
+/** Bend an arm so its wrist gets to `to`, elbow out toward `pole`. */
+function reach(upper: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, to: THREE.Vector3, pole: THREE.Vector3) {
+  const at = (o: THREE.Object3D) => (o.updateWorldMatrix(true, false), new THREE.Vector3().setFromMatrixPosition(o.matrixWorld));
+  const [s, e, h] = [at(upper), at(fore), at(hand)];
+  const [a, b] = [s.distanceTo(e), e.distanceTo(h)];
+  const dir = to.clone().sub(s);
+  const d = Math.min(dir.length(), (a + b) * 0.995);
+  dir.normalize();
+  const along = (a * a - b * b + d * d) / (2 * d);
+  const out = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+  aimBone(upper, s.clone().addScaledVector(dir, along).addScaledVector(out, Math.sqrt(Math.max(0, a * a - along * along))), 1);
+  aimBone(fore, s.addScaledVector(dir, d), 1);
+}
 /** Turn a bone so its face (+z) points at a target, by at most `max` radians and `w` of the way. */
 function faceBone(bone: THREE.Object3D, target: THREE.Vector3, w: number, max: number) {
   if (!bone.parent) return;
@@ -118,6 +165,8 @@ function faceBone(bone: THREE.Object3D, target: THREE.Vector3, w: number, max: n
   bone.quaternion.slerp(local, w);
 }
 
+/** The middle of his closed fist: this far down the hand, and out from the palm. */
+const HOLLOW = [8.4, 3.9];
 /** How far each finger joint closes round something he's holding, knuckles first. */
 const GRIP = [0.95, 1.25, 0.8].map((a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a));
 
@@ -136,7 +185,7 @@ function jointFingers(root: THREE.Object3D, hand: THREE.Object3D, fingers: THREE
     const { position, skinIndex, skinWeight } = mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
     const toHand = mesh.skeleton.boneInverses[wrist].clone().multiply(mesh.bindMatrix);
     // how far down the hand each joint is, and how much of it bends (the model's centimeters)
-    const bends: Array<[number, number]> = [[10.6, 1.4], [14.3, 1.1], [18.4, 0.9]];
+    const bends: Array<[number, number]> = [[10.4, 1.9], [14.4, 1.9], [18.3, 1.6]];
     const p = new THREE.Vector3();
     for (let i = 0; i < position.count; i++) {
       if (skinIndex.getX(i) !== wrist || skinWeight.getX(i) < 0.98) continue;
@@ -150,6 +199,44 @@ function jointFingers(root: THREE.Object3D, hand: THREE.Object3D, fingers: THREE
       skinWeight.setXYZW(i, 1 - w, w, 0, 0);
     }
   });
+}
+
+/**
+ * A hat goes on his head, not on top of his mohawk: press the hair above his brow down to the skull (an oval, measured
+ * off the model, in 'head' space). Under a hat with `reach`, only the hair that close to its middle; the rest stands.
+ */
+const SKULL = { y: 0.13, r: [0.094, 0.132, 0.143], z: -0.008 };
+function hairPress(root: THREE.Object3D, head: THREE.Object3D, anchor: THREE.Object3D) {
+  const hair: Array<{ at: THREE.BufferAttribute; i: number; up: THREE.Vector3; down: THREE.Vector3; x: number; z: number }> = [];
+  anchor.updateMatrix();
+  root.traverse((o) => {
+    const mesh = o as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    const b = mesh.skeleton.bones.indexOf(head as THREE.Bone);
+    if (b < 0) return;
+    const toHead = anchor.matrix.clone().invert().multiply(mesh.skeleton.boneInverses[b]).multiply(mesh.bindMatrix);
+    const back = toHead.clone().invert();
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    const p = new THREE.Vector3();
+    for (let i = 0; i < position.count; i++) {
+      if (skinIndex.getX(i) !== b || skinWeight.getX(i) < 0.5) continue;
+      const up = new THREE.Vector3().fromBufferAttribute(position, i);
+      p.copy(up).applyMatrix4(toHead);
+      const [x, y, z] = [p.x / SKULL.r[0], (p.y - SKULL.y) / SKULL.r[1], (p.z - SKULL.z) / SKULL.r[2]];
+      const out = Math.hypot(x, y, z);
+      if (p.y < 0.165 || out <= 1) continue;
+      // easing in over a couple of centimeters, so there's no step where it starts
+      const k = 1 + (1 / out - 1) * Math.min(1, (p.y - 0.165) / 0.025);
+      const down = new THREE.Vector3(x * k * SKULL.r[0], y * k * SKULL.r[1] + SKULL.y, z * k * SKULL.r[2] + SKULL.z);
+      hair.push({ at: position, i, up, down: down.applyMatrix4(back), x: p.x, z: p.z });
+    }
+  });
+  return (hat: { x: number; z: number; reach: number } | null) =>
+    hair.forEach(({ at, i, up, down, x, z }) => {
+      const p = hat && Math.hypot(x - hat.x, z - hat.z) < hat.reach ? down : up;
+      at.setXYZ(i, p.x, p.y, p.z);
+      at.needsUpdate = true;
+    });
 }
 
 /** How tall each model stands at scale 1. */
@@ -221,7 +308,6 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
     anchors[at] = a;
   });
   // hands: they follow the hand, upright
-  const rest = new THREE.Vector3();
   const carried = (
     [
       ['hand', 'LeftHandIndex'],
@@ -230,12 +316,13 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
   ).flatMap(([at, name]) => {
     // one chain of bones moves all four fingers
     const [b, ...tips] = [1, 2, 3].flatMap((n) => bone(`${name}${n}`) ?? []);
-    if (!b) return [];
-    if (b.parent) jointFingers(root, b.parent, [b, ...tips]);
+    const hand = b?.parent;
+    if (!hand) return [];
+    jointFingers(root, hand, [b, ...tips]);
     const a = new THREE.Group();
     root.add(a);
     anchors[at] = a;
-    return [{ a, fingers: [b, ...tips].map((f) => ({ f, open: f.quaternion.clone() })) }];
+    return [{ a, hand, hangs: at === 'hand', fingers: [b, ...tips].map((f) => ({ f, open: f.quaternion.clone() })) }];
   });
   const mixer = new THREE.AnimationMixer(root);
   const actions = new Map<string, THREE.AnimationAction>();
@@ -273,9 +360,12 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
   const neck = root.getObjectByName('mixamorigNeck') ?? root.getObjectByName('mixamorig:Neck');
   const head = root.getObjectByName('mixamorigHead') ?? root.getObjectByName('mixamorig:Head');
   const fore = root.getObjectByName('mixamorigRightForeArm') ?? root.getObjectByName('mixamorig:RightForeArm');
+  const skull = bone('Head');
+  const pressHair = skull && anchors.head ? hairPress(root, skull, anchors.head) : () => {};
   return {
     root,
     anchors,
+    pressHair,
     walkSpeed,
     setMode(mode, instant = false) {
       if (instant) {
@@ -330,7 +420,33 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
         if (neck) faceBone(neck, look, lw * 0.4, 0.5);
         faceBone(head, look, lw, 1.1);
       }
-      carried.forEach(({ a, fingers }) => {
+      // a hand up to whatever he's balancing
+      const steady = anchors.head?.children.find((c) => c.userData.steady)?.userData.steady as [number, number, number] | undefined;
+      const right = bone('RightHand');
+      if (steady && anchors.head && arm && fore && right) {
+        root.updateMatrixWorld(true);
+        const m = root.getWorldScale(new THREE.Vector3()).x;
+        const side = new THREE.Vector3(1, 0, 0).transformDirection(root.matrixWorld);
+        const front = FWD.clone().transformDirection(root.matrixWorld);
+        const up = new THREE.Vector3(0, 1, 0).transformDirection(anchors.head.matrixWorld);
+        const palm = side.clone().addScaledVector(front, -0.25);
+        palm.addScaledVector(up, -palm.dot(up)).normalize();
+        const wrist = anchors.head.localToWorld(new THREE.Vector3(...steady)).addScaledVector(up, -0.085 * m).addScaledVector(palm, -0.028 * m);
+        const pole = side.clone().multiplyScalar(-1).addScaledVector(front, 0.35).addScaledVector(Y, -0.3);
+        reach(arm, fore, right, wrist, pole);
+        setFacing(right, up, palm);
+        // the turn of the wrist comes from all the way up the arm, or his wrist wrings like a towel
+        // (about half a turn, always the same way round: he can't wind it up)
+        const twist = twistOf(right.quaternion);
+        const turn = twist > Math.PI / 2 ? twist - Math.PI * 2 : twist;
+        [[arm, 0.3], [fore, 0.4]].forEach(([b, k]) => {
+          (b as THREE.Object3D).quaternion.multiply(tmpQ.setFromAxisAngle(Y, turn * (k as number)));
+        });
+        root.updateMatrixWorld(true);
+        reach(arm, fore, right, wrist, pole);
+        setFacing(right, up, palm);
+      }
+      carried.forEach(({ a, hand, hangs, fingers }) => {
         const holding = a.children.length > 0;
         // open as modeled (the clips' finger tracks were made for another hand), or closed round what he's holding
         fingers.forEach(({ f, open }, i) => {
@@ -338,11 +454,24 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
           if (holding) f.quaternion.multiply(GRIP[i]);
         });
         if (!holding) return;
-        // in the crook of the fingers: halfway round the fist
-        const [knuckle, tip] = [fingers[0].f, fingers[fingers.length - 1].f];
-        tip.updateWorldMatrix(true, false);
-        a.position.setFromMatrixPosition(knuckle.matrixWorld).lerp(rest.setFromMatrixPosition(tip.matrixWorld), 0.5);
-        root.worldToLocal(a.position);
+        // a weight pulls his wrist straight: fingers down, palm in, so the handle lies along them
+        if (hangs) {
+          root.updateMatrixWorld(true);
+          const [upper, lower] = [bone('LeftArm'), bone('LeftForeArm')];
+          const wrist = root.worldToLocal(hand.getWorldPosition(new THREE.Vector3()));
+          const clear = LEG + (a.children[0].userData.half ?? 0) + HOLLOW[1] / 100;
+          if (upper && lower && wrist.x < clear) {
+            const elbow = lower.getWorldPosition(new THREE.Vector3());
+            const mid = upper.getWorldPosition(new THREE.Vector3()).add(hand.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+            wrist.x = clear;
+            reach(upper, lower, hand, root.localToWorld(wrist), elbow.sub(mid));
+            root.updateMatrixWorld(true);
+          }
+          setFacing(hand, new THREE.Vector3(0, -1, 0).transformDirection(root.matrixWorld), new THREE.Vector3(-1, 0, 0).transformDirection(root.matrixWorld));
+        }
+        // the hollow of his fist, between the palm and the closed fingers (the hand's own centimeters)
+        hand.updateWorldMatrix(true, false);
+        root.worldToLocal(hand.localToWorld(a.position.set(0, HOLLOW[0], HOLLOW[1])));
       });
     },
     dispose() {
@@ -352,7 +481,7 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
   };
 }
 
-const emptyRig = (): Rig => ({ root: new THREE.Group(), anchors: {}, walkSpeed: 1.1, setMode() {}, react() {}, update() {}, dispose() {} });
+const emptyRig = (): Rig => ({ root: new THREE.Group(), anchors: {}, pressHair() {}, walkSpeed: 1.1, setMode() {}, react() {}, update() {}, dispose() {} });
 
 export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): ClerkController {
   const { url = SAM_MODEL_URL, idle = IDLE } = opts;
@@ -381,10 +510,13 @@ export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): Cle
     if (!costume) return;
     worn = costume.children.filter((c) => rig.anchors[c.userData.wear as WearAt]);
     worn.forEach((c) => rig.anchors[c.userData.wear as WearAt]!.add(c));
+    const hat = worn.find((c) => c.userData.hair);
+    if (hat) rig.pressHair(hat.userData.hair);
   };
   /** Everything back in the costume, so whoever built it can put it on again (or throw it out). */
   const undress = () => {
     worn.forEach((c) => costume?.add(c));
+    if (worn.some((c) => c.userData.hair)) rig.pressHair(null);
     worn = [];
   };
 

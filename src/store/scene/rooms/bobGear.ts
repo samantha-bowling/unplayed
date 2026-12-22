@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { canvasTexture, px } from '../../engine/textures';
 import { seeded } from '../campArt';
-import { wornOn } from '../clerkRig';
+import { hatOn, heldBy, wornOn } from '../clerkRig';
 import { buildRucksack, canvasTex, sack } from './campGear';
 import type { RoomKit } from './kit';
 
@@ -125,42 +125,42 @@ export function campOutfit(kit: GearKit, prop: THREE.Group) {
   add(strap([[-0.12, 0.0, 0.17], [-0.06, 0.0, 0.176], [0, 0.0, 0.172], [0.06, 0.0, 0.176], [0.12, 0.0, 0.17]], 0.022, 0.008, offBody), L(0x2c2a26), 0, 0, 0, 0, back);
   box(0.04, 0.03, 0.014, L(0x1c1b1a), 0, 0, 0.185, 0, back);
 
+  // the hat: down on his brow, its crown no bigger than his head
   const hat = new THREE.Group();
-  hat.position.set(0, 0, 0.004);
-  hat.rotation.x = -0.1; // pushed back a little, so you can see his eyes
-  wornOn(prop, 'head').add(hat);
+  hat.position.set(0, 0.196, -0.004);
+  hat.rotation.x = -0.13; // lower behind than in front
+  hatOn(prop).add(hat);
   const cotton = canvasTex('#cdbb8c', '#b8a573', '#ddcda2', 31);
   cotton.repeat.set(2, 0.7); // the clean end of it: no scuffs from the ground
   cotton.offset.y = 0.28;
   const cloth = L(0xffffff, { map: cotton, side: THREE.DoubleSide });
-  const oval = (m: THREE.Mesh) => m.scale.set(0.88, 1, 1.36);
-  // one skin: the sagging brim, then up the sides and over the crown
-  const turned = (rows: Array<[number, number]>, sag: number) => {
-    const g = new THREE.LatheGeometry(rows.map(([r, y]) => new THREE.Vector2(r, y)), 28);
+  // all of it's an oval, like his head; the brim hangs a little lower at the sides
+  const oval = (m: THREE.Mesh) => m.scale.set(0.8, 1, 1.16);
+  const turned = (rows: Array<[number, number]>) => {
+    const g = new THREE.LatheGeometry(rows.map(([r, y]) => new THREE.Vector2(r, y)), 32);
     const p = g.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
       const a = Math.atan2(p.getZ(i), p.getX(i));
-      const r = Math.hypot(p.getX(i), p.getZ(i));
-      p.setY(i, p.getY(i) + Math.sin(a * 3 + 0.6) * sag * Math.max(0, r - 0.12) - Math.cos(a * 2) * 0.12 * Math.max(0, r - 0.12));
+      const past = Math.max(0, Math.hypot(p.getX(i), p.getZ(i)) - 0.13);
+      p.setY(i, p.getY(i) - past * (0.22 * Math.cos(a * 2) + 0.1 * Math.sin(a * 3 + 0.6)));
     }
     g.computeVertexNormals();
     return g;
   };
-  oval(add(turned([[0.2, 0.18], [0.185, 0.192], [0.16, 0.208], [0.128, 0.222], [0.127, 0.24], [0.127, 0.3], [0.124, 0.345], [0.112, 0.362], [0.05, 0.37], [0.001, 0.371]], 0.16), cloth, 0, 0, 0, 0, hat));
+  const brimAt = (r: number) => -0.004 - (r - 0.13) * 0.62;
+  oval(add(turned([[0.188, brimAt(0.188)], [0.17, brimAt(0.17)], [0.15, brimAt(0.15)], [0.13, 0], [0.1285, 0.02], [0.125, 0.05], [0.119, 0.074], [0.106, 0.086], [0.06, 0.092], [0.001, 0.093]]), cloth, 0, 0, 0, 0, hat));
   // rows of stitching round the brim, the seam at the crown, the band
   const thread = L(0x9c8a5c);
-  [0.187, 0.171, 0.155].forEach((r) => {
-    const y = 0.18 + (0.2 - r) * 0.7 + 0.002;
-    oval(add(turned([[r - 0.0018, y + 0.0012], [r + 0.0018, y]], 0.16), thread, 0, 0.0015, 0, 0, hat));
-  });
-  oval(add(new THREE.TorusGeometry(0.1235, 0.0028, 4, 28).rotateX(Math.PI / 2), thread, 0, 0.346, 0, 0, hat));
-  oval(add(new THREE.CylinderGeometry(0.1285, 0.13, 0.026, 28, 1, true), L(0x4a5e3c), 0, 0.236, 0, 0, hat));
+  [0.182, 0.168, 0.154].forEach((r) => oval(add(turned([[r - 0.0015, brimAt(r - 0.0015)], [r + 0.0015, brimAt(r + 0.0015)]]), thread, 0, 0.0018, 0, 0, hat)));
+  oval(add(new THREE.TorusGeometry(0.1185, 0.0022, 4, 32).rotateX(Math.PI / 2), thread, 0, 0.0755, 0, 0, hat));
+  oval(add(new THREE.CylinderGeometry(0.1295, 0.1315, 0.02, 32, 1, true), L(0x4a5e3c), 0, 0.012, 0, 0, hat));
   // two eyelets a side, and a fishing fly tucked in the band
   const hole = L(0x6a5a30);
-  [-1, 1].forEach((s) => [-0.02, 0.02].forEach((z) => (add(new THREE.TorusGeometry(0.0055, 0.0022, 4, 8), hole, s * 0.112, 0.3, z, Math.PI / 2, hat))));
+  [-1, 1].forEach((s) => [-0.018, 0.018].forEach((z) => (add(new THREE.TorusGeometry(0.0045, 0.0018, 4, 8), hole, s * 0.1005, 0.052, z, Math.PI / 2, hat))));
   const fly = new THREE.Group();
-  fly.position.set(0.075, 0.24, 0.142);
-  fly.rotation.set(0, 0.55, 0.5);
+  fly.position.set(0.062, 0.014, 0.123);
+  fly.rotation.set(0, 0.5, 0.5);
+  fly.scale.setScalar(0.75);
   hat.add(fly);
   add(new THREE.ConeGeometry(0.009, 0.045, 6), L(0xd6452a), 0, 0.022, 0, 0, fly);
   add(new THREE.ConeGeometry(0.014, 0.03, 6), L(0xf2e6c4), 0.004, 0.044, 0, 0, fly).rotation.z = 0.2;
@@ -293,8 +293,7 @@ const chestAt = (x: number, y: number) => {
 export function moodOutfit(kit: GearKit, prop: THREE.Group) {
   const { L, add } = kit;
   const can = new THREE.Group();
-  can.position.set(0.035, 0, 0.01);
-  wornOn(prop, 'hand').add(can);
+  heldBy(prop, 0.1).add(can);
   // avocado enamel with a band of daisies, chipped round the foot
   const enamel = canvasTexture(128, 64, (g, W, H) => {
     const r = seeded(70);
@@ -317,12 +316,12 @@ export function moodOutfit(kit: GearKit, prop: THREE.Group) {
   const green = L(0x7f8f36);
   const rim = L(0x3c4418);
   const [top, foot] = [-0.13, -0.34];
-  add(new THREE.CylinderGeometry(0.092, 0.108, top - foot, 24, 1, true), L(0xffffff, { map: enamel }), 0, (top + foot) / 2, 0, 0, can);
-  add(new THREE.CircleGeometry(0.108, 24).rotateX(Math.PI / 2), rim, 0, foot, 0, 0, can);
-  [[0.093, top], [0.109, foot]].forEach(([r, y]) => add(new THREE.TorusGeometry(r, 0.005, 6, 24).rotateX(Math.PI / 2), rim, 0, y, 0, 0, can));
+  add(new THREE.CylinderGeometry(0.09, 0.098, top - foot, 24, 1, true), L(0xffffff, { map: enamel }), 0, (top + foot) / 2, 0, 0, can);
+  add(new THREE.CircleGeometry(0.098, 24).rotateX(Math.PI / 2), rim, 0, foot, 0, 0, can);
+  [[0.091, top], [0.099, foot]].forEach(([r, y]) => add(new THREE.TorusGeometry(r, 0.005, 6, 24).rotateX(Math.PI / 2), rim, 0, y, 0, 0, can));
   // half covered over the top, water in the other half
-  add(new THREE.CircleGeometry(0.092, 14, 0, Math.PI).rotateX(-Math.PI / 2), L(0x7f8f36, { side: THREE.DoubleSide }), 0, top + 0.001, 0, Math.PI, can);
-  add(new THREE.CircleGeometry(0.093, 24).rotateX(-Math.PI / 2), L(0x4a7a86, { emissive: 0x12262c }), 0, top - 0.03, 0, 0, can);
+  add(new THREE.CircleGeometry(0.09, 14, 0, Math.PI).rotateX(-Math.PI / 2), L(0x7f8f36, { side: THREE.DoubleSide }), 0, top + 0.001, 0, Math.PI, can);
+  add(new THREE.CircleGeometry(0.09, 24).rotateX(-Math.PI / 2), L(0x4a7a86, { emissive: 0x12262c }), 0, top - 0.03, 0, 0, can);
   // the spout, tapering up to its rose
   const spout = new THREE.CatmullRomCurve3([v3([0, foot + 0.05, 0.09]), v3([0, foot + 0.08, 0.15]), v3([0, top - 0.01, 0.235]), v3([0, top + 0.05, 0.285])]);
   const tube = new THREE.TubeGeometry(spout, 16, 1, 10);
@@ -351,7 +350,7 @@ export function moodOutfit(kit: GearKit, prop: THREE.Group) {
   add(new THREE.CircleGeometry(0.034, 14).rotateX(-Math.PI / 2), L(0xffffff, { map: holes }), 0, 0.0275, 0, 0, rose);
   // the handle he's got it by, front to back over the top, and the one behind for pouring
   const bail = (pts: P3[], r: number) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(v3)), 22, r, 7), green, 0, 0, 0, 0, can);
-  bail([[0, top, 0.088], [0, top + 0.08, 0.082], [-0.02, -0.006, 0.05], [-0.035, 0, 0], [-0.02, -0.006, -0.05], [0, top + 0.08, -0.082], [0, top, -0.088]], 0.0085);
+  bail([[0, top, 0.09], [0, -0.05, 0.088], [0, -0.012, 0.078], [0, 0, 0.056], [0, 0, 0], [0, 0, -0.056], [0, -0.012, -0.078], [0, -0.05, -0.088], [0, top, -0.09]], 0.0085);
   bail([[0, top - 0.02, -0.092], [0, top + 0.01, -0.15], [0, -0.23, -0.165], [0, foot + 0.045, -0.105]], 0.0085);
 
   const chest = wornOn(prop, 'back');
@@ -406,8 +405,7 @@ export function moodOutfit(kit: GearKit, prop: THREE.Group) {
 export function saleOutfit(kit: GearKit, prop: THREE.Group) {
   const { L, add, box } = kit;
   const cash = new THREE.Group();
-  cash.position.set(0.02, 0, 0);
-  wornOn(prop, 'hand').add(cash);
+    heldBy(prop, 0.08).add(cash);
   // hammered enamel, worn through to the steel along its edges
   const steel = (w: number, h: number, seed: number, extra?: (g: CanvasRenderingContext2D) => void) =>
     L(0xffffff, {
@@ -422,7 +420,7 @@ export function saleOutfit(kit: GearKit, prop: THREE.Group) {
         extra?.(g);
       }),
     });
-  const [W, H, D, y0] = [0.17, 0.105, 0.27, -0.17];
+  const [W, H, D, y0] = [0.15, 0.105, 0.27, -0.2];
   const sideM = steel(64, 26, 1, (g) => {
     px(g, '#26333a', 0, 8, 64, 1); // where the lid shuts
   });
@@ -447,9 +445,9 @@ export function saleOutfit(kit: GearKit, prop: THREE.Group) {
   });
   add(new THREE.PlaneGeometry(0.055, 0.034), L(0xffffff, { map: tag }), W / 2 + 0.001, top - 0.068, 0.08, Math.PI / 2, cash).rotation.z = 0.12;
   // the handle: a steel loop on two feet
-  [-1, 1].forEach((s) => box(0.03, 0.014, 0.022, chrome, 0, top + 0.012, s * 0.062, 0, cash));
+  [-1, 1].forEach((s) => box(0.03, 0.014, 0.022, chrome, 0, top + 0.012, s * 0.08, 0, cash));
   add(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(([[0, top + 0.014, 0.062], [0, -0.03, 0.062], [-0.012, 0, 0.044], [-0.02, 0, 0], [-0.012, 0, -0.044], [0, -0.03, -0.062], [0, top + 0.014, -0.062]] as P3[]).map(v3)), 26, 0.0065, 7),
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(([[0, top + 0.014, 0.08], [0, -0.03, 0.08], [0, -0.008, 0.074], [0, 0, 0.056], [0, 0, 0], [0, 0, -0.056], [0, -0.008, -0.074], [0, -0.03, -0.08], [0, top + 0.014, -0.08]] as P3[]).map(v3)), 26, 0.0065, 7),
     chrome,
     0,
     0,
@@ -492,13 +490,12 @@ export function saleOutfit(kit: GearKit, prop: THREE.Group) {
   add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 21 }, (_, i) => v3(bill2(i / 20, 1)))), 40, 0.0035, 5), L(0x174534), 0, 0, 0, 0, shade);
 }
 
-/** The party room: a wrapped present by its ribbon and a bunch of balloons. Returns the balloons, to sway. */
-export function partyOutfit(kit: GearKit, prop: THREE.Group, paper: THREE.Material, ribbon: THREE.Material, colors: number[]): THREE.Group {
+/** The party room: a party hat, a wrapped present by its ribbon and a bunch of balloons. Returns the balloons, to sway. */
+export function partyOutfit(kit: GearKit & Pick<RoomKit, 'dress'>, prop: THREE.Group, paper: THREE.Material, ribbon: THREE.Material, colors: number[]): THREE.Group {
   const { L, add, box } = kit;
   const gift = new THREE.Group();
-  gift.position.set(0.045, 0, 0.01);
-  wornOn(prop, 'hand').add(gift);
-  const [W, H, D] = [0.23, 0.17, 0.27];
+    heldBy(prop, 0.107).add(gift);
+  const [W, H, D] = [0.2, 0.17, 0.25];
   const top = -0.13;
   box(W, H, D, paper, 0, top - 0.03 - H / 2, 0, 0, gift);
   box(W + 0.014, 0.05, D + 0.014, paper, 0, top - 0.025, 0, 0, gift); // the lid
@@ -519,7 +516,7 @@ export function partyOutfit(kit: GearKit, prop: THREE.Group, paper: THREE.Materi
   add(new THREE.SphereGeometry(0.015, 8, 6), ribbon, 0, top + 0.014, 0, 0, gift);
   // the loop he carries it by
   add(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(([[0, top, 0.012], [-0.02, -0.05, 0.04], [-0.042, 0, 0.034], [-0.045, 0.003, 0], [-0.042, 0, -0.034], [-0.02, -0.05, -0.04], [0, top, -0.012]] as P3[]).map(v3)), 24, 0.0055, 5),
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(([[0, top, 0.012], [0, -0.07, 0.06], [0, -0.015, 0.072], [0, 0, 0.05], [0, 0, 0], [0, 0, -0.05], [0, -0.015, -0.072], [0, -0.07, -0.06], [0, top, -0.012]] as P3[]).map(v3)), 24, 0.0055, 5),
     ribbon,
     0,
     0,
@@ -567,16 +564,28 @@ export function partyOutfit(kit: GearKit, prop: THREE.Group, paper: THREE.Materi
   const sg = new THREE.BufferGeometry();
   sg.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
   bunch.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0xe8e0ea })));
+  // his party hat (Sam's party-partyhat), at an angle, the front of the mohawk still showing
+  const hat = new THREE.Group();
+  hat.position.set(0.01, 0.226, -0.012);
+  hat.rotation.set(0.06, 0, -0.1);
+  const head = hatOn(prop, { reach: 0.086, x: 0.01, z: -0.012 });
+  head.add(hat);
+  const cone = add(new THREE.ConeGeometry(0.08, 0.2, 10), L(colors[0]), 0, 0.1, 0, 0, hat);
+  // the model's own strings hang 9 cm below its brim: they go inside his head, and this elastic goes round his chin
+  void kit.dress('party-partyhat', hat, [0.22, 0.3, 0.22], [0, -0.09, 0], 0, [cone], { uniform: true, tint: 0xffffff });
+  const elastic: P3[] = [[0.074, 0.23, -0.008], [0.091, 0.19, 0.006], [0.097, 0.13, 0.026], [0.093, 0.08, 0.036], [0.077, 0.03, 0.05], [0.044, -0.006, 0.062], [0, -0.02, 0.068]];
+  const chin = [...elastic, ...elastic.slice(0, -1).reverse().map(([x, y, z]): P3 => [-x, y, z])];
+  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(chin.map(v3)), 48, 0.0022, 4), L(0xf4f4f4), 0, 0, 0, 0, head);
   return bunch;
 }
 
 /** The laundromat: folded towels and odd socks, heaped up to the rim of the basket on his head. */
 export function laundryOutfit(kit: GearKit & Pick<RoomKit, 'dress'>, prop: THREE.Group) {
   const { L, add } = kit;
-  const head = wornOn(prop, 'head');
-  void kit.dress('laundrybasket', head, [0.37, 0.39, 0.37], [0, 0.275, 0], 0, [], { uniform: true });
+  const head = hatOn(prop, { steady: [-0.136, 0.44, 0.02] });
+  void kit.dress('laundrybasket', head, [0.37, 0.39, 0.37], [0, 0.245, 0], 0, [], { uniform: true });
   const g = new THREE.Group();
-  g.position.y = 0.508;
+  g.position.y = 0.478;
   g.scale.setScalar(0.56);
   head.add(g);
   const terry = (c: string, dark: string, stripe: string, seed: number) => {
