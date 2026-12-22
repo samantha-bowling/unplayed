@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { seeded } from '../campArt';
-import { PARTY_QUIET } from '../partyArt';
+import { PARTY_TRIO_HEX } from '../partyArt';
 import type { RoomKit } from './kit';
 
 /**
@@ -20,7 +20,7 @@ export function buildStreamers(kit: RoomKit, clear: (x: number, z: number) => nu
   const r = seeded(31);
   const TOP = WEDGE_H - 0.03;
   const W = 0.075;
-  const cols = PARTY_QUIET.streamers;
+  const cols = [PARTY_TRIO_HEX[0], PARTY_TRIO_HEX[2]];
   const strips: number[][] = cols.map(() => []);
   /** A flat strip down `pts`, turning over `turns` times on the way: crepe never hangs flat. */
   const strip = (pts: THREE.Vector3[], turns: number, ph: number, out: number[]) => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PARTY_QUIET } from '../partyArt';
+import { PARTY_TRIO_HEX } from '../partyArt';
 import { glowTex } from './partyCake';
 import type { RoomKit } from './kit';
 
@@ -41,7 +41,7 @@ export function buildPartyLight(kit: RoomKit, at: [number, number, number]) {
     }
   });
   const lens = new THREE.SphereGeometry(0.036, 7, 5);
-  dirs.forEach((d, i) => add(lens, new THREE.MeshBasicMaterial({ color: PARTY_QUIET.light[i % PARTY_QUIET.light.length], fog: false }), d.x * 0.2, 0.04 + d.y * 0.2, d.z * 0.2, 0, dome));
+  dirs.forEach((d, i) => add(lens, new THREE.MeshBasicMaterial({ color: PARTY_TRIO_HEX[i % PARTY_TRIO_HEX.length], fog: false }), d.x * 0.2, 0.04 + d.y * 0.2, d.z * 0.2, 0, dome));
   // the spots: each one's ray against the floor and the four walls, laid on whichever it meets first
   const spots = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1),
@@ -52,7 +52,7 @@ export function buildPartyLight(kit: RoomKit, at: [number, number, number]) {
   spots.renderOrder = 2;
   room.add(spots);
   const c = new THREE.Color();
-  dirs.forEach((_, i) => spots.setColorAt(i, c.setHex(PARTY_QUIET.light[i % PARTY_QUIET.light.length])));
+  dirs.forEach((_, i) => spots.setColorAt(i, c.setHex(PARTY_TRIO_HEX[i % PARTY_TRIO_HEX.length])));
   const [ca, sa] = [Math.cos(Math.PI / 8), Math.sin(Math.PI / 8)];
   const planes: Array<[THREE.Vector3, number]> = [
     [new THREE.Vector3(0, 1, 0), 0.03],

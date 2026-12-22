@@ -12,17 +12,11 @@ export const PARTY_CREAM = '#fff4dc';
 /** The room's paint, lights down (Sam, 2026-12-11): navy walls, a darker wainscot, a navy ceiling. */
 export const PARTY_PAINT = { wall: '#1d2547', wallHi: '#252f5a', wains: 0x141a36, ceil: 0x1a2142 };
 /**
- * What's behind the toys (Sam, 2026-12-22: too many colors competing): the carpet, the pipes and the party light stay
- * in one family of blues, and the balloons and streamers keep to two colors each, so the player colors belong to the
- * toys, the PCs, the cake and the gifts.
+ * The colors the room itself keeps to (Sam, 2026-12-22: too many of them competing): red, blue and yellow, on the
+ * carpet, pipes, lights, balls, balloons, streamers and gifts. Green is only player three's, at the LAN table.
  */
-export const PARTY_QUIET = {
-  floor: ['#33479a', '#43409a', '#2c6690', '#5560b8'],
-  pipes: [0x2c3f94, 0x3a55b0, 0x43409a, 0x2a6a96],
-  light: [0x6a8cff, 0x8a7aff],
-  streamers: [0x6f8ae0, 0xf0e2c0],
-  balloons: [PARTY_HEX[0], PARTY_HEX[3]],
-};
+export const PARTY_TRIO = [PARTY[0], PARTY[1], PARTY[3]];
+export const PARTY_TRIO_HEX = [PARTY_HEX[0], PARTY_HEX[1], PARTY_HEX[3]];
 const INK = '#1b1c22';
 
 const wrap = (t: THREE.CanvasTexture) => {
