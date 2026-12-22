@@ -97,58 +97,6 @@ export function canvasWeaveTex(hex: string): THREE.CanvasTexture {
   );
 }
 
-/**
- * The front from the Rotunda: the room's whole face is a giant orange tent (Sam picked A). Night sky round it,
- * guy ropes, pegs; the door (the opening) is left clear. w x h meters, the opening openW x openH at the bottom center.
- */
-export function tentFrontTex(w: number, h: number, openW: number, openH: number): THREE.CanvasTexture {
-  const S = 24;
-  const W = Math.round(w * S);
-  const H = Math.round(h * S);
-  return canvasTexture(W, H, (g) => {
-    const y = (m: number) => H - m * S;
-    const x = (m: number) => W / 2 + m * S;
-    px(g, CAMP.sky, 0, 0, W, H);
-    for (let i = 0; i < W / 4; i++) px(g, i % 3 ? CAMP.star : CAMP.starWarm, (i * 37) % W, (i * 23) % Math.round(H * 0.7), 1, 1);
-    // the tent: a big triangle, its seams, a darker panel each side of the door
-    g.fillStyle = CAMP.tent;
-    g.beginPath();
-    g.moveTo(x(0), y(h - 0.15));
-    g.lineTo(x(w / 2 - 0.2), y(0));
-    g.lineTo(x(-w / 2 + 0.2), y(0));
-    g.closePath();
-    g.fill();
-    g.strokeStyle = '#b8541a';
-    g.lineWidth = 3;
-    [-0.5, 0.5].forEach((k) => {
-      g.beginPath();
-      g.moveTo(x(0), y(h - 0.15));
-      g.lineTo(x(k * (w / 2 - 0.2)), y(0));
-      g.stroke();
-    });
-    g.fillStyle = '#c85a1a';
-    g.beginPath();
-    g.moveTo(x(0), y(h - 0.6));
-    g.lineTo(x(openW / 2 + 0.5), y(0));
-    g.lineTo(x(-openW / 2 - 0.5), y(0));
-    g.closePath();
-    g.fill();
-    // guy ropes out to pegs, and the ground
-    g.strokeStyle = '#d8c79a';
-    g.lineWidth = 2;
-    [-1, 1].forEach((sd) => {
-      g.beginPath();
-      g.moveTo(x(sd * (w / 4)), y(h / 2));
-      g.lineTo(x(sd * (w / 2 - 0.1)), y(0.1));
-      g.stroke();
-    });
-    px(g, CAMP.grass, 0, y(0.15), W, 0.15 * S);
-    // the zip up the middle, and the door's opening clear
-    for (let m = openH; m < h - 0.7; m += 0.12) px(g, '#d8c79a', x(-0.02), y(m), 2, 2);
-    g.clearRect(x(-openW / 2), y(openH), openW * S, openH * S);
-  });
-}
-
 /** The trail map at the trailhead: the mountain, its switchbacks, the summit flag. Pins are separate meshes. */
 export function trailMapTex(): THREE.CanvasTexture {
   return canvasTexture(256, 192, (g) => {

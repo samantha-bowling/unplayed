@@ -10,6 +10,7 @@ import type { DriveFrame } from '../greatLibrary';
 import { CAMP_HEX as C, CAMPSITE, canvasWeaveTex, drawSummitSign, seeded, type SummitSign, trailMapTex } from '../campArt';
 import { groundTex, TREELINE } from '../campForest';
 import { buildEyes, buildRucksack, noticeBackTex, trailRegister } from './campGear';
+import { buildGate } from './campGate';
 import { buildCampScenery } from './campScenery';
 import type { RoomKit } from './kit';
 
@@ -44,7 +45,7 @@ const ON_TRAIL = 60;
  * hammock; the back wall rises into a mountain with a switchback trail to a flag at the summit, every game waiting on
  * the trail under its own little light. Machine: ring the camp triangle; a hiker climbs, plants the flag, and the game
  * comes down a zipline in a backpack. Browse: the trail map, a pin per game. Readout: the game's signpost. Toys: roast
- * a marshmallow; lie in the hammock; sit on a log. Round the back of the map: the trail register. The way in (a tent flap) and the side doors (an outhouse, a hollow stump) are
+ * a marshmallow; lie in the hammock; sit on a log. Round the back of the map: the trail register. The way in (a log gate) and the side doors (an outhouse, a hollow stump) are
  * in backlog.ts.
  *
  * Sam's models (adventure-*.glb, 2026-12-09): the mountain (one relief on the back wall), campfire, tents, pines (from her tree collection), dead evergreens, lamp posts, picnic table,
@@ -65,7 +66,7 @@ export function buildBigWeekend(kit: RoomKit) {
     return geo;
   };
 
-  // ---- the ground: moss and needles, a worn path from the tent flap to a beaten clearing round the fire
+  // ---- the ground: moss and needles, a worn path from the gate to a beaten clearing round the fire
   {
     const shape = new THREE.Shape();
     shape.moveTo(-halfAt(12), -12);
@@ -335,10 +336,10 @@ export function buildBigWeekend(kit: RoomKit) {
   const wallX = (sd: number, z: number, inset: number) => sd * (halfAt(z) - inset / Math.cos(Math.PI / 8));
   let pineN = 0;
   let deadN = 0;
-  const pine = (x: number, z: number, h: number, k: number, kind = k % PINES) => {
+  const pine = (x: number, z: number, h: number, k: number, kind = k % PINES, ry = rnd() * 3) => {
     pineN++;
     kit.propStart(`pine-${pineN}`, `pine ${pineN}`);
-    const g = group(x, 0, z, rnd() * 3);
+    const g = group(x, 0, z, ry);
     const stand = [box(0.16, h * 0.35, 0.16, woodDark, 0, h * 0.17, 0, 0, g)];
     [0.25, 0.5, 0.72].forEach((t, i) => {
       const r = (1 - t) * h * 0.38 + 0.25;
@@ -917,6 +918,9 @@ export function buildBigWeekend(kit: RoomKit) {
   };
   const mallowFire = add(new THREE.ConeGeometry(0.055, 0.2, 6), glow(0xffa030), 0, 0.64, 0.92, 0, stick);
   mallowFire.visible = false;
+
+  // ---- the way in
+  buildGate(kit, haloM, (x, z, h, kind, ry) => pine(x, z, h, kind, kind, ry));
 
   // ---- toys: the hammock between two pines; lie back and look at the stars, any step gets you out
   const ham = new THREE.Group();

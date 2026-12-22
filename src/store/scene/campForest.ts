@@ -61,9 +61,22 @@ export const FOREST_FOOT = 0x12241f;
 const FOOT = '#12241f';
 
 /** The forest along a wall `W` x `H` pixels at `S` pixels a meter, standing on the bottom edge. Its ends meet. */
-function paintForest(g: G, W: number, H: number, S: number, seed: number) {
+function paintForest(g: G, W: number, H: number, S: number, seed: number, peak = false) {
   const r = seeded(seed);
   px(g, CAMP.sky, 0, 0, W, H);
+  if (peak) {
+    const q = seeded(29);
+    for (let i = 0; i < 150; i++) px(g, q() < 0.7 ? CAMP.star : CAMP.starWarm, Math.floor(q() * W), Math.floor(q() * H * 0.6), 1, 1);
+    // (its shoulders uneven, snow down the moon's side)
+    for (let x = 0; x < W; x++) {
+      const m = Math.abs(x - W / 2) / S;
+      const top = 3.62 - m * 0.62 + Math.sin(m * 7 + (x > W / 2 ? 1 : 0)) * 0.05 * Math.min(1, m * 3) - (x > W / 2 ? 0 : 0.03);
+      if (top <= 0) continue;
+      px(g, x < W / 2 ? '#46536c' : '#36415a', x, Math.round(H - top * S), 1, H);
+      const snow = 0.34 - m * 0.35 + Math.sin(m * 23) * 0.07;
+      if (snow > 0) px(g, x < W / 2 ? CAMP.snow : '#a8b4c8', x, Math.round(H - top * S), 1, Math.round(snow * S));
+    }
+  }
   /** A row of trees, bunched and gapped, drawn twice over the seam. */
   const row = (gap: number, h0: number, h1: number, base: number, c: string, lit: string, spread = 0.2) => {
     let x = 0;
@@ -118,27 +131,16 @@ export function forestWallTex(): THREE.CanvasTexture {
   return t;
 }
 
-/** The way in's wall from inside: the same forest, the tent's canvas round the flap. */
-export function forestEntryTex(w: number, h: number, openW: number, openH: number): THREE.CanvasTexture {
+/** The wall you came in by, either face: the same forest, `over` painted on it, the doorway cut out.
+ * `peak`: with stars, and the room's mountain standing behind the trees. */
+export function forestEntryTex(w: number, h: number, openW: number, openH: number, over?: (g: G, W: number, H: number, S: number) => void, peak = false): THREE.CanvasTexture {
   const S = 24;
   return canvasTexture(Math.round(w * S), Math.round(h * S), (g, W, H) => {
     const foot = Math.round(0.95 * S);
-    paintForest(g, W, H - foot, S, 23);
+    paintForest(g, W, H - foot, S, 23, peak);
     px(g, FOOT, 0, H - foot, W, foot);
-    const x = (m: number) => W / 2 + m * S;
-    const y = (m: number) => H - m * S;
-    const tri = (up: number, out: number, c: string) => {
-      g.fillStyle = c;
-      g.beginPath();
-      g.moveTo(x(0), y(openH + up));
-      g.lineTo(x(openW / 2 + out), y(0));
-      g.lineTo(x(-openW / 2 - out), y(0));
-      g.closePath();
-      g.fill();
-    };
-    tri(0.78, 0.68, '#7a3410');
-    tri(0.7, 0.6, '#c85a1a');
-    g.clearRect(x(-openW / 2), y(openH), openW * S, openH * S);
+    over?.(g, W, H, S);
+    g.clearRect(W / 2 - (openW / 2) * S, H - openH * S, openW * S, openH * S);
   });
 }
 
@@ -146,7 +148,7 @@ export function forestEntryTex(w: number, h: number, openW: number, openH: numbe
 const Z0 = 12;
 const DEEP = 15.4;
 const WIDE = 23;
-/** The path's middle at depth z: it wanders from the flap to the fire. */
+/** The path's middle at depth z: it wanders from the gate to the fire. */
 export const pathX = (z: number) => Math.sin((z - 12.4) * 1.05) * 0.34 * Math.min(1, Math.max(0, (18 - z) / 2));
 /** How far (x, z) is off the beaten ground: under 0 on it. */
 export const offPath = (x: number, z: number) => {

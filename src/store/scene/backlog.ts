@@ -17,7 +17,8 @@ import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibra
 import { envelopeBackTex, envelopeFrontTex, sheetFor, STAMP_TILE, stampSheetTex, WORM_STAMP } from './mailroomArt';
 import { cakeSideTex, frostingDripsTex, PARTY, PARTY_HEX, PARTY_PAINT, PARTY_STRIPE_TILE, partyStripesTex, spongeTex } from './partyArt';
 import { beadStrandTex, entryWallTex, MOOD_BAND_Y, MOOD_PIT, MOOD_PIT_FLOOR, SEVENTIES, WALNUT_TILE, walnutSlatsTex } from './moodArt';
-import { CAMP, CAMPSITE, STARS_TILE, starsTex, tentFrontTex } from './campArt';
+import { CAMP, CAMPSITE, STARS_TILE, starsTex } from './campArt';
+import { gateLeaf, paintGateFront } from './rooms/campGate';
 import { FOREST_FOOT, FOREST_TILE, forestEntryTex, forestWallTex } from './campForest';
 import { FENCE_TILE, fenceTex, GARAGE, gardenFrontTex, SKY_TILE, SKY_ZENITH, skyTex, streetWallTex, STICKERS, YARD, YARD_HEX } from './garageArt';
 import type { RoomKit, RoomWalk, Slot } from './rooms/kit';
@@ -2175,7 +2176,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     tried: [2.5, 2.6], // laundromat: a round hole into a drum you walk through
     free: [2.6, 2.3], // mail room: a giant letterbox, flap and all
     mood: [1.5, 2.6], // a round-topped doorway hung with a beaded curtain (Sam picked A)
-    big: [1.5, 2.3], // the flap of a giant tent (Sam picked A)
+    big: [1.5, 2.3], // a log trailhead gate (Sam)
     friends: [1.6, 2.4], // a slice cut out of a layer cake (Sam)
     bin: [1.4, 2.4], // a picket gate under a rose arbor (Sam picked A)
   };
@@ -3788,8 +3789,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const shopM = L(def.id === 'free' ? M.wall : shopHex);
     // the front wall stays the room's plain paint (the mail room's stamps are on the side walls only, Sam)
     // the party room's front is a cake: where it's cut (the door's sides and head) it's sponge
-    const cutM = def.id === 'friends' ? L(0xffe7b0) : def.id === 'mood' ? L(0x3a2214) : def.id === 'bin' ? L(YARD_HEX.white) : def.id === 'big' ? L(0xc85a1a) : wallM;
-    const partFace = [cutM, cutM, cutM, cutM, wallM, shopM];
+    const cutM = def.id === 'friends' ? L(0xffe7b0) : def.id === 'mood' ? L(0x3a2214) : def.id === 'bin' ? L(YARD_HEX.white) : def.id === 'big' ? L(0x4a3524) : wallM;
+    // (the campground's two faces are painted: nothing of its paint may show round their edges)
+    const partFace = def.id === 'big' ? cutM : [cutM, cutM, cutM, cutM, wallM, shopM];
     [-1, 1].forEach((sd) => {
       box(sideW, WEDGE_H, 0.24, partFace, sd * (OPEN_W / 2 + sideW / 2), WEDGE_H / 2, SHOP_Z);
       block(sd * (OPEN_W / 2 + sideW / 2), SHOP_Z, sideW / 2, 0.14);
@@ -3845,8 +3847,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       add(faceGeo, L(0xffffff, { map: outer }), 0, 0, SHOP_Z - 0.125, Math.PI);
     }
     if (def.id === 'big') {
-      // the campground's front (Sam picked A): from the Rotunda a giant orange tent; from inside, the forest at night
-      // with the tent's canvas round the flap you came in by
+      // the campground's front (Sam, 2026-12-22): a log gate standing in the misty valley (rooms/campGate.ts). From the
+      // Rotunda one picture fills the grand doorway to the top of its arch; from inside, the forest behind the real gate
       const face = new THREE.Shape();
       face.moveTo(-wHalf, 0);
       face.lineTo(-OPEN_W / 2, 0);
@@ -3862,12 +3864,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       inner.repeat.set(1 / (2 * wHalf), 1 / WEDGE_H);
       inner.offset.set(0.5, 0);
       add(faceGeo, new THREE.MeshBasicMaterial({ map: inner, transparent: true, alphaTest: 0.5 }), 0, 0, SHOP_Z + 0.125, 0);
-      const outer = tentFrontTex(2 * wHalf, WEDGE_H, OPEN_W, OPEN_H);
+      const outer = forestEntryTex(2 * wHalf, WEDGE_H, OPEN_W, OPEN_H, (g, W, H, S) => paintGateFront(g, W, H, S, OPEN_W, OPEN_H), true);
       outer.repeat.set(1 / (2 * wHalf), 1 / WEDGE_H);
       outer.offset.set(0.5, 0);
       add(faceGeo, new THREE.MeshBasicMaterial({ map: outer, transparent: true, alphaTest: 0.5 }), 0, 0, SHOP_Z - 0.125, Math.PI);
-      // a tent pole at the peak, sticking out the top, and pegs with guy ropes on the Rotunda side
-      box(0.05, 0.4, 0.05, L(0x8a8a8a), 0, WEDGE_H - 0.1, SHOP_Z - 0.16);
     }
     if (def.id === 'bin') {
       // the garage sale's front (Sam picked A): a white picket fence with a gate under a rose arbor. Rotunda side:
@@ -3942,8 +3942,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     }
     // ---- the arch over the room's door, seen from the Rotunda through the grand doorway: each room fills it with
     // its own art (Sam picked B): the laundromat a giant porthole full of suds, the mail room a giant stamp; the
-    // rooms still to come their colors and their banner's emblem for now
-    {
+    // rooms still to come their colors and their banner's emblem for now. (The campground's gate reaches up into
+    // the arch itself: Sam didn't want a picture over the door there.)
+    if (def.id !== 'big') {
       const w = GRAND_DOOR_HALF + 0.22;
       const yb = def.id === 'tried' ? 2.66 : def.id === 'free' ? OPEN_H + 0.2 : Math.min(ARCH_SPRING, OPEN_H + 0.95);
       const top = (u: number) => archTop(u) + 0.12;
@@ -4132,38 +4133,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           g.lineTo(lx + H * 0.2, bot);
           g.lineTo(lx - H * 0.2, bot);
           g.fill();
-        } else if (def.id === 'big') {
-          // a mountain with its flag under the stars (the room's own summit)
-          px(g, CAMP.sky, 0, 0, cw, ch);
-          for (let i = 0; i < 60; i++) px(g, i % 3 ? CAMP.star : CAMP.starWarm, (i * 37) % cw, (i * 23) % ch, 1, 1);
-          const base = cy(yb + 0.08);
-          const peakY = cy(yb + (yt - yb) * 0.78);
-          g.fillStyle = '#4a5568';
-          g.beginPath();
-          g.moveTo(cx(-w), base);
-          g.lineTo(cw * 0.3, cy(yb + (yt - yb) * 0.45));
-          g.lineTo(cw * 0.38, cy(yb + (yt - yb) * 0.52));
-          g.lineTo(cw / 2, peakY);
-          g.lineTo(cw * 0.64, cy(yb + (yt - yb) * 0.5));
-          g.lineTo(cw * 0.72, cy(yb + (yt - yb) * 0.42));
-          g.lineTo(cx(w), base);
-          g.closePath();
-          g.fill();
-          g.fillStyle = CAMP.snow;
-          g.beginPath();
-          g.moveTo(cw / 2, peakY);
-          g.lineTo(cw * 0.56, peakY + ch * 0.1);
-          g.lineTo(cw * 0.5, peakY + ch * 0.07);
-          g.lineTo(cw * 0.44, peakY + ch * 0.1);
-          g.closePath();
-          g.fill();
-          px(g, CAMP.ink, cw / 2, peakY - ch * 0.14, 2, ch * 0.14);
-          px(g, '#d62828', cw / 2 + 2, peakY - ch * 0.14, 10, 6);
-          px(g, CAMP.grass, 0, base, cw, ch - base);
-          g.strokeStyle = CAMP.tent;
-          g.lineWidth = 4;
-          archPath(g, 0.08);
-          g.stroke();
         } else if (def.id === 'bin') {
           // a hand-lettered SALE sign slapped with dot stickers, on sky (Sam picked the gate; this is its arch)
           px(g, YARD.sky, 0, 0, cw, ch);
@@ -4218,7 +4187,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     }
     // and on the room's side, the way back
     const backTex = signTex(['BACK TO THE ROTUNDA'], signStyle[0], signStyle[1], 192, 24, 13);
-    add(planeGeo(1.6, 0.2), new THREE.MeshBasicMaterial({ map: backTex, fog: false }), 0, OPEN_H + 0.38, SHOP_Z + 0.13, 0);
+    // (the campground's is a board on its gate)
+    if (def.id !== 'big') add(planeGeo(1.6, 0.2), new THREE.MeshBasicMaterial({ map: backTex, fog: false }), 0, OPEN_H + 0.38, SHOP_Z + 0.13, 0);
     // the room's own door (Sam: the Rotunda keeps its uniform grand doors). It opens a beat after the
     // grand door, its own way, with its own sound; click it from either side too.
     if (def.id === 'tried') {
@@ -4411,35 +4381,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         });
         sound = () => sfx.land();
       } else if (def.id === 'big') {
-        // the tent's door (Sam picked A): two canvas flaps that part as you walk up, a zip down the middle
-        const canvasM = new THREE.MeshLambertMaterial({ color: fc(0xd8682a, f), side: THREE.DoubleSide });
-        const flap = (sd: -1 | 1) => {
-          const g = new THREE.Group();
+        // the log gate's two plank leaves, swinging in on their hinges (Sam, 2026-12-22)
+        const leaf = (sd: -1 | 1) => {
+          const g = gateLeaf(sd, W2 - 0.005, SP);
           g.position.set(sd * W2, 0, 0.02);
           group.add(g);
-          const sh = new THREE.Shape();
-          sh.moveTo(0, 0);
-          sh.lineTo(-sd * W2, 0);
-          sh.lineTo(-sd * W2 * 0.12, SP);
-          sh.lineTo(0, SP);
-          sh.closePath();
-          gAdd(new THREE.ShapeGeometry(sh), canvasM, 0, 0, 0, g);
-          gBox(0.02, SP - 0.1, 0.012, L(0xd8c79a), -sd * W2 * 0.55, SP / 2, 0.01, g).rotation.z = sd * 0.2;
           return g;
         };
-        left = flap(-1);
-        right = flap(1);
-        const l = left;
-        const r = right;
-        apply = (e) => {
-          // the flaps fold back to the sides, tied with their toggles
-          l.rotation.y = -e * 1.3;
-          r.rotation.y = e * 1.3;
-          l.scale.x = r.scale.x = 1 - e * 0.35;
-        };
+        left = leaf(-1);
+        right = leaf(1);
         sound = () => {
-          sfx.rustle();
-          window.setTimeout(() => sfx.tick(0.6), 200);
+          sfx.tick(0.7);
+          window.setTimeout(() => sfx.knock(), 300);
         };
       } else if (def.id === 'bin') {
         // a white picket gate (Sam picked A): it swings in as you come up, and the latch clicks shut behind you
