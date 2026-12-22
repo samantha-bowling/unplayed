@@ -6,6 +6,7 @@ import { sfx } from '../../engine/sfx';
 import { canvasTexture, px } from '../../engine/textures';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import { drawBlankEnvelope, drawPostageLabel, inkMark, neonTex, poDoorTex, type PostageInfo, postmarkWallTex, scaleDialTex, STAMPS } from '../mailroomArt';
+import { mailOutfit } from './bobGear';
 import type { RoomKit } from './kit';
 
 /** The mail room (The freebie): built into its wedge by backlog.ts's buildWhyRoom. */
@@ -1045,16 +1046,7 @@ export function buildMailRoom(kit: RoomKit) {
   // Bob's beat: round the front of the room with a sack of post over his shoulder
   {
     const prop = new THREE.Group();
-    const sack = add(new THREE.SphereGeometry(0.3, 10, 8), L(0xb08a5a), 0.05, 1.28, -0.26, 0, prop);
-    sack.scale.set(1, 1.35, 0.85);
-    add(new THREE.CylinderGeometry(0.09, 0.16, 0.14, 8), L(0x8a6a42), 0.05, 1.72, -0.26, 0, prop);
-    [0xf3ead2, 0xffc0dc, 0xb8f5e6].forEach((c, k) => {
-      const e = box(0.2, 0.14, 0.012, L(c), 0.02 + (k - 1) * 0.06, 1.84, -0.26 + (k - 1) * 0.03, 0, prop);
-      e.rotation.z = (k - 1) * 0.4;
-    });
-    // the strap across his chest
-    const strap = box(0.05, 0.62, 0.02, L(0x5a4428), -0.02, 1.28, 0.14, 0, prop);
-    strap.rotation.z = 0.55;
+    mailOutfit(kit, prop);
     beats[ri] = {
       path: ([[-3.4, 15.2], [0, 14.6], [3.4, 15.2], [3.6, 18.4], [0.8, 19.0], [-2.0, 18.8], [-3.2, 17.4]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,

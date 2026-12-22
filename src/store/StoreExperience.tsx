@@ -34,7 +34,7 @@ import { BoxBack } from './ui/BoxBack';
 import { WishBack, WishlistPanel } from './ui/WishBack';
 import { ReadPanel } from './ui/ReadPanel';
 import { onSpeech, type Speaker } from './engine/speech';
-import { onHandOver, type Readable } from './engine/readable';
+import { onHandOver, putDown, type Readable } from './engine/readable';
 import { topOfList, useGiftList, useStoreWishlist, type GetWishlistResponse, type StoreWishlist, type Wish } from './data/useStoreWishlist';
 import { AskSam, DustReport, GameList, Receipt, Terminal } from './ui/panels';
 import { Catalog } from './ui/Catalog';
@@ -283,6 +283,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       }),
     [],
   );
+
+  useEffect(() => {
+    if (panel !== 'read') putDown();
+  }, [panel]);
 
   // ---- a new member's first visit, from where their account is: no Steam yet → the application at
   // the counter; Steam but nothing imported → their delivery on a pallet inside the door, which

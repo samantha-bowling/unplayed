@@ -2,16 +2,17 @@ import * as THREE from 'three';
 import { walkStep, type WalkInput } from '../engine/walk';
 import { HI_RES_LAYER, vhsGlitch } from '../engine/pixelRenderer';
 import { canvasTexture } from '../engine/textures';
-import { createNavGrid } from '../engine/nav';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
 import type { FortuneStep, ToyHit } from './backlogToys';
 import { sfx } from '../engine/sfx';
-import { BACKLOG_BOB, BACKLOG_BOB_SPOTS, BACKLOG_ENTRY, BACKLOG_LOBBY_D, BACKLOG_LIBRARY, BACKLOG_PALLET, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
+import { BACKLOG_BOB, BACKLOG_ENTRY, BACKLOG_LOBBY_D, BACKLOG_LIBRARY, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
 import type { LibraryStats } from '../lib/libraryStats';
 import { speak } from '../engine/speech';
-import { handOver } from '../engine/readable';
+import { handOver, readingHandout } from '../engine/readable';
 import { buildMembership } from '../lib/membership';
+import { BOB_WELCOME_BACK, bobRoomLines } from '../lib/bobLines';
+import { WHY_ROOMS } from '../lib/backlogRooms';
 import { memberFile } from './memberFile';
 import { buildHall, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, HALL_STOPS, type HallHit, type HallStage } from './hall';
 
@@ -20,8 +21,8 @@ import { buildHall, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, HALL_STOP
  * hall.ts), and through the EMERGENCY EXIT at the end of the hall, the Backlog.
  *
  * Bob works back here and never comes out front. He's on his break by the vending machine when you
- * come in, and once you're through the emergency exit he's somehow already in the Backlog: whenever you
- * walk into a room he may turn up in it, always somewhere you weren't looking, never explaining.
+ * come in, and once you're through the emergency exit he's somehow already in the Backlog: whichever
+ * room you walk into, he's in it before you, busy with its job, never explaining.
  * SAM keeps the front; now and then, while you're in the back, she wanders in, has a word with Bob,
  * and goes back to the counter. Their lines float over their heads (you're overhearing, not being served).
  *
@@ -141,7 +142,7 @@ export function createBackroom(deps: BackroomDeps) {
   const top: StoreItem | undefined = [...inventory.counted].sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
   const topHours = top ? Math.round(top.playtimeMinutes / 60) : 0;
 
-  const talks = (year: string): Beat[][] => {
+  const talks = (): Beat[][] => {
     const t: Beat[][] = [
       [
         ['sam', 'Did you eat my yogurt?', 'thoughtful'],
@@ -170,7 +171,7 @@ export function createBackroom(deps: BackroomDeps) {
         ['bob', 'Inventory.', 'nod-hard'],
       ],
       [
-        ['bob', `Everything ends up in ${year} eventually.`, 'look-away'],
+        ['bob', 'Everything ends up back here eventually.', 'look-away'],
         ['sam', 'They bought it. They meant well.', 'whatever'],
         ['bob', 'Vintage.', 'nod-lengthy'],
       ],
@@ -191,15 +192,6 @@ export function createBackroom(deps: BackroomDeps) {
       ]);
     return t;
   };
-  const bobLines = (year: string) => [
-    "Employees only! That's me. Hi!",
-    'Inventory! Best part of the job.',
-    hidden ? `${hidden} in the cage. I counted twice. Fun both times.` : "Cage is empty! Nobody's hiding anything. Love that.",
-    "Tell SAM I said hi! She won't pass it on.",
-    `${year}! Great year. They're all great years.`,
-    "Careful, that pallet's load-bearing. I'm very proud of it.",
-    'You came back here on purpose? Best day.',
-  ];
   const breakLines = [
     'On break! Pull up a crate.',
     "Welcome to the break room! The good chair's mine, but you can look at it.",
@@ -208,21 +200,11 @@ export function createBackroom(deps: BackroomDeps) {
     "Don't tell SAM I'm in here. She knows. She's the best.",
     top ? `Employee of the Month: ${top.title}. Again! Good for them.` : 'Employee of the Month: vacant. Could be you!',
   ];
-  // what he says when you find him in a room (he got there first; he doesn't explain)
   const oldestSealed = [...inventory.shelved]
     .filter((i) => !i.played && !i.extra && i.releaseDate)
     .sort((a, b) => a.releaseDate!.localeCompare(b.releaseDate!))[0];
-  const roomLines = (year: string) => [
-    `${year}! I love it in here.`,
-    'You took the long way! Scenic.',
-    'Been here the whole time! Inventory.',
-    'I walk fast. You walk normal.',
-    `${year}! Smells like shrink wrap. In a good way.`,
-    'Glad you made it!',
-  ];
-  const lastRoomLine = oldestSealed ? `One day I'm opening ${oldestSealed.title.split(':')[0]}. Big day. Not today.` : "One day I'm opening one. Big day. Not today.";
   let bobPokes = 0;
-  let roomLine = 0;
+  const roomPokes = WHY_ROOMS.map(() => 0);
 
   // ---- speech: Bob and SAM talk through the HUD's bubble, bottom left (portrait and name), like SAM on the
   // sales floor. (They used to talk in paper slips over their heads; small, and lost behind the furniture.)
@@ -231,24 +213,23 @@ export function createBackroom(deps: BackroomDeps) {
   // ---- Bob: loaded on the first trip back here, kept between visits
   let bobYaw = 0;
   let bobTurn = 0; // the yaw he's turning toward
-  let bobNext = 3;
   const bobAt = new THREE.Vector2(BACKLOG_BOB[0], BACKLOG_BOB[1]); // where he's standing (x, z)
-  let bobRest = 0; // the way he faces when nobody's around (the shelf, the pallet)
-  let bobLook = 0; // and the way he glances (into the room)
+  let bobRest = 0; // the way he faces in his chair
   let bobRoom = 0; // which Backlog room he's in
   let youRoom = 0;
-  let greeted = true; // said his line since he last turned up
+  let greeted = true; // said hello since he last turned up (or since you last came back)
+  let awayFor = 0; // seconds you've been out of his room
   let bobSeated = false; // at the reception desk, in the chair
   // your Gaming DNA, for the member file Bob hands you with your ticket
   const dna = buildMembership(inventory, {}).dna;
   const ensureBob = () => (bob ??= createClerk(undefined, { url: BOB_MODEL_URL, idle: 'neutral-idle' }));
-  // Bob only ever appears where you aren't looking: a newly placed Bob stays hidden until his model
-  // has loaded and his spot is out of view (or, when you walk in on him, he's shown at once if ready)
+  // Bob never appears in front of you: one put down in view stays hidden until his model has loaded and you're
+  // looking elsewhere (`showNow`: you can't see the spot yet, a door or a cut's in the way)
   let showWhenSafe = false;
   /**
    * Bob's beat in rooms with a machine (Sam: "he always beats you there"): he walks the room's loop with its
    * prop (a sack of post, a basket on his head), stops at each corner for a look round, and when you start the
-   * machine he stops to glare at it, then reacts to what comes out.
+   * machine he stops to enjoy it, then reacts to what comes out.
    */
   let beat: BobBeat | null = null;
   let beatI = 0;
@@ -349,10 +330,10 @@ export function createBackroom(deps: BackroomDeps) {
   let beatCheered = false;
   const beatGreets = new Map<BobBeat, number>();
   const endBeat = () => {
-    if (beat?.prop.parent) beat.prop.parent.remove(beat.prop);
+    if (beat) bob?.wear(null);
     beat = null;
   };
-  const placeBob = (x: number, z: number, rest: number, look: number, showNow = false) => {
+  const placeBob = (x: number, z: number, rest: number, showNow = false) => {
     if (!bob) return;
     endBeat();
     if (bobSeated) {
@@ -364,7 +345,6 @@ export function createBackroom(deps: BackroomDeps) {
     bobAt.set(x, z);
     bob.holder.position.set(x, 0, z);
     bobRest = rest;
-    bobLook = look;
     bobYaw = bobTurn = rest;
     bob.holder.rotation.y = rest;
   };
@@ -378,58 +358,65 @@ export function createBackroom(deps: BackroomDeps) {
     const off = Math.atan2(Math.sin(Math.atan2(dx, -dz) - yaw), Math.cos(Math.atan2(dx, -dz) - yaw));
     return Math.abs(off) < half + 0.55;
   };
-  /**
-   * You've walked into room r: two times in three, Bob is already in it. Always somewhere out of your
-   * view (now and then, right behind you), never somewhere you'd see him appear.
-   */
-  const bobMaybeTurnsUp = (r: number) => {
-    const roomBeat = stage?.bobBeat(r) ?? null;
-    if (!stage || !bob || visit || r < 0 || r === bobRoom || (!roomBeat && Math.random() > 0.65)) return;
-    const ok = (x: number, z: number) => Math.hypot(x - pos.x, z - pos.z) > 1.3 && !inView(x, z) && !blocked(x, z);
-    if (roomBeat) {
-      // on his rounds: somewhere along the loop you can't see yet
-      const i = roomBeat.path.findIndex(([x, z]) => ok(x, z));
-      if (i < 0) return;
-      const [x, z] = roomBeat.path[i];
-      const [nx, nz] = roomBeat.path[(i + 1) % roomBeat.path.length];
-      const face = Math.atan2(nx - x, nz - z);
-      placeBob(x, z, face, face);
-      beat = roomBeat;
-      bob.holder.add(beat.prop);
-      beatI = (i + 1) % roomBeat.path.length;
-      leg = [];
-      beatWait = 0.5;
-      beatLastRun = -1;
-      bobRoom = r;
-      greeted = false;
-      bobNext = 3;
-      return;
-    }
-    // right behind you, facing your back
-    fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
-    const bx = pos.x - fwd.x * 1.5;
-    const bz = pos.z - fwd.z * 1.5;
-    if (Math.random() < 0.3 && roomOf(bx, bz) === r && ok(bx, bz)) {
-      const face = Math.atan2(pos.x - bx, pos.z - bz);
-      placeBob(bx, bz, face, face);
-    } else {
-      const spot = BACKLOG_BOB_SPOTS[r + 1] ?? BACKLOG_BOB;
-      if (!ok(spot[0], spot[1])) return;
-      const [x, z] = spot;
-      const rest = Math.atan2(BACKLOG_PALLET[0] - x, BACKLOG_PALLET[1] - z) + (Math.random() - 0.5) * 1.0;
-      placeBob(x, z, rest, Math.atan2(BACKLOG_PALLET[0] - x, BACKLOG_PALLET[1] - z));
-    }
+  const canSee = (x: number, z: number) => inView(x, z) && !stage?.wallBetween(pos.x, pos.z, x, z);
+  const setBobRoom = (r: number) => {
     bobRoom = r;
-    greeted = false;
-    bobNext = 3;
+    stage?.setBobRoom(r);
   };
+  /**
+   * Bob's in room r before you are, on his loop. `unseen`: you can't see in yet (its doors are only just opening, or
+   * you're coming through a side door's static), so he can be anywhere on it, in plain view when you look. Otherwise
+   * he turns up at a corner you aren't looking at, or not yet.
+   */
+  const bobTurnsUp = (r: number, unseen: boolean) => {
+    const next = stage?.bobBeat(r);
+    if (!next || !stage || !bob || visit || r === bobRoom) return;
+    // not while you're watching him in the room he's in
+    if (bobRoom >= 0 && bob.holder.visible && canSee(bobAt.x, bobAt.y)) return;
+    const far = (p: [number, number]) => Math.hypot(p[0] - pos.x, p[1] - pos.z);
+    let i = -1;
+    if (unseen) {
+      // the corner you'd see first: about five meters in, and as near straight ahead as his loop goes
+      const { inside, outside } = stage.doorway(r);
+      const here = roomOf(pos.x, pos.z) === r;
+      const from = here ? [pos.x, pos.z] : inside;
+      const ahead = here ? Math.atan2(Math.sin(yaw), -Math.cos(yaw)) : Math.atan2(inside[0] - outside[0], inside[1] - outside[1]);
+      const off = (p: [number, number]) => {
+        const d = Math.hypot(p[0] - from[0], p[1] - from[1]);
+        const turn = Math.atan2(p[0] - from[0], p[1] - from[1]) - ahead;
+        return d < 2 || blocked(p[0], p[1]) ? Infinity : Math.abs(d - 5) + 5 * Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+      };
+      const best = Math.min(...next.path.map(off));
+      if (best < Infinity) i = next.path.findIndex((p) => off(p) === best);
+    } else i = next.path.findIndex((p) => far(p) > 1.3 && !canSee(p[0], p[1]) && !blocked(p[0], p[1]));
+    if (i < 0) return;
+    const [x, z] = next.path[i];
+    const [nx, nz] = next.path[(i + 1) % next.path.length];
+    placeBob(x, z, Math.atan2(nx - x, nz - z), unseen);
+    beat = next;
+    bob.wear(beat.prop);
+    beatI = (i + 1) % next.path.length;
+    leg = [];
+    beatWait = 0.5;
+    beatLastRun = -1;
+    if (deskBack) {
+      // he was on his way back to the desk: he isn't now
+      deskBack = false;
+      desk = 'done';
+      stage.reception.setDoor(false);
+    }
+    setBobRoom(r);
+    greeted = false;
+    awayFor = 0;
+  };
+  let lookAgain = 0;
 
   // ---- Bob's reception in the Lobby, kept short: he's at his desk behind the closed window. Take a number
   // and he slides it open, the NOW SERVING sign over the window ticks up to yours (a beat a number) and he
   // buzzes the Archives door. The bell just opens the window. The seats are just seats. Once a session; after
   // that he waves you through.
-  type Desk = 'arriving' | 'sitting' | 'closed' | 'open' | 'serving' | 'done' | 'regular';
-  let desk: Desk = 'closed';
+  type Desk = 'arriving' | 'sitting' | 'open' | 'serving' | 'done';
+  let desk: Desk = 'arriving';
   let deskT = 0;
   /** He's coming back to the desk from his rounds (you're checked in): no window, no ticket, just a word. */
   let deskBack = false;
@@ -460,7 +447,7 @@ export function createBackroom(deps: BackroomDeps) {
     bob.holder.position.set(cx, 0, cz);
     bob.holder.rotation.y = 0;
     bobAt.set(cx, cz);
-    bobYaw = bobTurn = bobRest = bobLook = 0;
+    bobYaw = bobTurn = bobRest = 0;
     bobSeated = true;
     bob.setMode(now ? 'seated' : 'sit');
   };
@@ -530,8 +517,9 @@ export function createBackroom(deps: BackroomDeps) {
    */
   const bobBackToDesk = () => {
     if (!stage || !bob || !receptionDone || bobRoom < 0) return;
+    if (visit) endVisit();
     endBeat();
-    bobRoom = -1;
+    setBobRoom(-1);
     youRoom = -1;
     const [cx, cz] = stage.reception.chair;
     if (!bob.loaded || !inView(cx, cz)) {
@@ -554,18 +542,10 @@ export function createBackroom(deps: BackroomDeps) {
       case 'arriving':
       case 'sitting':
         return bobSays(pick(['Coming! Coming.', 'One sec! Sitting down is a whole thing.']));
-      case 'closed':
-        desk = 'open';
-        stage.reception.setWindow(true);
-        return bobSays('Take a number! The red thing. Love the red thing.');
       case 'open':
         return bobSays('Take a number first! The red thing.');
       case 'serving':
         return bobSays(pick(["You're seven. Almost!", "There's a process! We're nearly through it. Together."]));
-      case 'regular':
-        desk = 'done';
-        stage.checkIn();
-        return bobSays(pick(['You again! Go on through.', "No ticket. You're a regular! Door's open.", "Buzzed! Your file's on the ledge if you want it."]));
       case 'done':
         return bobSays(pick(["You're checked in! The door's right there.", "Your file's on the ledge! I keep it nice.", 'The bell works! Great bell.']));
       default:
@@ -576,13 +556,11 @@ export function createBackroom(deps: BackroomDeps) {
     if (e.type === 'bell') deskBell();
     else if (e.type === 'seat') sitDown(e.seat);
     else if (e.type === 'ticket') {
-      if (desk === 'regular') return deskBell(); // no ticket for regulars: he just buzzes you through
       if (hasTicket || desk === 'done') return;
       if (desk === 'arriving' || desk === 'sitting') return bobSays('Hang on! Nearly at the desk.');
       hasTicket = true;
       stage?.reception.setTicket(false);
       sfx.rustle();
-      if (desk === 'closed') stage?.reception.setWindow(true);
       desk = 'serving';
       queueT = -0.5; // a beat for the window to slide open
       // the paperwork, like any front desk: it comes under the glass, and stays on the ledge to read again
@@ -653,7 +631,8 @@ export function createBackroom(deps: BackroomDeps) {
         bobSays(pick(['Welcome! Take a number.', "Hi! Take a number. There's paperwork. Good paperwork."]));
       }
     } else if (desk === 'serving') {
-      // the sign ticks up to you, a beat per number
+      // the sign ticks up to you, a beat per number, once you've put the paperwork down
+      if (readingHandout()) return;
       queueT += dt;
       if (queue === 4 && queueT > 0.9) serve(5);
       else if (queue === 5 && queueT > 1.8) serve(6);
@@ -664,6 +643,10 @@ export function createBackroom(deps: BackroomDeps) {
   // ---- SAM's visit
   type Visit = {
     stage: 'in' | 'chat' | 'out';
+    /** Where she came in, out of sight beside the doors. */
+    door: ReturnType<BacklogStage['doorway']>;
+    /** Seconds since you were last near enough to overhear them. */
+    alone: number;
     pts: THREE.Vector3[];
     i: number;
     beats: Beat[];
@@ -672,35 +655,39 @@ export function createBackroom(deps: BackroomDeps) {
   };
   let visit: Visit | null = null;
   let visitIn = Infinity;
-  const navFor = (s: BacklogStage) => createNavGrid(s.bounds, s.obstacles, 0.26);
-  let nav: ReturnType<typeof navFor> | null = null;
-  const route = (from: [number, number], to: [number, number]) => (nav?.path(from, to) ?? null)?.map(([x, z]) => new THREE.Vector3(x, 0, z));
+  /** Near enough to overhear them, in the same room. */
+  const overhears = () => roomOf(pos.x, pos.z) === bobRoom && Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 9;
+  const vec = ([x, z]: [number, number]) => new THREE.Vector3(x, 0, z);
+  /** She comes in through the room's own doors while you're in there with him, and has a word. */
   const startVisit = () => {
     if (!stage || !bob) return;
-    // SAM isn't walking six rooms deep to find him: she only comes when he's in the first room
-    if (bobRoom !== 0) {
-      visitIn = 10;
+    const door = bobRoom >= 0 ? stage.doorway(bobRoom) : null;
+    // not yet: he's alone, busy with the machine or with you, or she'd appear in front of you
+    if (!door?.open || !beat || !bob.holder.visible || beat.run() >= 0 || !greeted || !overhears() || Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 1.6 || canSee(...door.aside)) {
+      visitIn = 3;
       return;
     }
-    const spot: [number, number] = [bobAt.x - 0.85, bobAt.y + 0.75];
-    const pts = route([BACKLOG_ENTRY[0], BACKLOG_ENTRY[1]], spot);
-    if (!pts) return;
-    sam.position.set(BACKLOG_ENTRY[0], 0, 0.4);
-    sam.rotation.y = Math.PI;
+    // beside him, on the doors' side, wherever there's room to stand
+    const toDoor = Math.atan2(door.inside[0] - bobAt.x, door.inside[1] - bobAt.y);
+    const spot = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.2, -2.2, Math.PI]
+      .map((a): [number, number] => [bobAt.x + Math.sin(toDoor + a) * 1.1, bobAt.y + Math.cos(toDoor + a) * 1.1])
+      .find(([x, z]) => !blocked(x, z));
+    if (!spot) {
+      visitIn = 3;
+      return;
+    }
+    const pts = [door.outside, door.inside, ...beatRoute(door.inside, spot)].map(vec);
+    sam.position.copy(vec(door.aside));
     stage.scene.add(sam);
     clerk.pointAt(null);
     clerk.setMode('walk');
-    visit = {
-      stage: 'in',
-      pts,
-      i: 0,
-      beats: pick(talks(stage.year)),
-      b: 0,
-      t: 0,
-    };
+    bob.setMode('counter'); // he stops and waits for her
+    visit = { stage: 'in', door, alone: 0, pts, i: 0, beats: pick(talks()), b: 0, t: 0 };
   };
   const endVisit = () => {
     visit = null;
+    beatWait = 1; // and he gets back to it
+    leg = [];
     sam.removeFromParent();
     deps.returnSam();
   };
@@ -725,27 +712,33 @@ export function createBackroom(deps: BackroomDeps) {
       return;
     }
     const v = visit;
+    v.alone = overhears() ? 0 : v.alone + dt;
+    // you've walked out on them: nobody to see her go
+    if (v.alone > 0.5 && !canSee(sam.position.x, sam.position.z)) return endVisit();
+    if (v.stage !== 'out') bobTurn = Math.atan2(sam.position.x - bobAt.x, sam.position.z - bobAt.y);
     if (v.stage === 'in' && step(v.pts[v.i], dt) && ++v.i >= v.pts.length) {
       v.stage = 'chat';
       v.t = 0.6;
       clerk.setMode('stand');
       sam.rotation.y = Math.atan2(bobAt.x - sam.position.x, bobAt.y - sam.position.z);
-      bobTurn = Math.atan2(sam.position.x - bobAt.x, sam.position.z - bobAt.y);
     } else if (v.stage === 'chat' && (v.t -= dt) <= 0) {
       if (v.b < v.beats.length) {
         const [who, text, clip] = v.beats[v.b++];
-        say(who, text);
+        if (v.alone === 0) say(who, text);
         (who === 'sam' ? clerk : bob)?.react(clip);
         v.t = 1.6 + text.length * 0.045;
       } else {
-        const back = route([sam.position.x, sam.position.z], [BACKLOG_ENTRY[0], BACKLOG_ENTRY[1]]) ?? [];
         v.stage = 'out';
-        v.pts = [...back, new THREE.Vector3(BACKLOG_ENTRY[0], 0, 0.5)];
+        v.pts = [...beatRoute([sam.position.x, sam.position.z], v.door.inside), v.door.outside, v.door.aside].map(vec);
         v.i = 0;
         clerk.setMode('walk');
-        bobNext = 2;
+        beatWait = 1.5;
       }
-    } else if (v.stage === 'out' && step(v.pts[v.i], dt) && ++v.i >= v.pts.length) endVisit();
+    } else if (v.stage === 'out') {
+      if (v.i < v.pts.length) {
+        if (step(v.pts[v.i], dt) && ++v.i >= v.pts.length) clerk.setMode('stand');
+      } else if (!canSee(sam.position.x, sam.position.z)) endVisit();
+    }
   };
 
   // ---- walking
@@ -762,13 +755,23 @@ export function createBackroom(deps: BackroomDeps) {
   };
   const fwd = new THREE.Vector3();
   const right = new THREE.Vector3();
+  const lookTo = new THREE.Vector3();
 
   /** Bob, wherever he is: back to what he was looking at, a glance round now and then, turns to whoever's close. */
   const tickBob = (dt: number, t: number) => {
     if (!bob || !bob.holder.parent) return;
-    if (showWhenSafe && bob.loaded && (place !== 'backlog' || !stage?.isCheckedIn() || !inView(bobAt.x, bobAt.y))) {
+    if (showWhenSafe && bob.loaded && (place !== 'backlog' || !stage?.isCheckedIn() || !canSee(bobAt.x, bobAt.y))) {
       bob.holder.visible = true;
       showWhenSafe = false;
+    }
+    // he looks at whoever's talking to him: SAM, or you when you're near and more or less in front of him
+    {
+      const to = visit && visit.stage !== 'out' ? sam.position : pos;
+      const dx = to.x - bobAt.x;
+      const dz = to.z - bobAt.y;
+      const off = Math.atan2(Math.sin(Math.atan2(dx, dz) - bobYaw), Math.cos(Math.atan2(dx, dz) - bobYaw));
+      const near = bob.holder.visible && Math.hypot(dx, dz) < 4.5 && Math.abs(off) < 1.35 && (place !== 'backlog' || !stage?.wallBetween(to.x, to.z, bobAt.x, bobAt.y));
+      bob.lookAt(near ? lookTo.set(to.x, to === pos ? pos.y : 1.5, to.z) : null);
     }
     if (bobSeated) {
       // done talking: settle back in the chair
@@ -777,22 +780,28 @@ export function createBackroom(deps: BackroomDeps) {
       bob.update(dt, t);
       return;
     }
-    if (beat && !visit && bob.loaded) {
+    if (beat && bob.loaded && (!visit || visit.stage === 'out')) {
       const run = beat.run();
       if (run >= 0) {
-        // you started the machine: he stops dead and glares at it, then has a view on what came out
+        // you started the machine: he stops to watch it go, then has a view on what came out
         if (beatLastRun < 0) {
           bob.setMode('counter');
           bobTurn = Math.atan2(beat.machine[0] - bobAt.x, beat.machine[1] - bobAt.y);
-          if (!deps.reduce) bob.react('shake-annoyed');
+          if (!deps.reduce) bob.react('happy');
           beatCheered = false;
         } else if (run > 8.8 && !beatCheered) {
           beatCheered = true;
-          if (!deps.reduce) bob.react(pick<ClerkClip>(['happy', 'nod-sarcastic', 'whatever', 'acknowledge']));
+          if (!deps.reduce) bob.react(pick<ClerkClip>(['happy', 'nod-hard', 'nod-yes', 'acknowledge']));
         }
         beatWait = 2.5;
       } else if (beatWait > 0) {
-        if ((beatWait -= dt) <= 0) bob.setMode('walk');
+        if ((beatWait -= dt) <= 0) {
+          // still in his way: he stays put, facing you
+          if (Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 1.1) {
+            beatWait = 0.4;
+            bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
+          } else bob.setMode('walk');
+        }
       } else {
         if (legFor !== beatI || !leg.length) {
           leg = beatRoute([bobAt.x, bobAt.y], beat.path[beatI]);
@@ -816,7 +825,7 @@ export function createBackroom(deps: BackroomDeps) {
           leg = [];
           beatWait = 1.5 + Math.random() * 2.5;
           bob.setMode('counter');
-          if (!deps.reduce && Math.random() < 0.5) bob.react(pick<ClerkClip>(['thoughtful', 'look-away', 'sigh', 'whatever']));
+          if (!deps.reduce && Math.random() < 0.5) bob.react(pick<ClerkClip>(['thoughtful', 'nod-yes', 'happy', 'acknowledge']));
         } else {
           const step = Math.min(d, bob.walkSpeed * dt);
           bobAt.x += (dx / d) * step;
@@ -832,13 +841,6 @@ export function createBackroom(deps: BackroomDeps) {
       bob.update(dt, t);
       return;
     }
-    if (!visit && (bobNext -= dt) <= 0) {
-      bobNext = 6 + Math.random() * 7;
-      const near = Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 3;
-      if (near) bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
-      else if (Math.random() < 0.5) bobTurn = Math.abs(bobTurn - bobRest) < 0.01 ? bobLook : bobRest;
-      else if (!deps.reduce) bob.react(pick<ClerkClip>(['thoughtful', 'look-away', 'sigh', 'whatever', 'nod-lengthy']));
-    }
     const d = Math.atan2(Math.sin(bobTurn - bobYaw), Math.cos(bobTurn - bobYaw));
     bobYaw += d * Math.min(1, dt * 3);
     bob.holder.rotation.y = bobYaw;
@@ -853,7 +855,7 @@ export function createBackroom(deps: BackroomDeps) {
     endBeat();
     hall.addBob(ensureBob().holder);
     bobAt.set(HALL_BOB[0], HALL_BOB[1]);
-    bobRest = bobLook = bobYaw = bobTurn = HALL_BOB[2];
+    bobRest = bobYaw = bobTurn = HALL_BOB[2];
     // sitting at the break room table over the pizza
     bobSeated = true;
     bob!.setMode('seated');
@@ -874,7 +876,6 @@ export function createBackroom(deps: BackroomDeps) {
     stage.scene.traverse((o) => {
       if ((o as THREE.Light).isLight) o.layers.enable(HI_RES_LAYER);
     });
-    nav = navFor(stage);
     place = 'backlog';
     deps.onArea?.('backlog');
     // the hatch in the Rotunda floor and the planetarium's stairs: a blink, and you're at the other end
@@ -902,31 +903,25 @@ export function createBackroom(deps: BackroomDeps) {
     stage.scene.add(bob!.holder);
     // everything's built while the screen's black: get it ready to draw now too, not on the first frames in view
     deps.warm?.(stage.scene, camera);
-    placeBob(BACKLOG_BOB[0], BACKLOG_BOB[1], 0, Math.atan2(BACKLOG_ENTRY[0] - BACKLOG_BOB[0], BACKLOG_ENTRY[1] - BACKLOG_BOB[1]), true);
+    placeBob(BACKLOG_BOB[0], BACKLOG_BOB[1], 0, true);
     deskEnter();
-    bobRoom = youRoom = -1; // in the Lobby until you check in and enter the Archives
+    setBobRoom(-1);
+    youRoom = -1; // in the Lobby until you check in and enter the Archives
     greeted = true;
-    bobNext = 4;
     // SAM drops by on some visits (never the first: Bob gets the room to himself)
     visitIn = n > 0 && !deps.closed() && Math.random() < 0.6 ? 14 + Math.random() * 18 : Infinity;
-    window.setTimeout(
-      () =>
-        stage &&
-        (desk === 'regular' || desk === 'closed') &&
-        say(
-          'bob',
-          desk === 'closed' ? 'Take a number!' : pick(['Back again? Ring the bell!', 'You know the drill. Ring the bell or talk to me.', 'Reception is open! Fortunately.']),
-        ),
-      1800,
-    );
+    if (receptionDone) {
+      const here = stage;
+      window.setTimeout(() => stage === here && bobSeated && bobSays(pick(BOB_WELCOME_BACK)), 1800);
+    }
   };
   const leaveBacklogRoom = () => {
     if (!stage) return;
     if (visit) endVisit();
+    endBeat(); // his costume belongs to the room
     bob?.holder.removeFromParent(); // keep Bob (and his textures) for next time
     stage.dispose();
     stage = null;
-    nav = null;
   };
   /** Through the EMERGENCY EXIT: the alarm doesn't sound. */
   const toBacklog = () => {
@@ -1077,9 +1072,11 @@ export function createBackroom(deps: BackroomDeps) {
       raycaster.setFromCamera(ndc, camera);
       if (place === 'hall') return hall?.hit(raycaster) ?? null;
       if (!stage) return null;
+      /** Bob, with a wall between you: you can't click him through it. */
+      const behind = stage.wallBetween(pos.x, pos.z, bobAt.x, bobAt.y);
       const live = stage.toys.filter((t) => t.active?.() !== false);
       const toyObjs = live.map((t) => t.obj);
-      const targets = [...stage.exits, ...(bob?.holder.visible ? [bob.holder] : []), ...toyObjs];
+      const targets = [...stage.exits, ...(bob?.holder.visible && !behind ? [bob.holder] : []), ...toyObjs];
       for (const h of raycaster.intersectObjects(targets, true)) {
         if (stage.exits.includes(h.object)) return { kind: 'backlog-exit' };
         // the nearest toy this hit belongs to (a segment, the machine, the viewer)
@@ -1126,14 +1123,23 @@ export function createBackroom(deps: BackroomDeps) {
       bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
       if (place === 'backlog' && stage && (bobSeated || !stage.isCheckedIn())) {
         deskBell();
-        bobNext = 6;
         return;
       }
       // standing reactions would pop him out of a chair: seated, he just talks
-      if (!bobSeated) bob.react(pick<ClerkClip>(['acknowledge', 'look-away', 'whatever', 'nod-sarcastic', 'sigh']));
+      if (!bobSeated) {
+        // on his rounds: he stops to talk to you
+        if (beat && !visit) {
+          bob.setMode('counter');
+          beatWait = Math.max(beatWait, 3.4);
+        }
+        bob.react(pick<ClerkClip>(['acknowledge', 'nod-yes', 'happy', 'nod-hard']));
+      }
       if (place === 'hall') bobSays(breakLines[bobPokes++ % breakLines.length]);
-      else if (stage) bobSays(bobLines(stage.years[bobRoom] ?? stage.year)[bobPokes++ % 7]);
-      bobNext = 6;
+      else if (bobRoom >= 0) {
+        const lines = bobRoomLines(WHY_ROOMS[bobRoom].id, oldestSealed?.title.split(':')[0]);
+        greeted = true;
+        bobSays(lines[roomPokes[bobRoom]++ % lines.length]);
+      }
     },
     /** Lean over the pizza box (it opens first) or stand back up. Only in the break room. */
     pizza(open: boolean) {
@@ -1218,7 +1224,6 @@ export function createBackroom(deps: BackroomDeps) {
           greeted = true;
           bobSays(pick(breakLines.slice(0, 5)));
           if (!bobSeated) bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
-          bobNext = 5;
         }
         tickBob(dt, t);
         return;
@@ -1250,6 +1255,7 @@ export function createBackroom(deps: BackroomDeps) {
       }
       const sp = 2.4 * dt * (0.45 + 0.55 * shrink);
       const move = walkStep(walk, fwd, right, sp);
+      let changed = false; // came through a side door this frame
       // a scripted move (the library walking you to a shelf, up its stairs, up a ladder) has the controls until
       // it's done; a step breaks off a walk (not a climb)
       const driven = stage.drive(dt, move.lengthSq() > 0);
@@ -1295,6 +1301,7 @@ export function createBackroom(deps: BackroomDeps) {
           yaw += yawDelta;
           if (!deps.reduce) vhsGlitch(450);
           sfx.channel();
+          changed = true;
         }
         lastRoom = nowRoom;
         if (Math.hypot(pos.x - stage.exitPoint.x, pos.z - stage.exitPoint.y) < 1.0) deps.onExitFront();
@@ -1313,36 +1320,39 @@ export function createBackroom(deps: BackroomDeps) {
       }
       camera.lookAt(standLook);
 
-      // you've walked into another room: maybe Bob's already in it
+      // whichever room you're going into, Bob's in it first: he's there as its doors open, or as you come through
+      // the static at a side door. If he couldn't be (the doors were open already), he turns up while you look away.
+      const opening = stage.openingRoom();
+      if (opening >= 0) bobTurnsUp(opening, true);
       const r = roomOf(pos.x, pos.z);
       if (r >= 0 && r !== youRoom) {
+        bobTurnsUp(r, changed);
         youRoom = r;
-        bobMaybeTurnsUp(r);
+        lookAgain = 0.4;
+      } else if (r >= 0 && r !== bobRoom && (lookAgain -= dt) <= 0) {
+        lookAgain = 0.4;
+        bobTurnsUp(r, false);
+      }
+      // you've been gone a while: he's glad to see you again
+      if (bobRoom >= 0 && r !== bobRoom) awayFor += dt;
+      else {
+        if (awayFor > 15) greeted = false;
+        awayFor = 0;
       }
       // back in the Lobby: he comes back to his desk
       const inLobby = pos.z > -BACKLOG_LOBBY_D;
       if (inLobby && !wasLobby) bobBackToDesk();
       wasLobby = inLobby;
-      // found him: one line, about the room (the deepest one gets the almost-sincere one)
-      if (bob && bob.holder.visible && !greeted && bobRoom === youRoom && Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 2.6) {
+      // found him: the first time, he says what the room is; then the others in turn
+      if (beat && bob?.holder.visible && !greeted && !visit && r === bobRoom && Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 3.2) {
         greeted = true;
-        const last = bobRoom === stage.years.length - 1 && bobRoom > 0;
-        if (beat?.greet.length) {
-          // a room with a beat: the first time, he says what the room is; then the others in turn
-          const n = beatGreets.get(beat) ?? 0;
-          beatGreets.set(beat, n + 1);
-          say('bob', beat.greet[n % beat.greet.length]);
-        } else {
-          const ls = roomLines(stage.years[bobRoom]);
-          say('bob', last ? lastRoomLine : ls[roomLine++ % ls.length]);
-        }
+        const n = beatGreets.get(beat) ?? 0;
+        beatGreets.set(beat, n + 1);
+        say('bob', beat.greet[n % beat.greet.length]);
         bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
-        bobNext = 5;
-        if (beat) {
-          // on his rounds: he stops to say it
-          bob.setMode('counter');
-          beatWait = 3;
-        }
+        // on his rounds: he stops to say it
+        bob.setMode('counter');
+        beatWait = 3;
       }
       tickDesk(dt);
       tickBob(dt, t);
