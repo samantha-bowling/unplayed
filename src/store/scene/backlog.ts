@@ -2525,6 +2525,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
      * w out into the room.
      */
     portal?: Array<{ face: THREE.Object3D; trig: [number, number, number, number]; exit: [number, number] }>;
+    /** A portal behind a little door: click it and you shrink to fit first (Sam's rule: only at small doors). */
+    small?: boolean;
   };
   const secretDoors: SecretDoor[] = [];
   /** The 70s room's fireplace (Sam's model), times life size: 2.25 (Sam, 2026-12-14: it was 3, too big for the room). */
@@ -3090,23 +3092,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const kind = def.id === 'friends' ? 'present' : WHY_ROOMS[next].id === 'mood' ? 'loo' : 'log';
           const HW = 0.21;
           const HH = 0.5;
-          const hole = new THREE.Path();
-          hole.moveTo(-HW, 0.02);
-          hole.lineTo(-HW, HH - HW);
-          hole.absarc(0, HH - HW, HW, Math.PI, 0, true);
-          hole.lineTo(HW, 0.02);
-          hole.lineTo(-HW, 0.02);
           // the outhouse is a portal now (Sam, 2026-12-14): its wall is whole, its own doorway is the static
-          if (kind === 'loo') add(planeGeo(WF, WAINSCOT), wainsOf(M.wains), 0, WAINSCOT / 2, 0, 0, face);
-          else add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
+          // (and so are the stump and the present, 2026-12-22, small ones: static in the hollow, and in the box)
+          add(planeGeo(WF, WAINSCOT), wainsOf(M.wains), 0, WAINSCOT / 2, 0, 0, face);
           faceWall(WAINSCOT);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const D = kind === 'loo' ? 1.5 : kind === 'log' ? 0.55 : 0.75;
-          // the crawl from the mouth to the hole in the wall
-          if (kind !== 'loo') {
-            add(new THREE.BoxGeometry(HW * 2 + 0.02, HH + 0.02, D), L(0x1a1410, { side: THREE.BackSide }), 0, HH / 2 + 0.01, D / 2, 0, face);
-            add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
-          }
           let label = '';
           if (kind === 'loo') {
             // Sam's outhouse (adventure-outhouse), its back to the wall and its door already standing open (Sam: it has
@@ -3150,24 +3141,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
               logParts.push(moss, fungus);
               label = 'The hollow stump';
             }
-            // the cover over its mouth (the log's dark inside) goes when it opens
-            const cover = add(new THREE.CircleGeometry(R - 0.03, 14), L(0x140e0a, { side: THREE.DoubleSide }), 0, R - 0.02, D - 0.01, 0, face);
-            {
-              // Sam's hollow stump (adventure-stumpdoor), its mouth out to the room. Pressed flat against the wall so
-              // its hollow ends at the hole: the back of the hollow is the cover, which goes when it opens
-              dress('adventure-stumpdoor', face, [1.5, 1.1, D], [0, 0, D / 2], 0, logParts, {
-                tint: 0xffffff,
-                onModel: () => {
-                  cover.position.set(0, 0.28, 0.04);
-                  cover.scale.set(1, 0.9, 1);
-                  (cover.material as THREE.MeshLambertMaterial).color.setHex(0x4a2e18);
-                },
-              });
-            }
-            secret.swing.push((k) => {
-              const e = k * k * (3 - 2 * k);
-              cover.scale.setScalar(Math.max(0.001, 1 - e));
-            });
+            // Sam's hollow stump (adventure-stumpdoor), its mouth out to the room, its back against the wall
+            dress('adventure-stumpdoor', face, [1.5, 1.1, D], [0, 0, D / 2], 0, logParts, { tint: 0xffffff });
+            // static just in front of the hollow's back, a little bigger than the hollow so its own walls trim it
+            add(planeGeo(0.84, 0.54), makeStatic(), 0.03, 0.33, 0.27, 0, face);
+            secret.small = true;
+            (secret.portal ??= []).push({ face, trig: [-0.36, 0.42, 0, 0.36], exit: [0.03, D + 0.35] });
             const [cx, cz] = onFace(0, D / 2);
             block(cx, cz, R + 0.04, D / 2, ry, true);
           } else {
@@ -3193,6 +3172,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             box(0.44, 0.52, 0.02, L(P[0]), 0, 0.26, 0, 0, pivot);
             box(0.06, 0.52, 0.025, ribbon, 0, 0.26, 0, 0, pivot);
             secret.swing.push((k) => (pivot.rotation.x = k * k * (3 - 2 * k) * 1.4));
+            // static inside the box
+            box(HW * 2 + 0.02, 0.5, 0.02, makeStatic(), 0, 0.27, D - 0.3, 0, face);
+            secret.small = true;
+            (secret.portal ??= []).push({ face, trig: [-HW, HW, 0, D - 0.2], exit: [0, D + 0.75] });
             const [cx, cz] = onFace(0, D / 2);
             block(cx, cz, 0.52, D / 2, ry, true);
             label = 'A present';
@@ -3414,7 +3397,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const [lx, lz] = at(d1 + 0.12);
         led.position.set(lx - Math.cos(a) * sd * 0.07, 0.3, lz + Math.sin(a) * sd * 0.07);
         // the next room's light still spills through onto this side
-        if (!fold) pool(mx - sd * Math.cos(Math.PI / 8) * 0.9, mz + Math.sin(Math.PI / 8) * 0.9, 1.1, roomLight[next], 0.45);
+        if (!fold) pool(mx - sd * Math.cos(Math.PI / 8) * 0.9, mz + Math.sin(Math.PI / 8) * 0.9, 1.1, def.id === 'big' ? 0x9fb4e8 : roomLight[next], def.id === 'big' ? 0.22 : 0.45);
       }
     };
     drawRadialWall(-1);
@@ -5118,8 +5101,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     bobBeat: (ri: number) => beats[ri] ?? null,
     shrinkFor(x: number, z: number) {
       for (const d of secretDoors) {
-        // a portal takes you through at your own size
-        if (d.portal) continue;
+        // a big portal takes you through at your own size
+        if (d.portal && !d.small) continue;
         if (d.t > 0.6 && d.pts.some(([px, pz]) => Math.hypot(x - px, z - pz) < (d.reach ?? 2.2))) {
           // you're at it: it stays open while you are
           d.until = Math.max(d.until, clock + 1.5);
@@ -5194,6 +5177,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           d.target = 1;
           d.until = Math.max(d.until, t + 1.2);
         }
+        // a big portal needs no click: its static is there to see, so walking up to it opens it (2026-12-22)
+        if (d.portal && !d.small && d.target === 0 && atPortal(d, playerX, playerZ)) openSecret(d);
         // a portal stays open while you're in front of it
         if (d.portal && d.target === 1 && atPortal(d, playerX, playerZ)) d.until = Math.max(d.until, t + 1.5);
         if (t > d.until) d.target = 0;

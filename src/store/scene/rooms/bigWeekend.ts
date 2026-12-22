@@ -11,6 +11,7 @@ import { CAMP_HEX as C, CAMPSITE, canvasWeaveTex, drawSummitSign, seeded, type S
 import { groundTex, TREELINE } from '../campForest';
 import { buildEyes, buildRucksack, noticeBackTex, trailRegister } from './campGear';
 import { buildGate } from './campGate';
+import { buildPortalSurrounds } from './campPortals';
 import { buildCampScenery } from './campScenery';
 import type { RoomKit } from './kit';
 
@@ -921,6 +922,7 @@ export function buildBigWeekend(kit: RoomKit) {
 
   // ---- the way in
   buildGate(kit, haloM, (x, z, h, kind, ry) => pine(x, z, h, kind, kind, ry));
+  buildPortalSurrounds(kit, haloM);
 
   // ---- toys: the hammock between two pines; lie back and look at the stars, any step gets you out
   const ham = new THREE.Group();

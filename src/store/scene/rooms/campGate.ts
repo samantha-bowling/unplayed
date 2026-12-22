@@ -25,7 +25,7 @@ export function plankTex(w: number, h: number, n: number, seed = 1): THREE.Canva
 }
 
 /** Bark, wrapped round a log. */
-const barkTex = () => {
+export const barkTex = () => {
   const t = canvasTexture(32, 64, (g, W, H) => {
     const r = seeded(12);
     px(g, '#4a3524', 0, 0, W, H);
