@@ -19,26 +19,6 @@ const wrap = (t: THREE.CanvasTexture) => {
   return t;
 };
 
-/** One tile of the side walls' paint, in meters. */
-export const PARTY_STRIPE_TILE: [number, number] = [0.8, 0.8];
-
-/** The side walls: the room's paint with a scatter of confetti in the player colors, sparse so it stays calm. */
-export function partyStripesTex(): THREE.CanvasTexture {
-  return wrap(
-    canvasTexture(32, 32, (g) => {
-      px(g, PARTY_PAINT.wall, 0, 0, 32, 32);
-      [
-        [3, 5],
-        [19, 2],
-        [11, 14],
-        [27, 17],
-        [6, 25],
-        [22, 28],
-      ].forEach(([x, y], i) => px(g, PARTY[i % PARTY.length], x, y, i % 2 ? 2 : 1, i % 2 ? 1 : 2));
-    }),
-  );
-}
-
 /** The back wall: rays from the floor up in two tones of the room's paint, behind the neon. */
 export function sunburstTex(): THREE.CanvasTexture {
   return canvasTexture(256, 96, (g, w, h) => {
@@ -56,78 +36,6 @@ export function sunburstTex(): THREE.CanvasTexture {
       g.fill();
     }
   });
-}
-
-/** Heights in meters of the cake's layers, bottom up: sponge, jam, sponge, jam, sponge, jam, then frosting. */
-const LAYERS: Array<[number, string]> = [
-  [0.95, '#ffe0a3'],
-  [0.12, '#e8453c'],
-  [0.95, '#ffe7b0'],
-  [0.12, '#e8453c'],
-  [0.85, '#ffe0a3'],
-  [0.12, '#e8453c'],
-];
-
-/**
- * The side of a layer cake, `w` x `h` meters (the party room's shop front, Sam: you walk in through a slice).
- * Sponge and jam up to the frosting, which drips down over the top layer, sprinkled.
- */
-export function cakeSideTex(w: number, h: number): THREE.CanvasTexture {
-  const PPM = 48;
-  return canvasTexture(Math.round(w * PPM), Math.round(h * PPM), (g, cw, ch) => {
-    const yPx = (m: number) => ch - m * PPM;
-    let y = 0;
-    LAYERS.forEach(([lh, c]) => {
-      px(g, c, 0, yPx(y + lh), cw, lh * PPM + 1);
-      y += lh;
-    });
-    // crumb: little darker holes in the sponge
-    for (let i = 0; i < (cw * ch) / 90; i++) {
-      const xx = (i * 37) % cw;
-      const yy = (i * 53 + (i >> 4) * 7) % ch;
-      if (yy > yPx(y)) px(g, 'rgba(160,110,40,0.18)', xx, yy, 1, 1);
-    }
-    // the frosting, with drips
-    px(g, '#ffffff', 0, 0, cw, yPx(y) + 1);
-    g.fillStyle = '#ffffff';
-    for (let xx = 0; xx < cw; xx += 9) {
-      const drip = 6 + ((xx * 7) % 23);
-      g.beginPath();
-      g.ellipse(xx + 4, yPx(y) + drip * 0.6, 4, drip * 0.6, 0, 0, Math.PI * 2);
-      g.fill();
-    }
-    // sprinkles on the frosting
-    for (let i = 0; i < cw / 3; i++) px(g, PARTY[i % PARTY.length], (i * 29) % cw, 4 + ((i * 17) % Math.max(4, yPx(y) - 8)), 3, 1);
-  });
-}
-
-/** Inside the cake: sponge with sprinkles, for the entry wall seen from the room (tiles every meter). */
-export function spongeTex(): THREE.CanvasTexture {
-  return wrap(
-    canvasTexture(32, 32, (g) => {
-      px(g, '#ffe7b0', 0, 0, 32, 32);
-      for (let i = 0; i < 40; i++) px(g, 'rgba(160,110,40,0.22)', (i * 13) % 32, (i * 7 + (i >> 2) * 3) % 32, 1, 1);
-      for (let i = 0; i < 10; i++) px(g, PARTY[i % PARTY.length], (i * 11 + 3) % 32, (i * 19 + 5) % 32, 2, 1);
-    }),
-  );
-}
-
-/** A strip of frosting with drips, transparent below them (along the top of the entry wall). */
-export function frostingDripsTex(): THREE.CanvasTexture {
-  return wrap(
-    canvasTexture(64, 32, (g, w, h) => {
-      g.clearRect(0, 0, w, h);
-      px(g, '#ffffff', 0, 0, w, 10);
-      g.fillStyle = '#ffffff';
-      for (let x = 2; x < w; x += 8) {
-        const d = 6 + ((x * 5) % 17);
-        g.beginPath();
-        g.ellipse(x, 8 + d / 2, 3, d / 2, 0, 0, Math.PI * 2);
-        g.fill();
-      }
-      for (let i = 0; i < 12; i++) px(g, PARTY[i % PARTY.length], (i * 23) % w, 2 + ((i * 3) % 6), 2, 1);
-    }),
-  );
 }
 
 /** Wrapping paper: k picks the pattern and colors (stripes, dots, zigzag, confetti). */

@@ -9,7 +9,7 @@ import type { DriveFrame } from '../greatLibrary';
 import { balloonShapeTex, neonWordsTex, PARTY, PARTY_HEX, sunburstTex, wrappingTex } from '../partyArt';
 import { clothTex, crt, foldingChair, keysAndMouse, kidsChair, pcTower } from './partyFurniture';
 import { lanGame, type LanScreen, lanScreen } from './partyLan';
-import { LOOK } from './partyWalls';
+import { LIGHTS_Y, partySkirtTex } from './partyWalls';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -560,7 +560,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   }
 
   // ---- a strip of lights along the walls where the carpet stops, the player colors chasing each other round it
-  if (LOOK === 'a') {
+  {
     const pts: Array<[number, number]> = [];
     const [zA, zB] = [SHOP_Z + 0.14, APOTHEM_OUT - 0.05];
     const n = 60;
@@ -571,7 +571,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     const o = new THREE.Object3D();
     pts.forEach(([x, z], i) => {
       const [x1, z1] = pts[Math.min(pts.length - 1, i + 1)];
-      o.position.set((x + x1) / 2, 1.0, (z + z1) / 2);
+      o.position.set((x + x1) / 2, LIGHTS_Y, (z + z1) / 2);
       if (i < pts.length - 1) o.rotation.y = Math.atan2(x1 - x, z1 - z);
       o.scale.z = Math.hypot(x1 - x, z1 - z) + 0.02;
       o.updateMatrix();
@@ -597,6 +597,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   // player color
   const outW = 2 * halfAt(APOTHEM_OUT);
   add(planeGeo(outW, WEDGE_H), L(0xffffff, { map: sunburstTex() }), 0, WEDGE_H / 2, APOTHEM_OUT - 0.02, Math.PI);
+  add(planeGeo(outW, LIGHTS_Y), L(0xffffff, { map: partySkirtTex(outW) }), 0, LIGHTS_Y / 2, APOTHEM_OUT - 0.03, Math.PI);
   {
     const NZ = APOTHEM_OUT - 0.4;
     const neonM = (tex: THREE.Texture) => new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
@@ -1431,13 +1432,13 @@ export function buildFriendsRoom(kit: RoomKit) {
     const IZ = 13.95;
     const TOP = 0.74;
     add(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 16), L(0xffffff), IX, TOP, IZ);
-    add(new THREE.CylinderGeometry(0.45, 0.47, 0.16, 16), L(0xff7ac8), IX, TOP - 0.09, IZ);
+    add(new THREE.CylinderGeometry(0.45, 0.47, 0.16, 16), L(PARTY_HEX[0]), IX, TOP - 0.09, IZ);
     add(new THREE.CylinderGeometry(0.04, 0.06, TOP - 0.1, 8), L(0xdddddd), IX, (TOP - 0.1) / 2, IZ);
     add(new THREE.CylinderGeometry(0.24, 0.26, 0.03, 12), L(0xdddddd), IX, 0.015, IZ);
     block(IX, IZ, 0.46, 0.46);
     // the stack of envelopes
     const stack = group(IX - 0.12, TOP + 0.02, IZ + 0.05, 0.3);
-    for (let k = 0; k < 7; k++) box(0.3, 0.018, 0.22, L([0xffc0dc, 0xfff3b0, 0xbfe9ff][k % 3]), (rnd() - 0.5) * 0.02, 0.01 + k * 0.02, (rnd() - 0.5) * 0.02, (rnd() - 0.5) * 0.15, stack);
+    for (let k = 0; k < 7; k++) box(0.3, 0.018, 0.22, L([0xf6b3ad, 0xffe3a0, 0xb4cdf5][k % 3]), (rnd() - 0.5) * 0.02, 0.01 + k * 0.02, (rnd() - 0.5) * 0.02, (rnd() - 0.5) * 0.15, stack);
     // the card you took, standing on a little easel
     const W = 300;
     const H = 330;
