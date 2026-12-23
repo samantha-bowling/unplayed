@@ -287,6 +287,25 @@ export const sfx = {
   whirr: () => tone(300, 0.45, { type: 'sawtooth', gain: 0.03, slide: 1.6 }),
   /** Soft UI blip. */
   blip: () => tone(880, 0.06, { type: 'square', gain: 0.06 }),
+  /** An old PC coming on: the relay, the drive spinning up, a memory count, one good beep. */
+  boot: () => {
+    noise(0.03, { gain: 0.35, freq: 1700, q: 1.5 });
+    tone(70, 1.5, { type: 'sawtooth', gain: 0.022, slide: 2.2, at: 0.05 });
+    for (let i = 0; i < 10; i++) tone(1900, 0.012, { type: 'square', gain: 0.018, at: 0.2 + i * 0.12 });
+    tone(988, 0.16, { type: 'square', gain: 0.06, at: 1.5 });
+    [1.75, 1.8, 1.9, 1.94, 2.08].forEach((at) => noise(0.02, { at, gain: 0.1, freq: 700, q: 4 }));
+  },
+  /** ...and going off: the clunk, and everything winding down. */
+  powerDown: () => {
+    noise(0.04, { gain: 0.35, freq: 1200, q: 1.5 });
+    tone(150, 0.9, { type: 'sawtooth', gain: 0.03, slide: 0.3 });
+  },
+  /** A disc tray's little motor, one way or the other, and the stop at the end. */
+  tray: (out: boolean) => {
+    tone(out ? 210 : 270, 0.5, { type: 'sawtooth', gain: 0.022, slide: out ? 1.3 : 0.75 });
+    noise(0.5, { gain: 0.03, freq: 2100, q: 2 });
+    noise(0.03, { at: 0.52, gain: 0.25, freq: 1300, q: 2 });
+  },
   /** A big arcade button going right down and springing back. */
   clunk: () => {
     noise(0.03, { gain: 0.4, freq: 1500, q: 1.2 });
