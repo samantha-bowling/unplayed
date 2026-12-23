@@ -12,7 +12,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Session, User, Provider } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { AuthState, AuthStorage, forceSignOut } from '@/utils/auth-service';
+import { AuthState, AuthStorage, endSession, forceSignOut } from '@/utils/auth-service';
 
 // The application uses a simplified auth state model with just three core states
 export enum AuthStatus {
@@ -144,7 +144,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const signOut = useCallback(async () => {
     try {
       setIsLoading(true);
-      await supabase.auth.signOut();
+      const everywhere = await endSession();
       forgetCachedData(null);
       
       // Clear auth state and data
@@ -155,7 +155,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       // Clear auth state in storage
       AuthStorage.clearAuthData();
       
-      toast.info('Signed out. The shelves will wait.');
+      if (everywhere) toast.info('Signed out. The shelves will wait.');
+      else toast.info('Signed out on this browser.', { description: "Couldn't reach the server, so you may still be signed in on other devices." });
     } catch (err: any) {
       console.error('[Auth] sign-out error:', err);
       toast.error("Couldn't sign you out. Try again.");

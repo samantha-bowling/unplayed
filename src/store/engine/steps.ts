@@ -1,0 +1,9 @@
+/**
+ * Work done a step at a time (a Backlog room going up between frames): get on with it until `done`, or until there
+ * are no steps left. True if it got there. A generator that threw has no steps left and never will be `done`, so
+ * waiting for `done` alone would hang the page.
+ */
+export function runUntil(steps: Iterator<unknown>, done: () => boolean): boolean {
+  while (!done()) if (steps.next().done) return !!done();
+  return true;
+}

@@ -45,3 +45,29 @@ export const RATING_LABELS: Record<number, string> = {
   2: 'Very Negative',
   1: 'Overwhelmingly Negative',
 };
+
+/** One review, with only what the site shows: no reviewer's id, no owned-games count. */
+export interface PublicReview {
+  review: string;
+  timestamp_created: number;
+  voted_up: boolean;
+  language: string;
+  author: { playtime_forever?: number; playtime_at_review?: number };
+}
+
+/** The site quotes a few sentences; Steam allows 8,000 characters. */
+const REVIEW_MAX = 2000;
+
+/** The reviews in a store appreviews reply, trimmed to what the site uses. */
+export function publicReviews(raw: unknown): PublicReview[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((r) => typeof r?.review === 'string')
+    .map((r) => ({
+      review: r.review.slice(0, REVIEW_MAX),
+      timestamp_created: Number(r.timestamp_created) || 0,
+      voted_up: r.voted_up === true,
+      language: String(r.language ?? ''),
+      author: { playtime_forever: r.author?.playtime_forever, playtime_at_review: r.author?.playtime_at_review },
+    }));
+}
