@@ -77,6 +77,8 @@ export interface RoomKit {
    * while you're in a lamp-lit room, nothing otherwise; `flicker` (0..1) for a fire or a screen.
    */
   lamp: (hex: number, base: number, dist: number, x: number, y: number, z: number, parent?: THREE.Object3D, flicker?: number) => THREE.PointLight;
+  /** Where a sound of the room's comes from (its name in ROOM_SOUND's spots), at (x, z) in the room or in `parent`; inside a prop, it moves with it. */
+  soundAt: (name: string, x: number, z: number, parent?: THREE.Object3D) => void;
   /** How far the lamp-lit room has come up (0 out of it, 1 in it): for glows that should brighten with it. */
   lampLevel: () => number;
   sharedFlagGeo: THREE.ConeGeometry;

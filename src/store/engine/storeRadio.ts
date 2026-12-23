@@ -36,6 +36,15 @@ export function radioStartsMuted(): boolean {
   }
 }
 
+/** How much of the music is left where you are (a Backlog room turns it down; 1: all of it). */
+let duck = 1;
+let onDuck: (() => void) | null = null;
+export function duckStoreRadio(k: number) {
+  if (k === duck) return;
+  duck = k;
+  onDuck?.();
+}
+
 export interface StoreRadio {
   start(): void;
   setInside(inside: boolean): void;
@@ -55,7 +64,7 @@ export function createStoreRadio(tracks: RadioTrack[], onTrack: (t: RadioTrack) 
   let muted = radioStartsMuted();
   let last: RadioTrack | null = null;
 
-  const level = () => (muted ? 0 : inside ? 0.42 : 0.18);
+  const level = () => (muted ? 0 : inside ? 0.42 * duck : 0.18);
   const cutoff = () => (inside ? 4200 : 650);
 
   // each time a track ends, pick again by the clock: 8 PM swaps Deuces for Night in Venice
@@ -77,6 +86,8 @@ export function createStoreRadio(tracks: RadioTrack[], onTrack: (t: RadioTrack) 
     gain.gain.setTargetAtTime(level(), now, 0.4);
     lowpass.frequency.setTargetAtTime(cutoff(), now, 0.5);
   };
+
+  onDuck = ramp;
 
   return {
     start() {
@@ -121,6 +132,7 @@ export function createStoreRadio(tracks: RadioTrack[], onTrack: (t: RadioTrack) 
       ramp();
     },
     dispose() {
+      if (onDuck === ramp) onDuck = null;
       audio.pause();
       audio.removeAttribute('src');
       audio.removeEventListener('ended', next);

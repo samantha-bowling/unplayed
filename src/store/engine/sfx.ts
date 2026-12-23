@@ -117,6 +117,9 @@ export function setNeonHum(on: boolean) {
   else stopHum();
 }
 
+/** The store's sound, for things that bring their own (engine/roomSound); null while it's muted. */
+export const storeAudio = () => audio();
+
 function audio(): { ctx: AudioContext; out: GainNode } | null {
   if (muted || typeof window === 'undefined') return null;
   try {

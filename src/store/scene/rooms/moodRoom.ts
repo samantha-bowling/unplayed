@@ -1393,6 +1393,7 @@ export function buildMoodRoom(kit: RoomKit) {
   propStart('clock', 'starburst clock');
   {
     const cy = kit.DOOR_SIZE[def.id][1] + 1.45;
+    kit.soundAt('clock', 0, EZ);
     add(planeGeo(1.2, 1.2), new THREE.MeshLambertMaterial({ map: sunburstMirrorTex(SEVENTIES.mustard, '#fff3dc'), transparent: true, alphaTest: 0.5 }), 0, cy, EZ + 0.02);
     add(new THREE.CircleGeometry(0.22, 20), new THREE.MeshBasicMaterial({ map: clockTex, transparent: true }), 0, cy, EZ + 0.04);
   }

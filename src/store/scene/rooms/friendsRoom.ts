@@ -884,6 +884,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   const rideObjs: THREE.Object3D[] = [];
   {
     const castle = group(HX, -SINK, HZ, 0);
+    kit.soundAt('blower', HX, HZ);
     const blow = new THREE.Group();
     castle.add(blow);
     // a code house stands in till Sam's loads
@@ -1206,6 +1207,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     const TZ = 16.4;
     const top = 0.75;
     const cable = L(0x2f6fd6);
+    kit.soundAt('lan', TX, TZ);
     // a paper cloth over it, hanging to a scalloped hem
     box(3.26, 0.05, 1.36, L(0xfff4dc), TX, top, TZ);
     [

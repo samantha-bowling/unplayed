@@ -556,6 +556,7 @@ export function buildBigWeekend(kit: RoomKit) {
     ].forEach(([dx, h, r, hex]) => flames.push(add(new THREE.ConeGeometry(r, h, 6), glow(hex), FX + dx, 0.2 + h / 2, FZ)));
     // Sam's campfire: stones, logs and its own flames; ours stay inside it, smaller, to keep it moving
     const fire = group(FX, 0, FZ, 0.4);
+    kit.soundAt('campfire', FX, FZ);
     dress('adventure-campfire', fire, [1.7, 1.2, 1.7], [0, 0, 0], 0, ring, {
       uniform: true,
       onModel: () => {

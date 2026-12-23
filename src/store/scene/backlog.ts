@@ -5,6 +5,7 @@ import { aisleSignTexture, carpetTexture, laminateTexture, pegboardTexture, repe
 import { loadCover } from '../engine/shelfArt';
 import { CRT_GLASS, loadProp } from '../engine/props';
 import { sfx } from '../engine/sfx';
+import type { SoundSpot } from '../engine/roomSound';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
@@ -201,6 +202,8 @@ export interface BacklogStage extends Stage {
   reception: Reception;
   /** Update visibility & lighting for the player's current world position. */
   focus(z: number, x?: number): void;
+  /** The things in the rooms that make a sound (engine/roomSound), where they are now. */
+  soundSpots: SoundSpot[];
   /** Set by the backroom: the hatch to the planetarium (down) or its stairs (up) was used. */
   onStairs?: (down: boolean) => void;
   /** Down in the planetarium under the Rotunda (or back up). */
@@ -2177,6 +2180,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   let lampTarget = 0;
   const beats: Array<BobBeat | undefined> = [];
   let bobIn = -1; // the room Bob's in
+  /** Where the rooms' own sounds come from (engine/roomSound). */
+  const soundSpots: SoundSpot[] = [];
+  const soundPos = new THREE.Vector3();
   /** A room's own ground (the party room's sunken ball pit, its slide): steps and rides it takes over. */
   const walkers: Array<RoomWalk | undefined> = [];
   /** Each door's opening (width, height), sized like the real thing (Sam): a garage door is wide and low, a club door is one leaf. */
@@ -3296,6 +3302,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const [cx, cz] = onFace(0, FZ);
           block(cx, cz, 0.4 * S, 0.4 * S, ry);
+          soundAt('fireplace', 0, FZ, face);
           // walk up to its open front and you're in the fire; you come out the front of the outhouse
           (secret.portal ??= []).push({ face, trig: [-0.28 * S, 0.28 * S, 0, FZ + 0.4 * S + 0.45], exit: [0, FZ + 0.4 * S + 1.05] });
           heroToys.push({ obj: fp, hit: { kind: 'note', label: 'The fireplace', lines: [] }, act: () => openSecret(secret) });
@@ -3521,6 +3528,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       g.updateMatrix();
       return g;
     };
+    // (hoisted: the side doors are built before the room is)
+    function soundAt(name: string, x: number, z: number, parent: THREE.Object3D = room) {
+      const mark = new THREE.Object3D();
+      mark.position.set(x, 0, z);
+      parent.add(mark);
+      soundSpots.push({ room: def.id, name, at: () => [mark.getWorldPosition(soundPos).x, soundPos.z] });
+    }
     const slots: Slot[] = [];
     const overflow: Array<[number, number, number]> = [];
     let labelFn: (s: Slot, text: string) => void = (s, t) => labelOn(s.parent, t, s.x, s.y + 0.32, s.z + 0.1, 0);
@@ -3691,6 +3705,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         return l;
       },
       lampLevel: () => lampK,
+      soundAt,
       sharedFlagGeo,
       signStyle,
       signTex,
@@ -5140,6 +5155,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     checkIn,
     isCheckedIn: () => checkedIn,
     reception,
+    soundSpots,
     focus,
     setBelow(b: boolean) {
       center?.setBelow(b);
