@@ -10,6 +10,7 @@ import { PARTY, PARTY_HEX, PARTY_TRIO, PARTY_TRIO_HEX, sunburstTex, trainStopTex
 import { clothTex, crt, foldingChair, keysAndMouse, kidsChair, pcTower } from './partyFurniture';
 import { seeded } from '../campArt';
 import { GIFT_RIBBON, giftGeo, type GiftKind, giftPapers } from './partyGifts';
+import { buildCandles } from './partyCandles';
 import { buildJackBox } from './partyJack';
 import { lanGame, type LanScreen, lanScreen } from './partyLan';
 import { buildPartyLight, PARTY_DIM, partyWash, screenGlow } from './partyLights';
@@ -1421,15 +1422,8 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
     kit.dress('party-cake', room, [0.7, CAKE_H, 0.7], [TX, top + 0.03, TZ], 0.4, cakeStand, { uniform: true, tint: 0xffffff });
     // candles round the cherry, on the frosting (about three quarters of the way up Sam's cake)
     const cakeTop = Math.max(cakeTop0, top + 0.03 + CAKE_H * 0.74);
-    const flames: THREE.Mesh[] = [];
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + 0.4;
-      const cx = TX + Math.cos(a) * 0.17;
-      const cz = TZ + Math.sin(a) * 0.17;
-      box(0.035, 0.22, 0.035, L(PARTY_TRIO_HEX[i % 3]), cx, cakeTop + 0.11, cz);
-      const fl = add(new THREE.ConeGeometry(0.035, 0.1, 6), glow(0xffb02e), cx, cakeTop + 0.27, cz);
-      flames.push(fl);
-    }
+    const candles = buildCandles(kit, room, [TX, cakeTop, TZ], 0.185);
+    const RELIT = 7;
     let outT = -1;
     const cakeHit = new THREE.Group();
     cakeHit.position.set(TX, (cakeTop + top) / 2, TZ);
@@ -1449,13 +1443,12 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
       tick: (dt, t) => {
         if (outT >= 0) {
           outT += Math.min(dt, 0.1);
-          flames.forEach((f, i) => (f.visible = outT < 0.15 + i * 0.06 || outT > 7));
-          if (outT > 7) {
+          if (outT > RELIT + 1) {
             outT = -1;
             sfx.twinkle();
           }
         }
-        flames.forEach((f, i) => (f.scale.y = 1 + Math.sin(t * 13 + i * 2) * 0.18));
+        candles.tick(outT, t, RELIT);
       },
     });
   }
