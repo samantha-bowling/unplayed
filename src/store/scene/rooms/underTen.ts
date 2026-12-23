@@ -460,7 +460,8 @@ export function buildUnderTen(kit: RoomKit) {
     sun.rotation.y = -Math.PI / 2 + Math.PI / 8;
     room.add(sun);
   }
-  // bunting: strings of flags from wall to wall, sagging a little
+  // bunting: one long line of flags off the garage's ridge, zigzagging down the yard between tall posts bolted to the
+  // fence, sagging a little (Sam, 2026-12-22: strung between the walls it hung off nothing but sky)
   {
     const flagGeo = new THREE.ShapeGeometry(
       (() => {
@@ -474,31 +475,44 @@ export function buildUnderTen(kit: RoomKit) {
     );
     const flagMs = [C.red, C.yellow, C.blue, C.green, C.pink, C.orange].map((h) => new THREE.MeshLambertMaterial({ color: h, side: THREE.DoubleSide }));
     const cord = L(0x3a3530);
-    const string = (z0: number, z1: number, y: number) => {
-      const xa = halfAt(z0) - 0.1;
-      const xb = -(halfAt(z1) - 0.1);
-      const n = Math.round(Math.hypot(xb - xa, z1 - z0) / 0.42);
-      for (let i = 0; i <= n; i++) {
-        const k = i / n;
-        const x = xa + (xb - xa) * k;
-        const z = z0 + (z1 - z0) * k;
-        const sag = Math.sin(k * Math.PI) * 0.45;
-        const yy = y - sag;
-        if (i < n) {
-          const nx = xa + (xb - xa) * ((i + 1) / n);
-          const nz = z0 + (z1 - z0) * ((i + 1) / n);
-          const ny = y - Math.sin(((i + 1) / n) * Math.PI) * 0.45;
-          const seg = box(Math.hypot(nx - x, nz - z, ny - yy), 0.012, 0.012, cord, (x + nx) / 2, (yy + ny) / 2, (z + nz) / 2);
-          seg.rotation.set(0, -Math.atan2(nz - z, nx - x), Math.atan2(ny - yy, Math.hypot(nx - x, nz - z)), 'YZX');
-        }
-        const f = add(flagGeo, flagMs[i % flagMs.length], x, yy, z);
-        f.rotation.y = -Math.atan2(z1 - z0, xb - xa);
+    const timber = L(0x7d5c3a);
+    const steel = L(0x8d9094);
+    /** A 4x4 against the fence at z, `h` tall, bolted on, with an eye at the top; returns where a string ties on. */
+    const post = (sd: number, z: number, h: number) => {
+      const lean = -sd * (Math.PI / 8);
+      const x = sd * (halfAt(z) - 0.14);
+      box(0.1, h, 0.1, timber, x, h / 2, z, lean);
+      box(0.13, 0.03, 0.13, L(0x5f4429), x, h + 0.015, z, lean);
+      // two straps round it into the fence, and the cord's few turns round the top, its tail hanging
+      [0.7, 1.5].forEach((y) => box(0.115, 0.05, 0.12, steel, x, y, z, lean));
+      box(0.125, 0.07, 0.125, cord, x, h - 0.17, z, lean);
+      box(0.012, 0.34, 0.012, cord, x - sd * 0.07, h - 0.36, z + 0.03);
+      return new THREE.Vector3(x - sd * 0.06, h - 0.17, z);
+    };
+    const X = new THREE.Vector3(1, 0, 0);
+    const string = (a: THREE.Vector3, b: THREE.Vector3, sag: number, from: number) => {
+      const len = a.distanceTo(b);
+      const n = Math.round(len / 0.42);
+      const at = (k: number) => a.clone().lerp(b, k).add(new THREE.Vector3(0, -4 * sag * k * (1 - k), 0));
+      const yaw = -Math.atan2(b.z - a.z, b.x - a.x);
+      for (let i = 0; i < n; i++) {
+        const [p, q] = [at(i / n), at((i + 1) / n)];
+        const mid = p.clone().add(q).multiplyScalar(0.5);
+        const seg = box(p.distanceTo(q) + 0.01, 0.014, 0.014, cord, mid.x, mid.y, mid.z);
+        seg.quaternion.setFromUnitVectors(X, q.sub(p).normalize());
+        // bare cord by the knots
+        if (i > 0) add(flagGeo, flagMs[(i + from) % flagMs.length], p.x, p.y, p.z).rotation.y = yaw;
       }
     };
-    // (all in front of the garage, clear of its roof)
-    prop('bunting-1', 'bunting 1', () => string(14.2, 16.4, 4.45));
-    prop('bunting-2', 'bunting 2', () => string(18.4, 17.0, 4.6));
-    prop('bunting-3', 'bunting 3', () => string(19.9, 20.6, 4.5));
+    prop('bunting', 'bunting', () => {
+      // a screw eye in the point of the gable
+      const hook = new THREE.Vector3(0, GARAGE.ridge - 0.3, 20.98);
+      add(new THREE.TorusGeometry(0.04, 0.012, 5, 10), steel, hook.x, hook.y, hook.z + 0.02);
+      const [p1, p2, p3] = [post(1, 16.75, 3.95), post(-1, 16.1, 3.8), post(1, 13.05, 3.7)];
+      string(hook, p1, 0.4, 0);
+      string(p1, p2, 0.55, 3);
+      string(p2, p3, 0.5, 1);
+    });
   }
   // ---- the board, over the garage door (built with the garage, so it moves with it): what the room is, and you
   // against everyone
