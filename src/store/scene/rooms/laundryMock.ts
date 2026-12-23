@@ -202,7 +202,7 @@ export function mockLaundry(kit: RoomKit, doors: Array<[THREE.Object3D, boolean]
       const on = (i * 3 + k) % 5 !== 0;
       const m = add(new THREE.CircleGeometry(0.155, 20), WASH === 'night' && on ? basic(loads[(i + k) % 5]) : L(on ? 0xffffff : 0x50565a, { map: loads[(i + k) % 5] }), 0, y, 0.335, 0, g);
       if (on) spin.push(m);
-      if (WASH === 'night' && on) glow(0x9ad8ff, 0, 0, 0, 0.9, 0.28).removeFromParent(), g.add(Object.assign(new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x8fd0ff, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: 0.35 })), {}));
+      if (WASH === 'night' && on) g.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x8fd0ff, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: 0.35 })));
       const sp = g.children[g.children.length - 1];
       if (sp instanceof THREE.Sprite) {
         sp.position.set(0, y, 0.5);
@@ -224,7 +224,10 @@ export function mockLaundry(kit: RoomKit, doors: Array<[THREE.Object3D, boolean]
     wedge(tex(128, 128, (g, W, H, r) => {
       px(g, '#5a6468', 0, 0, W, H);
       for (let i = 0; i < 500; i++) px(g, pick(r, ['#525c60', '#646e72', '#4a5458']), Math.floor(r() * W), Math.floor(r() * H), 2, 1);
-      for (let k = 0; k < 2; k++) px(g, '#3a4246', k * 64, 0, 2, H), px(g, '#3a4246', 0, k * 64, W, 2);
+      for (let k = 0; k < 2; k++) {
+        px(g, '#3a4246', k * 64, 0, 2, H);
+        px(g, '#3a4246', 0, k * 64, W, 2);
+      }
       g.fillStyle = 'rgba(110,80,40,0.25)';
       g.beginPath();
       g.ellipse(94, 34, 18, 13, 0.4, 0, 7);
@@ -296,7 +299,10 @@ export function mockLaundry(kit: RoomKit, doors: Array<[THREE.Object3D, boolean]
     walls(wallTile(['#c8c4b4', '#bdb9a8', '#d0ccbd'], '#77705f', 32, 10.67), 1.9, 0, 1.3);
     wedge(tex(128, 128, (g, W, H, r) => {
       px(g, '#3a2e26', 0, 0, W, H);
-      for (let k = 0; k < 4; k++) px(g, '#57432f', 0, k * 32, W, 12), px(g, '#6b5439', 0, k * 32, W, 2);
+      for (let k = 0; k < 4; k++) {
+        px(g, '#57432f', 0, k * 32, W, 12);
+        px(g, '#6b5439', 0, k * 32, W, 2);
+      }
       for (let i = 0; i < 200; i++) px(g, 'rgba(0,0,0,0.2)', Math.floor(r() * W), Math.floor(r() * H), 8, 1);
     }), [3, 3], WEDGE_H - 0.02, false);
     // pipes: copper, painted mains, valves, drops down the walls
