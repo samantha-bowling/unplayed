@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
+import { cardRows, mirrorReflection, playBoard, playCard, punchRow } from './hallEggs';
 import { loadProp } from '../engine/props';
 import { assetUrl } from '../engine/assets';
 import { canvasTexture, coverTexture, fittedLabelTexture, px } from '../engine/textures';
@@ -9,7 +10,6 @@ import { playClip } from '../engine/placeSound';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
-import { cardRows, mirrorReflection, playBoard, playCard, punchRow } from './hallEggs';
 import { cleanLog, dustJars, heightMarks, pizzaSliceLines, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
 import type { Readable, ReadableDraw } from '../engine/readable';
 import { speak } from '../engine/speech';
