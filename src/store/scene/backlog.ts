@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inReach } from './reach';
 import { disposeScene, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, coverTexture, px } from '../engine/textures';
 import { aisleSignTexture, carpetTexture, laminateTexture, pegboardTexture, repeatOf, wainscotTexture, wallPaintTexture } from '../engine/surfaces';
@@ -227,6 +228,8 @@ export interface BacklogStage extends Stage {
   doorway(ri: number): { inside: [number, number]; outside: [number, number]; aside: [number, number]; open: boolean };
   /** Is a wall of one of the six rooms, or its shut front doors, between two spots? (Furniture doesn't count.) */
   wallBetween(ax: number, az: number, bx: number, bz: number): boolean;
+  /** Can `obj`, hit at (px, pz), be clicked by someone at (ax, az)? Nothing in a themed room can from outside it. */
+  inReach(ax: number, az: number, px: number, pz: number, obj: THREE.Object3D): boolean;
   /** Which room Bob's in (-1: none), for the things in it he has a word about. */
   setBobRoom(ri: number): void;
   /** How big you should be here: small next to an open secret door, 1 everywhere else. */
@@ -4992,6 +4995,20 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         }
       }
       return false;
+    },
+    inReach(ax: number, az: number, px: number, pz: number, obj: THREE.Object3D) {
+      let o: THREE.Object3D | null = obj;
+      while (o && !rooms.includes(o as THREE.Group)) o = o.parent;
+      return inReach(ax, az, px, pz, o ? rooms.indexOf(o as THREE.Group) : -1, {
+        roomOf,
+        local: (ri, x, z) => {
+          const [cos, sin] = [Math.cos(YEAR_ANGLES[ri]), Math.sin(YEAR_ANGLES[ri])];
+          return [x * cos - (z - CZ) * sin, x * sin + (z - CZ) * cos];
+        },
+        wallBetween: this.wallBetween,
+        front: APOTHEM_IN + 0.15,
+        doorHalf: GRAND_DOOR_HALF,
+      });
     },
     setBobRoom(ri: number) {
       bobIn = ri;

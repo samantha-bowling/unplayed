@@ -249,6 +249,8 @@ export const sfx = {
     noise(0.12, { gain: 0.08 + k * 0.1, freq: 240, q: 0.7 });
     tone(120 + k * 40, 0.24 + k * 0.12, { type: 'sine', gain: 0.1 + k * 0.08, slide: 1.9 + k * 0.6 });
   },
+  /** A goat's hooves landing on rock, `k` how near (0 to 1). */
+  hoof: (k: number) => [0, 0.035].forEach((at) => noise(0.03, { at, gain: 0.09 * k, freq: 1500, q: 2.5 })),
   /** The bell over the door. */
   bell: () => {
     [1568, 2093].forEach((f, i) => tone(f, 0.9, { type: 'sine', gain: 0.12, at: i * 0.11 }));

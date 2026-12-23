@@ -11,7 +11,8 @@ import { CAMP_HEX as C, CAMPSITE, canvasWeaveTex, drawSummitSign, seeded, type S
 import { groundTex, TREELINE } from '../campForest';
 import { buildEyes, buildRucksack, noticeBackTex, trailRegister } from './campGear';
 import { buildGate } from './campGate';
-import { buildGondola, campTentGeo } from './campGondola';
+import { buildGoat } from './campGoat';
+import { buildGondola } from './campGondola';
 import { buildPortalSurrounds } from './campPortals';
 import { buildRoast } from './campRoast';
 import { buildCampScenery } from './campScenery';
@@ -29,16 +30,16 @@ const RING_DOOR_HALF = 0.92;
 /** The ring of log seats round the fire: angles (0 is toward the mountain) and the radius. */
 const LOG_RING = [0, 1.257, -1.257, 2.513, -2.513];
 const LOG_R = 1.8;
-/** How many games are camped on the mountain at once (the map pages through the rest). */
+/** How many games are on the trail map at once (its lever turns to the rest). */
 const ON_FACE = 60;
 
 /**
  * Saving it for a big weekend: a campground at night under a mountain (Sam, 2026-12-09; canvas "Big weekend:
  * Campground and summit"). Tents round a campfire, pines along the walls, lanterns on posts, a picnic table and a
- * hammock; the back wall rises into a mountain with a flag at the summit, every game camped on
- * its face in its own little lit tent. Machine: ring the camp triangle; the gondola takes supplies up to the flag
+ * hammock; the back wall rises into a mountain with a goat on it (campGoat.ts), every game waiting somewhere up
+ * there. Machine: ring the camp triangle; the gondola takes supplies up to the summit
  * (campGondola.ts) and the game comes down on it, into a backpack. Browse: the trail map, a pin per game. Readout: the game's signpost. Toys: roast
- * a marshmallow (campRoast.ts); lie in the hammock; sit on a log. Round the back of the map: the trail register. The way in (a log gate) and the side doors (an outhouse, a hollow stump) are
+ * a marshmallow (campRoast.ts); lie in the hammock and wait for a shooting star; sit on a log. Round the back of the map: the trail register. The way in (a log gate) and the side doors (an outhouse, a hollow stump) are
  * in backlog.ts.
  *
  * Sam's models (adventure-*.glb, 2026-12-09): the mountain (one relief on the back wall), campfire, tents, pines (from her tree collection), dead evergreens, lamp posts, picnic table,
@@ -136,56 +137,35 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     const hit = ray.intersectObject(mountain, true).find((h) => h.object.visible);
     return hit ? room.worldToLocal(hit.point.clone()) : null;
   };
-  // every game's camped somewhere on the mountain in a little lit tent (Sam, 2026-12-23: no path up the face now
-  // there's a gondola): the most recent near the foot, the one that's waited longest near the summit
+  // every game's waiting somewhere on the mountain, a pin each on the trail map: the most recent near the foot, the
+  // one that's waited longest near the summit
   const byWait = [...items].sort((a, b) => (a.dustScore ?? 0) - (b.dustScore ?? 0) || a.title.localeCompare(b.title));
   let page = 0;
   const pages = Math.max(1, Math.ceil(byWait.length / ON_FACE));
   const onPage = () => byWait.slice(page * ON_FACE, page * ON_FACE + ON_FACE);
-  const lightOn = new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false, vertexColors: true, side: THREE.DoubleSide });
-  const lightFlash = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, vertexColors: true, side: THREE.DoubleSide });
-  const lightOff = new THREE.MeshBasicMaterial({ color: 0x8a7a5a, vertexColors: true, side: THREE.DoubleSide });
-  const lamps: THREE.Mesh[] = [];
-  const tentGeo = campTentGeo();
-  for (let i = 0; i < ON_FACE; i++) {
-    const m = add(tentGeo, lightOn, 0, -5, 0);
-    m.visible = false;
-    lamps.push(m);
-  }
-  /** Where camp `k` of `n` is on the face (x across, height): higher the longer it's waited, scattered side to side. */
+  /** Where game `k` of `n` is waiting on the face (x across, height): higher the longer it's waited, scattered side to side. */
   const campAt = (k: number, n: number): [number, number] => {
     const y = 0.75 + ((k + 0.5) / Math.max(4, n)) * (PEAK - 1.45);
     const side = ((k * 0.618 + 0.21) % 1) * 2 - 1;
     return [side * 0.7 * MT_HALF * (1 - y / PEAK), y];
   };
-  const pitchCamps = () => {
-    const games = onPage();
-    lamps.forEach((m, k) => {
-      m.visible = k < games.length;
-      if (!m.visible) return;
-      const [x, y] = campAt(k, games.length);
-      const p = onFace(x, y) ?? new THREE.Vector3(x, y, APOTHEM_OUT - 1);
-      m.position.set(p.x, p.y - 0.03, p.z - 0.07);
-      m.rotation.y = ((k * 0.37) % 1) * 0.9 - 0.45;
-    });
-    // the summit flag's pole
-    const top = onFace(0, 4.5) ?? new THREE.Vector3(0, 4.5, APOTHEM_OUT - 1);
-    flagPole.position.set(top.x, top.y, top.z - 0.1);
-    gondola.summit(top.x + 0.42, Math.min(WEDGE_H - 0.12, top.y + 0.42), top.z - 0.35);
+  /** What stands on the mountain, once it's known where its face is. */
+  const onMountain = () => {
+    // the mast stands a little to the station's side of the peak, close to the rock
+    const z = (onFace(0, 4.5)?.z ?? APOTHEM_OUT - 0.2) - 0.3;
+    let foot = 4.4;
+    while (foot > 3.4 && (onFace(0.2, foot)?.z ?? 99) > z + 0.14) foot -= 0.08;
+    gondola.summit(0.2, WEDGE_H - 0.12, z, foot);
+    goat.settle(new THREE.Vector3(0.2, foot, z + 0.14));
   };
 
   yield;
-  // ---- the summit: a flag on a pole (it goes up during a run), and the gondola's cable from it down to camp
-  const flagPole = new THREE.Group();
-  flagPole.scale.setScalar(1.8);
-  room.add(flagPole);
-  box(0.03, 0.7, 0.03, L(0xf4efe2), 0, 0.35, 0, 0, flagPole);
-  const flag = box(0.32, 0.2, 0.01, L(0xd62828), 0.17, 0.1, 0, 0, flagPole);
-  let flagUp = 0;
+  // ---- the gondola's cable from the summit down to camp, and the goat who lives up there
   const gondola = buildGondola(kit, [PX + 0.95, PZ + 0.95], new THREE.Vector3(PX, 0.85, PZ));
-  pitchCamps();
-  // when Sam's mountain loads, pitch the camps on it again
-  let relaid = 0;
+  const goat = buildGoat(kit, mountain);
+  onMountain();
+  // when Sam's mountain loads, find the cable and the goat their places on it
+  let relaid = false;
 
   yield;
   // ---- the night: stars scattered over the ceiling and the sky above the painted trees, every one in its own place
@@ -261,7 +241,39 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     const moon = add(new THREE.ShapeGeometry(crescent, 24), new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false, side: THREE.DoubleSide }), -5.0, WEDGE_H - 0.02, 21.0);
     moon.rotation.x = Math.PI / 2;
   }
-  const shooting = box(1.4, 0.02, 0.02, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, fog: false }), 0, -5, 0);
+  // a shooting star: a bright head and a tail that thins to nothing, flat against the sky. One crosses during a run,
+  // and one every so often while you're lying in the hammock (Sam, 2026-12-23)
+  const shooting = (() => {
+    const geo = new THREE.BufferGeometry();
+    // the tail back along -x, then the head: a small four-pointed star
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.028, 0, 0, 0.028, -1.9, 0, 0, -0.07, 0, 0, 0, 0, -0.055, 0.09, 0, 0, -0.07, 0, 0, 0.09, 0, 0, 0, 0, 0.055], 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute([0.75, 0.88, 1, 0.75, 0.88, 1, 0, 0, 0, ...Array<number>(18).fill(1)], 3));
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const m = add(geo, mat, 0, -5, 0);
+    m.visible = false;
+    const from = new THREE.Vector3();
+    const way = new THREE.Vector3();
+    let k = 1;
+    let secs = 1;
+    return {
+      /** Off across the sky from (x, z), `len` meters heading `th` (0 is +x), in `s` seconds. */
+      go: (x: number, z: number, th: number, len: number, s: number) => {
+        from.set(x, WEDGE_H - 0.12, z);
+        way.set(Math.cos(th) * len, 0, -Math.sin(th) * len);
+        m.rotation.y = th;
+        [k, secs] = [0, s];
+      },
+      tick: (d: number) => {
+        m.visible = k < 1;
+        if (k >= 1) return;
+        k = Math.min(1, k + d / secs);
+        m.position.copy(from).addScaledVector(way, k);
+        // the tail grows out behind it, and it burns out before the end
+        m.scale.set(Math.min(1, k * 4), 1, 1);
+        mat.opacity = Math.min(1, k * 8) * (1 - k * k);
+      },
+    };
+  })();
   const flies = new THREE.InstancedMesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), new THREE.MeshBasicMaterial({ color: 0xe8ff8a, fog: false }), 24);
   room.add(flies);
   const flySeeds = Array.from({ length: 24 }, (_, k) => ({ x: (rnd() - 0.5) * 10, y: 0.6 + rnd() * 1.6, z: 15 + rnd() * 7, p: rnd() * 6, s: 0.4 + rnd() * 0.5, k }));
@@ -571,8 +583,8 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   let flapWant = 0;
 
   yield;
-  // ---- the run: ring the triangle. The tents light up the mountain, the gondola takes the supplies up,
-  // the flag goes up, it comes down with a parcel, a shooting star, and the game comes out of the backpack. Pick: unchanged
+  // ---- the run: ring the triangle. The gondola takes the supplies up, the goat goes to the summit to meet it,
+  // it comes down with a parcel, a shooting star, and the game comes out of the backpack. Pick: unchanged
   // (the one that's waited longest).
   pedGate.on = true;
   const RUN = 9.4;
@@ -584,7 +596,6 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     runT = 0;
     pedGate.sink?.();
     flapWant = 0;
-    flagUp = 0;
     sfx.ding();
     window.setTimeout(() => sfx.ding(), 220);
     window.setTimeout(() => sfx.ding(), 440);
@@ -654,7 +665,7 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   };
 
   yield;
-  // ---- browse: the trail map at the trailhead, a pin per game. Click one: its light flashes up the mountain, and
+  // ---- browse: the trail map at the trailhead, a pin per game. Click one: the goat goes to where it's waiting, and
   // the game turns up in the box under the map (and its signpost is on the pin)
   const MAP: [number, number] = [-2.0, 14.5];
   kit.propStart('trail-map', 'the trail map');
@@ -688,8 +699,6 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   }
   kit.propEnd();
   let shown: { mesh: THREE.Mesh; item: StoreItem } | null = null;
-  let flashK = -1;
-  let flashT = 0;
   const pinM = new THREE.MeshLambertMaterial({ color: 0xd62828 });
   const pinOn = new THREE.MeshBasicMaterial({ color: 0xffd27a });
   const pinGeo = new THREE.SphereGeometry(0.022, 6, 4);
@@ -697,7 +706,7 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     pinsG.clear();
     const games = onPage();
     games.forEach((item, k) => {
-      // its camp, on the map: the face (x across, height up) into the map's mountain
+      // where it's waiting, on the map: the face (x across, height up) into the map's mountain
       const [px0, py0] = campAt(k, games.length);
       const pin = new THREE.Mesh(pinGeo, pinM);
       // the map's mountain: 0.7 either side at its foot (v -0.4), its summit at v 0.32; the room's +x is the map's left
@@ -709,8 +718,7 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
         hit,
         active: () => pin.parent === pinsG,
         act: () => {
-          flashK = k;
-          flashT = 0;
+          goat.visit(px0, py0);
           pinsG.children.forEach((c) => ((c as THREE.Mesh).material = c === pin ? pinOn : pinM));
           if (shown) mapG.remove(shown.mesh);
           const mesh = gameBox(item, 0, 0.69, 0.15, 0, 1.2, mapG);
@@ -726,21 +734,19 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     });
   };
   layPins();
-  // more games than the mountain holds: turn the map over to the next lot of camps
+  // more games than the mountain holds: turn the map over to the next lot
   if (pages > 1) {
     const lever = box(0.08, 0.3, 0.08, L(0xd62828), 0.72, 1.0, 0.06, 0, mapG);
-    const leverHit = { kind: 'note' as const, label: `More camps (1 of ${pages})`, lines: [] as string[] };
+    const leverHit = { kind: 'note' as const, label: `More games (1 of ${pages})`, lines: [] as string[] };
     heroToys.push({
       obj: lever,
       hit: leverHit,
       act: () => {
         page = (page + 1) % pages;
-        leverHit.label = `More camps (${page + 1} of ${pages})`;
+        leverHit.label = `More games (${page + 1} of ${pages})`;
         // whatever was picked off the last page goes back
-        flashK = -1;
         if (shown) mapG.remove(shown.mesh);
         shown = null;
-        pitchCamps();
         layPins();
         sfx.rustle();
       },
@@ -793,6 +799,9 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   /** Somewhere to rest: where you are in it, how high your eyes are, which way you look, where you get up to. */
   type Rest = { x: number; z: number; y: number; th: number; pitch: number; out: [number, number]; sway?: THREE.Object3D };
   let rest: Rest | null = null;
+  /** Lying in the hammock: which way your view is, over the fire, and seconds till the next shooting star. */
+  const toFire = new THREE.Vector3(FX - hamMid.x, 0, FZ - hamMid.z).normalize();
+  let starIn = 4;
   const ride = { phase: 'in' as 'in' | 'rest' | 'out', t: 0 };
   const settle = (r: Rest) => {
     // back where you stood, if that was close by
@@ -897,7 +906,8 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       greet: [
         `The big weekend! ${items.length} ${items.length === 1 ? 'game' : 'games'} up the mountain, waiting for two days with nothing else in them. Pack snacks!`,
         "Ring the triangle and the gondola goes up for one! I'd ride it, but I'm on fire duty!",
-        "Marshmallows are on the picnic table! And try the hammock! The stars are free. All of them!",
+        "Marshmallows are on the picnic table! And try the hammock! Stay a minute and you'll see a shooting star!",
+        "Pick a game on the trail map and the goat goes up to find it! He won't bring it back. He's a goat!",
       ],
     };
   }
@@ -906,10 +916,10 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     room,
     tick: (dt, t) => {
       const d = Math.min(dt, 0.1);
-      // Sam's mountain arrived since the last frame: pitch the camps on it
-      if (relaid < 2 && mountain.children.length > 3) {
-        relaid++;
-        pitchCamps();
+      // Sam's mountain arrived since the last frame
+      if (!relaid && mountain.children.length > 1) {
+        relaid = true;
+        onMountain();
       }
       const r = runT;
       if (r >= 0) {
@@ -935,27 +945,24 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       tickFlaps(r);
       const run = runT >= 0;
       const now = runT;
-      // the tents' lights: on one by one up the mountain at the start of a run, steady after; a picked one flashes
-      const games = onPage().length;
-      const litTo = run && now < 1.6 ? Math.floor((now / 1.6) * games) : games;
-      if (flashK >= 0) flashT += d;
-      lamps.forEach((m, k) => {
-        if (!m.visible) return;
-        const flashing = k === flashK && flashT < 4 && Math.floor(flashT * 6) % 2 === 0;
-        m.material = flashing ? lightFlash : k <= litTo ? lightOn : lightOff;
-      });
       gondola.tick(d, t, runT);
-      // the flag goes up at the summit, and stays up till the next run
-      if (run && now >= 5.3) flagUp = Math.min(1, flagUp + d * 2);
-      flag.position.y = 0.1 + flagUp * 0.48;
-      flag.rotation.y = Math.sin(t * 3) * 0.25;
-      // the shooting star
-      if (run && now >= 8.0 && now < 8.9) {
-        const u = (now - 8.0) / 0.9;
-        shooting.position.set(-6 + u * 12, WEDGE_H - 0.3 - u * 0.4, 19 + u * 2);
-        shooting.rotation.y = -0.15;
-        (shooting.material as THREE.MeshBasicMaterial).opacity = Math.sin(u * Math.PI);
-      } else shooting.position.y = -5;
+      goat.tick(d, t, runT);
+      // the shooting star: one during a run, and now and then for whoever's in the hammock
+      if (run && r < 8.0 && now >= 8.0) shooting.go(-4.5, 19, -0.12, 9, 0.9);
+      if (rest?.sway && ride.phase === 'rest') {
+        starIn -= d;
+        if (starIn <= 0) {
+          starIn = 10 + rnd() * 12;
+          // right to left or left to right over the patch of sky you're looking at
+          const sky = toFire.clone().multiplyScalar(2.4).add(hamMid);
+          const th = Math.atan2(-toFire.x, -toFire.z) + (rnd() < 0.5 ? Math.PI : 0) + (rnd() - 0.5) * 0.9;
+          const len = 4.2 + rnd() * 1.4;
+          const [x, z] = [sky.x + (rnd() - 0.5) * 1.6, sky.z + (rnd() - 0.5) * 1.6];
+          shooting.go(x - (Math.cos(th) * len) / 2, z + (Math.sin(th) * len) / 2, th, len, 0.95);
+          sfx.twinkle();
+        }
+      } else starIn = 4;
+      shooting.tick(d);
       // the backpack's flap
       flapOpen += (flapWant - flapOpen) * Math.min(1, d * 4);
       packFlap.rotation.x = -flapOpen * 1.9;
