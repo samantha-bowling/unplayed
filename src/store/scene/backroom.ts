@@ -330,6 +330,7 @@ export function createBackroom(deps: BackroomDeps) {
   };
   let beatWait = 0;
   let beatLastRun = -1;
+  let fussing = false;
   let beatCheered = false;
   const beatGreets = new Map<BobBeat, number>();
   const endBeat = () => {
@@ -785,6 +786,17 @@ export function createBackroom(deps: BackroomDeps) {
     }
     if (beat && bob.loaded && (!visit || visit.stage === 'out')) {
       const run = beat.run();
+      const fuss = beat.fuss?.() ?? false;
+      if (fuss !== fussing) {
+        fussing = fuss;
+        // off he goes, or: phew
+        if (run < 0) bob.setMode(fuss && !deps.reduce ? 'walk' : 'counter');
+        beatWait = fuss && !deps.reduce ? 0 : 3;
+        bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
+        if (!deps.reduce) bob.react(fuss ? 'shake-no' : 'nod-hard');
+      }
+      // in a panic he does everything at the double
+      const rush = fuss && !deps.reduce ? 2.4 : 1;
       if (run >= 0) {
         // you started the machine: he stops to watch it go, then has a view on what came out
         if (beatLastRun < 0) {
@@ -826,11 +838,13 @@ export function createBackroom(deps: BackroomDeps) {
           // a corner of the loop: a look round before the next leg
           beatI = (beatI + 1) % beat.path.length;
           leg = [];
-          beatWait = 1.5 + Math.random() * 2.5;
-          bob.setMode('counter');
-          if (!deps.reduce && Math.random() < 0.5) bob.react(pick<ClerkClip>(['thoughtful', 'nod-yes', 'happy', 'acknowledge']));
+          if (rush === 1) {
+            beatWait = 1.5 + Math.random() * 2.5;
+            bob.setMode('counter');
+          }
+          if (rush === 1 && !deps.reduce && Math.random() < 0.5) bob.react(pick<ClerkClip>(['thoughtful', 'nod-yes', 'happy', 'acknowledge']));
         } else {
-          const step = Math.min(d, bob.walkSpeed * dt);
+          const step = Math.min(d, bob.walkSpeed * dt * rush);
           bobAt.x += (dx / d) * step;
           bobAt.y += (dz / d) * step;
           bob.holder.position.set(bobAt.x, 0, bobAt.y);
@@ -839,9 +853,9 @@ export function createBackroom(deps: BackroomDeps) {
       }
       beatLastRun = run;
       const dYaw = Math.atan2(Math.sin(bobTurn - bobYaw), Math.cos(bobTurn - bobYaw));
-      bobYaw += dYaw * Math.min(1, dt * 5);
+      bobYaw += dYaw * Math.min(1, dt * 5 * rush);
       bob.holder.rotation.y = bobYaw;
-      bob.update(dt, t);
+      bob.update(dt * rush, t);
       return;
     }
     const d = Math.atan2(Math.sin(bobTurn - bobYaw), Math.cos(bobTurn - bobYaw));
@@ -1404,6 +1418,8 @@ export function createBackroom(deps: BackroomDeps) {
         standLook.lerp(focusLook, e);
       }
       camera.lookAt(standLook);
+      camera.updateMatrixWorld();
+      stage.carry(camera, roomOf(pos.x, pos.z), dt);
 
       // whichever room you're going into, Bob's in it first: he's there as its doors open, or as you come through
       // the static at a side door. If he couldn't be (the doors were open already), he turns up while you look away.
