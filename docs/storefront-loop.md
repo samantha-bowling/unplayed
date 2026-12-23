@@ -18,4 +18,4 @@ changes.
 6. Posters: the same crops of the poster frame (`-q:v 5`).
 7. The share image is made from the wide poster: re-render it and bump its `?v=` (docs/brand-assets.md).
 
-Sizes (2026-12-23): wide 0.43 MB, tall 0.18 MB, posters 122 KB / 51 KB.
+Sizes (2026-12-23): wide 0.42 MB, tall 0.17 MB, posters 120 KB / 50 KB.
