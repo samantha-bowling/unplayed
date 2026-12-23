@@ -25,6 +25,8 @@ import { CAMP, CAMPSITE, STARS_TILE, starsTex } from './campArt';
 import { gateLeaf, paintGateFront } from './rooms/campGate';
 import { BOX_MINT, buildMailGate } from './rooms/mailGate';
 import { parcelDrop } from './rooms/parcelDrop';
+import { buildMoodPorch } from './rooms/moodPorch';
+import { PLAYER_BASE } from './rooms/moodPlayer';
 import { mailCeilTex, mailFloorTex, mailWallTex, poWallTex } from './rooms/mailPaint';
 import { glassTex, LAUNDRY_WALL_TILE, laundryCeilTex, laundryFloorTex, laundryWallTex } from './laundryArt';
 import { partyFloorTex, partyWallTex, PARTY_WALL_TILE } from './rooms/partyWalls';
@@ -2197,16 +2199,26 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const DOOR_SIZE: Record<WhyRoomId, [number, number]> = {
     tried: [2.5, 2.6], // laundromat: a round hole into a drum you walk through
     free: [2.6, 2.3], // mail room: a giant letterbox, flap and all
-    mood: [1.5, 2.6], // a round-topped doorway hung with a beaded curtain (Sam picked A)
+    mood: [1.5, 2.6], // the glass house's front door, hung with a beaded curtain (Sam)
     big: [1.5, 2.3], // a log trailhead gate (Sam)
     friends: [1.6, 2.4], // a slice cut out of a layer cake (Sam)
     bin: [1.4, 2.4], // a picket gate under a rose arbor (Sam picked A)
   };
+  /** The 70s room's darkest pieces stand against a bright window: a little warmth of their own keeps them wood and
+   * leather, not black cut-outs. */
+  const PROP_LIFT: Record<string, number> = { '70s-bar': 0x3a2012, '70s-barstool': 0x34190e, '70s-eameslounger': 0x2e1a12, '70s-eggchair': 0x2c140a, '70s-barcart': 0x2a120a, '70s-sideboard': 0x2a140a, '70s-chanedlier': 0x2a1a08, '70s-orbitchandelier': 0x2a1a08 };
   /** Sam's models for the rooms, loaded once each and cloned (keyed by file and tint). */
   const roomProps = new Map<string, Promise<THREE.Group | null>>();
   const roomProp = (file: string, tint: number) => {
     const key = `${file}:${tint}`;
-    if (!roomProps.has(key)) roomProps.set(key, loadProp(`${import.meta.env.BASE_URL}models/props/${file}.glb`, { place: { at: [0, 0], height: 1 }, tint }));
+    if (!roomProps.has(key)) roomProps.set(key, loadProp(`${import.meta.env.BASE_URL}models/props/${file}.glb`, { place: { at: [0, 0], height: 1 }, tint }).then((m) => {
+      const lift = PROP_LIFT[file];
+      if (m && lift) m.traverse((o) => {
+        const mats = (o as THREE.Mesh).material;
+        (Array.isArray(mats) ? mats : mats ? [mats] : []).forEach((x) => (x as THREE.MeshLambertMaterial).emissive?.setHex(lift));
+      });
+      return m;
+    }));
     return roomProps.get(key)!;
   };
   const halfAt = (z: number) => z * Math.tan(Math.PI / 8);
@@ -2229,7 +2241,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // the softer playhouse (Sam, 2026-12-22): pink, butter and mint on cream; its paint is in rooms/mailPaint.ts
     free: { wall: 0xf4c4d0, wains: 0xf0c850, floor: ['#f6ecd4', '#f0b8c4'], floorKind: 'check', ceil: 0xfaf0e0, light: 0xfff6e4, frame: 0x9fb3bf, shelf: 0xdfe8ee, sign: ['#ffe14d', '#c0392b'], back: { wall: 0x5b6b72, floor: 0x3c4448, ceil: 0xcfd5d8 }, fog: 0xf4d8d8 },
     // a 70s mid-century living room (Sam, 2026-12-09): walnut, burnt orange, mustard, avocado, cream
-    mood: { wall: 0x6b3e1e, wains: 0x4a2a14, floor: ['#b07a3e', '#9a6630'], floorKind: 'herringbone', ceil: 0x3a2416, light: 0xffc98a, frame: 0xc4561a, shelf: 0x6b3e1e, sign: ['#c4561a', '#fff3dc'], back: { wall: 0xd9a85a, floor: 0xb07a3e, ceil: 0x3a2416 }, fog: 0x4a2e1c },
+    mood: { wall: 0x6b3e1e, wains: 0x4a2a14, floor: ['#b07a3e', '#9a6630'], floorKind: 'herringbone', ceil: 0x7a4a2c, light: 0xffc98a, frame: 0xc4561a, shelf: 0x6b3e1e, sign: ['#c4561a', '#fff3dc'], back: { wall: 0xd9a85a, floor: 0xb07a3e, ceil: 0x3a2416 }, fog: 0x8a4a30 },
     // a campground at night under a mountain (Sam, 2026-12-09): stars, pines, firelight
     big: { wall: 0x16203a, wains: 0x17301d, floor: ['#2f4a2e', '#3a5a36'], floorKind: 'planks', ceil: 0x16203a, light: 0xffb04a, frame: 0x7a5a32, shelf: 0x8a6a3a, sign: ['#e8742a', '#fff3d0'], back: { wall: 0x16203a, floor: 0x2f4a2e, ceil: 0x16203a }, fog: 0x16203a },
     // Sam: a kids' birthday party. Sky party stripes, a pink wainscot, a confetti terrazzo floor, a pink ceiling.
@@ -3784,21 +3796,21 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       buildCakeFront({ L, add, box, glow, room, roomTicks, SHOP_Z, WEDGE_H }, new THREE.ShapeGeometry(face, 1), wHalf, OPEN_W, OPEN_H);
     }
     if (def.id === 'mood') {
-      // inside, the entry wall (canvas "Inside: the entry wall"): walnut, the side walls' bands running across, and
-      // the bands wrapping over the round-topped door as a rainbow arch. Rotunda side: walnut paneling.
+      // inside, the entry wall (canvas "Inside: the entry wall"): walnut, the side walls' bands running across into
+      // the porch's steel frame. Rotunda side: walnut paneling. The door itself is the glass house's front (moodPorch.ts).
       const face = new THREE.Shape();
       const R = OPEN_W / 2;
       face.moveTo(-wHalf, 0);
       face.lineTo(-R, 0);
-      face.lineTo(-R, OPEN_H - R);
-      face.absarc(0, OPEN_H - R, R, Math.PI, 0, true);
+      face.lineTo(-R, OPEN_H);
+      face.lineTo(R, OPEN_H);
       face.lineTo(R, 0);
       face.lineTo(wHalf, 0);
       face.lineTo(wHalf, WEDGE_H);
       face.lineTo(-wHalf, WEDGE_H);
       face.closePath();
       const faceGeo = new THREE.ShapeGeometry(face, 12);
-      const inner = entryWallTex(2 * wHalf, WEDGE_H, OPEN_W, OPEN_H, MOOD_BAND_Y);
+      const inner = entryWallTex(2 * wHalf, WEDGE_H, MOOD_BAND_Y);
       inner.repeat.set(1 / (2 * wHalf), 1 / WEDGE_H);
       inner.offset.set(0.5, 0);
       add(faceGeo, L(0xffffff, { map: inner }), 0, 0, SHOP_Z + 0.125, 0);
@@ -3878,100 +3890,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       room.add(pickets, caps);
       buildYardGate({ L, add, box, group, block, SHOP_Z }, { openW: OPEN_W, openH: OPEN_H, archTop, archHalf: GRAND_DOOR_HALF });
     }
-    // ---- the arch over the room's door, seen from the Rotunda through the grand doorway: the 70s room
-    // fills it with a picture for now. (Everywhere else the entrance itself reaches up into the arch: Sam didn't want a
-    // picture over the door.)
-    if (def.id === 'mood') {
-      const w = GRAND_DOOR_HALF + 0.22;
-      const yb = Math.min(ARCH_SPRING, OPEN_H + 0.95);
-      const top = (u: number) => archTop(u) + 0.12;
-      const yt = top(0);
-      const sh = new THREE.Shape();
-      sh.moveTo(-w, yb);
-      sh.lineTo(-w, ARCH_SPRING);
-      for (let k = 0; k <= 40; k++) {
-        const u = (k / 40) * 2 - 1;
-        sh.lineTo(u * w, Math.max(yb, top(u)));
-      }
-      sh.lineTo(w, yb);
-      sh.closePath();
-      const CW = 256;
-      const CH = Math.round((CW * (yt - yb)) / (2 * w));
-      const cx = (x: number) => ((x + w) / (2 * w)) * CW;
-      const cy = (y: number) => CH - ((y - yb) / (yt - yb)) * CH;
-      /** The arch's outline in canvas pixels, inset by `m` meters. */
-      const archPath = (g: CanvasRenderingContext2D, m: number) => {
-        g.beginPath();
-        g.moveTo(cx(-w + m), cy(yb));
-        g.lineTo(cx(-w + m), cy(Math.max(yb, ARCH_SPRING - m)));
-        for (let k = 0; k <= 40; k++) {
-          const u = (k / 40) * 2 - 1;
-          g.lineTo(cx(u * (w - m)), cy(Math.max(yb, top(u) - m)));
-        }
-        g.lineTo(cx(w - m), cy(yb));
-        g.closePath();
-      };
-      const art = canvasTexture(CW, CH, (g, cw, ch) => {
-        // a giant lava lamp glowing in the arch, on walnut (Sam picked A): you can tell the room from across the Rotunda
-        for (let x = 0; x < cw; x += 9) {
-          px(g, '#7a4826', x, 0, 7, ch);
-          px(g, '#5e351a', x + 7, 0, 2, ch);
-        }
-        g.strokeStyle = SEVENTIES.mustard;
-        g.lineWidth = 5;
-        archPath(g, 0.08);
-        g.stroke();
-        const lx = cw / 2;
-        const top = cy(yt - 0.25);
-        const bot = cy(yb + 0.05);
-        const H = bot - top;
-        const glow = g.createRadialGradient(lx, top + H * 0.5, 4, lx, top + H * 0.5, H * 0.7);
-        glow.addColorStop(0, 'rgba(255,190,110,0.7)');
-        glow.addColorStop(1, 'rgba(255,190,110,0)');
-        g.fillStyle = glow;
-        g.fillRect(0, 0, cw, ch);
-        g.fillStyle = '#b8c0c8';
-        g.beginPath();
-        g.moveTo(lx - H * 0.08, top);
-        g.lineTo(lx + H * 0.08, top);
-        g.lineTo(lx + H * 0.11, top + H * 0.12);
-        g.lineTo(lx - H * 0.11, top + H * 0.12);
-        g.fill();
-        g.fillStyle = '#ffd27a';
-        g.beginPath();
-        g.moveTo(lx - H * 0.11, top + H * 0.12);
-        g.quadraticCurveTo(lx - H * 0.24, top + H * 0.5, lx - H * 0.15, top + H * 0.76);
-        g.lineTo(lx + H * 0.15, top + H * 0.76);
-        g.quadraticCurveTo(lx + H * 0.24, top + H * 0.5, lx + H * 0.11, top + H * 0.12);
-        g.fill();
-        g.fillStyle = SEVENTIES.orange;
-        [
-          [0, 0.62, 0.11, 0.08],
-          [-0.04, 0.42, 0.06, 0.07],
-          [0.05, 0.27, 0.05, 0.05],
-          [0, 0.7, 0.14, 0.05],
-        ].forEach(([dx, dy, rx, ry]) => {
-          g.beginPath();
-          g.ellipse(lx + dx * H, top + dy * H, rx * H, ry * H, 0, 0, Math.PI * 2);
-          g.fill();
-        });
-        g.fillStyle = '#b8c0c8';
-        g.beginPath();
-        g.moveTo(lx - H * 0.15, top + H * 0.76);
-        g.lineTo(lx + H * 0.15, top + H * 0.76);
-        g.lineTo(lx + H * 0.2, bot);
-        g.lineTo(lx - H * 0.2, bot);
-        g.fill();
-      });
-      art.repeat.set(1 / (2 * w), 1 / (yt - yb));
-      art.offset.set(0.5, -yb / (yt - yb));
-      // faces the Rotunda, just proud of the shop front
-      add(new THREE.ShapeGeometry(sh, 4), new THREE.MeshBasicMaterial({ map: art, fog: false }), 0, 0, SHOP_Z - 0.13, Math.PI);
-    }
     // and on the room's side, the way back
     const backTex = signTex(['BACK TO THE ROTUNDA'], signStyle[0], signStyle[1], 192, 24, 13);
     // (the others have it on the entrance itself)
-    if (def.id === 'mood') add(planeGeo(1.6, 0.2), new THREE.MeshBasicMaterial({ map: backTex, fog: false }), 0, OPEN_H + 0.38, SHOP_Z + 0.13, 0);
+    if (def.id === 'mood') buildMoodPorch({ L, add, box, SHOP_Z }, { archTop, archHalf: GRAND_DOOR_HALF, openW: OPEN_W, openH: OPEN_H, back: backTex });
     // the room's own door (Sam: the Rotunda keeps its uniform grand doors). It opens a beat after the
     // grand door, its own way, with its own sound; click it from either side too.
     if (def.id === 'tried') {
@@ -4032,7 +3954,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       let sound = () => sfx.knock();
       const leafW = W2 + 0.012; // the leaves overlap a hair at the seam, so a click dead center lands
       if (def.id === 'mood') {
-        // a beaded curtain across the round-topped doorway (Sam picked A): walk up and the strands part round
+        // a beaded curtain across the porch's doorway (Sam picked A): walk up and the strands part round
         // you, then clack back
         right = null;
         const N = 22;
@@ -4041,9 +3963,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         for (let i = 0; i < N; i++) {
           const u = (i + 0.5) / N;
           const x = -W2 + u * W2 * 2;
-          // under the round top the strands are shorter
-          const dx = Math.abs(x) / W2;
-          const topY = SP - W2 + Math.sqrt(Math.max(0, 1 - dx * dx)) * W2 - 0.04;
+          const topY = SP - 0.02;
           const m = gAdd(planeGeo(0.05, topY - 0.06), beadMats[i % beadMats.length], x + W2, (topY + 0.06) / 2, 0, left);
           strands.push({ m, x0: x + W2 });
         }
@@ -4202,7 +4122,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         break;
       }
       case 'mood': {
-        // the 70s living room is built in rooms/moodRoom.ts; the pedestal rises out of the coffee table in the pit
+        // the 70s living room is built in rooms/moodRoom.ts; the game comes up off the record player on the coffee table in the pit
         // (on the pit's floor, not hanging in the air over it)
         // kept to the pit's floor inside the sofa (Sam, 2026-12-14: out under the sofa and the rim it showed through
         // them as a wall of light): the pit's an oval, so the glow's squashed front to back to match
@@ -4210,7 +4130,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         pitGlow.position.y = MOOD_PIT_FLOOR + 0.014;
         pitGlow.scale.y = 0.5;
         ped = B(0, MOOD_PIT[1]);
-        pedY = MOOD_PIT_FLOOR + 0.42 - 0.945;
+        pedY = MOOD_PIT_FLOOR + 0.42 - PLAYER_BASE;
         pedFloor = MOOD_PIT_FLOOR;
         break;
       }
@@ -4295,7 +4215,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         heroBox.visible = false;
         badge.visible = false;
         // the empty pedestal starts the machine too, so nobody is stuck wondering
-        const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Post a letter', friends: 'Pull the piñata rope', mood: 'Press RETURN', bin: 'Spin the wheel', big: 'Ring the triangle' };
+        const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Post a letter', friends: 'Pull the piñata rope', mood: 'Drop the needle', bin: 'Spin the wheel', big: 'Ring the triangle' };
         const pedToy: (typeof heroToys)[number] = { obj: standGroup, hit: { kind: 'note', label: startLabel[def.id] ?? 'Start it', lines: [] }, act: () => pedGate.start?.() };
         let popT = -1;
         /** Where the game starts, down inside what it comes out of. */

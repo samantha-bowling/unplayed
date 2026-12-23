@@ -172,12 +172,11 @@ export function sunburstMirrorTex(ray: string, glass: string): THREE.CanvasTextu
 
 /**
  * The entry wall, inside (canvas "Inside: the entry wall"): walnut slats, the side walls' three bands running
- * across, and the bands wrapping over the door as a rainbow arch. w x h meters; the door is openW x openH, centered.
+ * across. w x h meters.
  */
-export function entryWallTex(w: number, h: number, openW: number, openH: number, bandY: number): THREE.CanvasTexture {
+export function entryWallTex(w: number, h: number, bandY: number): THREE.CanvasTexture {
   const S = 48; // px per meter
   return canvasTexture(Math.round(w * S), Math.round(h * S), (g, cw, ch) => {
-    const X = (x: number) => (x + w / 2) * S;
     const Y = (y: number) => ch - y * S;
     for (let x = 0; x < cw; x += 13) {
       px(g, '#7a4826', x, 0, 11, ch);
@@ -185,29 +184,6 @@ export function entryWallTex(w: number, h: number, openW: number, openH: number,
     }
     // the bands, all the way across
     BANDS.forEach((c, i) => px(g, c, 0, Y(bandY + 0.6 - i * 0.3), cw, 0.3 * S));
-    // the rainbow arch: brown, then the three bands, round the door's top
-    const rings = ['#6b3e1e', ...BANDS];
-    const r0 = openW / 2 + 1.0;
-    rings.forEach((c, i) => {
-      const r = r0 - i * 0.25;
-      g.fillStyle = c;
-      g.beginPath();
-      g.moveTo(X(-r), Y(0));
-      g.lineTo(X(-r), Y(openH - openW / 2));
-      g.arc(X(0), Y(openH - openW / 2), r * S, Math.PI, 0);
-      g.lineTo(X(r), Y(0));
-      g.closePath();
-      g.fill();
-    });
-    // the doorway itself is cut out of the shape; paint its frame dark so the cut reads
-    g.fillStyle = '#3a2214';
-    g.beginPath();
-    g.moveTo(X(-openW / 2 - 0.08), Y(0));
-    g.lineTo(X(-openW / 2 - 0.08), Y(openH - openW / 2));
-    g.arc(X(0), Y(openH - openW / 2), (openW / 2 + 0.08) * S, Math.PI, 0);
-    g.lineTo(X(openW / 2 + 0.08), Y(0));
-    g.closePath();
-    g.fill();
   });
 }
 
