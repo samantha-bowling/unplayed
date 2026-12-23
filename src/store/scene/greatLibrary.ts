@@ -8,6 +8,7 @@ import type { Toy, ToyHit } from './backlogToys';
 import { loadLibrary, type LibBook, type LibraryPlan, type LibrarySource, type PickKind } from '../data/library';
 import { BEAM_UNDERSIDE, buildLibraryCeiling, type Ceiling } from './libraryCeiling';
 import { woodGrain } from './woodGrain';
+import { bindings, lampLit, lampsAlong, shelfLamps } from './libraryBooks';
 import { sectionColor, sectionShort, shelfHash, shelfMark, whereSaid, type ShelfKind, type ShelfLevel } from '../lib/greatLibrary';
 
 /**
@@ -255,7 +256,7 @@ type Shape = { geo: THREE.BufferGeometry; mat: THREE.Material; box: THREE.Box3 }
 type Put = { h?: number; w?: number; d?: number; hw?: number; l?: number; x?: number; y?: number; z?: number; ry?: number; mx?: boolean };
 
 function loadShape(key: ModelKey, glow = 0): Promise<Shape | null> {
-  return loadProp(`${import.meta.env.BASE_URL}models/library/${MODELS[key]}.glb`, { tint: 0xeee6da, snapRes: 0 }).then((holder) => {
+  return loadProp(`${import.meta.env.BASE_URL}models/library/${MODELS[key]}.glb`, { tint: 0xeee6da, snapRes: 0, dither: false }).then((holder) => {
     if (!holder) return null;
     holder.updateMatrixWorld(true);
     let mesh: THREE.Mesh | null = null;
@@ -268,6 +269,12 @@ function loadShape(key: ModelKey, glow = 0): Promise<Shape | null> {
     if (key === 'runner') geo.rotateX(-Math.PI / 2); // its pattern faces +z in the file: face up
     geo.computeBoundingBox();
     const mat = m.material as THREE.MeshLambertMaterial;
+    // seen from down the hall, a stair's thin rails sampled one texel each and sparkled as you walked
+    if (!glow && mat.map) {
+      mat.map.generateMipmaps = true;
+      mat.map.minFilter = THREE.LinearMipmapLinearFilter;
+      mat.map.needsUpdate = true;
+    }
     if (glow && mat.map) {
       // the candles and bulbs: the model's own colors, lit from inside
       mat.emissive = new THREE.Color(0xffd9a0);
@@ -290,6 +297,13 @@ function putMatrix(s: Shape, o: Put): THREE.Matrix4 {
   m.premultiply(new THREE.Matrix4().makeRotationY(o.ry ?? 0));
   m.premultiply(new THREE.Matrix4().makeTranslation(o.x ?? 0, o.y ?? 0, o.z ?? 0));
   return m;
+}
+
+/** A book's cloth: its section's color, each its own shade (never down to black: the dark sections read as gaps). */
+function clothColor(section: string, i: number): THREE.Color {
+  const c = new THREE.Color(sectionColor(section));
+  const { h, s, l } = c.getHSL({ h: 0, s: 0, l: 0 });
+  return c.setHSL((h + (shelfHash(i, 5) - 0.5) * 0.03 + 1) % 1, Math.max(0, s - 0.18), Math.max(0.035 + shelfHash(i, 6) * 0.02, l - 0.08 + (shelfHash(i, 3) - 0.5) * 0.08));
 }
 
 /** Brass plaque, engraved (bay numbers). */
@@ -1263,10 +1277,15 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     const q = new THREE.Quaternion();
     const filler = new THREE.Color('#4a4238');
     const bookends: THREE.Matrix4[] = [];
+    const lampAt: THREE.Matrix4[] = [];
     let i = 0;
     runs.forEach((run) => {
       run.g.updateMatrix(); // book matrices are in the library's frame (hall sits at its origin)
       const bay = bays[run.bay];
+      const lamps = lampsAlong(run.len);
+      const caseTop = run.rows * run.rh;
+      for (const f of run.two ? [1, -1] : [1])
+        lamps.forEach((x) => lampAt.push(new THREE.Matrix4().makeRotationY(f > 0 ? 0 : Math.PI).setPosition(x, caseTop - 0.02, f * (run.d / 2 + 0.03)).premultiply(run.g.matrix)));
       run.first = i < total ? i : -1;
       if (bay.first < 0 && i < total) bay.first = i;
       for (const f of run.two ? [1, -1] : [1]) {
@@ -1289,10 +1308,9 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
             m4.compose(V(s + w / 2, r * run.rh + 0.03 + h / 2, zz), q, V(w, h, 0.22)).premultiply(run.g.matrix);
             mats.push(m4.clone());
             if (real) {
-              const c = new THREE.Color(sectionColor(sectionOf(i).section));
-              c.offsetHSL(0, -0.18, -0.08 + (shelfHash(i, 3) - 0.5) * 0.08);
-              cols.push(c);
-            } else cols.push(filler.clone().offsetHSL(0, 0, (shelfHash(mats.length, 4) - 0.5) * 0.05));
+              const c = clothColor(sectionOf(i).section, i);
+              cols.push(lampLit(c, lamps, s + w / 2, caseTop - (r + 0.5) * run.rh));
+            } else cols.push(lampLit(filler.clone().offsetHSL(0, 0, (shelfHash(mats.length, 4) - 0.5) * 0.05), lamps, s + w / 2, caseTop - (r + 0.5) * run.rh));
             row.xs.push(s);
             if (real) i++;
             s += w + 0.004;
@@ -1306,7 +1324,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       else bay.last = run.last;
     });
     if (i < total) console.warn(`great library: ${total - i} books didn't fit`);
-    const bookM = lam('#ffffff');
+    const bookM = bindings(lam('#ffffff'));
     disposables.push(bookM);
     books = new THREE.InstancedMesh(BOX, bookM, mats.length);
     mats.forEach((m, k) => {
@@ -1322,6 +1340,11 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       be.computeBoundingSphere();
       hall.add(be);
     }
+
+    shelfLamps(lampAt).forEach((m) => {
+      disposables.push(m.geometry, m.material as THREE.Material);
+      hall.add(m);
+    });
 
     // where a click lands: each run's face, invisible, asked for the book under the point
     const faces = new THREE.Group();
@@ -1535,7 +1558,8 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
           const w = 0.035 + shelfHash(seed, 8) * 0.045;
           const h = RH * (0.6 + shelfHash(seed, 9) * 0.3);
           arr.push(new THREE.Matrix4().compose(V(x + w / 2, LO + r * RH + 0.03 + h / 2, 0.1), q, V(w, h, 0.22)));
-          cs.push(new THREE.Color(sectionColor(p.runs[Math.floor(shelfHash(seed++, 10) * p.runs.length)]?.section ?? 'Miscellany')).offsetHSL(0, -0.18, -0.08));
+          const sec = p.runs[Math.floor(shelfHash(seed, 10) * p.runs.length)]?.section ?? 'Miscellany';
+          cs.push(lampLit(clothColor(sec, seed++), [0], x + w / 2, (10.5 - r) * RH));
           x += w + 0.004;
         }
       };
