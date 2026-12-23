@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { canvasTexture, hex, px } from '../engine/textures';
+import { canvasTexture, px } from '../engine/textures';
 
 /**
- * The shelf ends, as a rental store had them in the nineties: white slatwall between two white posts edged in the
- * genre's color, sloped ledges of cases facing out, and a header card over them. The front of the store stays an
- * ordinary store: the odd things start in the back.
+ * The shelf ends, as a rental store had them in the nineties: white slatwall between two white posts, sloped
+ * ledges of cases facing out, and a header card over them. No colors of its own: the boxes and the hanging signs
+ * have those. The front of the store stays an ordinary store; the odd and the loud start in the back.
  */
 export const END = { w: 0.92, h: 2.15, deep: 0.05 };
 /** The front ledges, bottom to top: how high each is. */
@@ -16,15 +16,15 @@ export const CASE_ON_LEDGE = { up: 0.137, out: 0.118, lean: -0.16 };
 export const BACK_LEDGES = [0.42, 0.78];
 
 export interface EndSide {
-  genre: string;
-  color: number;
-  /** Middle of this genre's half of the end, and how wide the half is. */
+  /** Middle of this aisle's half of the end, and how wide the half is. */
   x: number;
   w: number;
 }
 
 const WHITE = 0xe6e2d6;
 const GROOVE = 0x8d897f;
+const EDGE = 0xb4b0a6;
+const KICK = 0x4a4752;
 const c = new THREE.Color();
 
 /** One end of a shelf run, facing +z with the run behind z = 0. */
@@ -53,21 +53,20 @@ export function buildShelfEnd(o: { sides: EndSide[]; header?: (side: EndSide) =>
   const boards = 16;
   const pitch = (y1 - y0) / boards;
   for (let i = 0; i < boards; i++) box(END.w - 0.1, pitch - 0.018, 0.03, WHITE, 0, y0 + pitch * (i + 0.5), 0.02);
-  // posts, rounded at the corner, and the plastic edging down each in its genre's color
+  // posts, rounded at the corner, with gray plastic edging down each
   [-1, 1].forEach((s) => {
-    const side = o.sides.find((q) => q.x * s > 0) ?? o.sides[0];
     box(0.05, END.h, END.deep, WHITE, s * (END.w / 2 - 0.025), END.h / 2, END.deep / 2);
-    add(new THREE.CylinderGeometry(0.013, 0.013, END.h, 8), side.color, s * (END.w / 2 - 0.006), END.h / 2, END.deep - 0.004);
+    add(new THREE.CylinderGeometry(0.013, 0.013, END.h, 8), EDGE, s * (END.w / 2 - 0.006), END.h / 2, END.deep - 0.004);
   });
   box(END.w, 0.03, END.deep + 0.01, WHITE, 0, END.h - 0.01, END.deep / 2);
   o.sides.forEach((side) => {
-    // a kick plate in the genre's color, scuffs and all
-    box(side.w, 0.14, END.deep + 0.012, side.color, side.x, 0.07, (END.deep + 0.012) / 2);
+    // a dark kick plate
+    box(side.w, 0.14, END.deep + 0.012, KICK, side.x, 0.07, (END.deep + 0.012) / 2);
     box(side.w, 0.012, END.deep + 0.02, 0x2a2832, side.x, 0.006, (END.deep + 0.02) / 2);
     o.ledges.forEach((y) => {
       // each ledge slopes back a little so the cases lean, with a lip in front and a bracket in the slot at each end
       box(side.w - 0.05, 0.014, 0.13, WHITE, side.x, y + 0.004, END.deep + 0.062, 0.12);
-      box(side.w - 0.05, 0.034, 0.008, side.color, side.x, y + 0.008, END.deep + 0.127);
+      box(side.w - 0.05, 0.034, 0.008, EDGE, side.x, y + 0.008, END.deep + 0.127);
       [-1, 1].forEach((s) => box(0.008, 0.05, 0.1, 0xb9bcc4, side.x + s * (side.w / 2 - 0.028), y - 0.012, END.deep + 0.045));
     });
   });
@@ -81,8 +80,8 @@ export function buildShelfEnd(o: { sides: EndSide[]; header?: (side: EndSide) =>
     const text = o.header(side);
     const wide = side.w > 0.6 ? 0.8 : 0.41;
     const tex = canvasTexture(Math.round(wide * 300), 36, (g, w, h) => {
-      px(g, hex(side.color), 0, 0, w, h);
-      px(g, '#f6f3ea', 3, 3, w - 6, h - 6);
+      px(g, '#4a4752', 0, 0, w, h);
+      px(g, '#f6f3ea', 2, 2, w - 4, h - 4);
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillStyle = '#0b0c0b';

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { storefrontPaneTexture } from '../engine/exteriorSurfaces';
-import { neonWordTexture } from '../engine/neon';
 import {
   aisleSignTexture,
   carpetTexture,
@@ -46,26 +45,27 @@ const FIX_LEN = 5;
 const SHELF_Y = [0.36, 0.72, 1.08, 1.44];
 
 /** A shelf end from across the lot: white slatwall with four ledges of cases facing out, like the ones inside. */
+const COVERS = ['#3a3a48', '#6b4a3f', '#46586b', '#8c867a', '#4f5d4a', '#5a4a60', '#c9c3b2'];
 const endFace = (f: (typeof FIXTURES)[number]) =>
   canvasTexture(48, 100, (g, w, h) => {
     const rnd = seeded(f.name.length * 31);
     px(g, '#e6e2d6', 0, 0, w, h);
     for (let y = 5; y < h - 8; y += 6) px(g, '#a8a498', 3, y, w - 6, 1);
-    px(g, f.bg, 0, 0, 1, h);
-    px(g, f.bg, w - 1, 0, 1, h);
-    px(g, f.bg, 6, 4, w - 12, 8);
-    px(g, '#f6f3ea', 7, 6, w - 14, 4);
+    px(g, '#b4b0a6', 0, 0, 1, h);
+    px(g, '#b4b0a6', w - 1, 0, 1, h);
+    px(g, '#4a4752', 6, 4, w - 12, 8);
+    px(g, '#f6f3ea', 7, 5, w - 14, 6);
     px(g, '#1b1c22', 14, 7, w - 28, 2);
     for (let r = 0; r < 4; r++) {
       const y = 18 + r * 18;
       for (let q = 0; q < 4; q++) {
-        px(g, f.stock[Math.floor(rnd() * f.stock.length)], 5 + q * 10, y, 8, 12);
-        px(g, f.stock[Math.floor(rnd() * f.stock.length)], 6 + q * 10, y + 2 + Math.floor(rnd() * 3), 6, 4);
+        px(g, COVERS[Math.floor(rnd() * COVERS.length)], 5 + q * 10, y, 8, 12);
+        px(g, COVERS[Math.floor(rnd() * COVERS.length)], 6 + q * 10, y + 2 + Math.floor(rnd() * 3), 6, 4);
         px(g, '#f6f3ea', 6 + q * 10, y + 9, 6, 1);
       }
-      px(g, f.bg, 3, y + 12, w - 6, 2);
+      px(g, '#b4b0a6', 3, y + 12, w - 6, 2);
     }
-    px(g, f.bg, 0, h - 7, w, 7);
+    px(g, '#4a4752', 0, h - 7, w, 7);
   });
 
 export interface StoreThroughGlass {
@@ -127,6 +127,7 @@ export function buildStoreThroughGlass(scene: THREE.Scene, trim: THREE.Material,
   const step = 0.072;
   const n = Math.floor((FIX_LEN - 0.1) / step);
   const rnd = seeded(1994);
+  const dark = new THREE.Color('#2e2a36'); // most of the stock is plain dark cases, as inside
   const slots: Array<{ kind: number; at: THREE.Matrix4; color: THREE.Color }> = [];
   const dummy = new THREE.Object3D();
   FIXTURES.forEach((f) => {
@@ -143,7 +144,7 @@ export function buildStoreThroughGlass(scene: THREE.Scene, trim: THREE.Material,
           dummy.rotation.y = s > 0 ? 0 : Math.PI;
           dummy.scale.set(1, 0.94 + rnd() * 0.1, 1.65);
           dummy.updateMatrix();
-          slots.push({ kind: Math.floor(rnd() * SPINE_KINDS), at: dummy.matrix.clone(), color: new THREE.Color(f.stock[Math.floor(rnd() * f.stock.length)]).multiplyScalar(SPINE_LIFT * (0.72 + y * 0.18)) });
+          slots.push({ kind: Math.floor(rnd() * SPINE_KINDS), at: dummy.matrix.clone(), color: new THREE.Color(f.stock[Math.floor(rnd() * f.stock.length)]).lerp(dark, 0.45).multiplyScalar(SPINE_LIFT * (0.72 + y * 0.18)) });
         }
     const sign = mat(aisleSignTexture(f.name, f.bg), 0.95);
     put(new THREE.PlaneGeometry(1, 0.36), sign, f.x, 2.6, FIX_FRONT + 0.02);
@@ -185,9 +186,7 @@ export function buildStoreThroughGlass(scene: THREE.Scene, trim: THREE.Material,
     px(g, '#0c2018', 0, 0, 24, 18);
     for (let y = 2; y < 16; y += 2) px(g, '#5ae08a', 2, y, 6 + ((y * 7) % 13), 1);
   }), 1.2));
-  // her neon, on the wall behind
-  const neon = put(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshBasicMaterial({ map: neonWordTexture('UNPLAYED', { color: 'rgba(239,93,255,0.95)', core: '#ffe2ff', width: 7 }, { w: 512, h: 128 }), transparent: true, depthWrite: false, fog: false }), 4, 2.2, -DEPTH + 0.05);
-  neon.renderOrder = 1;
+  // (her neon on the wall behind isn't here: seen under the big sign, it only said UNPLAYED twice)
 
   // the window display: a carpeted step, a demo machine running a game nobody is playing, three big boxes
   const stepTop = mat(null, 0.9, { color: 0x5a2f6a });
