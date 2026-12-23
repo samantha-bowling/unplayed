@@ -25,7 +25,7 @@ front-page headline. Made from `scripts/brand/share-image.html` by `python3 scri
 (needs Python Playwright and Pillow; the script says how to install them).
 
 Re-render it when the front-page headline or the storefront loop changes, then bump the `?v=` on the
-image address in **both** `index.html` and `src/lib/site-meta.ts`. Chat apps keep their copy of a
+image address in `index.html`, `src/lib/site-meta.ts` **and** `src/lib/share-card.ts`. Chat apps keep their copy of a
 picture for days; a new address makes them fetch it again.
 
 ## Title, description and tags

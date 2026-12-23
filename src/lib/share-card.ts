@@ -19,7 +19,7 @@ export const SITE = 'https://unplayed.wtf';
 export const SUPABASE_URL = 'https://gwmygthanyycveyqqspr.supabase.co';
 export const CARD_BUCKET = 'cards';
 /** The site-wide share image (src/lib/site-meta.ts SHARE_IMAGE), for anyone without a card. */
-export const SITE_SHARE_IMAGE = `${SITE}/share/unplayed-share.jpg?v=2026-12`;
+export const SITE_SHARE_IMAGE = `${SITE}/share/unplayed-share.jpg?v=2026-12-23`;
 export const SITE_TITLE = 'Unplayed · Your PC games are gathering dust';
 export const SITE_DESCRIPTION =
   "See the Steam games you own and haven't played: how many, how old, and what they're worth at today's prices. Then get one picked for tonight. Free.";
