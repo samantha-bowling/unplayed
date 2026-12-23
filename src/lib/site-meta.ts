@@ -9,7 +9,7 @@ export const SITE_TITLE = 'Unplayed · Your PC games are gathering dust';
 export const SITE_DESCRIPTION =
   "See the Steam games you own and haven't played: how many, how old, and what they're worth at today's prices. Then get one picked for tonight. Free.";
 /** Bump the ?v= when the picture changes, so chat apps fetch it again instead of showing their saved copy. */
-export const SHARE_IMAGE = `${SITE_URL}/share/unplayed-share.jpg?v=2026-12`;
+export const SHARE_IMAGE = `${SITE_URL}/share/unplayed-share.jpg?v=2026-12-23`;
 
 /** The tab title: "Leaderboard · Unplayed", or the site title for the front page. */
 export function pageTitle(name?: string): string {
