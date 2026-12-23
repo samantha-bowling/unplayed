@@ -368,6 +368,32 @@ export function tankNotice() {
   return g;
 }
 
+export interface Swimmer {
+  at: THREE.Vector3;
+  /** Which way the nose points: 0 is +z. */
+  yaw: number;
+}
+
+/**
+ * One step of a fish swimming to a spot. It only ever goes the way its nose points: to turn back it slows right down,
+ * comes about, then sets off again, so it never slides backward or sideways. Up and down it drifts. Returns how far is left, level.
+ */
+export function swim(f: Swimmer, goal: THREE.Vector3, speed: number, dt: number) {
+  const dx = goal.x - f.at.x;
+  const dz = goal.z - f.at.z;
+  const left = Math.hypot(dx, dz);
+  f.at.y += (goal.y - f.at.y) * Math.min(1, dt * 1.6);
+  if (left < 0.015) return left; // there: hang still
+  const want = Math.atan2(dx, dz);
+  const off = Math.atan2(Math.sin(want - f.yaw), Math.cos(want - f.yaw));
+  const turn = 3.4 * dt;
+  f.yaw += Math.max(-turn, Math.min(turn, off));
+  const go = Math.min(left, speed * Math.max(0.08, Math.cos(off)) * Math.min(1, 0.25 + left * 5) * dt);
+  f.at.x += Math.sin(f.yaw) * go;
+  f.at.z += Math.cos(f.yaw) * go;
+  return left;
+}
+
 /** A tank on a wood cabinet, 1.7 long down z: gravel, weed, a castle, and fish who come when they're fed. */
 export function fishTank() {
   const group = new THREE.Group();
@@ -463,7 +489,7 @@ export function fishTank() {
     g.add(tm);
     g.scale.setScalar(1.15 + (i % 3) * 0.16);
     group.add(g);
-    return { g, tail: tm, phase: i * 1.7, y: 0.17 + ((i * 0.37) % 1) * 0.26, speed: 0.16 + (i % 3) * 0.05, x: ((i % 3) - 1) * 0.09, at: new THREE.Vector3(((i % 3) - 1) * 0.09, Y0 + 0.3, (i - 2.5) * 0.22) };
+    return { g, tail: tm, phase: i * 1.7, y: 0.17 + ((i * 0.37) % 1) * 0.26, speed: 0.15 + (i % 3) * 0.04, lane: ((i % 3) - 1) * 0.09, yaw: i % 2 ? Math.PI : 0, at: new THREE.Vector3(((i % 3) - 1) * 0.09, Y0 + 0.3, (i - 2.5) * 0.22), to: new THREE.Vector3(((i % 3) - 1) * 0.09, Y0 + 0.3, (i - 2.5) * 0.22) };
   });
   const bubbleM = new THREE.MeshBasicMaterial({ color: 0xe4fbff, transparent: true, opacity: 0.6, depthWrite: false });
   const bubbles = new THREE.InstancedMesh(new THREE.SphereGeometry(0.007, 6, 5), bubbleM, 14);
@@ -493,7 +519,6 @@ export function fishTank() {
 
   const M = new THREE.Matrix4();
   const goal = new THREE.Vector3();
-  const move = new THREE.Vector3();
   let fed = 99;
   return {
     group,
@@ -508,22 +533,15 @@ export function fishTank() {
       fed += dt;
       const eating = fed > 0.5 && fed < 6;
       fish.forEach((f, i) => {
-        if (eating) goal.set(f.x * 0.9, LEVEL - 0.05 - (i % 3) * 0.035 + Math.sin(t * 6 + f.phase) * 0.008, 0.2 + (i - 2.5) * 0.065);
-        else {
-          const a = t * f.speed * 1.6 + f.phase;
-          goal.set(f.x + Math.sin(a * 1.7) * 0.05, Y0 + f.y + Math.sin(a * 1.3) * 0.05, Math.sin(a) * (L / 2 - 0.14));
+        if (eating) {
+          goal.set(f.lane * 0.9, LEVEL - 0.05 - (i % 3) * 0.035 + Math.sin(t * 6 + f.phase) * 0.008, 0.2 + (i - 2.5) * 0.065);
+          swim(f, goal, 0.45, dt);
+        } else if (swim(f, f.to, f.speed, dt) < 0.05) {
+          // got there: somewhere toward the other end next, in its own lane and at about its own depth
+          f.to.set(f.lane + (r() - 0.5) * 0.1, Y0 + f.y + (r() - 0.5) * 0.12, (f.at.z > 0 ? -1 : 1) * (0.12 + r() * (L / 2 - 0.28)));
         }
-        move.copy(goal).sub(f.at);
-        const dist = move.length();
-        const step = Math.min(dist, (eating ? 0.55 : 0.32) * dt);
-        if (dist > 1e-4) f.at.addScaledVector(move, step / dist);
         f.g.position.copy(f.at);
-        // nose the way they swim, turning rather than flipping
-        if (dist > 0.012) {
-          const want = Math.atan2(move.x * 0.6, move.z);
-          const turn = Math.atan2(Math.sin(want - f.g.rotation.y), Math.cos(want - f.g.rotation.y));
-          f.g.rotation.y += turn * Math.min(1, dt * 5);
-        }
+        f.g.rotation.y = f.yaw;
         f.tail.rotation.y = Math.sin(t * (eating ? 16 : 8) + f.phase) * 0.5;
       });
       weeds.forEach((w, i) => (w.rotation.x = Math.sin(t * 0.9 + i) * 0.07));

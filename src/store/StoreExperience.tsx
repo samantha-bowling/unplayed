@@ -282,6 +282,14 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const pizzaAnchors = useCallback(() => api.current?.pizzaAnchors() ?? null, []);
 
   const say = useCallback((lines: string[], who: Speaker = 'sam') => setSpeech((s) => ({ lines, nonce: s.nonce + 1, who })), []);
+  /** A slice of the pizza, picked in the picture or by its label. */
+  const pickSlice = useCallback(
+    (slice: number) => {
+      const said = api.current?.pickSlice(slice);
+      if (said) say(said.lines, said.who);
+    },
+    [say],
+  );
   // Bob, Madame Poussière (and SAM, when she's in the back) speak from their scenes through the same bubble
   useEffect(() => onSpeech((lines, who) => say(lines, who)), [say]);
   // paper handed to you in a scene (Bob's member file) opens like a picked-up note
@@ -681,7 +689,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           setHeld(null);
           setPanel('pizza');
           api.current?.pizza(true);
-          sfx.knock();
+          playClip('carton', 0.8);
           if (!pizzaSeen.current) {
             pizzaSeen.current = true;
             say(['(intercom) That pizza was delivered in 2019.', `(intercom) Slices are what ${name} hasn't opened. Don't eat any.`]);
@@ -827,11 +835,13 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setHeld(null);
         setPanel('pizza');
         api.current?.pizza(true);
-        sfx.knock();
+        playClip('carton', 0.8);
         if (!pizzaSeen.current) {
           pizzaSeen.current = true;
           say(['(intercom) That pizza was delivered in 2019.', "(intercom) Slices are what you haven't opened. Bob says it's his. It's yours."]);
         }
+      } else if (hit.kind === 'pizza-slice') {
+        pickSlice(hit.slice);
       } else if (hit.kind === 'fortune') {
         // first click: a quarter goes in and she reads; once the card's printed, a click pulls it
         fortuneAct.current = hit.act ?? null;
@@ -951,7 +961,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         ]);
       }
     },
-    [inventory, say, sales, poke, closedUp, stage, importer.phase, importer.shelved, importer.before, unpack, visit, visitHit, giftFor],
+    [inventory, say, sales, poke, pickSlice, closedUp, stage, importer.phase, importer.shelved, importer.before, unpack, visit, visitHit, giftFor],
   );
 
 
@@ -1063,7 +1073,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onHit={onHit}
           apiRef={api}
           inputBlocked={panel === 'ask' || panel === 'read' || panel === 'tv' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean' || panel === 'options' || panel === 'apply' || panel === 'delivery'}
-          overlay={panel === 'catalog' ? 'catalog' : panel !== 'none' || held || wish ? 'panel' : 'none'}
+          overlay={panel === 'catalog' ? 'catalog' : panel === 'pizza' ? 'pizza' : panel !== 'none' || held || wish ? 'panel' : 'none'}
           highScores={highScores}
           libraryStats={libraryStats}
           skyFound={skyFound}
@@ -1201,7 +1211,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           <PizzaChart
             inventory={inventory}
             anchors={pizzaAnchors}
-            onSlice={(lines) => say(lines)}
+            onSlice={pickSlice}
+            onPoint={(slice) => api.current?.pointSlice(slice)}
             onClose={() => {
               api.current?.pizza(false);
               setPanel('none');
@@ -1465,7 +1476,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       ) : null}
       {/* Always mounted, hidden while the library's conversation is up: mounting it again would replay whoever spoke last
           (closing SAM's prompts at the library desk replayed Bob's check-in line from the lobby). */}
-      <div className={`pointer-events-none fixed left-3 ${panel === 'libtalk' ? 'hidden' : ''} ${panel === 'galaxy' || panel === 'pizza' ? 'bottom-32 sm:bottom-16 sm:left-6' : 'top-24 sm:top-16'}`}>
+      <div className={`pointer-events-none fixed left-3 ${panel === 'libtalk' ? 'hidden' : ''} ${panel === 'pizza' ? 'bottom-6 sm:left-6' : panel === 'galaxy' ? 'bottom-32 sm:bottom-16 sm:left-6' : 'top-24 sm:top-16'}`}>
         <SpeechBubble lines={speech.lines} nonce={speech.nonce} who={speech.who} />
       </div>
     </div>
@@ -1574,7 +1585,8 @@ function GameCanvas({
   apiRef: React.MutableRefObject<InteriorStage | null>;
   inputBlocked: boolean;
   /** What's open over the store: the kiosk catalog, some other panel or held box, or nothing. */
-  overlay: 'none' | 'catalog' | 'panel';
+  /** 'pizza' clears the bottom of the screen too: the slices' labels go down there. */
+  overlay: 'none' | 'catalog' | 'pizza' | 'panel';
   onPanel: (p: Panel) => void;
   sales: StoreSales;
   wishlist: StoreWishlist;
@@ -1756,6 +1768,7 @@ function GameCanvas({
         // shaders compiled and every texture uploaded while the blink covers it
         r.warm(sc, cam);
       },
+      prepare: (roots, sc, cam) => r.prepare(roots, sc, cam),
       onBlink: () => {
         setBlink(true);
         window.setTimeout(() => setBlink(false), 260);
@@ -1890,6 +1903,10 @@ function GameCanvas({
     }
     return null;
   };
+  // leaning over the pizza: its slices have labels of their own
+  useEffect(() => {
+    if (overlay === 'pizza') setHover(null);
+  }, [overlay]);
   // keyboard aim: the label follows whatever the reticle is on
   useEffect(() => {
     if (!keyAim || place !== 'inside') return;
@@ -1920,6 +1937,7 @@ function GameCanvas({
     if (place === 'inside' && apiRef.current) {
       const h = hitNear(apiRef.current, ndc(e));
       label = hitLabel(h, visitName);
+      if (overlay === 'pizza') apiRef.current.pointSlice(h?.kind === 'pizza-slice' ? h.slice : null);
     } else if (place === 'outside') {
       const h = exteriorRef.current?.hit(ndc(e));
       label = h === 'placard' && visitName ? `${possessive(visitName)} card` : h === 'cat' ? 'Miles' : h === 'birds' ? 'Birds' : h === 'pizza' ? 'Pizza by the slice' : h === 'pawn' ? 'Pawn shop' : h ? 'Go inside' : null;
@@ -2267,7 +2285,7 @@ function GameCanvas({
         </div>
       )}
 
-      {place === 'inside' && (
+      {place === 'inside' && overlay !== 'pizza' && (
         <div data-hud className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
           <div role="group" aria-label="Jump to" className="pointer-events-auto flex border-2 border-black font-vt text-lg uppercase leading-none shadow-[3px_3px_0_#000]">
             {area === 'floor'

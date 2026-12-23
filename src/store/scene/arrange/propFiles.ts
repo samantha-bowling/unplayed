@@ -24,6 +24,7 @@ export const PROP_FILES: string[] = [
   '70s-wallart',
   'adventure-campfire',
   'adventure-deadevergreen',
+  'adventure-goat',
   'adventure-hikinggear',
   'adventure-lightpost',
   'adventure-log',

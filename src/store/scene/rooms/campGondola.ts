@@ -82,11 +82,15 @@ export function buildGondola(kit: RoomKit, dock: [number, number], pack: THREE.V
   const mast = new THREE.Group();
   room.add(mast);
   const highWheel = new THREE.Group();
+  const legs = new THREE.Group();
   {
     const m = solids(mast);
-    [-1, 1].forEach((s) => (m.box(0.04, 0.8, 0.04, wood, s * 0.09, -0.38, 0.14).rotation.z = s * 0.16));
     m.box(0.24, 0.045, 0.045, wood, 0, 0.01, 0.14);
     mast.add(highWheel);
+    mast.add(legs);
+    const l = solids(legs);
+    // a meter tall, stretched to stand on the rock
+    [-1, 1].forEach((s) => (l.box(0.04, 1, 0.04, wood, s * 0.09, -0.48, 0.14).rotation.z = s * 0.13));
     const w = solids(highWheel);
     w.add(new THREE.TorusGeometry(0.1, 0.018, 6, 20), red, 0, 0, 0).rotation.x = Math.PI / 2;
     w.box(0.18, 0.014, 0.02, red, 0, 0, 0);
@@ -178,9 +182,10 @@ export function buildGondola(kit: RoomKit, dock: [number, number], pack: THREE.V
   const home = parcel.position.clone();
   return {
     car,
-    /** Where the cable ends, in the room: once Sam's mountain is in and its summit's known. */
-    summit: (x: number, y: number, z: number) => {
+    /** Where the cable ends, in the room: once Sam's mountain is in and its summit's known; `foot` is the height of the rock under it. */
+    summit: (x: number, y: number, z: number, foot: number) => {
       high.set(x, y, z);
+      legs.scale.y = Math.max(0.3, y - foot + 0.08);
       lay();
     },
     /** `run`: seconds into a run, or -1. */

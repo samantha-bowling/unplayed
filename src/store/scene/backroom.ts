@@ -9,7 +9,7 @@ import { sfx } from '../engine/sfx';
 import { ROOM_SURFACE, updatePlaceSound, walkedOn, type Place, type Surface } from '../engine/placeSound';
 import { stopRoomSound, updateRoomSound } from '../engine/roomSound';
 import { BACKLOG_BOB, BACKLOG_ENTRY, backlogSpace, BACKLOG_LOBBY_D, BACKLOG_LIBRARY, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
-import type { LibraryStats } from '../lib/libraryStats';
+import { pizzaSliceLines, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
 import { speak } from '../engine/speech';
 import { handOver, readingHandout } from '../engine/readable';
 import { buildMembership, type Membership } from '../lib/membership';
@@ -47,6 +47,8 @@ export interface BackroomDeps {
   blink: (then: () => void) => void;
   /** Compile a new scene's shaders and upload its textures now, while the screen's black. */
   warm?: (scene: THREE.Scene, camera: THREE.Camera) => void;
+  /** The same for a few things, a step at a time (PixelRenderer.prepare). */
+  prepare?: (roots: THREE.Object3D[], scene: THREE.Scene, camera: THREE.Camera) => Generator<void>;
   /** Walked out of the planetarium's EXIT: the store lets you in at the front door. */
   onExitFront: () => void;
   /** SAM's done visiting: put her back behind the counter. */
@@ -93,6 +95,14 @@ export type BackroomHit =
 
 type Speaker = 'sam' | 'bob';
 type Beat = [Speaker, string, ClerkClip];
+
+/** Bob, watching you handle his pizza. */
+const PIZZA_BOB = [
+  ['Ooh, good one! I was saving that one.', "I'm saving all of them."],
+  ["See how the cheese still does that? Since 2019! That's quality."],
+  ["You can hold it! Just put it back where it lives."],
+  ["It's not old, it's sealed! Mostly. In a way."],
+];
 
 const VISITS_KEY = 'unplayed.backlog.visits';
 const visits = () => {
@@ -891,9 +901,10 @@ export function createBackroom(deps: BackroomDeps) {
     const n = visits();
     countVisit(n + 1);
     // the whole chain of years, newest first; it looks the same at any hour
-    stage = buildBacklog({ inventory, seed: Date.now(), controlled: true, reduce: deps.reduce, owns: deps.owns });
+    stage = buildBacklog({ inventory, seed: Date.now(), controlled: true, reduce: deps.reduce, owns: deps.owns, prepare: deps.prepare && ((roots, sc) => deps.prepare!(roots, sc, camera)) });
     stage.scene.traverse((o) => {
-      if ((o as THREE.Light).isLight) o.layers.enable(HI_RES_LAYER);
+      // (one on no layer at all only lends its settings to the real ones, engine/lightPool)
+      if ((o as THREE.Light).isLight && o.layers.mask) o.layers.enable(HI_RES_LAYER);
     });
     place = 'backlog';
     deps.onArea?.('backlog');
@@ -1017,6 +1028,10 @@ export function createBackroom(deps: BackroomDeps) {
   let pizzaT = 0; // 0 standing .. 1 looking down
   let pizzaTarget = 0;
   let pizzaPts: ReturnType<HallStage['pizzaPoints']> | null = null;
+  // how many times each slice has been picked up, whether you've had them all, and Bob's place in his lines
+  const pizzaTurns = new Map<number, number>();
+  let pizzaAll = false;
+  let pizzaBob = 0;
   const standLook = new THREE.Vector3();
   // easing the view over to a toy that's showing you something (0 your own view .. 1 the toy's)
   let focusK = 0;
@@ -1167,14 +1182,22 @@ export function createBackroom(deps: BackroomDeps) {
     fromBacklog,
     hit(ndc: THREE.Vector2): BackroomHit {
       raycaster.setFromCamera(ndc, camera);
-      if (place === 'hall') return hall?.hit(raycaster) ?? null;
+      if (place === 'hall') {
+        const h = hall?.hit(raycaster) ?? null;
+        // looking down at the pizza there's just the pizza (and Bob's elbow); standing up, a slice is only the box
+        if (pizzaTarget === 1) return h?.kind === 'pizza-slice' || h?.kind === 'bob' ? h : null;
+        return h?.kind === 'pizza-slice' ? { kind: 'pizza' } : h;
+      }
       if (!stage) return null;
       /** Bob, with a wall between you: you can't click him through it. */
       const behind = stage.wallBetween(pos.x, pos.z, bobAt.x, bobAt.y);
       const live = stage.toys.filter((t) => t.active?.() !== false);
       const toyObjs = live.map((t) => t.obj);
       const targets = [...stage.exits, ...(bob?.holder.visible && !behind ? [bob.holder] : []), ...toyObjs];
-      for (const h of raycaster.intersectObjects(targets, true)) {
+      // the ray goes through walls: only what's in the room you're in answers (reach.ts)
+      const here = stage;
+      const hitsOf = (objs: THREE.Object3D[]) => raycaster.intersectObjects(objs, true).filter((h) => here.inReach(pos.x, pos.z, h.point.x, h.point.z, h.object));
+      for (const h of hitsOf(targets)) {
         if (stage.exits.includes(h.object)) return { kind: 'backlog-exit' };
         // the nearest toy this hit belongs to (a segment, the machine, the viewer)
         let o: THREE.Object3D | null = h.object;
@@ -1195,7 +1218,7 @@ export function createBackroom(deps: BackroomDeps) {
       if (far.length) {
         raycaster.far = Math.max(...far.map((t) => t.reach ?? 0));
         const objs = far.map((t) => t.obj);
-        const hits = raycaster.intersectObjects(objs, true);
+        const hits = hitsOf(objs);
         raycaster.far = 9;
         // a far toy that knows exactly what was hit (a book up on the gallery)
         for (const fh of hits) {
@@ -1245,7 +1268,34 @@ export function createBackroom(deps: BackroomDeps) {
         hall.openPizza();
         pizzaPts = hall.pizzaPoints();
         pizzaTarget = 1;
-      } else pizzaTarget = 0;
+      } else {
+        pizzaTarget = 0;
+        hall.pointSlice(null);
+      }
+    },
+    /** A slice of it was picked: it lifts, and somebody has something to say (now and then it's Bob, who's sitting right there). */
+    pickSlice(slice: number): { who: Speaker; lines: string[] } | null {
+      if (place !== 'hall' || !hall || pizzaT < 1 || pizzaTarget !== 1) return null;
+      const slices = pizzaSlices(inventory);
+      const sl = slices[slice];
+      if (!sl || !hall.liftSlice(slice)) return null;
+      if (sl.sealed) sfx.cheese();
+      else sfx.crunch();
+      const turn = pizzaTurns.get(slice) ?? 0;
+      pizzaTurns.set(slice, turn + 1);
+      const lifts = [...pizzaTurns.values()].reduce((t, n) => t + n, 0);
+      if (bob) {
+        if (!pizzaAll && slices.length > 2 && slices.every((_, i) => pizzaTurns.has(i))) {
+          pizzaAll = true;
+          return { who: 'bob', lines: ["That's every slice! You've met the whole pizza.", "I was saving it. But we could split it. In here. Whenever."] };
+        }
+        if (lifts % 4 === 3) return { who: 'bob', lines: PIZZA_BOB[pizzaBob++ % PIZZA_BOB.length] };
+      }
+      return { who: 'sam', lines: pizzaSliceLines(sl, turn) };
+    },
+    /** Raise the slice being pointed at (null: none). */
+    pointSlice(slice: number | null) {
+      hall?.pointSlice(slice);
     },
     /** Where the pie is on screen (NDC) once you're looking down at it, for the chart's labels. */
     pizzaAnchors() {
@@ -1262,8 +1312,9 @@ export function createBackroom(deps: BackroomDeps) {
         slices: pizzaPts.slices.map(ndc),
       };
     },
-    /** The space bar (or A, aimed at nothing): a low-gravity hop, down on the moon set. */
+    /** The space bar (or A, aimed at nothing): higher in the bounce house, or a low-gravity hop on the moon set. */
     hop() {
+      if (place === 'backlog' && !editing && stage?.hop()) return;
       if (editing || swapping || hopT >= 0 || !stage?.moonwalk()) return;
       hopT = 0;
       sfx.hop(0);
@@ -1367,12 +1418,13 @@ export function createBackroom(deps: BackroomDeps) {
       let changed = false; // came through a side door this frame
       // a scripted move (the library walking you to a shelf, up its stairs, up a ladder) has the controls until
       // it's done; a step breaks off a walk (not a climb)
-      const driven = stage.drive(dt, move.lengthSq() > 0);
+      const driven = stage.drive(dt, move.lengthSq() > 0, move);
       riding = !!driven && Math.abs(driven.y - pos.y) > 1e-4;
       if (driven) {
         pos.set(driven.x, driven.y, driven.z);
-        yaw = driven.yaw;
-        pitch = driven.pitch;
+        // (a ride can leave you to look around for yourself)
+        yaw = driven.yaw ?? yaw;
+        pitch = driven.pitch ?? pitch;
         move.set(0, 0, 0);
       }
       // a toy that wants your attention (Madame Poussière reading): the view eases over to it;

@@ -56,7 +56,7 @@ const WHEEL_COLS = [YARD.red, YARD.yellow, YARD.blue, YARD.green, YARD.orange, '
  * sign's post, the sprinkler, the lemonade stand. The way in (a picket gate under a heap of sale finds) and the two side
  * doors (a doghouse, a playhouse) are in backlog.ts.
  */
-export function buildUnderTen(kit: RoomKit) {
+export function* buildUnderTen(kit: RoomKit): Generator<void> {
   const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, beats, block, box, def, dress, gameBox, glow, group, halfAt, heroToys, inward, items, pedGate, planeGeo, pool, prop, propEnd, propStart, ri, rnd, room, roomTicks, toWorld } = kit;
   const GZ = GARAGE.z;
   const GH = GARAGE.half;
@@ -100,6 +100,7 @@ export function buildUnderTen(kit: RoomKit) {
     );
   }
 
+  yield;
   // ---- the fence along the side walls and the back (sky above it is the walls' own paint), shrubs over its top
   {
     const fT = fenceTex();
@@ -158,6 +159,7 @@ export function buildUnderTen(kit: RoomKit) {
     leafy(room, over, { greens: BUSHES[0], sun: SUN, seed: 31, size: 0.2, per: 60, room });
   }
 
+  yield;
   // ---- a few bushes along the fence (Sam: sparingly), round clumps of leaves sat on the lawn
   {
     const leaves = [L(0x2f7a22, { flatShading: true }), L(0x3f8f2f, { flatShading: true }), L(0x56a438, { flatShading: true })];
@@ -197,6 +199,7 @@ export function buildUnderTen(kit: RoomKit) {
     );
   }
 
+  yield;
   // ---- privacy trees along the fence (Sam: more of them, and varied): arborvitae columns, cypress spires, tiered
   // leylands and broad laurels, never two alike side by side. Down both side fences behind the doors' aisle, and
   // along the back fence either side of the garage. Each is its own thing in arrange mode.
@@ -312,6 +315,7 @@ export function buildUnderTen(kit: RoomKit) {
     ).forEach(([sd, ax, kind]) => plant(kind, (w) => [sd * ax, APOTHEM_OUT - 0.08 - w / 2], sd > 0 ? 'back fence, left' : 'back fence, right'));
   }
 
+  yield;
   // ---- the garage (Sam's garage-garage, its depth cut down to fit): its door rolled up into the header, a full-size
   // car parked nose out, a big workbench on the back wall under a pegboard, steel shelving down the sides, a bare bulb.
   // The code-built shell stands in until the model arrives.
@@ -426,6 +430,7 @@ export function buildUnderTen(kit: RoomKit) {
     bulbs[0].parent!.add(halo);
   }
 
+  yield;
   // ---- the sky: fair-weather clouds drifting overhead, the sun
   // near the back; bunting across
   const clouds: Array<{ m: THREE.Mesh; mat: THREE.MeshBasicMaterial; z: number; sp: number; w: number }> = [];
@@ -514,11 +519,12 @@ export function buildUnderTen(kit: RoomKit) {
       string(p2, p3, 0.5, 1);
     });
   }
+  yield;
   // ---- the board, over the garage door (built with the garage, so it moves with it): what the room is, and you
   // against everyone
   const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
   let crowd: CrowdCounts | null = null;
-  libraryCounts(items.map((i) => i.appId)).then((counts) => {
+  void Promise.all([libraryCounts(items.map((i) => i.appId)), kit.built]).then(([counts]) => {
     if (!counts.size) return;
     crowd = counts;
     let opened = 0;
@@ -534,6 +540,7 @@ export function buildUnderTen(kit: RoomKit) {
     if (board.seen) board.flapTo(rows);
   });
 
+  yield;
   // ---- the price tag: a game's string tag, with everyone's numbers
   const tagFor = (item: StoreItem): PriceTag => {
     const c = crowd?.get(item.appId);
@@ -605,6 +612,7 @@ export function buildUnderTen(kit: RoomKit) {
     return { l, game, tag };
   };
 
+  yield;
   // ---- the folding tables, three on each lawn, the games laid out with care: nearest the drive first
   // (behind the side doors' aisle round the ring, so the doghouse and the playhouse stay clear)
   const TABLES: Array<[number, number, number]> = [
@@ -641,6 +649,7 @@ export function buildUnderTen(kit: RoomKit) {
     makeLift(item, tableTops[t], -0.7 + col * 0.28, 0.76, row ? 0.17 : -0.17, (rnd() - 0.5) * 0.25, STICKERS[(i + t) % STICKERS.length], TABLES[t][0] > 0 ? -1 : 1);
   });
 
+  yield;
   // ---- the box to dig through: the games that didn't fit on the tables, one at a time
   const rest = byPrice.slice(onTables);
   /** On the lawn by the garage's front corner. */
@@ -688,6 +697,7 @@ export function buildUnderTen(kit: RoomKit) {
     return [C.red, C.blue, C.yellow, C.green, C.pink, C.orange][k % 6];
   }
 
+  yield;
   // ---- the machine: the haggle wheel on a card table in the middle of the drive, the price gun beside it
   const WZ = 17.2;
   propStart('haggle-wheel', 'the haggle wheel');
@@ -759,6 +769,7 @@ export function buildUnderTen(kit: RoomKit) {
   add(new THREE.CylinderGeometry(0.04, 0.04, 0.06, 12), L(0xffffff), 0.04, 0.1, 0, 0, gun).rotation.x = Math.PI / 2;
   propEnd();
 
+  yield;
   // ---- the big cardboard box on the drive round the pedestal: its flaps open and the game comes up out of it
   const BOXH = 1.0;
   const BW = 0.74;
@@ -808,6 +819,7 @@ export function buildUnderTen(kit: RoomKit) {
     return { m, v: new THREE.Vector3(), spin: 0 };
   });
 
+  yield;
   // ---- the run: spin the wheel. It ticks round and lands; the price gun fires a sticker onto the box; the garage
   // door rattles down and up; the box's flaps pop and the game rises out of it. Pick: unchanged (best reviewed).
   pedGate.on = true;
@@ -843,6 +855,7 @@ export function buildUnderTen(kit: RoomKit) {
     lastFlap = r;
   };
 
+  yield;
   // ---- toys: the SALE sign by the gate with the price gun on its post
   const SIGN: [number, number] = [-2.9, 13.7];
   const SIGN_RY = 0.9;
@@ -897,6 +910,7 @@ export function buildUnderTen(kit: RoomKit) {
     },
   });
 
+  yield;
   // ---- the lemonade stand by the gate: pour a cup; five and it's sold out
   const LEM: [number, number] = [2.9, 13.6];
   const LEM_RY = -0.9;
@@ -942,6 +956,7 @@ export function buildUnderTen(kit: RoomKit) {
   }
   propEnd();
 
+  yield;
   // ---- the sprinkler on the right-hand lawn, between the shade tree and the tables: an oscillating one, its tube
   // rocking back and forth throwing a fan of water. It's on when you arrive; click it off and on.
   const SPR: [number, number] = [-7.5, 24.0];
@@ -1038,6 +1053,7 @@ export function buildUnderTen(kit: RoomKit) {
     dropGeo.attributes.position.needsUpdate = true;
   };
 
+  yield;
   // ---- the odds and ends that make it a yard: a lawn flamingo, a gnome, a bike, a cooler, Bob's lawn chair; Sam's
   // yard models (garage-*)
   {
@@ -1152,6 +1168,7 @@ export function buildUnderTen(kit: RoomKit) {
     spots.push({ x: PX + 0.2, y: 0.4, z: PZ - BW / 2 - 0.02, ry: Math.PI });
   }
 
+  yield;
   // ---- Bob's beat: up and down the drive with his visor and the cash box, round the tables
   {
     const prop = new THREE.Group();

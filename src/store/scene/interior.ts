@@ -102,6 +102,7 @@ export type InteriorHit =
   | { kind: 'lib-directory' }
   // the break room's pizza box: open it and lean over it (the store shows the pie chart)
   | { kind: 'pizza' }
+  | { kind: 'pizza-slice'; slice: number }
   /** A new member's first delivery: their Steam library on a pallet inside the door. */
   | { kind: 'delivery' }
   // the arcade: DUST DYNASTY (the dust leaderboard) or CLEAN SWEEP (the clean one); the store plays it
@@ -139,6 +140,8 @@ export interface InteriorOptions {
   /** Get a freshly built scene ready to draw (shaders compiled, textures uploaded) before it's shown, so walking
    * into the Backlog doesn't stutter as it all happens on the first frames. */
   warm?: (scene: THREE.Scene, camera: THREE.Camera) => void;
+  /** The same for a few things, a step at a time (PixelRenderer.prepare). */
+  prepare?: (roots: THREE.Object3D[], scene: THREE.Scene, camera: THREE.Camera) => Generator<void>;
   /** Moved between the sales floor, the back hall and the Backlog (the jump bar follows). */
   onArea?: (area: 'floor' | BackArea) => void;
   /** A new member's Steam library, still on the pallet: the shipping label's name. */
@@ -214,6 +217,10 @@ export interface InteriorStage extends Stage {
   lean(target: 'kiosk' | 'photo' | 'tv' | 'arcade-dust' | 'arcade-clean' | null): void;
   /** In the break room: open the pizza box and lean over it, or stand back up. */
   pizza(open: boolean): void;
+  /** Pick up a slice (pizzaSlices order) while you're leaning over it: who says what about it, or null if it's already up. */
+  pickSlice(slice: number): { who: 'sam' | 'bob'; lines: string[] } | null;
+  /** Raise the slice being pointed at (null: none). */
+  pointSlice(slice: number | null): void;
   /** Zip the counter's dot-matrix printer head and advance its green-bar paper. */
   printReceipt(): void;
   /** The delivery pallet unpacks as the import lands: the share of cartons still on it, 0..1. */
@@ -2989,6 +2996,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     onLeave: () => leaveBacklog(),
     onExitFront: () => exitToFront(),
     warm: (sc, cam) => opts.warm?.(sc, cam),
+    prepare: opts.prepare,
     blink: (then) => {
       opts.onBlink?.();
       window.setTimeout(() => {
@@ -3292,6 +3300,8 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     },
     printReceipt,
     setDelivery,
+    pickSlice: (slice) => (backroom.active ? backroom.pickSlice(slice) : null),
+    pointSlice: (slice) => backroom.pointSlice(slice),
     pizzaAnchors: () => (backroom.active ? backroom.pizzaAnchors() : null),
     lean(target) {
       zoomT = 1;

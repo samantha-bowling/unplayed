@@ -244,6 +244,13 @@ export const sfx = {
   },
   /** Picker lands: a little rising arpeggio. */
   land: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, { type: 'triangle', gain: 0.16, at: i * 0.07 })),
+  /** Off a bouncy castle's floor: a rubbery thud and a spring, more of it the higher you go (0 to 1). */
+  bounce: (k: number) => {
+    noise(0.12, { gain: 0.08 + k * 0.1, freq: 240, q: 0.7 });
+    tone(120 + k * 40, 0.24 + k * 0.12, { type: 'sine', gain: 0.1 + k * 0.08, slide: 1.9 + k * 0.6 });
+  },
+  /** A goat's hooves landing on rock, `k` how near (0 to 1). */
+  hoof: (k: number) => [0, 0.035].forEach((at) => noise(0.03, { at, gain: 0.09 * k, freq: 1500, q: 2.5 })),
   /** The bell over the door. */
   bell: () => {
     [1568, 2093].forEach((f, i) => tone(f, 0.9, { type: 'sine', gain: 0.12, at: i * 0.11 }));
@@ -372,6 +379,12 @@ export const sfx = {
   rattle: () => {
     for (let i = 0; i < 15; i++) noise(0.035, { at: i * 0.036 + (i % 3) * 0.008, gain: 0.15 * (1 - i / 17), freq: 2300 + ((i * 7) % 5) * 420, q: 4 });
     [0, 0.13, 0.27].forEach((at, i) => tone(196 + i * 18, 0.12, { type: 'square', gain: 0.02, at, slide: 0.9 }));
+  },
+  /** Old cheese letting go of a pizza, a string at a time. */
+  cheese: () => {
+    tone(170, 0.7, { type: 'triangle', gain: 0.07, slide: 1.9 });
+    noise(0.6, { gain: 0.05, freq: 700, q: 1.6 });
+    [0.42, 0.55, 0.63, 0.8].forEach((at, i) => tone(620 + i * 130, 0.05, { type: 'sine', gain: 0.07, at, slide: 0.6 }));
   },
   /** Something thrown up hard. */
   whoosh: () => noise(0.32, { gain: 0.13, freq: 850, q: 0.7 }),

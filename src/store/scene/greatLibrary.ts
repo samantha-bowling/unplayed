@@ -171,8 +171,9 @@ export interface DriveFrame {
   x: number;
   y: number;
   z: number;
-  yaw: number;
-  pitch: number;
+  /** Which way you're facing; left out, you look around for yourself. */
+  yaw?: number;
+  pitch?: number;
 }
 
 export interface GreatLibrary {

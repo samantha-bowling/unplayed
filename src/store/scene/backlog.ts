@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inReach } from './reach';
 import { disposeScene, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, coverTexture, px } from '../engine/textures';
 import { aisleSignTexture, carpetTexture, laminateTexture, pegboardTexture, repeatOf, wainscotTexture, wallPaintTexture } from '../engine/surfaces';
@@ -20,6 +21,7 @@ import { bays, hallTrim } from './longHall';
 import { bobGallery } from './bobGallery';
 import { roomShade } from './backOfHouse';
 import { beadMaze, fishTank, lobbyFloor, lobbyLights, lobbyMoldings, loungeRug, magazines, tankNotice, wallClock } from './lobbyDetail';
+import { sunPools, type SunPool } from './sunPools';
 import type { Membership } from '../lib/membership';
 import { memberPortrait } from './memberPortrait';
 import { libraryStatue, STATUE_R } from './libraryStatue';
@@ -41,7 +43,8 @@ import { mailCeilTex, mailFloorTex, mailWallTex, poWallTex } from './rooms/mailP
 import { glassTex, LAUNDRY_WALL_TILE, laundryCeilTex, laundryFloorTex, laundryWallTex } from './laundryArt';
 import { partyFloorTex, partyWallTex, PARTY_WALL_TILE } from './rooms/partyWalls';
 import { lostFound } from './rooms/lostFound';
-import { buildPresentPortal, buildTurretPortal } from './rooms/partyPortals';
+import { buildFortPortal } from './rooms/partyFort';
+import { buildPresentPortal } from './rooms/partyPortals';
 import { buildCakeFront, forkHandle, sliceTex } from './rooms/partyCake';
 import { FOREST_FOOT, FOREST_TILE, forestEntryTex, forestWallTex } from './campForest';
 import { FENCE_TILE, fenceTex, GARAGE, gardenFrontTex, SKY_TILE, SKY_ZENITH, skyTex, streetWallTex, STICKERS, YARD, YARD_HEX } from './garageArt';
@@ -52,6 +55,7 @@ import { buildMoodRoom } from './rooms/moodRoom';
 import { buildBigWeekend } from './rooms/bigWeekend';
 import { buildFriendsRoom } from './rooms/friendsRoom';
 import { buildUnderTen } from './rooms/underTen';
+import { createLightPool } from '../engine/lightPool';
 import { createArrangeRegistry, type ArrangeRegistry, type FloorBox } from './arrange/registry';
 import { parseLayout, type RoomLayout } from './arrange/layout';
 
@@ -78,6 +82,8 @@ export interface BacklogOptions {
   library?: boolean | 'sample';
   /** Which games are yours, for the library (a visit passes the visitor's own; default: the inventory). */
   owns?: (appId: number) => boolean;
+  /** Get things ready to draw (shaders, textures) a little at a time: PixelRenderer.prepare. */
+  prepare?: (roots: THREE.Object3D[], scene: THREE.Scene) => Generator<void>;
 }
 
 /** [x0, x1, z0, z1] on the floor. */
@@ -241,6 +247,8 @@ export interface BacklogStage extends Stage {
   doorway(ri: number): { inside: [number, number]; outside: [number, number]; aside: [number, number]; open: boolean };
   /** Is a wall of one of the six rooms, or its shut front doors, between two spots? (Furniture doesn't count.) */
   wallBetween(ax: number, az: number, bx: number, bz: number): boolean;
+  /** Can `obj`, hit at (px, pz), be clicked by someone at (ax, az)? Nothing in a themed room can from outside it. */
+  inReach(ax: number, az: number, px: number, pz: number, obj: THREE.Object3D): boolean;
   /** Which room Bob's in (-1: none), for the things in it he has a word about. */
   setBobRoom(ri: number): void;
   /** How big you should be here: small next to an open secret door, 1 everywhere else. */
@@ -270,7 +278,9 @@ export interface BacklogStage extends Stage {
   /** The Great Unplayed Library past the north door (null when it's off). */
   library: GreatLibrary | null;
   /** A scripted move in progress (the library walking you somewhere): where you are this frame. Moving breaks a walk. */
-  drive(dt: number, interrupt: boolean): DriveFrame | null;
+  drive(dt: number, interrupt: boolean, step: THREE.Vector3): DriveFrame | null;
+  /** The space bar: true if whatever ride you're on used it. */
+  hop(): boolean;
   /** The view's set for this frame, from room `ri`: whatever you're carrying in there goes with it. */
   carry(camera: THREE.Camera, ri: number, dt: number): void;
   /** The library's spiral stairs take your step while you're on one (null: walk as usual). */
@@ -394,7 +404,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   });
   const exits: THREE.Object3D[] = [];
   const rooms: THREE.Group[] = [];
-  const roomEras: Array<'receiving' | 'clearance' | 'archive'> = [];
+  const roomEras: Array<'receiving' | 'clearance' | 'archive'> = []; // (these three by room, filled in as each is built)
   const roomGenreColors: number[] = [];
   const aisleColorByGenre = new Map(opts.inventory.aisles.map((a) => [a.genre, a.color]));
   const motes: Array<{ pts: THREE.Points; base: Float32Array }> = [];
@@ -423,12 +433,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const spinners: THREE.Object3D[] = [];
   const flickers: Array<{ mat: THREE.MeshBasicMaterial; on: number; off: number; room: THREE.Group; phase: number; rate: number; harsh: boolean }> = [];
   const heroStands: Array<{ box: THREE.Object3D; room: THREE.Group; baseY: number; phase: number }> = [];
+  /** Everything you can click: the stage's own list, so a room built later adds to it like any other. */
   const heroToys: Toy[] = [];
-  /** Where a thing that turns up later goes: the list above while building, the stage's own once it's made. */
-  let liveToys = heroToys;
   /** The north door opens on the Great Unplayed Library (its own module; this file only hooks it in). */
   const LIBRARY = opts.library !== false;
-  const pedestalSlots: Array<{ group: THREE.Group; fallback: THREE.Group }> = [];
   const covers = new Map<string, THREE.MeshLambertMaterial>();
   let alive = true;
   /** Sam's standard door, fitted to an ordinary doorway (DOOR_W x DOOR_H) on its hinge pivot; `dir` is the way the
@@ -1249,7 +1257,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // Coffee Bar directly underneath the Directory board (x = -3.72, z = -4.35)
     placeLobbyProp('lobbybar', -3.72, -4.35, 0.92, Math.PI / 2, 0, [-4.18, -3.26, -5.22, -3.48]);
     placeLobbyProp('coffeemaker', -3.68, -3.95, 0.36, Math.PI / 2 + 0.12, 0.92);
-    placeLobbyProp('mug1', -3.6, -4.45, 0.11, 0.4, 0.92);
+    placeLobbyProp('mug2', -3.6, -4.45, 0.11, 0.9, 0.92); // white, both: a black one vanished on the dark counter (Sam)
     placeLobbyProp('mug2', -3.7, -4.72, 0.11, -0.5, 0.92);
 
     // ---- easter egg: the coffee bar pours, Bob approves
@@ -1261,13 +1269,15 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       lobby.add(potHit);
       const coffee = new THREE.Mesh(new THREE.CircleGeometry(0.032, 12), new THREE.MeshLambertMaterial({ color: 0x3a2010 }));
       coffee.rotation.x = -Math.PI / 2;
-      coffee.position.set(-3.6, 0.92 + 0.02, -4.45);
+      // the middle of the cup itself: the model is centered with its handle
+      const CUP = [-3.613, -4.433];
+      coffee.position.set(CUP[0], 0.92 + 0.02, CUP[1]);
       coffee.visible = false;
       lobby.add(coffee);
       const steamM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
       const steam = [0, 1, 2].map((i) => {
         const m = new THREE.Mesh(new THREE.PlaneGeometry(0.02, 0.06), steamM);
-        m.position.set(-3.6 + (i - 1) * 0.012, 1.05, -4.45);
+        m.position.set(CUP[0] + (i - 1) * 0.012, 1.05, CUP[1]);
         m.visible = false;
         lobby.add(m);
         return m;
@@ -1434,6 +1444,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const grandDoors: Array<{ yi: number; left: THREE.Group; right: THREE.Group | null; t: number; target: number; apply?: (e: number) => void }> = [];
   /** Light shafts falling through the stained glass (their glow breathes a little). */
   const shafts: Array<{ mat: THREE.MeshBasicMaterial; base: number; phase: number }> = [];
+  /** Where they land. */
+  let pools: ReturnType<typeof sunPools> | null = null;
   /** The moving ocean overhead, and the sky, orrery and jellyfish in the middle. */
   let oceanDome: OceanDome | null = null;
   let center: RotundaCenter | null = null;
@@ -2031,6 +2043,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       g.fillRect(0, 0, w, h);
     });
     shaftFade.magFilter = shaftFade.minFilter = THREE.LinearFilter;
+    const feet: SunPool[] = [];
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
       const top = new THREE.Vector3(Math.sin(a) * 6.5, ROT_H + 8, Math.cos(a) * 6.5);
@@ -2044,12 +2057,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       rotunda.add(shaft);
       customGeos.push(shaft.geometry);
       shafts.push({ mat, base: 0.1, phase: i * 1.7 });
-      const poolMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-      const pool = rAdd(new THREE.CircleGeometry(1.7, 20), poolMat, foot.x, 0.02, foot.z);
-      pool.rotation.x = -Math.PI / 2;
-      customGeos.push(pool.geometry);
-      shafts.push({ mat: poolMat, base: 0.22, phase: i * 1.7 + 0.4 });
+      feet.push({ x: foot.x, z: foot.z, color: col, phase: i * 1.7 + 0.4 });
     }
+    pools = sunPools(feet, !!opts.reduce);
+    rotunda.add(pools.mesh);
 
     // ---- the middle: a hole in the floor with the night sky underneath, the orrery over it, jellyfish above
     center = buildRotundaCenter({
@@ -2063,6 +2074,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       domeR,
       swimR: APOTHEM_IN - 3,
       reduce: opts.reduce,
+      addToy: (t) => heroToys.push(t),
     });
     rotunda.add(center.group);
     heroToys.push(...center.toys);
@@ -2288,6 +2300,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   /** Per-room animation (the centerpiece machines), run only while the room is in view. */
   const LAMP_DARK = new THREE.Color(0x140c08);
   const roomTicks: Array<{ room: THREE.Object3D; tick: (dt: number, t: number) => void }> = [];
+  /** What actually lights the place: the lights below only say how (engine/lightPool). */
+  const lights = createLightPool(scene, 14);
   /**
    * Lamp-lit rooms (Sam, the 70s room: lit only by its own lamps). In one, the house lights go down (the ambient,
    * the Rotunda's lamps, the room's ceiling pool, the fog) and its lamps come up; walk out and it reverses. A lamp is
@@ -2306,6 +2320,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     at.position.copy(l.position);
     parent.add(at);
     scene.add(l);
+    lights.adopt(l);
     lamps.push({ ri, l, at, base, flicker, ph });
   };
   /** Is it drawn (nothing it hangs from is hidden)? */
@@ -2713,31 +2728,49 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     return d;
   };
   const openSecret = (d: SecretDoor) => {
+    // (the room on the other side has to be there to step out into)
+    needRoom(d.a);
+    needRoom(d.b);
     if (d.target === 0) sfx.drawer();
     d.target = 1;
     d.until = clock + 8;
   };
   const REAL_COVERS = 80; // per room: the rest are plain spines, so a huge library stays light
 
-  const buildWhyRoom = (ri: number) => {
+  /** Which rooms are up, and a promise of each. */
+  const roomBuilt: boolean[] = [];
+  const builtNow: Array<() => void> = [];
+  const isBuilt = WHY_ROOMS.map((_, i) => new Promise<void>((done) => (builtNow[i] = done)));
+  /** Models that have arrived since, still to be got ready to draw. */
+  const landed: THREE.Object3D[] = [];
+  /** What there's no hurry for: the planetarium's moon set, once the rooms are up. */
+  let late: Generator<void> | null = center?.steps() ?? null;
+  let pedestalModel: Promise<THREE.Group | null> | null = null;
+  const roomPedestal = () => (pedestalModel ??= loadProp(`${import.meta.env.BASE_URL}models/props/pedestal.glb`, { place: { at: [0, 0], height: 0.94 }, tint: 0xf4f0e8 }));
+  /** A room, start to finish: built, then its shaders and textures got ready, so walking in doesn't stop to do it. */
+  function* roomSteps(ri: number): Generator<void> {
+    yield* buildWhyRoom(ri);
+    roomBuilt[ri] = true;
+    builtNow[ri]();
+    yield;
+    yield* opts.prepare?.([rooms[ri]], scene) ?? [];
+  }
+  /** Builds a room; each `yield` is a place it can stop for a frame. */
+  const buildWhyRoom = function* (ri: number): Generator<void> {
     const def = WHY_ROOMS[ri];
     const items = whyItems[ri];
     const mood = def.id === 'mood' ? topMoodOf(items) : null;
     const M = MOTIF[def.id];
     const age = WHY_ROOM_AGE[ri];
     const era: 'receiving' | 'clearance' | 'archive' = age < 0.25 ? 'receiving' : age < 0.75 ? 'clearance' : 'archive';
-    roomEras.push(era);
+    roomEras[ri] = era;
     const f = maxFade * age * 0.35;
     const ang = YEAR_ANGLES[ri];
     const lightHex = mood ? (MOOD_LIGHT[mood] ?? M.light) : M.light;
-    roomLook.push({ light: lightHex, fog: M.fog });
-    roomGenreColors.push(lightHex);
+    roomLook[ri] = { light: lightHex, fog: M.fog };
+    roomGenreColors[ri] = lightHex;
 
-    const room = new THREE.Group();
-    room.position.set(0, 0, CZ);
-    room.rotation.y = ang;
-    scene.add(room);
-    rooms.push(room);
+    const room = rooms[ri];
     const cosA = Math.cos(ang);
     const sinA = Math.sin(ang);
     const toWorld = (lx: number, lz: number): [number, number] => [lx * cosA + lz * sinA, CZ - lx * sinA + lz * cosA];
@@ -2849,7 +2882,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       // built into a named thing: it arrives in the thing's group, and the thing knows it's still coming
       const into = parent === room && scope ? scope.group : parent;
       arrangeRoom.sized(file, size[1]);
-      const loading = roomProp(file, fc(opts.tint ?? 0xeee8dc, f)).then((src) => {
+      const loading = roomProp(file, fc(opts.tint ?? 0xeee8dc, f)).then(async (src) => {
+        await isBuilt[ri]; // (what's below may use things the room hasn't got to yet)
         if (!src || !alive) return;
         const m = src.clone();
         const wrap = new THREE.Group();
@@ -2868,6 +2902,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         into.add(wrap);
         standIn.forEach((o) => (o.visible = false));
         opts.onModel?.(wrap);
+        landed.push(wrap);
       });
       scope?.loads.push(loading);
       return loading;
@@ -2894,7 +2929,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         tmpO.position.set(x, y + 0.12, z);
         tmpO.rotation.set(0, ry, 0);
         tmpO.updateMatrix();
-        room.updateMatrixWorld(true);
+        parent.updateWorldMatrix(true, false);
         const m = new THREE.Matrix4().copy(room.matrixWorld).invert().multiply(parent.matrixWorld).multiply(tmpO.matrix);
         spines.push({ m, c: new THREE.Color(fc(aisleColorByGenre.get(item.genre?.trim() ?? '') ?? 0x8a8494, f)) });
       }
@@ -3309,15 +3344,15 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           }
           heroToys.push({ obj: face, hit: { kind: 'note', label, lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'friends') {
-          // the party's way to the garage sale's playhouse: a baby bounce house, the big one's colors
+          // the party's way to the garage sale's playhouse: a blanket fort (rooms/partyFort.ts)
           faceWall(0);
-          const { back, front } = buildTurretPortal({ L, add, box, roomTicks, room }, face, makeStatic());
+          const { back, front } = buildFortPortal({ L, add, box }, face, makeStatic());
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const [cx, cz] = onFace(0, front / 2);
           block(cx, cz, 0.92, front / 2, ry, true);
           secret.small = true;
           (secret.portal ??= []).push({ face, trig: [-0.27, 0.27, 0, back], exit: [0, front + 0.4] });
-          heroToys.push({ obj: face, hit: { kind: 'note', label: 'The baby bouncer', lines: [] }, act: () => openSecret(secret) });
+          heroToys.push({ obj: face, hit: { kind: 'note', label: 'The blanket fort', lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'free' || def.id === 'tried') {
           // Sam: every door different. The mail room's other way (to the 70s room) is a parcel drop chute; the
           // laundromat's other way (to the garage sale, across the Rotunda) its lost-and-found bin; the party's way
@@ -3525,8 +3560,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         if (!fold) pool(mx - sd * Math.cos(Math.PI / 8) * 0.9, mz + Math.sin(Math.PI / 8) * 0.9, 1.1, def.id === 'big' ? 0x9fb4e8 : roomLight[next], def.id === 'big' ? 0.22 : 0.45);
       }
     };
+    yield;
     drawRadialWall(-1);
+    yield;
     drawRadialWall(1);
+    yield;
 
     // ---- the Stacks: each room its own floor plan, five release years to a span, newest nearest the door.
     // Every layout keeps the center aisle (|x| < 1.1) and the side-door aisle (r = R_RING ± 0.9) clear.
@@ -3809,7 +3847,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       group,
       halfAt,
       heroToys,
-      addToy: (t: Toy) => liveToys.push(t),
+      addToy: (t: Toy) => heroToys.push(t),
       inward,
       items,
       labelOn,
@@ -3846,6 +3884,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       toLocal: (wx: number, wz: number): [number, number] => [wx * cosA - (wz - CZ) * sinA, wx * sinA + (wz - CZ) * cosA],
       yawToWorld: (yLocal: number) => Math.PI - ang - yLocal,
       walk: (walkers[ri] = {}),
+      reduce: !!opts.reduce,
       inHand: (fn) => void (carriers[ri] = fn),
       blockedAt: (wx: number, wz: number, r = 0.25) => blocked(wx, wz, r),
       bobHere: () => bobIn === ri,
@@ -3853,10 +3892,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       prop,
       propStart,
       propEnd,
+      built: isBuilt[ri],
     };
-    const BUILD: Record<WhyRoomId, (kit: RoomKit) => void> = { tried: buildLaundromat, free: buildMailRoom, mood: buildMoodRoom, big: buildBigWeekend, friends: buildFriendsRoom, bin: buildUnderTen };
-    BUILD[def.id](kit);
+    const BUILD: Record<WhyRoomId, (kit: RoomKit) => Generator<void>> = { tried: buildLaundromat, free: buildMailRoom, mood: buildMoodRoom, big: buildBigWeekend, friends: buildFriendsRoom, bin: buildUnderTen };
+    // (never stopping halfway through a named thing: what lands meanwhile would go in with it)
+    for (const _ of BUILD[def.id](kit)) if (!scope) yield _;
     propEnd(); // a room that forgot to close its last one
+    yield;
     labelFn = kit.labelFn;
     // Sam's committed layout for the room, on top of what its code built
     const committed = parseLayout(LAYOUTS[`./rooms/layouts/${def.id}.json`]);
@@ -3869,6 +3911,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       add(planeGeo(1.9, 0.4), new THREE.MeshBasicMaterial({ map: pt, fog: false }), 0, 2.2, 15.2, Math.PI);
     }
 
+    yield;
     // ---- the Stacks' lights: lamps over the aisles with pools of light under them
     [
       [-2.4, 17.6],
@@ -4297,7 +4340,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       if (own) {
         standGroup.remove(fallback);
         standGroup.add(own.group);
-      } else pedestalSlots.push({ group: standGroup, fallback });
+      } else
+        void Promise.all([roomPedestal(), isBuilt[ri]]).then(([model]) => {
+          if (!model || !alive) return;
+          fallback.visible = false;
+          standGroup.add(model.clone());
+        });
       const trim = new THREE.Mesh(boxGeo(0.42, 0.025, 0.42), trimGlow);
       trim.position.y = 0.945;
       if (!own) standGroup.add(trim);
@@ -4466,6 +4514,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       pool(hx, hz, 1.2, trimCol, 0.6).position.y = pedFloor + 0.012;
     }
 
+    yield;
     // the plain spines, one draw call for the room
     if (spines.length) {
       const inst = new THREE.InstancedMesh(boxGeo(0.17, 0.24, 0.04), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), spines.length);
@@ -4498,16 +4547,45 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
 
   };
 
-  for (let i = 0; i < N; i++) buildWhyRoom(i);
-  if (pedestalSlots.length) {
-    loadProp(`${import.meta.env.BASE_URL}models/props/pedestal.glb`, { place: { at: [0, 0], height: 0.94 }, tint: 0xf4f0e8 }).then((model) => {
-      if (!model || !alive) return;
-      pedestalSlots.forEach(({ group, fallback }, idx) => {
-        fallback.visible = false;
-        group.add(idx === 0 ? model : model.clone());
-      });
-    });
+  // The rooms go up between frames, a step at a time, while you're checking in with Bob: all six at once is a couple of
+  // seconds of a black screen, and more than half of all there is to download. One you get to first is finished on the
+  // spot (needRoom).
+  for (let i = 0; i < N; i++) {
+    const room = new THREE.Group();
+    room.position.set(0, 0, CZ);
+    room.rotation.y = YEAR_ANGLES[i];
+    room.visible = false;
+    scene.add(room);
+    rooms.push(room);
   }
+  const steps = rooms.map((_, ri) => roomSteps(ri));
+  const jobs = steps.map((st, ri) => ({ ri, steps: st }));
+  /** Finish a room now: you're about to see it. */
+  const needRoom = (ri: number) => {
+    while (!roomBuilt[ri]) steps[ri].next();
+  };
+  /** What to get on with next: the nearest room that isn't up, then what's landed since, then the moon. */
+  const nextSteps = (): Generator<void> | null => {
+    if (jobs.length) {
+      const far = (ri: number) => Math.hypot(Math.sin(YEAR_ANGLES[ri]) * APOTHEM_IN - playerX, CZ + Math.cos(YEAR_ANGLES[ri]) * APOTHEM_IN - playerZ);
+      const near = jobs.reduce((a, b) => (far(b.ri) < far(a.ri) ? b : a));
+      return jobs.splice(jobs.indexOf(near), 1)[0].steps;
+    }
+    if (landed.length && opts.prepare) return opts.prepare(landed.splice(0, 4), scene);
+    const last = late;
+    late = null;
+    return last;
+  };
+  let working: Generator<void> | null = null;
+  /** Get on with it, for about `ms`. */
+  const workOn = (ms: number) => {
+    const until = performance.now() + ms;
+    do {
+      working ??= nextSteps();
+      if (!working) return;
+      if (working.next().done) working = null;
+    } while (performance.now() < until);
+  };
 
   // Toys: the Inchworm + Madame Poussière in Lobby + North Planetarium Dome!
   const toyBox = addBacklogToys({
@@ -4539,6 +4617,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const s = YEAR_ANGLES[ri] + (Math.PI / 8 - 0.008) * Math.sign(toward);
         return [Math.sin(s) * R_RING, CZ + Math.cos(s) * R_RING];
       },
+      ready: () => roomBuilt.filter(Boolean).length === N,
       blocked: (x, z, r) => blocked(x, z, r),
       inside: (ri, x, z) => roomOf(x, z) === ri,
       stray: (x, z) => Math.abs(Math.hypot(x, z - CZ) - R_RING),
@@ -4701,6 +4780,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const to = d.portal[(k + 1) % d.portal.length];
         portalDir.set(0, 0, 1).transformDirection(pf.face.matrixWorld);
         const inYaw = yawOf(-portalDir.x, -portalDir.z);
+        to.face.updateWorldMatrix(true, false); // (its room may never have been in view)
         portalDir.set(0, 0, 1).transformDirection(to.face.matrixWorld);
         const outYaw = yawOf(portalDir.x, portalDir.z);
         to.face.localToWorld(portalAt.set(to.exit[0], 0, to.exit[1]));
@@ -4780,28 +4860,42 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const door = grandDoors.find((d) => d.yi === ri);
     return !door || door.target === 1 || door.t > 0;
   };
+  /** Is there an open hole in the wall between two rooms (a side door that isn't a portal)? */
+  const seeThrough = (a: number, b: number) => {
+    if (Math.abs(a - b) !== 1 && Math.abs(a - b) !== N - 1) return false;
+    const d = secretDoors.find((sd) => (sd.a === a && sd.b === b) || (sd.a === b && sd.b === a));
+    return !d || (!d.portal && d.t > 0);
+  };
   // The Lobby's and the halls' own lights hang on the scene: those come and go as you walk, and a light going with
   // them would recompile every material in sight. They only reach a few meters, so left on they cost nothing to see.
   [lobby, entryWedge, northWedge].forEach((g) => {
     const own: THREE.Object3D[] = [];
     g.updateWorldMatrix(true, true);
     g.traverse((o) => (o as THREE.Light).isLight && own.push(o));
-    own.forEach((l) => scene.attach(l));
+    own.forEach((l) => {
+      scene.attach(l);
+      lights.adopt(l, g);
+    });
   });
+  lights.adopt(scene);
   let shown = -99;
   const focus = (z: number, x = 0) => {
     playerX = x;
     playerZ = z;
     const at = roomOf(x, z);
     const inLobby = z > -BACKLOG_LOBBY_D - 2.5;
-    lobby.visible = inLobby || z > CZ + 2;
+    lobby.visible = inLobby || (at < 0 && z > CZ + 2); // (no seeing it from a room)
     entryWedge.visible = z > CZ - 2;
     northWedge.visible = z < CZ + 4;
     rotunda.visible = z < -2;
-    // In a room: it and its neighbors, for seamless doorway views. Out of the rooms: only what's behind an open door
-    // (their entrances stand a little proud of the wall, and showed through the closed ones)
+    // Out of the rooms: only what's behind an open door (their entrances stand a little proud of the wall, and showed
+    // through the closed ones). In a room: it, and across the Rotunda, while its own door's open, the same. Never the
+    // room next door for its own sake: every side door is filled with static now, so there's no seeing through one.
+    if (at >= 0) needRoom(at); // (its side doors say what else you can see)
+    const out = at < 0 || doorAjar(at);
     rooms.forEach((r, i) => {
-      r.visible = at < 0 ? doorAjar(i) : Math.abs(i - at) <= 1 || (at === 0 && i === N - 1) || (at === N - 1 && i === 0);
+      r.visible = i === at || (out && doorAjar(i)) || (at >= 0 && seeThrough(at, i));
+      if (r.visible) needRoom(i);
     });
     // in the library: its own fog and light; past the anteroom the Rotunda and the rooms are out of sight
     if (library?.focus(x, z, { fog: scene.fog as THREE.Fog, background: scene.background as THREE.Color, pool: wedgePool })) {
@@ -4845,6 +4939,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   camera.position.set(BACKLOG_ENTRY[0], 1.6, BACKLOG_ENTRY[1]);
   camera.lookAt(0, 1.35, -BACKLOG_LOBBY_D);
 
+  heroToys.unshift(...toyBox.toys);
   const stageRef: BacklogStage = {
     scene,
     camera,
@@ -4852,21 +4947,26 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     years,
     bounds: [-R_OUT - 1, R_OUT + 1, CZ - APOTHEM_OUT - toyBox.extraDepth, 0],
     exitPoint: library ? library.exitPoint : toyBox.exitPoint,
-    arrange,
+    get arrange() {
+      rooms.forEach((_, i) => needRoom(i)); // (it moves things in any of them)
+      return arrange;
+    },
     applyLayout: (roomId: string, layout: RoomLayout) => {
       const ri = WHY_ROOMS.findIndex((r) => r.id === roomId);
+      if (ri >= 0) needRoom(ri);
       return ri >= 0 && ri < rooms.length ? arrange.apply(ri, layout) : Promise.resolve();
     },
     obstacles,
     exits,
-    toys: [...toyBox.toys, ...heroToys], // the library adds its own as its shelves go up (addToy)
+    toys: heroToys, // the rooms and the library add their own as they're built
     library,
     carry: (camera, ri, dt) => carriers.forEach((fn, i) => fn?.(i === ri ? camera : null, dt)),
-    drive: (dt, interrupt) => {
+    hop: () => walkers.some((w) => w?.hop?.()),
+    drive: (dt, interrupt, step) => {
       const lib = library?.drive(dt, interrupt);
       if (lib) return lib;
       for (const w of walkers) {
-        const frame = w?.drive?.(dt, interrupt);
+        const frame = w?.drive?.(dt, interrupt, step);
         if (frame) return frame;
       }
       return null;
@@ -4916,6 +5016,20 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
       return false;
     },
+    inReach(ax: number, az: number, px: number, pz: number, obj: THREE.Object3D) {
+      let o: THREE.Object3D | null = obj;
+      while (o && !rooms.includes(o as THREE.Group)) o = o.parent;
+      return inReach(ax, az, px, pz, o ? rooms.indexOf(o as THREE.Group) : -1, {
+        roomOf,
+        local: (ri, x, z) => {
+          const [cos, sin] = [Math.cos(YEAR_ANGLES[ri]), Math.sin(YEAR_ANGLES[ri])];
+          return [x * cos - (z - CZ) * sin, x * sin + (z - CZ) * cos];
+        },
+        wallBetween: this.wallBetween,
+        front: APOTHEM_IN + 0.15,
+        doorHalf: GRAND_DOOR_HALF,
+      });
+    },
     setBobRoom(ri: number) {
       bobIn = ri;
     },
@@ -4948,13 +5062,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         land: (x, z) => c.moon.land(x, z - CZ),
       };
     },
-    setFound: (found, total) => center?.moon.setFound(found, total),
+    setFound: (found, total) => center?.setFound(found, total),
     setMember: (m) => portrait?.setMember(m),
     stairsTo(down: boolean) {
       const at = center?.stairsTo(down) ?? { x: 0, z: 0, yaw: 0, floor: 0 };
       return { ...at, z: at.z + CZ };
     },
     update(dt, t) {
+      workOn(6);
       if (portalCooldown > 0) portalCooldown = Math.max(0, portalCooldown - dt);
       lobbyTicks.forEach((tick) => tick(dt, t));
       if (hallDoorPivot && hallDoorT !== hallDoorTarget) {
@@ -4988,6 +5103,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
       if (rotunda.visible) {
         shafts.forEach((sh) => (sh.mat.opacity = sh.base * (0.75 + 0.25 * Math.sin(t * 0.7 + sh.phase))));
+        pools?.update(t);
         oceanDome?.update(t);
         center?.update(dt, t);
         statue?.update(dt, playerX, playerZ - CZ);
@@ -5089,6 +5205,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         }
         a.needsUpdate = true;
       });
+      lights.update(playerX, center?.isBelow() ? center.moonFloor + 1.6 : 1.6, playerZ);
     },
     dispose() {
       alive = false;
@@ -5099,6 +5216,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       planeGeos.forEach((g) => g.dispose());
       customGeos.forEach((g) => g.dispose());
       oceanDome?.dispose();
+      pools?.dispose();
       center?.dispose();
       statue?.dispose();
       portrait?.dispose();
@@ -5106,6 +5224,5 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       disposeScene(scene);
     },
   };
-  liveToys = stageRef.toys;
   return stageRef;
 }

@@ -252,6 +252,8 @@ export interface RotundaCenterOptions {
   /** How far out from the middle the jellyfish may swim. */
   swimR: number;
   reduce?: boolean;
+  /** Something to click that's built later (the moon set's). */
+  addToy(t: Toy): void;
 }
 
 export interface RotundaCenter {
@@ -261,8 +263,12 @@ export interface RotundaCenter {
   /** Down the hatch: the planetarium under the floor is shown and the endless sky hidden (and back). */
   setBelow(below: boolean): void;
   isBelow(): boolean;
-  /** The moon set down there, and how high its floor is. */
-  moon: MoonSet;
+  /** The moon set down there (built by steps(), or on your way down if that hasn't got to it), and how high its floor is. */
+  readonly moon: MoonSet;
+  /** Builds the planetarium, a step at a time: there's no hurry for it while the hatch is shut. */
+  steps(): Generator<void>;
+  /** The constellations you've found, for the moon set. */
+  setFound(...found: Parameters<MoonSet['setFound']>): void;
   moonFloor: number;
   /** Set by the stage: the hatch (down) or the stairs' foot (up) was used. */
   onStairs?: (down: boolean) => void;
@@ -938,38 +944,51 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
   const TURN = Math.PI * 1.35;
   const a0 = Math.atan2(HZ, 0); // the hatch's bearing (x = cos, z = sin)
   const aFoot = a0 - TURN;
-  const moon = buildMoonSet({ foot: aFoot, turn: TURN, sealed: o.items.filter((i) => !i.played), pitR: o.pitR, active: () => below, onUp: () => center.onStairs?.(false) });
-  moon.group.position.y = CH_FLOOR;
-  chamber.add(moon.group);
-  toys.push(...moon.toys);
-  // the coin-op viewer, aimed up the hole at the orrery: the first thing on your right as you come off the stairs
-  const VIEW = moon.at(-3.3, 2.15);
-  const viewer = new THREE.Group();
-  viewer.position.set(VIEW[0], CH_FLOOR + moon.ground(...VIEW), VIEW[1]);
-  viewer.rotation.y = Math.atan2(-VIEW[0], -VIEW[1]);
-  chamber.add(viewer);
-  const vStand = new THREE.Group();
-  viewer.add(vStand);
-  const steel = keepM(new THREE.MeshLambertMaterial({ color: 0x5a6a7a }));
-  [
-    [new THREE.CylinderGeometry(0.22, 0.26, 0.06, 10), 0.03],
-    [new THREE.CylinderGeometry(0.05, 0.06, 1.05, 8), 0.55],
-  ].forEach(([g, y]) => {
-    const m = new THREE.Mesh(keep(g as THREE.BufferGeometry), steel);
-    m.position.y = y as number;
-    vStand.add(m);
-  });
-  const vHead = new THREE.Mesh(keep(new THREE.BoxGeometry(0.36, 0.2, 0.3)), keepM(new THREE.MeshLambertMaterial({ color: 0x7ab8ff })));
-  vHead.position.y = 1.18;
-  vHead.rotation.x = -0.9;
-  vStand.add(vHead);
-  loadProp(`${import.meta.env.BASE_URL}models/props/towerviewer.glb`, { place: { at: [0, 0], height: 1.45, rotateY: Math.PI } }).then((m) => {
-    if (!m || disposed) return;
-    vStand.visible = false;
-    viewer.add(m);
-  });
-  // look through it and the Genre Galaxy opens (the store draws the view, like the old viewer did)
-  toys.push({ obj: viewer, hit: { kind: 'telescope' }, active: () => below });
+  let set: MoonSet | null = null;
+  let found: Parameters<MoonSet['setFound']> | null = null;
+  let VIEW: [number, number] = [0, 0];
+  const steps = (function* (): Generator<void> {
+    const moon = yield* buildMoonSet({ foot: aFoot, turn: TURN, sealed: o.items.filter((i) => !i.played), pitR: o.pitR, active: () => below, onUp: () => center.onStairs?.(false) });
+    set = moon;
+    if (found) moon.setFound(...found);
+    moon.group.position.y = CH_FLOOR;
+    chamber.add(moon.group);
+    moon.toys.forEach(o.addToy);
+    yield;
+    // the coin-op viewer, aimed up the hole at the orrery: the first thing on your right as you come off the stairs
+    VIEW = moon.at(-3.3, 2.15);
+    const viewer = new THREE.Group();
+    viewer.position.set(VIEW[0], CH_FLOOR + moon.ground(...VIEW), VIEW[1]);
+    viewer.rotation.y = Math.atan2(-VIEW[0], -VIEW[1]);
+    chamber.add(viewer);
+    const vStand = new THREE.Group();
+    viewer.add(vStand);
+    const steel = keepM(new THREE.MeshLambertMaterial({ color: 0x5a6a7a }));
+    [
+      [new THREE.CylinderGeometry(0.22, 0.26, 0.06, 10), 0.03],
+      [new THREE.CylinderGeometry(0.05, 0.06, 1.05, 8), 0.55],
+    ].forEach(([g, y]) => {
+      const m = new THREE.Mesh(keep(g as THREE.BufferGeometry), steel);
+      m.position.y = y as number;
+      vStand.add(m);
+    });
+    const vHead = new THREE.Mesh(keep(new THREE.BoxGeometry(0.36, 0.2, 0.3)), keepM(new THREE.MeshLambertMaterial({ color: 0x7ab8ff })));
+    vHead.position.y = 1.18;
+    vHead.rotation.x = -0.9;
+    vStand.add(vHead);
+    loadProp(`${import.meta.env.BASE_URL}models/props/towerviewer.glb`, { place: { at: [0, 0], height: 1.45, rotateY: Math.PI } }).then((m) => {
+      if (!m || disposed) return;
+      vStand.visible = false;
+      viewer.add(m);
+    });
+    // look through it and the Genre Galaxy opens (the store draws the view, like the old viewer did)
+    o.addToy({ obj: viewer, hit: { kind: 'telescope' }, active: () => below });
+  })();
+  /** The moon set, finished now if it isn't yet. */
+  const theMoon = () => {
+    while (!steps.next().done) continue;
+    return set!;
+  };
   let disposed = false;
 
   Object.assign(center, {
@@ -979,13 +998,17 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
       sky.visible = !b;
       // the orrery's lamp comes down with you, to the film light's side of the viewer: one more light would mean
       // compiling every material in the building again
-      const [lampX, lampZ] = moon.at(-4.1, 3.4);
+      const [lampX, lampZ] = b ? theMoon().at(-4.1, 3.4) : [0, 0];
       sunLight.position.set(b ? lampX : 0, b ? CH_FLOOR + 2.6 : OY, b ? lampZ : 0);
       sunLight.intensity = b ? 14 : 4;
       lidTarget = b ? 1 : lidT > 0 ? 1 : 0;
     },
     isBelow: () => below,
-    moon,
+    steps: () => steps,
+    setFound(...f: Parameters<MoonSet['setFound']>) {
+      found = f;
+      set?.setFound(...f);
+    },
     moonFloor: CH_FLOOR,
     stairsTo(down: boolean) {
       if (down) {
@@ -1001,7 +1024,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
       if (below) {
         const d = Math.hypot(x, z);
         if (d > STAIR_R - 0.75 - r) return true;
-        return Math.hypot(x - VIEW[0], z - VIEW[1]) < 0.35 + r || moon.blocked(x, z, r);
+        return Math.hypot(x - VIEW[0], z - VIEW[1]) < 0.35 + r || theMoon().blocked(x, z, r);
       }
       // an open hatch: you can't walk onto it
       return lidT > 0.05 && Math.abs(x) < HS / 2 + 0.08 + r && Math.abs(z - HZ) < HS / 2 + 0.08 + r;
@@ -1010,6 +1033,9 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
 
   return {
     ...center,
+    get moon() {
+      return theMoon();
+    },
     get onStairs() {
       return center.onStairs;
     },
@@ -1025,7 +1051,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
       }
       well.show(lidT > 0 && !below);
       starUni.uT.value = t;
-      if (below) moon.update(dt, t);
+      if (below) set?.update(dt, t);
       skies.forEach((s) => (s.obj.rotation.y = t * s.spin));
       if (t - shoot.t0 > shoot.next) {
         shoot.t0 = t;
@@ -1048,7 +1074,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
     },
     dispose() {
       disposed = true;
-      moon.dispose();
+      set?.dispose();
       well.dispose();
       machine.dispose();
       geos.forEach((g) => g.dispose());
