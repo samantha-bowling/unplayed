@@ -1229,7 +1229,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // Coffee Bar directly underneath the Directory board (x = -3.72, z = -4.35)
     placeLobbyProp('lobbybar', -3.72, -4.35, 0.92, Math.PI / 2, 0, [-4.18, -3.26, -5.22, -3.48]);
     placeLobbyProp('coffeemaker', -3.68, -3.95, 0.36, Math.PI / 2 + 0.12, 0.92);
-    placeLobbyProp('mug1', -3.6, -4.45, 0.11, 0.4, 0.92);
+    placeLobbyProp('mug2', -3.6, -4.45, 0.11, 0.9, 0.92); // white, both: a black one vanished on the dark counter (Sam)
     placeLobbyProp('mug2', -3.7, -4.72, 0.11, -0.5, 0.92);
 
     // ---- easter egg: the coffee bar pours, Bob approves
