@@ -5,6 +5,8 @@ import { HI_RES_LAYER } from '../engine/pixelRenderer';
 import { loadProp } from '../engine/props';
 import type { StoreItem } from '../data/inventory';
 import type { Toy } from './backlogToys';
+import { buildOrrery } from './orrery';
+import { pitRail } from './rotundaBrass';
 import { buildMoonSet, MOON_H, type MoonSet } from './moonSet';
 
 /** 66 -> LXVI; 0 -> NONE (there's no Roman zero). */
@@ -22,8 +24,8 @@ const roman = (n: number) => {
  * - The dome is a pebble mosaic of moving water: a sun at the crown, ripples of light, and patches of blue
  *   that drift on slow currents while the whole dome cycles through shallows, open sea and lagoon.
  * - The floor has a round hole cut in it, and under the floor is open space: stars all the way down.
- * - Over the hole floats an orrery made of the library: one brass ring per year room (oldest at the core),
- *   one orb per game. Played games glow in their genre's color (bigger = more hours), sealed ones are pale glass.
+ * - Over the hole floats the orrery, made of the library (orrery.ts): one brass hoop per stretch of years,
+ *   one stone per game. Played games are their genre's color (bigger = more hours), sealed ones are pale.
  * - Three jellyfish swim under the dome: your three most-played games, colored by genre, sized by hours.
  *   Click one and it tells you which game it is.
  */
@@ -511,20 +513,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
     0,
   );
   glowRing.rotation.x = Math.PI / 2;
-  [
-    [1.05, 0.055],
-    [0.55, 0.03],
-  ].forEach(([y, th]) => {
-    const r = add(new THREE.TorusGeometry(o.railR, th, 6, 96), o.gold, 0, y, 0);
-    r.rotation.x = Math.PI / 2;
-  });
-  const postGeo = keep(new THREE.CylinderGeometry(0.035, 0.035, 1.05, 5));
-  for (let i = 0; i < 32; i++) {
-    const a = (i / 32) * Math.PI * 2;
-    const p = new THREE.Mesh(postGeo, o.gold);
-    p.position.set(Math.cos(a) * o.railR, 0.525, Math.sin(a) * o.railR);
-    group.add(p);
-  }
+  add(pitRail(o.railR), o.gold, 0, 0, 0);
   // the count, inlaid round the floor just outside the rail (where you stand and look down)
   {
     const r0 = o.railR + 0.2;
@@ -564,92 +553,16 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
     group.add(band);
   }
 
-  // ---- the orrery: a sun, an axis, one tilted brass ring per year room, one orb per game
-  const orrery = new THREE.Group();
+  // ---- the orrery: the library in brass and stone (orrery.ts)
   const OY = 1.6;
+  const machine = buildOrrery({ items: o.items, buckets: o.buckets, colorOf: o.colorOf, gold: o.gold });
+  const orrery = machine.group;
   orrery.position.y = OY;
   group.add(orrery);
-  const sunMat = keepM(new THREE.MeshBasicMaterial({ color: 0xffe7a0, fog: false }));
-  orrery.add(new THREE.Mesh(keep(new THREE.IcosahedronGeometry(0.55, 1)), sunMat));
-  const corona = new THREE.Mesh(keep(new THREE.SphereGeometry(0.85, 16, 12)), keepM(new THREE.MeshBasicMaterial({ color: 0xffb84a, transparent: true, opacity: 0.2, depthWrite: false, fog: false })));
-  orrery.add(corona);
-  const axis = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.035, 0.035, 9, 6)), o.gold);
-  orrery.add(axis);
-  [1, -1].forEach((s) => {
-    const kb = new THREE.Mesh(keep(new THREE.SphereGeometry(0.13, 8, 6)), o.gold);
-    kb.position.y = 4.5 * s;
-    orrery.add(kb);
-  });
+  toys.push(...machine.toys);
   const sunLight = new THREE.PointLight(0xffe7a0, 4, 6, 1.5);
   sunLight.position.y = OY;
   group.add(sunLight); // (not in the orrery: while you're downstairs it lights the viewer instead, setBelow)
-  // which ring a game sits on: its year's room, or the nearest one (years with nothing sealed have no room)
-  const ranges = o.buckets.map((b) => {
-    const ys = b.items.map((i) => Number(i.releaseDate?.slice(0, 4))).filter((y) => y > 0);
-    return ys.length ? [Math.min(...ys), Math.max(...ys)] : [0, 0];
-  });
-  const NB = Math.max(1, o.buckets.length);
-  const ringItems: StoreItem[][] = Array.from({ length: NB }, () => []);
-  o.items.forEach((item) => {
-    const y = Number(item.releaseDate?.slice(0, 4));
-    let best = NB - 1; // undated: with the oldest
-    if (y > 0) {
-      let bd = Infinity;
-      ranges.forEach(([a, b], i) => {
-        const d = y < a ? a - y : y > b ? y - b : 0;
-        if (d < bd) {
-          bd = d;
-          best = i;
-        }
-      });
-    }
-    ringItems[best].push(item);
-  });
-  const orbGeos = new Map<number, THREE.SphereGeometry>();
-  const orbGeo = (r: number) => {
-    const key = Math.round(r * 100);
-    let g = orbGeos.get(key);
-    if (!g) {
-      g = keep(new THREE.SphereGeometry(key / 100, 10, 8));
-      orbGeos.set(key, g);
-    }
-    return g;
-  };
-  const orbMats = new Map<string, THREE.Material>();
-  const orbMat = (col: number, played: boolean) => {
-    const key = `${col}:${played}`;
-    let m = orbMats.get(key);
-    if (!m) {
-      m = played
-        ? keepM(new THREE.MeshLambertMaterial({ color: col, emissive: new THREE.Color(col).multiplyScalar(0.55) }))
-        : keepM(new THREE.MeshLambertMaterial({ color: new THREE.Color(col).lerp(new THREE.Color(0xe8e2ec), 0.7), emissive: new THREE.Color(col).multiplyScalar(0.08), transparent: true, opacity: 0.6 }));
-      orbMats.set(key, m);
-    }
-    return m;
-  };
-  const rings: Array<{ spin: THREE.Group; pivot: THREE.Group; speed: number }> = [];
-  for (let bi = 0; bi < NB; bi++) {
-    // oldest at the core, newest on the outside
-    const ri = NB - 1 - bi;
-    const R = NB > 1 ? 1.35 + (ri * 2.3) / (NB - 1) : 2.4;
-    const pivot = new THREE.Group();
-    pivot.rotation.set(0.35 + ((ri * 0.71) % 1), (ri * 1.13) % Math.PI, 0);
-    orrery.add(pivot);
-    const spin = new THREE.Group();
-    pivot.add(spin);
-    spin.add(new THREE.Mesh(keep(new THREE.TorusGeometry(R, 0.05, 6, 96)), o.gold));
-    const list = [...ringItems[bi]].sort((a, b) => a.title.localeCompare(b.title));
-    list.forEach((item, i) => {
-      const th = (i / list.length) * Math.PI * 2;
-      const hours = item.playtimeMinutes / 60;
-      const r = item.played ? 0.12 + Math.min(0.17, Math.sqrt(hours) * 0.025) : 0.09;
-      const orb = new THREE.Mesh(orbGeo(r), orbMat(o.colorOf(item), item.played));
-      orb.position.set(Math.cos(th) * R, Math.sin(th) * R, 0);
-      spin.add(orb);
-      toys.push({ obj: orb, hit: { kind: 'item', item } });
-    });
-    rings.push({ spin, pivot, speed: (ri % 2 ? -1 : 1) * (0.05 + ri * 0.012) });
-  }
 
   // ---- the jellyfish: your three most-played games
   const bellGeo = keep(new THREE.LatheGeometry(BELL_PROFILE.map(([x, y]) => new THREE.Vector2(x, y)), 48));
@@ -1137,19 +1050,15 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
         shooting.quaternion.setFromUnitVectors(UP, V1.copy(shoot.dir).negate());
         shootMat.opacity = Math.sin((st / 1.4) * Math.PI) * 0.9;
       } else shooting.visible = false;
-      rings.forEach((r, i) => {
-        r.spin.rotation.z = t * r.speed;
-        r.pivot.rotation.y += 0.0006 * (i % 2 ? 1 : -1);
-      });
-      orrery.rotation.y = t * 0.02;
+      machine.update(t);
       orrery.position.y = OY + Math.sin(t * 0.3) * 0.08;
-      corona.scale.setScalar(1 + Math.sin(t * 0.6) * 0.06);
       const step = Math.min(dt, 1 / 30);
       for (const J of jellies) stepJelly(J, t, step);
     },
     dispose() {
       disposed = true;
       moon.dispose();
+      machine.dispose();
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
       texs.forEach((t) => t.dispose());
