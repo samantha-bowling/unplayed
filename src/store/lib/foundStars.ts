@@ -59,3 +59,11 @@ export function saveFound(sky: string, genre: string): void {
     /* not remembered */
   }
 }
+
+const foundBySky = new Map<string, Set<string>>();
+/** Constellations found, by genre, per sky: they stay found while you're here, even where nothing can be stored. */
+export function foundIn(sky: string): Set<string> {
+  let set = foundBySky.get(sky);
+  if (!set) foundBySky.set(sky, (set = loadFound(sky)));
+  return set;
+}

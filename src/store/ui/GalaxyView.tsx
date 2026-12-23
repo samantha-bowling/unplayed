@@ -5,7 +5,7 @@ import { prefersReducedMotion } from '../engine/timeOfDay';
 import { PAD, type PadFrame } from '../engine/gamepad';
 import { takePad } from '../engine/padTarget';
 import { sfx } from '../engine/sfx';
-import { loadFound, saveFound } from '../lib/foundStars';
+import { foundIn, saveFound } from '../lib/foundStars';
 
 /**
  * The Backlog's coin-op viewer, looked into: your library as a night sky, and you have to find the
@@ -27,14 +27,6 @@ const FIND_Z = 1.4; // to find a constellation: zoomed in at least this far,
 const FIND_R = 0.2; // its middle this close to the crosshair (a fraction of the eyepiece's radius),
 const FIND_T = 0.9; // held for this long (seconds)
 const DRAW_IN = 1.4; // seconds for a found constellation's lines to draw themselves
-
-/** Constellations found, by genre, per sky: they stay found (and this browser remembers them for next time). */
-const foundBySky = new Map<string, Set<string>>();
-const foundIn = (sky: string) => {
-  let set = foundBySky.get(sky);
-  if (!set) foundBySky.set(sky, (set = loadFound(sky)));
-  return set;
-};
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 const mix = (c: number, w: number, f: number) => {

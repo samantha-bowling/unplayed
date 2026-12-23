@@ -17,6 +17,7 @@ import { buildLaundryGate } from './rooms/laundryGate';
 import { buildYardGate } from './rooms/yardGate';
 import { bigButton } from './rooms/bigButton';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
+import type { FoundFigure } from './moonSet';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
 import { sheetFor, STAMP_TILE } from './mailroomArt';
 import { PARTY, PARTY_HEX, PARTY_PAINT } from './partyArt';
@@ -174,6 +175,12 @@ export interface BobBeat {
   greet: string[];
 }
 
+export interface Moonwalk {
+  floor(x: number, z: number): number;
+  tread(x: number, z: number, yaw: number): void;
+  land(x: number, z: number): void;
+}
+
 export interface BacklogStage extends Stage {
   /** The rooms' things that arrange mode moves (Sam's layouts). */
   arrange: ArrangeRegistry;
@@ -218,6 +225,10 @@ export interface BacklogStage extends Stage {
   onStairs?: (down: boolean) => void;
   /** Down in the planetarium under the Rotunda (or back up). */
   setBelow(below: boolean): void;
+  /** Down on the planetarium's moon set (null anywhere else): the ground under you, and the marks you leave on it. */
+  moonwalk(): Moonwalk | null;
+  /** The constellations found through the viewer: they're hung on the planetarium's wall. */
+  setFound(found: FoundFigure[], total: number): void;
   /** Where the stairs put you, in world space, and the floor height there. */
   stairsTo(down: boolean): { x: number; z: number; yaw: number; floor: number };
   /** The Great Unplayed Library past the north door (null when it's off). */
@@ -4821,6 +4832,16 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     setBelow(b: boolean) {
       center?.setBelow(b);
     },
+    moonwalk() {
+      const c = center;
+      if (!c?.isBelow()) return null;
+      return {
+        floor: (x, z) => c.moonFloor + c.moon.ground(x, z - CZ),
+        tread: (x, z, yaw) => c.moon.tread(x, z - CZ, yaw),
+        land: (x, z) => c.moon.land(x, z - CZ),
+      };
+    },
+    setFound: (found, total) => center?.moon.setFound(found, total),
     stairsTo(down: boolean) {
       const at = center?.stairsTo(down) ?? { x: 0, z: 0, yaw: 0, floor: 0 };
       return { ...at, z: at.z + CZ };
