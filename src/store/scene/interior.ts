@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BAYS, BAY_Z, buildTowerBack, buildTowerFront } from './shelfTowers';
 import { SPINE_KINDS, SPINE_LIFT, STORE_MOOD, buildLot, floorShade, spineGeometry, spineTexture, windowSpill } from './storeDetail';
 import type { BacklogStage } from './backlog';
 import type { FortuneStep } from './backlogToys';
@@ -737,6 +738,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const shelfLam = laminateTexture();
   const rail = priceRailTexture();
   const capM = lam(0xffffff, { map: laminateTexture('#5d5a68') });
+  const towers: Array<ReturnType<typeof buildTowerFront>> = [];
   const chainM = lam(0x8a8794);
 
   pairs.forEach(([a, b], k) => {
@@ -773,24 +775,35 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       block(x, zc, 0.95, sl + 0.1);
     });
     // end-cap display facing the door: each aisle's three most-played games, face out
-    const ledgeM = lam(0xffffff, { map: shelfLam });
-    [0.5, 1.0, 1.5].forEach((y) => box(0.88, 0.025, 0.16, ledgeM, x, y, Z0 + 0.14));
-    block(x, Z0 + 0.14, 0.95, 0.22);
+    // in the drive bays of a giant desktop PC per genre (shelfTowers)
+    sides.forEach(([aisle, s], j) => {
+      const tower = buildTowerFront({ genre: aisle.genre, color: aisle.color, w: b ? 0.462 : 0.924, n: k * 2 + j });
+      tower.group.position.set(b ? x + s * 0.231 : x, 0, Z0 + 0.06);
+      scene.add(tower.group);
+      towers.push(tower);
+      tower.clickables.forEach(({ obj, label, lines, act }) => clickables.push({ obj, hit: { kind: 'note', label, lines, act } }));
+    });
+    block(x, Z0 + 0.17, 0.95, 0.28);
     sides.forEach(([aisle, s]) => {
       const ranked = aisle.items.filter((i) => i.played).sort((p, q) => q.playtimeMinutes - p.playtimeMinutes);
       const top = (ranked.length ? ranked : aisle.items).slice(0, 3);
-      const cx = b ? x + s * 0.22 : x;
+      const cx = b ? x + s * 0.231 : x;
       top.forEach((item, r) => {
         const side = lam(aisle.color);
         const face = lam(0xffffff, { map: coverTexture(item, aisle.color) });
-        const m = box(0.17, 0.24, 0.04, [side, side, side, side, face, side], cx, 1.5 - r * 0.5 + 0.135, Z0 + 0.12);
+        const m = box(0.17, 0.24, 0.04, [side, side, side, side, face, side], cx, BAYS[2 - r] + 0.128, Z0 + 0.06 + BAY_Z);
         m.rotation.x = -0.1;
         clickables.push({ obj: m, hit: { kind: 'item', item } });
       });
     });
 
-    // the back end (facing the back wall): a printed aisle placard per side, so it isn't a blank slab
-    sides.forEach(([aisle, s]) => {
+    // the back end (facing the back wall): the backs of the PCs, each with its aisle's inventory label
+    block(x, Z0 - L - 0.12, 0.95, 0.16);
+    sides.forEach(([aisle, s], j) => {
+      const rear = buildTowerBack({ genre: aisle.genre, color: aisle.color, w: b ? 0.462 : 0.924, n: k * 2 + j });
+      rear.group.position.set(b ? x + s * 0.231 : x, 0, Z0 - L - 0.06);
+      rear.group.rotation.y = Math.PI;
+      scene.add(rear.group);
       const dustiest = [...aisle.items].filter((i) => !i.extra).sort((p, q) => (q.dustScore ?? 0) - (p.dustScore ?? 0))[0];
       const c = hex(aisle.color);
       const tex = canvasTexture(72, 96, (g, w, h) => {
@@ -811,8 +824,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
           g.fillText(dustiest.title.toUpperCase().slice(0, 14), w / 2, 84);
         }
       });
-      const cx = b ? x + s * 0.22 : x;
-      add(new THREE.PlaneGeometry(0.36, 0.48), lam(0xffffff, { map: tex }), cx, 1.35, Z0 - L - 0.064, Math.PI);
+      const cx = b ? x + s * 0.231 : x;
+      add(new THREE.PlaneGeometry(0.33, 0.44), lam(0xffffff, { map: tex }), cx, 1.33, Z0 - L - 0.064 - rear.depth, Math.PI);
     });
     // nothing on top of the gondolas: overstock lives in the stockroom (Sam)
 
@@ -3240,6 +3253,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       if (tvStatic > 0) tvStatic -= dt;
       for (let i = anims.length - 1; i >= 0; i--) if (!anims[i](dt)) anims.splice(i, 1);
       screenTicks.forEach((tick) => tick(t));
+      towers.forEach((p) => p.update(dt, reduce));
       // the dying tube: mostly on, then a stutter every few seconds
       if (flicker && !closed && !reduce && (flickerT -= dt) <= 0) {
         const wasOn = flicker.material === trofferOn;
