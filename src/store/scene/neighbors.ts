@@ -145,7 +145,7 @@ function shell(shop: Shop, s: number, look: { floor: THREE.Texture; wall: string
 // ---- the pizza parlor
 
 const COOK: Vec = [-11.2, FLOOR, -3.75];
-const HANDS = 1.5;
+export const HANDS = 1.27;
 const TOSS = 1.9;
 /** The good throw: how long the dough stays on the ceiling before it remembers gravity. */
 const STUCK = 1.7;
@@ -154,7 +154,7 @@ const SKY_HIGH = 0.42;
 /** ...and how long the cook wears it after that. */
 const WORN = 1.5;
 /** The top of the cook's hat, above the hands. */
-const HAT = 0.36;
+const HAT = 0.66;
 
 /**
  * Where the dough is above the cook's hands, `t` seconds into a throw. The big one hits the ceiling, stays a while,
@@ -328,31 +328,74 @@ function buildPizza(reduce: boolean) {
   shop.put(new THREE.SphereGeometry(0.035, 8, 6), '#d43a30', [CAB[0] + 0.27, FLOOR + 1.17, CAB[2] + 0.12]);
   shop.flush();
 
-  // the cook
-  const body = shop.group;
-  shop.put(new THREE.CylinderGeometry(0.19, 0.21, 0.62, 10), '#f0ece2', [0, 1.13, 0]); // shirt
-  shop.put(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#f0ece2', [0, 1.42, 0]);
-  shop.box(0.3, 0.52, 0.03, '#b8322a', 0, 1.08, 0.2); // apron bib
-  shop.put(new THREE.CylinderGeometry(0.17, 0.17, 0.85, 8), '#3a4458', [0, 0.42, 0]);
-  shop.put(new THREE.CylinderGeometry(0.06, 0.07, 0.12, 8), '#b87a56', [0, 1.62, 0]);
-  shop.put(new THREE.SphereGeometry(0.135, 12, 9), '#c4865f', [0, 1.77, 0.01]);
-  shop.put(new THREE.SphereGeometry(0.143, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), '#2c1c16', [0, 1.79, -0.018], { rot: [-0.25, 0, 0] });
-  shop.put(new THREE.SphereGeometry(0.065, 8, 6), '#2c1c16', [0, 1.78, -0.16]); // a bun
-  shop.box(0.19, 0.09, 0.27, '#f6f3ea', 0, 1.91, 0, { rot: [0.08, 0, 0] }); // paper hat
-  shop.box(0.2, 0.025, 0.28, '#b8322a', 0, 1.875, 0, { rot: [0.08, 0, 0] });
-  for (const d of [-1, 1]) shop.box(0.02, 0.026, 0.01, '#241812', d * 0.05, 1.785, 0.14);
-  shop.box(0.03, 0.035, 0.03, '#b87a56', 0, 1.755, 0.145);
-  shop.box(0.05, 0.012, 0.01, '#7a3a30', 0, 1.71, 0.133);
-  const cook = shop.flush(COOK, body);
+  // the cook, in rounded pieces: a barrel of a man in a white jacket, sleeves rolled, apron tied over the front
+  const JACKET = '#f0ece2';
+  const SKIN = '#cf9068';
+  const HAIR = '#2e1d16';
+  const FLAT = 0.8; // how deep he is for how wide
+  const blob = (color: string, at: Vec, size: Vec, rot?: Vec) => shop.put(new THREE.SphereGeometry(1, 18, 13).scale(...size), color, at, { rot });
+  const turned = (color: string, line: Array<[number, number]>, from = 0, sweep = Math.PI * 2) => {
+    const curve = new THREE.SplineCurve(line.map(([rad, y]) => new THREE.Vector2(rad, y))).getPoints(26);
+    shop.put(new THREE.LatheGeometry(curve, 26, from, sweep).scale(1, 1, FLAT), color, [0, 0, 0]);
+  };
+  const BODY: Array<[number, number]> = [[0.17, 0.5], [0.215, 0.8], [0.25, 1], [0.246, 1.14], [0.222, 1.28], [0.218, 1.37], [0.185, 1.455], [0.095, 1.52], [0.06, 1.55]];
+  turned(JACKET, BODY);
+  turned('#38425a', [[0.12, 0], [0.13, 0.25], [0.165, 0.52]]);
+  // the apron follows him round the front: a bib, a waistband, and the ties at the neck
+  turned('#b8322a', [[0.19, 0.5], [0.224, 0.8], [0.257, 1], [0.254, 1.14], [0.231, 1.27]], -0.85, 1.7);
+  turned('#8e241f', [[0.262, 0.985], [0.264, 1.005], [0.263, 1.03]], -Math.PI, Math.PI * 2);
+  for (const d of [-1, 1]) {
+    shop.put(new THREE.CapsuleGeometry(0.011, 0.24, 3, 8), '#b8322a', [d * 0.118, 1.38, 0.128], { rot: [-0.5, 0, d * 0.3] });
+    for (const y of [1.33, 1.41]) blob('#8a8d8a', [d * 0.035, y, 0.17 - (y - 1.33) * 0.35], [0.009, 0.009, 0.006]);
+  }
+  blob('#b8322a', [0, 1.535, 0.012], [0.083, 0.036, 0.078], [0.12, 0, 0]); // neckerchief, and its knot
+  blob('#a02a24', [0, 1.505, 0.09], [0.026, 0.022, 0.018]);
+  const cook = shop.flush(COOK, shop.group);
+
+  // his head, on its own neck so it can follow the dough
+  shop.put(new THREE.CylinderGeometry(0.056, 0.064, 0.12, 14), SKIN, [0, 0.01, 0]);
+  blob(SKIN, [0, 0.165, 0.005], [0.122, 0.142, 0.13]);
+  blob(SKIN, [0, 0.105, 0.022], [0.108, 0.088, 0.108]); // jowls
+  blob('#dc9c78', [0, 0.148, 0.142], [0.027, 0.025, 0.03]); // nose
+  for (const d of [-1, 1]) {
+    blob(SKIN, [d * 0.121, 0.158, -0.005], [0.02, 0.034, 0.026]);
+    blob('#d98a6c', [d * 0.068, 0.128, 0.1], [0.034, 0.028, 0.02]); // cheeks
+    blob('#f6f3ea', [d * 0.045, 0.19, 0.116], [0.021, 0.024, 0.014]);
+    blob('#1c120e', [d * 0.043, 0.189, 0.128], [0.0115, 0.015, 0.006]);
+    shop.put(new THREE.CapsuleGeometry(0.0085, 0.036, 3, 8), HAIR, [d * 0.047, 0.227, 0.121], { rot: [0, 0, Math.PI / 2 - d * 0.18] });
+    // half a mustache each, thick in the middle and turned up at the ends
+    blob(HAIR, [d * 0.03, 0.113, 0.13], [0.036, 0.018, 0.02], [0, d * 0.35, -d * 0.2]);
+    blob(HAIR, [d * 0.066, 0.117, 0.113], [0.02, 0.01, 0.012], [0, d * 0.7, d * 0.55]);
+    blob(HAIR, [d * 0.108, 0.198, -0.012], [0.02, 0.055, 0.05]); // sideburns
+  }
+  blob('#8a3a34', [0, 0.083, 0.118], [0.026, 0.009, 0.012]);
+  blob(HAIR, [0, 0.185, -0.035], [0.123, 0.105, 0.108]);
+  // the hat: a band, and the puff on top of it, pleated
+  shop.put(new THREE.CylinderGeometry(0.128, 0.126, 0.075, 24, 1, true), '#f6f3ea', [0, 0.272, -0.004]);
+  shop.put(new THREE.CylinderGeometry(0.129, 0.129, 0.014, 24, 1, true), '#cfc8b8', [0, 0.24, -0.004]);
+  blob('#f6f3ea', [0, 0.35, -0.006], [0.158, 0.066, 0.154]);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    blob(i % 2 ? '#f6f3ea' : '#e9e4d8', [Math.sin(a) * 0.105, 0.342, Math.cos(a) * 0.105 - 0.006], [0.062, 0.056, 0.062]);
+  }
+  const head = shop.flush([0, 1.54, 0], cook);
+
   const arms = [-1, 1].map((d) => {
-    shop.put(new THREE.CylinderGeometry(0.05, 0.06, 0.26, 8), '#f0ece2', [0, -0.13, 0]);
-    const upper = shop.flush([d * 0.23, 1.44, 0.02], cook);
-    shop.put(new THREE.CylinderGeometry(0.036, 0.044, 0.25, 8), '#c4865f', [0, -0.12, 0]);
-    shop.put(new THREE.SphereGeometry(0.05, 8, 6), '#c4865f', [0, -0.27, 0]);
-    const fore = shop.flush([0, -0.26, 0], upper);
+    blob(JACKET, [0, -0.005, 0], [0.066, 0.062, 0.064]); // shoulder
+    shop.put(new THREE.CapsuleGeometry(0.058, 0.18, 5, 14), JACKET, [0, -0.125, 0]);
+    blob(JACKET, [0, -0.25, 0], [0.057, 0.057, 0.057]);
+    const upper = shop.flush([d * 0.196, 1.4, 0], cook);
+    shop.put(new THREE.CapsuleGeometry(0.056, 0.03, 4, 14), JACKET, [0, -0.03, 0]);
+    shop.put(new THREE.TorusGeometry(0.047, 0.016, 8, 16).rotateX(Math.PI / 2), '#ddd6c6', [0, -0.085, 0]); // rolled cuff
+    shop.put(new THREE.CylinderGeometry(0.047, 0.032, 0.2, 14), SKIN, [0, -0.17, 0]);
+    // an open hand: palm, four fingers together in a slight curl, a thumb out to the side
+    blob(SKIN, [0, -0.295, 0], [0.042, 0.045, 0.022]);
+    for (let f = 0; f < 4; f++) shop.put(new THREE.CapsuleGeometry(0.0105, 0.042 - Math.abs(f - 1.4) * 0.006, 3, 8), SKIN, [(f - 1.5) * 0.021, -0.348 + Math.abs(f - 1.4) * 0.004, 0.006], { rot: [-0.2, 0, (f - 1.5) * 0.07] });
+    shop.put(new THREE.CapsuleGeometry(0.0125, 0.032, 3, 8), SKIN, [-d * 0.05, -0.29, 0.008], { rot: [0, 0, -d * 0.7] });
+    const fore = shop.flush([0, -0.25, 0], upper);
     return { upper, fore, d };
   });
-  shop.put(new THREE.SphereGeometry(1, 16, 8), '#f2deb4', [0, 0, 0]);
+  shop.put(new THREE.SphereGeometry(1, 26, 12), '#f2deb4', [0, 0, 0]);
   const dough = shop.flush([0, HANDS, 0.3], cook);
 
   let t = 0;
@@ -369,6 +412,7 @@ function buildPizza(reduce: boolean) {
       fore.rotation.set(-1.15 + lift * 0.2, 0, d * (shrug * 0.9 - 0.22));
     });
     const air = Math.min(1, y / 0.35);
+    head.rotation.x = at === 'hat' ? 0.06 : 0.12 - 0.5 * Math.min(1, y / 0.7); // eyes on the dough
     const over = big ? Math.min(1, y / 0.9) : 0; // the big one drifts back over the cook's head
     if (at === 'hat') {
       dough.scale.set(0.2, 0.13, 0.2);
@@ -376,7 +420,7 @@ function buildPizza(reduce: boolean) {
     } else {
       const wide = at === 'ceiling' ? 0.26 : 0.17 + 0.07 * air + 0.03 * landed;
       dough.scale.set(wide, at === 'ceiling' ? 0.03 : 0.045 - 0.02 * air, wide);
-      dough.position.set(0, HANDS + 0.05 + y, 0.32 * (1 - over));
+      dough.position.set(0, HANDS + 0.05 + y, 0.41 * (1 - over));
     }
     dough.rotation.set(at === 'air' ? Math.sin(spin) * 0.16 * air : 0, spin, 0);
   };

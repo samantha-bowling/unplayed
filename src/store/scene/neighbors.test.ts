@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doughAt, isOpen } from './neighbors';
+import { doughAt, HANDS, isOpen } from './neighbors';
 
 describe('the shops next door', () => {
   it('keep their hours: pizza late, pawn by day, both shut at dawn', () => {
@@ -16,7 +16,7 @@ describe('the shops next door', () => {
     let t = 0;
     for (; t < 10 && !doughAt(t, true).done; t += 0.02) {
       const { y, at } = doughAt(t, true);
-      expect(y).toBeLessThan(3 - 0.19 - 1.5);
+      expect(y).toBeLessThan(3 - 0.19 - HANDS);
       if (seen[seen.length - 1] !== at) seen.push(at);
     }
     expect(seen).toEqual(['air', 'ceiling', 'air', 'hat']);
