@@ -1,5 +1,6 @@
 import type { Inventory, StoreItem } from '../data/inventory';
 import { OTHER_COLOR } from '../data/inventory';
+import { releaseYear } from '@/utils/date-only';
 
 /**
  * The classic site's charts, as numbers the store's 3D versions draw from (the inchworm, the pizza,
@@ -120,7 +121,7 @@ export function dustJars(inv: Inventory, row: DustFactorRow | null): DustJar[] {
   const year = new Date().getFullYear();
   const quality = avg(sealed.map((i) => (i.metacritic ?? 70) / 100));
   const price = avg(sealed.map((i) => Math.min(1, (i.priceCents ?? 0) / 6000)));
-  const age = avg(sealed.map((i) => (i.releaseDate ? Math.min(1, (year - new Date(i.releaseDate).getFullYear()) / 15) : 0.3)));
+  const age = avg(sealed.map((i) => (i.releaseDate ? Math.min(1, (year - (releaseYear(i.releaseDate) ?? year)) / 15) : 0.3)));
   const slow = /strategy|rpg|simulation/i;
   const genre = avg(sealed.map((i) => (i.genres.some((g) => slow.test(g)) ? 1 : 0.5)));
   const top = Math.max(0.01, quality, price, age, genre);
@@ -292,7 +293,9 @@ export interface HeightMark {
   label: string;
 }
 
+/** No marks when the owner keeps playtime private: the heights would be made up. */
 export function heightMarks(inv: Inventory, named = 4): HeightMark[] {
+  if (inv.playtimeHidden) return [];
   const played = counted(inv)
     .filter((i) => i.playtimeMinutes > 0)
     .sort((a, b) => b.playtimeMinutes - a.playtimeMinutes);

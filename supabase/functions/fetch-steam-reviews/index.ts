@@ -1,41 +1,19 @@
-
-import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { publicReviews } from '../shared/steam-reviews.ts';
+
+/**
+ * A few of a game's positive Steam reviews, for GIVE ME A REASON (src/lib/steam-reasons.ts).
+ *
+ * Works signed out, like steam-trailers and steam-requirements, and follows the same rules: only numeric
+ * app ids of games already in the games table, 10 s for Steam to answer, and cached. Only what the site
+ * shows comes back.
+ */
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
-
-interface SteamReview {
-  review: string;
-  author: {
-    steamid: string;
-    num_games_owned: number;
-    num_reviews: number;
-    playtime_forever: number;
-    playtime_last_two_weeks: number;
-    playtime_at_review: number;
-    last_played: number;
-  };
-  timestamp_created: number;
-  voted_up: boolean;
-  weighted_vote_score: string;
-  language: string;
-}
-
-interface SteamReviewsResponse {
-  success: number;
-  query_summary: {
-    num_reviews: number;
-    review_score: number;
-    review_score_desc: string;
-    total_positive: number;
-    total_negative: number;
-    total_reviews: number;
-  };
-  reviews: SteamReview[];
-}
 
 /** Steam's API language codes (partner.steamgames.com/doc/store/localization/languages). */
 const STEAM_LANGUAGES = new Set([
@@ -45,11 +23,24 @@ const STEAM_LANGUAGES = new Set([
   'ukrainian', 'vietnamese',
 ]);
 
+// per-instance cache: "appid:level:language" -> the reply we sent
+const cache = new Map<string, { reply: unknown; at: number }>();
+const KEEP_MS = 6 * 60 * 60 * 1000;
+const MAX_ENTRIES = 500;
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+
+/** Level 0: recent positive in their language; 1: any positive in their language; 2: any positive in English. */
+function query(level: number, language: string | null): string {
+  const lang = language ? `&language=${language}` : '';
+  if (level === 0) return `&filter=recent&review_type=positive&num_per_page=10&purchase_type=all${lang}`;
+  if (level === 1) return `&review_type=positive&purchase_type=all&num_per_page=10${lang}`;
+  return '&review_type=positive&language=english&purchase_type=all&num_per_page=10';
+}
+
 serve(async (req) => {
-  // Handle CORS preflight requests
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
-  }
+  if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
   try {
     const body = await req.json().catch(() => ({}));
@@ -58,86 +49,48 @@ serve(async (req) => {
     // The reader's language, as Steam's API code (english, schinese, brazilian, latam...). Optional:
     // without it Steam picks its own default. Only codes from Steam's list are accepted.
     const language = typeof body?.language === 'string' && STEAM_LANGUAGES.has(body.language) ? body.language : null;
-
-    // This endpoint is public (demo mode uses it while signed out), so only accept
-    // a numeric Steam app id and a known fallback level. Anything else could turn it
-    // into a relay to arbitrary store.steampowered.com paths.
     if (!/^\d{1,10}$/.test(gameId) || ![0, 1, 2].includes(fallbackLevel) || (body?.language != null && !language)) {
-      return new Response(JSON.stringify({ success: false, error: 'Invalid request' }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return json({ success: false, error: 'Invalid request' }, 400);
     }
 
-    console.log(`Fetching Steam reviews for game ${gameId}, fallback level: ${fallbackLevel}`);
+    // (level 2 is English whoever asks)
+    const key = `${Number(gameId)}:${fallbackLevel}:${fallbackLevel === 2 ? 'english' : (language ?? '')}`;
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at < KEEP_MS) return json(hit.reply);
 
-    // Build the review query URL with appropriate parameters
-    const baseUrl = `https://store.steampowered.com/appreviews/${gameId}?json=1`;
-    
-    let params = '';
-    const lang = language ? `&language=${language}` : '';
-    switch (fallbackLevel) {
-      case 0: // First attempt: recent positive reviews in user's language
-        params = `&filter=recent&review_type=positive&num_per_page=10&purchase_type=all${lang}`;
-        break;
-      case 1: // Second attempt: any positive review in user's language
-        params = `&review_type=positive&purchase_type=all&num_per_page=10${lang}`;
-        break;
-      case 2: // Final attempt: any positive review in English
-        params = '&review_type=positive&language=english&purchase_type=all&num_per_page=10';
-        break;
-      default:
-        params = '&review_type=positive&purchase_type=all';
-    }
+    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+    const { data: row, error: readError } = await supabase.from('games').select('id').eq('id', Number(gameId)).maybeSingle();
+    if (readError) throw new Error(`games: ${readError.message}`);
+    // not a game we keep: don't ask Steam
+    if (!row) return json({ success: false, error: 'No reviews for this game' });
 
-    const url = `${baseUrl}${params}`;
-    console.log(`Requesting Steam API: ${url}`);
-
-    const response = await fetch(url);
-    
-    if (!response.ok) {
-      throw new Error(`Steam API request failed: ${response.statusText}`);
-    }
-
-    const data: SteamReviewsResponse = await response.json();
-    
-    console.log(`Steam API response: success=${data.success}, reviews count=${data.reviews?.length || 0}`);
-
-    // Check if we got reviews or need to try next fallback
-    if (data.success === 1 && (!data.reviews || data.reviews.length === 0) && fallbackLevel < 2) {
-      console.log(`No reviews found at fallback level ${fallbackLevel}, suggesting next level`);
-      return new Response(JSON.stringify({ 
-        success: false, 
-        needsFallback: true, 
-        nextFallbackLevel: fallbackLevel + 1,
-        message: 'No reviews found with current filters'
-      }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    // Return the successful response
-    return new Response(JSON.stringify({
-      success: true,
-      data: {
-        reviews: data.reviews || [],
-        query_summary: data.query_summary,
-        fallbackLevel,
-        // which language these are in (level 2 is always English)
-        language: fallbackLevel === 2 ? 'english' : language,
-      }
-    }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    const response = await fetch(`https://store.steampowered.com/appreviews/${gameId}?json=1${query(fallbackLevel, language)}`, {
+      signal: AbortSignal.timeout(10_000),
     });
+    if (!response.ok) throw new Error(`Steam HTTP ${response.status}`);
+    const data = await response.json();
+    if (data?.success !== 1) throw new Error('Steam sent no reviews reply');
 
+    const reviews = publicReviews(data.reviews);
+    const reply =
+      !reviews.length && fallbackLevel < 2
+        ? { success: false, needsFallback: true, nextFallbackLevel: fallbackLevel + 1, message: 'No reviews found with current filters' }
+        : {
+            success: true,
+            data: {
+              reviews,
+              query_summary: { review_score_desc: data.query_summary?.review_score_desc ?? null },
+              fallbackLevel,
+              // which language these are in (level 2 is always English)
+              language: fallbackLevel === 2 ? 'english' : language,
+            },
+          };
+    if (cache.size >= MAX_ENTRIES) cache.delete(cache.keys().next().value!);
+    cache.set(key, { reply, at: Date.now() });
+    return json(reply);
   } catch (error) {
-    console.error('Error in fetch-steam-reviews function:', error);
-    return new Response(JSON.stringify({
-      success: false,
-      error: 'Could not load reviews from Steam'
-    }), {
-      status: 502,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    // busy or down: said without caching, so the next ask tries again
+    console.error('fetch-steam-reviews failed:', error);
+    return json({ success: false, error: 'Could not load reviews from Steam' }, 502);
   }
 });

@@ -659,7 +659,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
       group.add(mesh);
       strands.push({ kind: 'ribbon', anchor: new THREE.Vector3(Math.cos(a) * 0.14, 0, Math.sin(a) * 0.14), segs, segLen: (0.12 + k * 0.01) * s, pos: new Float32Array(segs * 3), prev: new Float32Array(segs * 3), geo, ph: k * 1.9, ang: a, init: false });
     }
-    const bt = bubbleTex(item.title, hoursLabel(item.playtimeMinutes), col);
+    const bt = bubbleTex(item.title, item.playtimeHidden ? 'played' : hoursLabel(item.playtimeMinutes), col);
     texs.push(bt);
     const bubble = new THREE.Sprite(keepM(new THREE.SpriteMaterial({ map: bt, transparent: true, depthTest: false, fog: false })));
     bubble.scale.set(4.6, 1.35, 1);
