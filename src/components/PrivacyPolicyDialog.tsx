@@ -137,10 +137,6 @@ export const PrivacyBody = () => (
           <B>What we keep after that:</B> the date an account was deleted, plus the reason and feedback if you gave any. We don't keep your name, user ID or
           SteamID with it. Supabase, which runs our sign-in, may keep its own security log entries longer.
         </li>
-        <li>
-          <B>Want a copy or a correction?</B> Email us and we'll send you what we hold about you, or fix what's wrong. Names and libraries come from Steam, so
-          those are fixed there.
-        </li>
       </ul>
     </div>
 
