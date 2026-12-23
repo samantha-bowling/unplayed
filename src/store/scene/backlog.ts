@@ -12,6 +12,7 @@ import { addBacklogToys, type Toy } from './backlogToys';
 import type { Readable } from '../engine/readable';
 import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
+import { buildLaundryGate } from './rooms/laundryGate';
 import { buildYardGate } from './rooms/yardGate';
 import { bigButton } from './rooms/bigButton';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
@@ -3752,7 +3753,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // the party room's front is a cake: where it's cut (the door's sides and head) it's sponge
     const cutM = def.id === 'friends' ? L(0xffe7b0) : def.id === 'mood' ? L(0x3a2214) : def.id === 'bin' ? L(YARD_HEX.white) : def.id === 'big' ? L(0x4a3524) : wallM;
     // (the campground's two faces are painted: nothing of its paint may show round their edges)
-    const partFace = def.id === 'big' ? cutM : [cutM, cutM, cutM, cutM, wallM, shopM];
+    const partFace = def.id === 'big' ? cutM : [cutM, cutM, cutM, cutM, def.id === 'tried' ? wallPaint(sideW, WEDGE_H, 0) : wallM, shopM];
     [-1, 1].forEach((sd) => {
       box(sideW, WEDGE_H, 0.24, partFace, sd * (OPEN_W / 2 + sideW / 2), WEDGE_H / 2, SHOP_Z);
       block(sd * (OPEN_W / 2 + sideW / 2), SHOP_Z, sideW / 2, 0.14);
@@ -3870,12 +3871,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       buildYardGate({ L, add, box, group, block, SHOP_Z }, { openW: OPEN_W, openH: OPEN_H, archTop, archHalf: GRAND_DOOR_HALF });
     }
     // ---- the arch over the room's door, seen from the Rotunda through the grand doorway: each room fills it with
-    // its own art (Sam picked B): the laundromat a giant porthole full of suds, the mail room a giant stamp; the
+    // its own art (Sam picked B): the mail room a giant stamp; the
     // rooms still to come their colors and their banner's emblem for now. (The campground's gate reaches up into
     // the arch itself, and so do the party's cake and the garage sale's heap: Sam didn't want a picture over the door.)
-    if (def.id !== 'big' && def.id !== 'friends' && def.id !== 'bin') {
+    if (def.id === 'free' || def.id === 'mood') {
       const w = GRAND_DOOR_HALF + 0.22;
-      const yb = def.id === 'tried' ? 2.66 : def.id === 'free' ? OPEN_H + 0.2 : Math.min(ARCH_SPRING, OPEN_H + 0.95);
+      const yb = def.id === 'free' ? OPEN_H + 0.2 : Math.min(ARCH_SPRING, OPEN_H + 0.95);
       const top = (u: number) => archTop(u) + 0.12;
       const yt = top(0);
       const sh = new THREE.Shape();
@@ -3936,55 +3937,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           g.textAlign = 'right';
           g.textBaseline = 'alphabetic';
           g.fillText(worm.value, cx(w - 0.32), cy(yb + 0.12));
-        } else if (def.id === 'tried') {
-          // a giant porthole full of suds: a chrome ring, the glass, a tumbling sock, bubbles drifting out
-          px(g, '#' + new THREE.Color(M.wall).getHexString(), 0, 0, cw, ch);
-          const px0 = cw / 2;
-          const py0 = cy(yb + (yt - yb) * 0.5);
-          const r = Math.min(cw * 0.36, ch * 0.44);
-          g.fillStyle = '#d8dde0';
-          g.beginPath();
-          g.arc(px0, py0, r, 0, Math.PI * 2);
-          g.fill();
-          g.fillStyle = '#9aa4aa';
-          g.beginPath();
-          g.arc(px0, py0, r * 0.86, 0, Math.PI * 2);
-          g.fill();
-          g.fillStyle = '#8fd8e8';
-          g.beginPath();
-          g.arc(px0, py0, r * 0.78, 0, Math.PI * 2);
-          g.fill();
-          g.fillStyle = 'rgba(255,255,255,0.85)';
-          for (let i = 0; i < 26; i++) {
-            const a = rnd() * Math.PI * 2;
-            const d = rnd() * r * 0.7;
-            g.beginPath();
-            g.arc(px0 + Math.cos(a) * d, py0 + Math.sin(a) * d * 0.9 + r * 0.25, 3 + rnd() * 7, 0, Math.PI * 2);
-            g.fill();
-          }
-          // the sock
-          g.fillStyle = '#ff7ac8';
-          g.save();
-          g.translate(px0 - r * 0.15, py0 - r * 0.1);
-          g.rotate(-0.6);
-          g.fillRect(-6, -r * 0.35, 12, r * 0.45);
-          g.fillRect(-6, 0, r * 0.3, 12);
-          g.restore();
-          g.fillStyle = 'rgba(255,255,255,0.45)';
-          g.beginPath();
-          g.ellipse(px0 - r * 0.35, py0 - r * 0.35, r * 0.18, r * 0.08, -0.7, 0, Math.PI * 2);
-          g.fill();
-          // bubbles drifting out round it
-          g.strokeStyle = 'rgba(255,255,255,0.9)';
-          g.lineWidth = 2;
-          for (let i = 0; i < 14; i++) {
-            const bx = rnd() * cw;
-            const by = rnd() * ch;
-            if (Math.hypot(bx - px0, by - py0) < r + 6) continue;
-            g.beginPath();
-            g.arc(bx, by, 4 + rnd() * 8, 0, Math.PI * 2);
-            g.stroke();
-          }
         } else if (def.id === 'friends') {
           // the top of the cake, seen over the door: frosting along the bottom and three lit candles
           px(g, '#ffd9ec', 0, 0, cw, ch);
@@ -4085,87 +4037,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // and on the room's side, the way back
     const backTex = signTex(['BACK TO THE ROTUNDA'], signStyle[0], signStyle[1], 192, 24, 13);
     // (the campground's is a board on its gate)
-    if (def.id !== 'big' && def.id !== 'friends' && def.id !== 'bin') add(planeGeo(1.6, 0.2), new THREE.MeshBasicMaterial({ map: backTex, fog: false }), 0, OPEN_H + 0.38, SHOP_Z + 0.13, 0);
+    if (def.id === 'free' || def.id === 'mood') add(planeGeo(1.6, 0.2), new THREE.MeshBasicMaterial({ map: backTex, fog: false }), 0, OPEN_H + 0.38, SHOP_Z + 0.13, 0);
     // the room's own door (Sam: the Rotunda keeps its uniform grand doors). It opens a beat after the
     // grand door, its own way, with its own sound; click it from either side too.
     if (def.id === 'tried') {
-      // Meow Wolf, laundromat: a round hole in the shop front and the drum of a washer you walk through,
-      // turning slowly round you, its glass door swung open where you step out into the room
-      const R = 1.2;
-      const CY = 1.28;
-      const LEN = 1.0;
-      const plate = new THREE.Shape();
-      plate.moveTo(-OPEN_W / 2, 0);
-      plate.lineTo(OPEN_W / 2, 0);
-      plate.lineTo(OPEN_W / 2, OPEN_H);
-      plate.lineTo(-OPEN_W / 2, OPEN_H);
-      plate.closePath();
-      const hole = new THREE.Path();
-      hole.absarc(0, CY, R, 0, Math.PI * 2, true);
-      plate.holes.push(hole);
-      add(new THREE.ShapeGeometry(plate, 40), L(shopHex, { side: THREE.DoubleSide }), 0, 0, SHOP_Z);
-      const chrome = L(0xd8dde0);
-      [-0.13, 0.13].forEach((dz) => add(new THREE.TorusGeometry(R + 0.04, 0.09, 10, 48), chrome, 0, CY, SHOP_Z + dz));
-      const perf = canvasTexture(32, 32, (g, w, h) => {
-        px(g, '#b8c0c4', 0, 0, w, h);
-        g.fillStyle = '#5a6268';
-        for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) g.fillRect(3 + i * 8, 3 + j * 8, 3, 3);
-      });
-      perf.wrapS = perf.wrapT = THREE.RepeatWrapping;
-      perf.repeat.set(10, 3);
-      const drumT = new THREE.Group();
-      drumT.position.set(0, CY, SHOP_Z + 0.12 + LEN / 2);
-      drumT.rotation.x = Math.PI / 2;
-      room.add(drumT);
-      const inner = new THREE.Mesh(new THREE.CylinderGeometry(R, R, LEN, 32, 1, true), L(0xffffff, { map: perf, side: THREE.BackSide }));
-      drumT.add(inner);
-      // the paddles inside the drum turn with it
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2;
-        const paddle = new THREE.Mesh(boxGeo(0.16, LEN * 0.9, 0.18), L(0xc8d0d4));
-        paddle.position.set(Math.cos(a) * (R - 0.08), 0, Math.sin(a) * (R - 0.08));
-        paddle.rotation.y = -a;
-        inner.add(paddle);
-      }
-      drumT.add(new THREE.Mesh(new THREE.CylinderGeometry(R + 0.06, R + 0.06, LEN, 32, 1, true), L(0xf2f2ee)));
-      add(new THREE.TorusGeometry(R + 0.03, 0.1, 10, 48), chrome, 0, CY, SHOP_Z + 0.12 + LEN);
-      // its door, glass in a chrome ring, swung wide open against the drum
-      const hinge = group(-(R + 0.05), CY, SHOP_Z + 0.12 + LEN, -2.0);
-      add(new THREE.TorusGeometry(R * 0.92, 0.12, 10, 40), chrome, R * 0.92, 0, 0.06, 0, hinge);
-      add(new THREE.CircleGeometry(R * 0.92, 40), new THREE.MeshLambertMaterial({ color: 0xbfe0f0, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }), R * 0.92, 0, 0.06, 0, hinge);
-      // the drum comes out through the front of a big washer cabinet, washers stacked either side of it
-      // along the shop front, so the way in is one machine in a wall of machines
-      const CW = 2 * R + 0.8;
-      const CH = CY + R + 0.95;
-      const FRONT = SHOP_Z + 0.12 + LEN;
-      const cab = new THREE.Shape();
-      cab.moveTo(-CW / 2, 0);
-      cab.lineTo(CW / 2, 0);
-      cab.lineTo(CW / 2, CH);
-      cab.lineTo(-CW / 2, CH);
-      cab.closePath();
-      const cabHole = new THREE.Path();
-      cabHole.absarc(0, CY, R, 0, Math.PI * 2, true);
-      cab.holes.push(cabHole);
-      const cabM = L(0xf2f2ee);
-      add(new THREE.ShapeGeometry(cab, 40), cabM, 0, 0, FRONT);
-      [-1, 1].forEach((sd) => box(0.06, CH, LEN, cabM, sd * (CW / 2 - 0.03), CH / 2, SHOP_Z + 0.12 + LEN / 2));
-      box(CW, 0.06, LEN, cabM, 0, CH - 0.03, SHOP_Z + 0.12 + LEN / 2);
-      box(CW - 0.2, 0.42, 0.08, L(0x8a9094), 0, CH - 0.32, FRONT + 0.04);
-      add(planeGeo(0.9, 0.22), new THREE.MeshBasicMaterial({ map: signTex(['DOOR OPEN'], '#101418', '#46ff8a', 96, 22, 13), fog: false }), -0.45, CH - 0.32, FRONT + 0.085);
-      [0.5, 0.95].forEach((x) => {
-        const knob = add(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 14), L(0x2a2d30), x, CH - 0.32, FRONT + 0.1);
-        knob.rotation.x = Math.PI / 2;
-      });
-      [-1, 1].forEach((sd) => block(sd * (CW / 2), SHOP_Z + 0.12 + LEN / 2, 0.08, LEN / 2));
-      for (let x = CW / 2 + 0.38; x < halfAt(SHOP_Z + 0.5) - 0.45; x += 0.72)
-        [-1, 1].forEach((sd) => {
-          const g = group(sd * x, 0, SHOP_Z + 0.12 + 0.32, 0);
-          const stand = [box(0.68, 1.66, 0.62, L(0xf2f2ee), 0, 0.83, 0, 0, g)];
-          dress('washerdryer', g, [0.68, 1.66, 0.62], [0, 0, 0], 0, stand);
-          block(sd * x, SHOP_Z + 0.44, 0.36, 0.33);
-        });
-      roomTicks.push({ room, tick: (_dt, t) => (inner.rotation.y = t * 0.45) });
+      buildLaundryGate({ L, add, box, group, block, dress, halfAt, room, roomTicks, SHOP_Z }, { archTop, archHalf: GRAND_DOOR_HALF });
     } else if (def.id === 'free') {
       // Meow Wolf, mail room: the shop front is a giant letterbox and its flap is a letter (Sam: make the door
       // look like a letter). Addressed and stamped on the Rotunda side, sealed on the room side; it lifts as you

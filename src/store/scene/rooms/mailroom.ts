@@ -814,7 +814,12 @@ export function buildMailRoom(kit: RoomKit) {
   const tubes = [
     [V(BX - 0.4, 0.8, BZ), V(BX - 0.4, 4.6, BZ + 0.3), V(-1.5, 4.85, 26.0), V(-4.6, 4.85, 24.6), V(HX, 4.85, 21.6), V(HX, 4.6, HZ), V(HX, 1.75, HZ)],
     [V(BX + 0.4, 0.8, BZ), V(BX + 0.4, 4.6, BZ + 0.3), V(5.0, 4.85, 25.8), V(7.6, 4.85, 21.0), V(7.0, 4.85, 15.8), V(3.6, 4.9, 13.2), V(-3.6, 4.9, 13.2), V(-6.0, 4.85, 15.4), V(-5.4, 4.85, 18.4), V(HX + 0.25, 4.6, HZ), V(HX + 0.25, 1.75, HZ)],
-  ].map((pts) => new THREE.CatmullRomCurve3(pts, false, 'centripetal'));
+  ].map((pts) => {
+    // kept inside the side walls: on its bends one swung out through the wall and showed in the laundromat
+    const inside = new THREE.CatmullRomCurve3(pts, false, 'centripetal').getSpacedPoints(80);
+    inside.forEach((p) => (p.x = Math.max(-halfAt(p.z) + 0.25, Math.min(halfAt(p.z) - 0.25, p.x))));
+    return new THREE.CatmullRomCurve3(inside, false, 'centripetal');
+  });
   const caps: Array<{ m: THREE.Mesh; c: THREE.CatmullRomCurve3; u: number; v: number }> = [];
   tubes.forEach((c, k) => {
     add(new THREE.TubeGeometry(c, 240, 0.12, 8, false), tubeM, 0, 0, 0);
