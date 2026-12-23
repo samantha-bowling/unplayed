@@ -192,6 +192,8 @@ export interface BobBeat {
   run(): number;
   /** Something's up (a marshmallow's on fire): he runs his rounds in a panic till it's over. */
   fuss?(): boolean;
+  /** Somewhere he sits down for a while between rounds: where, and which way it faces (as it's arranged now); told as he sits and as he gets up. */
+  rest?: { at(): { x: number; z: number; yaw: number }; sat(down: boolean): void };
   /** What he says when you find him: what this room is (Sam: say it somewhere; Bob says it). */
   greet: string[];
 }

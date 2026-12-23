@@ -126,7 +126,7 @@ const seeded = (seed: number) => {
   };
 };
 /**
- * One fair-weather cloud, the same drawing everywhere (the ones drifting overhead, the garden front's):
+ * One fair-weather cloud, the same drawing everywhere (the garden front's):
  * a flat gray-blue base, puffs piled up on it, lit white from above. Centered on (cx, base), `w` pixels wide.
  */
 export function drawCloud(g: CanvasRenderingContext2D, cx: number, base: number, w: number, seed: number) {
@@ -166,13 +166,6 @@ export function skyTex(): THREE.CanvasTexture {
   return wrap(canvasTexture(10 * S, 5 * S, (g, W, H) => paintSky(g, W, H, S, 5)));
 }
 export const SKY_TILE: [number, number] = [10, 5];
-/** A cloud on its own (see-through round it), for the ones drifting overhead. */
-export function cloudTex(seed: number): THREE.CanvasTexture {
-  const t = canvasTexture(96, 48, (g, W, H) => drawCloud(g, W / 2, H - 4, W * 0.8, seed));
-  t.magFilter = THREE.LinearFilter;
-  return t;
-}
-
 /**
  * The wooden privacy fence: weathered cedar boards, no two the same brown, dog-eared at the top, grain and knots,
  * nails along two rails, damp at the foot. One tile = 1.2 m wide, the fence's full height.

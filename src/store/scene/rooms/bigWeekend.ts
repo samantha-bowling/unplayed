@@ -11,6 +11,7 @@ import { CAMP_HEX as C, CAMPSITE, canvasWeaveTex, drawSummitSign, seeded, type S
 import { groundTex, TREELINE } from '../campForest';
 import { buildEyes, buildRucksack, noticeBackTex, trailRegister } from './campGear';
 import { buildGate } from './campGate';
+import { APEX, buildCampTriangle } from './campTriangle';
 import { buildGoat } from './campGoat';
 import { buildGondola } from './campGondola';
 import { buildPortalSurrounds } from './campPortals';
@@ -550,25 +551,16 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   // the camp triangle on its tripod: the machine
   const TRI: [number, number] = [-CAMPSITE.ped[0], CAMPSITE.ped[1]];
   const triangle = new THREE.Group();
+  const striker = new THREE.Group();
   kit.propStart('triangle', 'the camp triangle');
-  const tripod = group(TRI[0], 0, TRI[1], 0.3);
+  const tripod = group(TRI[0], 0, TRI[1], -0.3);
   {
     const g = tripod;
     // something solid to click: the triangle's mostly air
     box(0.55, 1.9, 0.55, new THREE.MeshBasicMaterial({ visible: false }), 0, 0.95, 0, 0, g);
-    [0, 2.1, 4.2].forEach((a) => {
-      const leg = box(0.05, 1.9, 0.05, woodDark, Math.sin(a) * 0.3, 0.9, Math.cos(a) * 0.3, 0, g);
-      leg.rotation.set(Math.cos(a) * -0.16, 0, Math.sin(a) * 0.16);
-    });
-    triangle.position.set(0, 1.4, 0);
+    triangle.position.y = APEX;
+    triangle.add(buildCampTriangle(g, L, woodDark, striker));
     g.add(triangle);
-    box(0.01, 0.2, 0.01, L(0x8a8a8a), 0, 0.28, 0, 0, triangle);
-    [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3].forEach((a) => {
-      const bar = box(0.36, 0.025, 0.025, L(0xc0c4c8, { emissive: 0x1a1e24 }), Math.sin(a + Math.PI / 3) * 0.1, Math.cos(a + Math.PI / 3) * 0.1, 0, 0, triangle);
-      bar.rotation.z = -a;
-    });
-    // its striker, hanging off the tripod
-    box(0.012, 0.3, 0.012, L(0x8a8a8a), 0.2, 1.2, 0.1, 0, g);
     block(TRI[0], TRI[1], 0.35, 0.35);
   }
   kit.propEnd();
@@ -967,7 +959,8 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       flapOpen += (flapWant - flapOpen) * Math.min(1, d * 4);
       packFlap.rotation.x = -flapOpen * 1.9;
       // the triangle sways after a ring
-      triangle.rotation.z = run && now < 2 ? Math.sin(now * 18) * 0.25 * (1 - now / 2) : 0;
+      triangle.rotation.z = run && now < 2 ? Math.sin(now * 14) * 0.07 * (1 - now / 2) : 0;
+      striker.rotation.z = run && now < 1.6 ? Math.sin(now * 14) * 0.46 * (1 - now / 1.6) : 0;
       // a few stars twinkle
       twinkles.forEach((m, i) => (m.opacity = 0.55 + 0.45 * Math.abs(Math.sin(t * (1.3 + i * 0.7)))));
       // the fire: flames lick, the light breathes, sparks go up (more after a flare or a dropped marshmallow)

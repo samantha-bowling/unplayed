@@ -6,7 +6,7 @@ import type { Readable } from '../../engine/readable';
 import { sfx } from '../../engine/sfx';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import type { DriveFrame } from '../greatLibrary';
-import { PARTY, PARTY_HEX, PARTY_TRIO, PARTY_TRIO_HEX, sunburstTex } from '../partyArt';
+import { PARTY, PARTY_HEX, PARTY_TRIO, PARTY_TRIO_HEX, sunburstTex, trainStopTex } from '../partyArt';
 import { clothTex, crt, foldingChair, keysAndMouse, kidsChair, pcTower } from './partyFurniture';
 import { seeded } from '../campArt';
 import { GIFT_RIBBON, giftGeo, type GiftKind, giftPapers } from './partyGifts';
@@ -1079,11 +1079,11 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
   // bounce): look about, walk about, the space bar as you land to go higher. Out by the front, or a click, and you
   // slide down and fly off the end into the ball pit
   type Phase = 'walk' | 'climb' | 'bounce' | 'slide' | 'fly' | 'splash';
-  const ride = { on: false, phase: 'walk' as Phase, t: 0, len: 1, fx: 0, fz: 0, fy: EYE };
+  const ride = { on: false, phase: 'walk' as Phase, t: 0, len: 1, fx: 0, fz: 0, fy: EYE, th: 0 };
   const SIT = 0.9;
   const STAND = 1.1;
-  /** Bouncing: how high you are and how fast, how high the next one goes, when you last pressed, and where you're standing (the model's own x and z). */
-  const hop = { y: 0, v: 0, aim: 0.3, press: -1, mx: 0, mz: -0.25, best: 0 };
+  /** Bouncing: how high you are and how fast, how high the next one goes, when you last pressed, where you're standing (the model's own x and z), and whether you've let go of the keys that walked you in. */
+  const hop = { y: 0, v: 0, aim: 0.3, press: -1, mx: 0, mz: -0.25, best: 0, free: false };
   const HOP_G = 7.5;
   const HOP_IDLE = 0.24;
   const HOP_MAX = kit.reduce ? 0.3 : 1.25;
@@ -1107,6 +1107,21 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
     ride.fz = fz;
     ride.fy = eyeAt(fx, fz);
     next('walk', Math.max(0.6, Math.hypot(FOOT[0] - fx, FOOT[1] - fz) / 3));
+  };
+  /**
+   * Walking up to the slide takes you up it, no click needed (Sam, 2026-12-23: "I go up to it but I can't walk on it"):
+   * from (x, z), going (dx, dz), all the room's own.
+   */
+  const walkIn = (x: number, z: number, dx: number, dz: number) => {
+    const go = Math.hypot(dx, dz);
+    if (ride.on || trainRiding() || go < 1e-5) return false;
+    const [ox, oz] = [x - SLIDE_TIP.x, z - SLIDE_TIP.z];
+    const out = ox * SLIDE_DIR[0] + oz * SLIDE_DIR[1];
+    const side = Math.abs(ox * SLIDE_DIR[1] - oz * SLIDE_DIR[0]);
+    if (out > 0.75 || out < -0.9 || side > 0.85 || -(dx * SLIDE_DIR[0] + dz * SLIDE_DIR[1]) < go * 0.45) return false;
+    Object.assign(ride, { on: true, fx: x, fz: z, fy: eyeAt(x, z), th: Math.atan2(dx, dz) });
+    next('climb', 1.6);
+    return true;
   };
   /** Facing into the house (up its slide) and out (down it, toward the way in). */
   const IN = Math.atan2(-SLIDE_DIR[0], -SLIDE_DIR[1]);
@@ -1135,31 +1150,33 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
     const e = smooth(k);
     switch (ride.phase) {
       case 'walk': {
-        if (interrupt) {
-          ride.on = false;
-          return null;
-        }
         const x = ride.fx + (FOOT[0] - ride.fx) * e;
         const z = ride.fz + (FOOT[1] - ride.fz) * e;
         const toward = Math.atan2(FOOT[0] - ride.fx, FOOT[1] - ride.fz);
         wader = [x, z];
-        if (k >= 1) next('climb', 1.6);
+        if (k >= 1) {
+          Object.assign(ride, { fx: FOOT[0], fz: FOOT[1], fy: eyeAt(FOOT[0], FOOT[1]), th: IN });
+          next('climb', 1.6);
+        }
         return frame(x, ride.fy + (eyeAt(FOOT[0], FOOT[1]) - ride.fy) * e, z, lerpAngle(toward, IN, smooth(k * 1.4)), 0);
       }
       case 'climb': {
         wader = null;
         // up the slide on hands and knees, out of the balls
         climbCurve.getPointAt(e, pt);
-        const y = k < 0.25 ? eyeAt(FOOT[0], FOOT[1]) + (SLIDE_TIP.y + STAND - eyeAt(FOOT[0], FOOT[1])) * smooth(k / 0.25) : pt.y + STAND;
+        const from = 1 - smooth(Math.min(1, k / 0.3));
+        pt.x += (ride.fx - FOOT[0]) * from;
+        pt.z += (ride.fz - FOOT[1]) * from;
+        const y = k < 0.25 ? ride.fy + (SLIDE_TIP.y + STAND - ride.fy) * smooth(k / 0.25) : pt.y + STAND;
         if (Math.floor(k * 6) !== Math.floor((k - 0.02) * 6)) sfx.blip();
         if (k >= 1) {
           next('bounce', 1);
-          Object.assign(hop, { y: 0, v: Math.sqrt(2 * HOP_G * HOP_IDLE), aim: HOP_IDLE, press: -1, mx: 0, mz: 0.3, best: 0 });
+          Object.assign(hop, { y: 0, v: Math.sqrt(2 * HOP_G * HOP_IDLE), aim: HOP_IDLE, press: -1, mx: 0, mz: 0.3, best: 0, free: false });
           sfx.bounce(0);
-          if (!hinted && kit.bobHere()) speak(['Hit space right as you land! You go higher!', 'Walk out the front when your legs give up.'], 'bob');
+          if (!hinted) speak(['Hit space right as you land! You go higher!', 'Walk out the front when your legs give up.'], 'bob');
           hinted = true;
         }
-        return frame(pt.x, y + Math.sin(k * Math.PI * 6) * 0.03, pt.z, IN, 0.05);
+        return frame(pt.x, y + Math.sin(k * Math.PI * 6) * 0.03, pt.z, lerpAngle(ride.th, IN, smooth(k * 2)), 0.05);
       }
       case 'bounce': {
         const d = Math.min(dt, 0.1);
@@ -1171,8 +1188,10 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
         const dx = (sx - ox) * 0.7;
         const dz = (sz - oz) * 0.7;
         const settling = ride.t < 0.7;
+        // still holding the key that walked you in: not till you let go of it, or you'd walk straight back out
+        if (!settling && !interrupt) hop.free = true;
         if (settling) hop.mz += (-0.25 - hop.mz) * Math.min(1, d * 6);
-        else {
+        else if (hop.free) {
           hop.mx += (dx * c - dz * s) / hk;
           hop.mz += (dx * s + dz * c) / hk;
           // out by the doorway, down the slide
@@ -1245,6 +1264,7 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
   kit.walk.step = (x, z, mx, mz, r) => {
     const [px, pz] = kit.toLocal(x, z);
     const [nx, nz] = kit.toLocal(x + mx, z + mz);
+    if (walkIn(px, pz, nx - px, nz - pz)) return { x, z, y: ride.fy, turn: 0 };
     if (inset(px, pz) < -0.45 && inset(nx, nz) < -0.45) {
       wader = null;
       return null;
@@ -1576,8 +1596,8 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
   }
 
   yield;
-  // ---- the toy train: round the room up under the balloons, presents on its cars. Still till the first party;
-  // after that it never quite stops, and it races while the piñata goes.
+  // ---- the toy train: round the room up under the balloons, presents on its cars. It never quite stops, and it
+  // races while the piñata goes.
   // (Sam, 2026-12-11: not just round the edges) it winds: down the left wall, round behind the castle, down
   // over the balls in front of its slide, back across the front of the room, out round the right
   // side and the corner, and home along the front
@@ -1746,6 +1766,15 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
     sg.setAttribute('position', new THREE.Float32BufferAttribute(strs, 3));
     lift.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0x8a8f99 })));
     block(LIFT[0], LIFT[1], 0.22, 0.22);
+    // the stop's sign: a toy signal post, its arm up for the next train
+    const post = new THREE.Group();
+    post.position.set(0.62, 0, -0.1);
+    post.rotation.y = Math.PI + 0.35;
+    liftG.add(post);
+    add(new THREE.CylinderGeometry(0.16, 0.18, 0.07, 14), L(PARTY_HEX[0]), 0, 0.035, 0, 0, post);
+    add(new THREE.CylinderGeometry(0.03, 0.03, 1.72, 8), L(0xfff4dc), 0, 0.9, 0, 0, post);
+    add(new THREE.SphereGeometry(0.055, 10, 8), L(PARTY_HEX[3]), 0, 1.79, 0, 0, post);
+    box(0.78, 0.44, 0.045, [L(PARTY_HEX[0]), L(PARTY_HEX[0]), L(PARTY_HEX[0]), L(PARTY_HEX[0]), L(0xffffff, { map: trainStopTex() }), L(PARTY_HEX[0])], 0, 1.4, 0.04, 0, post);
   }
   kit.propEnd();
   // where you get on: the point on the track nearest the lift
@@ -1763,7 +1792,8 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
   }
   const RIDE_EYE = 0.62;
   const RIDE_SPEED = 2.4;
-  const tr = { on: false, phase: 'walk' as 'walk' | 'rise' | 'ride' | 'float', t: 0, len: 1, fx: 0, fz: 0, fy: EYE, rode: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), yaw: 0 };
+  /** `free`: you've let go of the keys since you clicked, so a step now means you want to get off. */
+  const tr = { on: false, free: false, phase: 'walk' as 'walk' | 'rise' | 'ride' | 'float', t: 0, len: 1, fx: 0, fz: 0, fy: EYE, rode: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), yaw: 0 };
   trainRiding = () => tr.on;
   const riderCar = train[train.length - 1];
   const trainPhase = (p: typeof tr.phase, len: number) => {
@@ -1787,6 +1817,7 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
     tr.t += d;
     const k = Math.min(1, tr.t / tr.len);
     const e = smooth(k);
+    if (!interrupt) tr.free = true;
     // the balloons ride above you
     const above = (x: number, y: number, z: number) => {
       const [wx, wz] = [x - LIFT[0], z - LIFT[1]];
@@ -1794,10 +1825,6 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
     };
     switch (tr.phase) {
       case 'walk': {
-        if (interrupt) {
-          tr.on = false;
-          return null;
-        }
         const x = tr.fx + (LIFT[0] - tr.fx) * e;
         const z = tr.fz + (LIFT[1] - tr.fz) * e;
         if (k >= 1) {
@@ -1826,7 +1853,7 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
         return frame(p.x, p.y, p.z, th, 0.08 - 0.2 * e);
       }
       case 'ride': {
-        if (interrupt && tr.t > 0.6) {
+        if (interrupt && tr.free && tr.t > 0.6) {
           floatDown();
           return frame(tr.from.x, tr.from.y, tr.from.z, tr.yaw, -0.1);
         }
@@ -1857,21 +1884,24 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
     }
     return null;
   };
-  heroToys.push({
-    obj: liftG,
-    hit: { kind: 'note', label: 'Ride the train', lines: [] },
+  // the balloons, or the train itself wherever it's got to (Sam, 2026-12-23, didn't know you could)
+  const rideTrain = {
+    hit: { kind: 'note' as const, label: 'Ride the train', lines: [] },
     active: () => !tr.on && !ride.on,
     act: () => {
       if (tr.on || ride.on) return;
       const [fx, fz] = wader ?? LIFT;
       tr.on = true;
+      tr.free = false;
       tr.fx = fx;
       tr.fz = fz;
       tr.fy = eyeAt(fx, fz);
       trainPhase('walk', Math.max(0.6, Math.hypot(LIFT[0] - fx, LIFT[1] - fz) / 3));
       sfx.blip();
     },
-  });
+  };
+  heroToys.push({ obj: liftG, ...rideTrain });
+  train.forEach((c) => heroToys.push({ obj: c.g, reach: 10, ...rideTrain }));
 
   yield;
   // ---- the ceiling: streamers put up by hand (partyStreamers.ts) and a few balloons left in bunches, kept in off the
@@ -2110,7 +2140,6 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
     sfx.thump();
   };
   let runT = -1;
-  let everRun = false;
   let given: StoreItem | undefined;
   const startRun = () => {
     if (runT >= 0) return;
@@ -2213,7 +2242,6 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
         if (now >= 7.4) setRope(-1.1 + (REST + 1.1) * smooth((now - 7.4) / 2.0));
         if (now >= RUN) {
           runT = -1;
-          everRun = true;
           setRope(REST);
         }
       }
@@ -2254,8 +2282,8 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
           if (inset(c.m.position.x, c.m.position.z) > -0.05) c.m.visible = false;
         }
       });
-      // the train: still till the first party, ticking round after, racing while the piñata goes
-      const v = r >= 0 ? (r < BURST ? 0.8 : r < 8.6 ? 3.2 : 1.2) : everRun ? 0.6 : 0;
+      // the train: always ticking round, racing while the piñata goes
+      const v = r >= 0 ? (r < BURST ? 0.8 : r < 8.6 ? 3.2 : 1.2) : kit.reduce ? 0 : 0.6;
       if (r >= 0 && r < BURST && runT >= BURST) sfx.bell();
       if (v > 0 && !trainRiding()) {
         trainS += v * d;
