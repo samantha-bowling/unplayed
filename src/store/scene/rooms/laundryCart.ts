@@ -10,7 +10,7 @@ const CART: [number, number, number] = [1.0, 0.86, 0.78];
 const CLOTH = [0xe9e4d6, 0x5f8fb8, 0xc9584a, 0xe9e4d6, 0x86a9c4, 0xd9b44a];
 
 /** A lump of wash: a ball pushed about till it's cloth, flat underneath. */
-const lumpGeo = (r: () => number, size: number) => {
+export const lumpGeo = (r: () => number, size: number) => {
   const geo = new THREE.IcosahedronGeometry(size, 1);
   const p = geo.attributes.position as THREE.BufferAttribute;
   // the same corner is stored once for each face, so it's pushed by where it is and not by its turn

@@ -21,6 +21,7 @@ import { PARTY, PARTY_HEX, PARTY_PAINT } from './partyArt';
 import { beadStrandTex, entryWallTex, MOOD_BAND_Y, MOOD_PIT, MOOD_PIT_FLOOR, SEVENTIES, WALNUT_TILE, walnutSlatsTex } from './moodArt';
 import { CAMP, CAMPSITE, STARS_TILE, starsTex } from './campArt';
 import { gateLeaf, paintGateFront } from './rooms/campGate';
+import { glassTex, LAUNDRY_WALL_TILE, laundryCeilTex, laundryFloorTex, laundryWallTex } from './laundryArt';
 import { partyFloorTex, partyWallTex, PARTY_WALL_TILE } from './rooms/partyWalls';
 import { lostFound } from './rooms/lostFound';
 import { buildPresentPortal, buildTurretPortal } from './rooms/partyPortals';
@@ -2213,7 +2214,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     fog: number;
   };
   const MOTIF: Record<WhyRoomId, Motif> = {
-    tried: { wall: 0x8fc4bc, wains: 0x5f9a92, floor: ['#e8eef0', '#a8bcc2'], floorKind: 'check', ceil: 0xe8eeea, light: 0xe8fff8, frame: 0xdfe6e4, shelf: 0xffffff, sign: ['#ffffff', '#2a6a64'], back: { wall: 0x6d5a4a, floor: 0x4a3a30, ceil: 0xd9d0be }, fog: 0x4a6a66 },
+    // 2 AM, neon in rainy windows (Sam, 2026-12-22); its paint is in laundryArt.ts
+    tried: { wall: 0x2f5a5c, wains: 0xcfd8cc, floor: ['#6f8a86', '#66807d'], floorKind: 'check', ceil: 0x5a6468, light: 0xd8fff4, frame: 0xdfe6e4, shelf: 0xffffff, sign: ['#ffffff', '#2a6a64'], back: { wall: 0x6d5a4a, floor: 0x4a3a30, ceil: 0xd9d0be }, fog: 0x16262e },
     // Sam: Pee-wee's-Playhouse loud. Sky blue, a sunflower wainscot, a candy checkerboard floor.
     free: { wall: 0x58b4e0, wains: 0xffc93c, floor: ['#f6e7a8', '#ff7aa8'], floorKind: 'check', ceil: 0xf3e6ff, light: 0xfff6e0, frame: 0x9fb3bf, shelf: 0xdfe8ee, sign: ['#ffe14d', '#c0392b'], back: { wall: 0x5b6b72, floor: 0x3c4448, ceil: 0xcfd5d8 }, fog: 0x7aa8d0 },
     // a 70s mid-century living room (Sam, 2026-12-09): walnut, burnt orange, mustard, avocado, cream
@@ -2639,7 +2641,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // the mail room's walls are one giant sheet of stamps (Sam: mural B); the room's blue shows through the perforations
     const stampSheet = def.id === 'free' ? stampSheetTex('#' + new THREE.Color(M.wall).getHexString()) : null;
     /** The room's wall paint for a w x h patch: plain, or the stamp sheet sized to it. */
-    const stripes = def.id === 'friends' ? partyWallTex() : null;
+    const stripes = def.id === 'friends' ? partyWallTex() : def.id === 'tried' ? laundryWallTex() : null;
     // the mood room's walls are walnut slat paneling
     const walnut = def.id === 'mood' ? walnutSlatsTex() : null;
     // the garage sale's walls are sky (a fence runs along their foot, built with the room)
@@ -2659,7 +2661,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const wallPaint = (w: number, h: number, y0 = WAINSCOT, along?: number) => {
       const sheet = stampSheet ?? stripes ?? walnut ?? sky ?? forest;
       if (!sheet) return L(M.wall);
-      const tile = stampSheet ? STAMP_TILE : stripes ? PARTY_WALL_TILE : walnut ? WALNUT_TILE : sky ? SKY_TILE : FOREST_TILE;
+      const tile = stampSheet ? STAMP_TILE : stripes ? (def.id === 'tried' ? LAUNDRY_WALL_TILE : PARTY_WALL_TILE) : walnut ? WALNUT_TILE : sky ? SKY_TILE : FOREST_TILE;
       const t = sheetFor(sheet, w, h, tile);
       // (the sky and the 70s room's paneling run the whole wall, floor to ceiling; the rest from the wainscot up)
       t.offset.set(along !== undefined ? along / tile[0] : forest ? forestAt : 0, (sky || walnut || stripes ? y0 : y0 - WAINSCOT) / tile[1]);
@@ -2760,14 +2762,17 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             t.repeat.set(1 / STARS_TILE, 1 / STARS_TILE);
             return t;
           })() })
-        : L(M.ceil);
-    if (!ownFloor) add(stacksFloorGeo, L(0xffffff, { map: floorTex(M) }), 0, 0, 0);
+        : def.id === 'tried'
+          ? L(0xffffff, { map: laundryCeilTex() })
+          : L(M.ceil);
+    const floorM = L(0xffffff, { map: def.id === 'tried' ? laundryFloorTex() : floorTex(M) });
+    if (!ownFloor) add(stacksFloorGeo, floorM, 0, 0, 0);
     add(stacksCeilGeo, ceilM, 0, WEDGE_H, 0);
     // one room front to back (Sam): the Stacks' floor and ceiling run all the way
-    if (!ownFloor) add(backFloorGeo, L(0xffffff, { map: floorTex(M) }), 0, 0, 0);
+    if (!ownFloor) add(backFloorGeo, floorM, 0, 0, 0);
     add(backCeilGeo, ceilM, 0, WEDGE_H, 0);
     const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
-    add(planeGeo(outW, WEDGE_H - WAINSCOT), sky || forest ? wallPaint(outW, WEDGE_H - WAINSCOT) : L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, APOTHEM_OUT, Math.PI);
+    add(planeGeo(outW, WEDGE_H - WAINSCOT), sky || forest || def.id === 'tried' ? wallPaint(outW, WEDGE_H - WAINSCOT) : L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, APOTHEM_OUT, Math.PI);
     add(planeGeo(outW, WAINSCOT), walnut || stripes ? wallPaint(outW, WAINSCOT, 0) : wainsOf(M.wains), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
 
     // ---- side walls: Stacks colors up to the partition, the room's beyond; a framed side door on the ring
@@ -2900,44 +2905,39 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         };
         if (def.id === 'tried' && WHY_ROOMS[next].id === 'free') {
           // one more of the room's own washers in the line of machines (Sam: use the existing asset so it
-          // blends in), with a washer-dryer stack and a washer either side to close the gap. Its drum is full of
-          // static; open its door and you shrink, crawl through the drum and out the other side.
+          // blends in), with a washer-dryer stack and a washer either side to close the gap. Every other machine has
+          // somebody's wash going round in it; this one has static. A small portal: open its door, shrink, climb in.
           const MW_ = 0.68;
-          const MH_ = 0.82;
           const MD_ = 0.62;
-          const PY = MH_ * 0.477; // the porthole's center, from the model's door ring
-          const PR = 0.21;
-          const hole = new THREE.Path();
-          hole.absarc(0, PY, PR, 0, Math.PI * 2, true);
-          // the wall behind, the room's own colors, with the drum's far end cut through it
-          add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
-          add(planeGeo(WF, H + E - WAINSCOT), L(M.wall), 0, WAINSCOT + (H + E - WAINSCOT) / 2, 0, 0, face);
+          const [PY, RX, RY] = [0.417, 0.245, 0.229]; // Sam's washer's own door ring
+          faceWall(0);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
+          // its own door, hinged on the left, with glass in it and a sock caught in the seal
+          const pivot = new THREE.Group();
+          pivot.position.set(-RX, PY, MD_ - 0.038);
+          face.add(pivot);
+          const oval = (k: number, mat: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D) => add(new THREE.CircleGeometry(1, 28), mat, x, y, z, 0, to).scale.set(RX * k, RY * k, 1);
+          oval(0.72, new THREE.MeshBasicMaterial({ map: glassTex(), transparent: true, depthWrite: false, fog: false }), RX, 0, 0.012, pivot);
+          const sock = box(0.06, 0.15, 0.02, L(0xe89ab8), RX + 0.1, -RY + 0.01, 0.05, 0, pivot);
+          sock.rotation.z = 0.5;
           const machine = (u: number, stack: boolean, bigOnly: boolean) => {
-            const h = stack ? 1.66 : MH_;
+            const h = stack ? 1.66 : 0.82;
             const stand = [box(MW_, h, MD_, L(0xf2f0ea), u, h / 2, MD_ / 2, 0, face)];
-            dress(stack ? 'washerdryer' : 'commercialwasher', face, [MW_, h, MD_], [u, 0, MD_ / 2], 0, stand);
+            dress(stack ? 'washerdryer' : 'commercialwasher', face, [MW_, h, MD_], [u, 0, MD_ / 2], 0, stand, {
+              onModel: bigOnly ? (m) => carve(m, [{ test: (q) => q.z > MD_ - 0.04 && Math.hypot(q.x / RX, (q.y - PY) / RY) < 1.03, into: pivot }]) : undefined,
+            });
             const [cx, cz] = onFace(u, MD_ / 2);
             block(cx, cz, MW_ / 2, MD_ / 2, ry, bigOnly);
           };
           machine(0, false, true);
           machine(0.74, true, false);
           machine(-0.74, false, false);
-          // the drum, right through the machine to the wall: you crawl down it
-          const tunnel = add(new THREE.CylinderGeometry(PR, PR, MD_ + 0.04, 18, 1, true), L(0xb8bcc2, { side: THREE.BackSide }), 0, PY, MD_ / 2, 0, face);
-          tunnel.rotation.x = Math.PI / 2;
-          // static where the wash should be (the tell, if you look)
-          add(new THREE.CircleGeometry(PR - 0.01, 24), makeStatic(), 0, PY, MD_ - 0.02, 0, face);
-          // its door: chrome rim, smoky glass, hinged on the left
-          const pivot = new THREE.Group();
-          pivot.position.set(-PR - 0.02, PY, MD_ + 0.02);
-          face.add(pivot);
-          add(new THREE.TorusGeometry(PR + 0.01, 0.03, 8, 28), L(0xdfe3e8), PR + 0.02, 0, 0, 0, pivot);
-          add(new THREE.CircleGeometry(PR, 28), new THREE.MeshLambertMaterial({ color: 0x9ab8c8, transparent: true, opacity: 0.4, depthWrite: false }), PR + 0.02, 0, 0, 0, pivot);
-          // and a sock caught in it
-          const sock = box(0.06, 0.15, 0.02, L(0xe89ab8), PR + 0.1, -PR + 0.01, 0.015, 0, pivot);
-          sock.rotation.z = 0.5;
+          // the seal round the opening, and the static, filling it edge to edge a little way in
+          add(new THREE.RingGeometry(0.72, 1, 28), L(0x6a7276), 0, PY, MD_ - 0.036, 0, face).scale.set(RX, RY, 1);
+          oval(0.8, makeStatic(), 0, PY, MD_ - 0.1, face);
           swing(pivot, 1.9);
+          secret.small = true;
+          (secret.portal ??= []).push({ face, trig: [-0.24, 0.24, 0, MD_ - 0.08], exit: [0, MD_ + 0.45] });
           heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'A washer door', lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'free' && WHY_ROOMS[next].id === 'tried') {
           // a stretch of P.O. boxes like the back wall's, one big box at the bottom whose door is the way through
@@ -2966,6 +2966,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const letter = box(0.26, 0.16, 0.01, L(0xffc0dc), BW / 2 + 0.1, BH / 2 + 0.04, -0.01, 0, pivot);
           letter.rotation.z = 0.15;
           swing(pivot, 1.75);
+          // (a small portal, 2026-12-22: the static fills the box)
+          add(planeGeo(BW + 0.02, BH), makeStatic(), 0, BH / 2, 0.01, 0, face);
+          secret.small = true;
+          (secret.portal ??= []).push({ face, trig: [-0.32, 0.32, 0, 0.22], exit: [0, 0.6] });
           heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'A big P.O. box', lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'bin') {
           // the garage sale's lawn (Sam picked both, every door different): a doghouse against the fence to the party,
@@ -3179,8 +3183,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           hole.lineTo(-HW, 0.02);
           // the room's own wall across the doorway: wainscot to waist height, its paint above
           // (the lost and found is a portal, 2026-12-22, a small one: the wall behind it is whole, static fills its hatch)
-          add(holed(kind === 'lost' ? null : hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
-          faceWall(WAINSCOT);
+          if (!stripes) add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
+          faceWall(stripes ? 0 : WAINSCOT);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const D = kind === 'turret' ? 0.9 : 0.7;
           // the crawl from its hatch to the hole in the wall, static at the far end
@@ -3726,15 +3730,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       [-4.2, 20.6],
       [4.2, 20.6],
     ].forEach(([x, z]) => {
-      // the mood room hangs its own (globes, a chandelier, an arc lamp)
-      if (def.id === 'mood' || def.id === 'bin' || def.id === 'big' || (def.id === 'tried' && location.search.includes('wash='))) return;
-      if (def.id === 'tried') box(1.2, 0.06, 0.22, glow(0xf0fff4), x, WEDGE_H - 0.04, z, Math.atan2(x, z));
-      else if (def.id === 'friends') box(0.3, 0.06, 0.3, glow(lightHex), x, WEDGE_H - 0.05, z);
+      // the mood room hangs its own (globes, a chandelier, an arc lamp), and the laundromat its strip lights
+      if (def.id === 'mood' || def.id === 'bin' || def.id === 'big' || def.id === 'tried') return;
+      if (def.id === 'friends') box(0.3, 0.06, 0.3, glow(lightHex), x, WEDGE_H - 0.05, z);
       else {
         box(0.42, 0.1, 0.42, glow(lightHex), x, WEDGE_H - 0.55, z);
         box(0.012, 0.5, 0.012, L(0x222222), x, WEDGE_H - 0.25, z);
       }
-      pool(x, z, 1.5, lightHex, def.id === 'tried' ? 0.25 : def.id === 'friends' ? 0.18 : 0.5);
+      pool(x, z, 1.5, lightHex, def.id === 'friends' ? 0.18 : 0.5);
     });
     // ---- the shop front: a wall across the room just inside the grand door, the room's own door in it.
     // Its Rotunda side is the shop's face (in the room's sign color), seen through the open grand door.
@@ -4378,8 +4381,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     let ped = B(2.8, 22.6);
     switch (def.id) {
       case 'tried': {
-        // the back of the laundromat is the Spin Cycle's drum; warm light, and the pedestal out front
-        sceneLight(-3.6, 22.0, 0xffb86b, 2.2);
+        // the big washer at the back, the cart of wash in front of it
         sceneLight(0, 21.6, 0xe8fff8, 2.6);
         ped = B(0, 21.0);
         break;
