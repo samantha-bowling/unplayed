@@ -1391,7 +1391,31 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       return m;
     };
     const PALETTE = ['#a3f7bf', '#ef5dff', '#ffd866', '#ff3c38', '#5ac8fa', '#8a5cff', '#ff8a3c', '#2fd0b8'];
-    const gold = lam(0xd9a73e);
+    // polished brass: a picture of what a gold ball catches in here (daylight off the dome above, the dark floor below,
+    // a hot line where they meet), so it glints as you walk by. It needs no lamps
+    const gold = new THREE.MeshMatcapMaterial({
+      fog: false,
+      matcap: canvasTexture(64, 64, (g, w, h) => {
+        const sky = g.createLinearGradient(0, 0, 0, h);
+        [
+          [0, '#ffdc80'],
+          [0.3, '#e2ae44'],
+          [0.47, '#dba033'],
+          [0.52, '#fff0b8'],
+          [0.58, '#bd8226'],
+          [0.8, '#80521a'],
+          [1, '#94641f'],
+        ].forEach(([k, c]) => sky.addColorStop(k as number, c as string));
+        g.fillStyle = sky;
+        g.fillRect(0, 0, w, h);
+        const hot = g.createRadialGradient(22, 16, 0, 22, 16, 15);
+        hot.addColorStop(0, 'rgba(255,252,232,1)');
+        hot.addColorStop(0.45, 'rgba(255,240,184,0.55)');
+        hot.addColorStop(1, 'rgba(255,240,184,0)');
+        g.fillStyle = hot;
+        g.fillRect(0, 0, w, h);
+      }),
+    });
     const goldGlow = new THREE.MeshBasicMaterial({ color: 0xffd47a, fog: false });
 
     // Calacatta marble: warm white with gray and gold veins (pixel scale)
@@ -1473,6 +1497,56 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     rFloor.rotation.x = -Math.PI / 2;
     rFloor.rotation.z = Math.PI / 8;
 
+    // where things meet the floor: a soft shadow along the walls, round each column and under the rail. One see-through
+    // sheet over the marble (square to the room, so its picture's a plan)
+    {
+      const RO = R_IN + 0.12;
+      const shadeTex = canvasTexture(256, 256, (g, w) => {
+        const m = w / (2 * RO);
+        const at = (v: number) => (v + RO) * m;
+        const side = APOTHEM_IN * Math.tan(Math.PI / 8);
+        for (let i = 0; i < 8; i++) {
+          g.save();
+          g.translate(at(0), at(0));
+          g.rotate((i * Math.PI) / 4);
+          const wall = g.createLinearGradient(0, (APOTHEM_IN - 1.5) * m, 0, APOTHEM_IN * m);
+          wall.addColorStop(0, 'rgba(28,18,34,0)');
+          wall.addColorStop(0.6, 'rgba(28,18,34,0.3)');
+          wall.addColorStop(1, 'rgba(28,18,34,0.8)');
+          g.fillStyle = wall;
+          g.fillRect(-side * m, (APOTHEM_IN - 1.5) * m, side * 2 * m, 1.6 * m);
+          const k = 1 - 1.3 / R_IN;
+          const [cx, cy] = [side * k * m, APOTHEM_IN * k * m];
+          const col = g.createRadialGradient(cx, cy, 0.5 * m, cx, cy, 1.35 * m);
+          col.addColorStop(0, 'rgba(28,18,34,0.92)');
+          col.addColorStop(1, 'rgba(28,18,34,0)');
+          g.fillStyle = col;
+          g.fillRect(cx - 1.4 * m, cy - 1.4 * m, 2.8 * m, 2.8 * m);
+          g.restore();
+        }
+        g.strokeStyle = 'rgba(28,18,34,0.55)';
+        g.lineWidth = 0.22 * m;
+        g.beginPath();
+        g.arc(at(0), at(0), RAIL_R * m, 0, Math.PI * 2);
+        g.stroke();
+        // nothing over the hole
+        g.globalCompositeOperation = 'destination-out';
+        g.beginPath();
+        g.arc(at(0), at(0), PIT_R * m, 0, Math.PI * 2);
+        g.fill();
+      });
+      const sheet = new THREE.PlaneGeometry(2 * RO, 2 * RO);
+      customGeos.push(sheet);
+      const shade = rAdd(sheet, new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 0, 0.016, 0);
+      shade.rotation.x = -Math.PI / 2;
+      shade.raycast = () => undefined;
+    }
+    // and up under the cornice, where the wall loses the light
+    const eaveTex = canvasTexture(4, 32, (g, w, h) => {
+      for (let y = 0; y < h; y++) px(g, `rgba(40,26,40,${(0.42 * (1 - y / h) ** 1.8).toFixed(3)})`, 0, y, w, 1);
+    });
+    const eaveM = new THREE.MeshBasicMaterial({ map: eaveTex, transparent: true, depthWrite: false });
+
     // ---- the eight faces: marble walls, columns, a gold cornice, doors and arches
     const faceW = 2 * APOTHEM_IN * Math.tan(Math.PI / 8); // ~9.94m
     const doorW = GRAND_DOOR_HALF * 2;
@@ -1550,6 +1624,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       columnSlots.push({ face: faceG, x: vx, z: vz, standIn: colStand });
       // the cornice: a gold band and a marble ledge the dome sits on
       fAdd(boxGeo(faceW, 0.5, 0.7), gold, 0, ROT_H - 0.25, APOTHEM_IN - 0.2);
+      fAdd(planeGeo(faceW, 1.1), eaveM, 0, ROT_H - 1.05, APOTHEM_IN - 0.012, Math.PI).raycast = () => undefined;
       fAdd(boxGeo(faceW + 0.4, 0.25, 1.1), marble(faceW, 0.5), 0, ROT_H + 0.12, APOTHEM_IN - 0.35);
 
       // a gold architrave round the opening, a keystone, and the plaque over it
