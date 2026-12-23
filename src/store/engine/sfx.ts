@@ -376,6 +376,25 @@ export const sfx = {
   },
   /** A constellation found in the coin-op viewer: a soft rising shimmer. */
   twinkle: () => [1319, 1568, 1976, 2637].forEach((f, i) => tone(f, 0.5, { type: 'sine', gain: 0.07, at: i * 0.09 })),
+  /** A marshmallow over the fire: a little spit and crackle. */
+  sizzle: () => [0, 0.13, 0.27].forEach((at) => noise(0.09, { at: at + Math.random() * 0.05, gain: 0.035, freq: 5600, q: 0.8, type: 'highpass' })),
+  /** And when it catches. */
+  ignite: () => {
+    noise(0.7, { gain: 0.3, freq: 420, q: 0.5 });
+    noise(0.5, { at: 0.08, gain: 0.12, freq: 2600, q: 0.5 });
+  },
+  /** Blown out. */
+  puff: () => {
+    noise(0.4, { gain: 0.22, freq: 1500, q: 0.4 });
+    noise(0.6, { at: 0.3, gain: 0.05, freq: 5200, q: 0.6, type: 'highpass' });
+  },
+  /** The gondola's motor: it winds up, hums along for `dur` seconds and winds down, ticking over the wheels. */
+  gondola: (dur: number, pitch = 1) => {
+    tone(92 * pitch, dur, { type: 'sawtooth', gain: 0.022, slide: 1.25 });
+    noise(dur, { gain: 0.04, freq: 700 * pitch, q: 0.9 });
+    for (let at = 0.3; at < dur - 0.2; at += 0.42 / pitch) tone(1250 * pitch, 0.025, { type: 'square', gain: 0.018, at });
+  },
+  crunch: () => [0, 0.07, 0.16].forEach((at) => noise(0.06, { at, gain: 0.16, freq: 1900, q: 1.2 })),
   /** A gas lantern turned up: the squeak of its wheel, a soft hiss, and the flame taking. */
   lamp: () => {
     [0, 0.12, 0.24].forEach((at, i) => tone(900 + i * 130, 0.06, { type: 'triangle', gain: 0.035, at, slide: 1.2 }));

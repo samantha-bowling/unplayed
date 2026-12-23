@@ -11,7 +11,9 @@ import { CAMP_HEX as C, CAMPSITE, canvasWeaveTex, drawSummitSign, seeded, type S
 import { groundTex, TREELINE } from '../campForest';
 import { buildEyes, buildRucksack, noticeBackTex, trailRegister } from './campGear';
 import { buildGate } from './campGate';
+import { buildGondola } from './campGondola';
 import { buildPortalSurrounds } from './campPortals';
+import { buildRoast } from './campRoast';
 import { buildCampScenery } from './campScenery';
 import { campOutfit } from './bobGear';
 import type { RoomKit } from './kit';
@@ -45,9 +47,9 @@ const ON_TRAIL = 60;
  * Saving it for a big weekend: a campground at night under a mountain (Sam, 2026-12-09; canvas "Big weekend:
  * Campground and summit"). Tents round a campfire, pines along the walls, lanterns on posts, a picnic table and a
  * hammock; the back wall rises into a mountain with a switchback trail to a flag at the summit, every game waiting on
- * the trail under its own little light. Machine: ring the camp triangle; a hiker climbs, plants the flag, and the game
- * comes down a zipline in a backpack. Browse: the trail map, a pin per game. Readout: the game's signpost. Toys: roast
- * a marshmallow; lie in the hammock; sit on a log. Round the back of the map: the trail register. The way in (a log gate) and the side doors (an outhouse, a hollow stump) are
+ * the trail under its own little light. Machine: ring the camp triangle; the gondola takes supplies up to the flag
+ * (campGondola.ts) and the game comes down on it, into a backpack. Browse: the trail map, a pin per game. Readout: the game's signpost. Toys: roast
+ * a marshmallow (campRoast.ts); lie in the hammock; sit on a log. Round the back of the map: the trail register. The way in (a log gate) and the side doors (an outhouse, a hollow stump) are
  * in backlog.ts.
  *
  * Sam's models (adventure-*.glb, 2026-12-09): the mountain (one relief on the back wall), campfire, tents, pines (from her tree collection), dead evergreens, lamp posts, picnic table,
@@ -217,27 +219,17 @@ export function buildBigWeekend(kit: RoomKit) {
     // the summit flag's pole
     const top = trailAt(1);
     flagPole.position.set(top.x, top.y, top.z - 0.1);
-    zip.from.set(top.x + 0.35, top.y + 0.6, top.z - 0.2);
-    layZip();
+    gondola.summit(top.x + 0.42, Math.min(WEDGE_H - 0.12, top.y + 0.42), top.z - 0.35);
   };
 
-  // ---- the summit: a flag on a pole (it goes up during a run); the zipline from it down to the pedestal
+  // ---- the summit: a flag on a pole (it goes up during a run), and the gondola's cable from it down to camp
   const flagPole = new THREE.Group();
   flagPole.scale.setScalar(1.8);
   room.add(flagPole);
   box(0.03, 0.7, 0.03, L(0xf4efe2), 0, 0.35, 0, 0, flagPole);
   const flag = box(0.32, 0.2, 0.01, L(0xd62828), 0.17, 0.1, 0, 0, flagPole);
   let flagUp = 0;
-  const zip = { from: new THREE.Vector3(0.2, PEAK + 0.3, APOTHEM_OUT - 1), to: new THREE.Vector3(PX + 0.1, 1.55, PZ) };
-  const zipLine = box(1, 0.012, 0.012, L(0xc8c4b8), 0, 0, 0);
-  const layZip = () => {
-    const d = zip.to.clone().sub(zip.from);
-    zipLine.scale.x = d.length();
-    zipLine.position.copy(zip.from).addScaledVector(d, 0.5);
-    zipLine.rotation.set(0, -Math.atan2(d.z, d.x), Math.atan2(d.y, Math.hypot(d.x, d.z)), 'YZX');
-  };
-  // the zipline's foot: a post by the pedestal
-  box(0.08, 1.6, 0.08, wood, PX + 0.15, 0.8, PZ + 0.1);
+  const gondola = buildGondola(kit, [PX + 0.95, PZ + 0.95], new THREE.Vector3(PX, 0.85, PZ));
   layTrail();
   // when Sam's mountain loads, lay the trail on it again
   let relaid = 0;
@@ -434,7 +426,7 @@ export function buildBigWeekend(kit: RoomKit) {
     buildCampScenery(kit, (x, z) => !doorWay(x, z) && !KEEP.some(([a, b, q]) => Math.hypot(x - a, z - b) < q));
   }
 
-  /** The soft glow round a small flame: the lanterns, the hiker's headlamp. */
+  /** The soft glow round a small flame: the lamp posts. */
   const haloM = new THREE.SpriteMaterial({
     map: canvasTexture(32, 32, (g, W, H) => {
       const gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W / 2);
@@ -449,7 +441,7 @@ export function buildBigWeekend(kit: RoomKit) {
     blending: THREE.AdditiveBlending,
     fog: false,
   });
-  // ---- tents, a picnic table with a lantern, lantern posts round the camp
+  // ---- tents, a picnic table with the marshmallows on it, lantern posts round the camp
   (
     [
       [4.2, 22.0, -0.5 + Math.PI, 1.45],
@@ -479,6 +471,7 @@ export function buildBigWeekend(kit: RoomKit) {
     kit.propEnd();
   });
   kit.propStart('picnic-table', 'picnic table');
+  let roast!: ReturnType<typeof buildRoast>;
   {
     const g = group(-4.4, 0, 17.3, 0.35);
     const stand = [box(1.6, 0.06, 0.7, wood, 0, 0.74, 0, 0, g)];
@@ -490,10 +483,10 @@ export function buildBigWeekend(kit: RoomKit) {
       stand.push(a, b);
     });
     dress('adventure-picnictable', g, [1.9, 0.86, 1.7], [0, 0, 0], 0, stand, { uniform: true });
-    box(0.16, 0.22, 0.16, glow(0xffd27a), 0.3, 0.88, 0, 0, g);
-    box(0.2, 0.03, 0.2, L(0x2a2a2a), 0.3, 1.0, 0, 0, g);
     block(-4.4, 17.3, 0.85, 0.7, 0.35);
-    pool(-4.4, 17.3, 2.0, 0xffd27a, 0.35);
+    // the marshmallows, laid out along it
+    roast = buildRoast(kit, g, 0.855, [FX, FZ], () => (flare = 1));
+    pool(-4.4, 17.3, 2.0, 0xffd27a, 0.22);
   }
   kit.propEnd();
   (
@@ -568,7 +561,6 @@ export function buildBigWeekend(kit: RoomKit) {
     // a circle of logs to sit on round the fire (Sam, 2026-12-09): Sam's log five times, evenly round, the path in
     // between the front two; the triangle and the pedestal stand just outside
     LOG_RING.forEach((a, i) => {
-      // (the marshmallow stick's log isn't one to sit on: it has the stick)
       const x = FX + Math.sin(a) * LOG_R;
       const z = FZ + Math.cos(a) * LOG_R;
       const seatG = group(x, 0, z, a + (i % 2 ? 0.08 : -0.06));
@@ -576,7 +568,7 @@ export function buildBigWeekend(kit: RoomKit) {
       seat.rotation.z = Math.PI / 2;
       dress('adventure-log', seatG, [1.5, 0.4, 0.43], [0, 0, 0], i % 2 ? Math.PI : 0, [seat], { uniform: true });
       block(x, z, 0.75, 0.22, a);
-      if (i < 4) logSeats.push({ g: seatG, x, z, a });
+      logSeats.push({ g: seatG, x, z, a });
     });
     // the trailhead: everybody's packs in a heap by the map
     const packs = group(-3.4, 0, 15.2, 0.7);
@@ -617,40 +609,9 @@ export function buildBigWeekend(kit: RoomKit) {
   block(PX, PZ - 0.08, 0.46, 0.48);
   let flapOpen = 0;
   let flapWant = 0;
-  // the little hiker who does the climbing, and the backpack that rides the zipline
-  const hiker = new THREE.Group();
-  {
-    box(0.1, 0.13, 0.08, L(0xff8a3a, { emissive: 0x5a2408 }), 0, 0.155, 0, 0, hiker);
-    add(new THREE.SphereGeometry(0.045, 8, 6), L(0xf1c27d), 0, 0.27, 0, 0, hiker);
-    // a woolly hat, and his headlamp
-    add(new THREE.SphereGeometry(0.05, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), L(0xd62828, { emissive: 0x3a0808 }), 0, 0.278, 0, 0, hiker);
-    add(new THREE.SphereGeometry(0.014, 6, 4), L(0xf4efe2), 0, 0.335, 0, 0, hiker);
-    box(0.03, 0.022, 0.02, glow(0xfff6c8), 0, 0.285, -0.048, 0, hiker);
-    // a pack with a bedroll on it, on the side you see as he climbs
-    box(0.09, 0.13, 0.06, L(0x5a7a48, { emissive: 0x101a0c }), 0, 0.165, 0.065, 0, hiker);
-    const mini = add(new THREE.CylinderGeometry(0.022, 0.022, 0.12, 8), L(0xa83228), 0, 0.245, 0.065, 0, hiker);
-    mini.rotation.z = Math.PI / 2;
-  }
-  const hikerLegs = [-0.026, 0.026].map((x) => {
-    const leg = new THREE.Group();
-    leg.position.set(x, 0.095, 0);
-    hiker.add(leg);
-    box(0.034, 0.075, 0.036, L(0x2e3a5a), 0, -0.035, 0, 0, leg);
-    box(0.036, 0.024, 0.052, L(0x4a2c18), 0, -0.083, -0.008, 0, leg);
-    return leg;
-  });
-  // his lamp's glow, so you can follow him up the dark face from the fire
-  const halo = new THREE.Sprite(haloM.clone());
-  halo.scale.setScalar(0.34);
-  halo.position.set(0, 0.28, -0.08);
-  hiker.add(halo);
-  // toy-sized, so you can follow him up from the fire
-  hiker.scale.setScalar(2.7);
-  room.add(hiker);
-  const rider = box(0.18, 0.22, 0.12, L(0x3a6a3a), 0, -5, 0);
 
-  // ---- the run: ring the triangle. The lights come on up the trail, the hiker climbs, the flag goes up, the
-  // backpack rides the zipline down, a shooting star, and the game comes out of the backpack. Pick: unchanged
+  // ---- the run: ring the triangle. The lights come on up the trail, the gondola takes the supplies up,
+  // the flag goes up, it comes down with a parcel, a shooting star, and the game comes out of the backpack. Pick: unchanged
   // (the one that's waited longest).
   pedGate.on = true;
   const RUN = 9.4;
@@ -827,101 +788,6 @@ export function buildBigWeekend(kit: RoomKit) {
     });
   }
 
-  // ---- toys: roast a marshmallow at the fire: the stick rests on the front-left log, its end over the flames
-  const STICK_A = LOG_RING[4];
-  const stick = new THREE.Group();
-  stick.position.set(FX + Math.sin(STICK_A) * (LOG_R - 0.25), 0.28, FZ + Math.cos(STICK_A) * (LOG_R - 0.25));
-  stick.rotation.y = STICK_A + Math.PI;
-  room.add(stick);
-  {
-    const s = box(0.02, 0.02, 1.0, L(0xc8a46a), 0, 0.2, 0.45, 0, stick);
-    s.rotation.x = -0.35;
-    // a stick's too thin to click: something fatter round it
-    box(0.2, 0.2, 1.1, new THREE.MeshBasicMaterial({ visible: false }), 0, 0.2, 0.45, 0, stick).rotation.x = -0.35;
-  }
-  const mallow = add(new THREE.CylinderGeometry(0.04, 0.04, 0.07, 8), L(0xfff6e8), 0, 0.55, 0.92, 0, stick);
-  mallow.rotation.x = Math.PI / 2;
-  const mallowM = mallow.material as THREE.MeshLambertMaterial;
-  /** Its color as it toasts: seconds over the fire, white through gold to charcoal. */
-  const TOAST: Array<[number, THREE.Color]> = ([[0, 0xfff6e8], [2, 0xf6e2b0], [4, 0xe0a850], [6, 0xa8642a], [7.5, 0x3a2418]] as Array<[number, number]>).map(([t, c]) => [t, new THREE.Color(c)]);
-  const CATCH = 7.5;
-  /** What you've got when you take it off, and what Bob makes of it: until how many seconds. */
-  const DONE: Array<{ until: number; label: string; bob: string[] }> = [
-    { until: 2, label: 'Barely warm', bob: ["That's a marshmallow with a tan line. Still counts!", 'Warm on the outside, brave on the inside.'] },
-    { until: 3.6, label: 'Nearly golden', bob: ['Ooh, so close to golden. I would eat ten of those.'] },
-    { until: 5.4, label: 'Golden', bob: ["Golden! That's the one. That's the one they put on the bag.", 'Perfect. I got a little emotional.'] },
-    { until: CATCH, label: 'Well done', bob: ['Crispy! My favorite. They are all my favorite.'] },
-  ];
-  let toast = -1; // seconds over the fire, or not cooking
-  let burning = -1;
-  let fresh = -1; // until the next one's on the stick
-  let roasts = 0;
-  const stickHit = { kind: 'note' as const, label: 'Roast a marshmallow', lines: [] as string[] };
-  heroToys.push({
-    obj: stick,
-    hit: stickHit,
-    active: () => burning < 0 && fresh < 0,
-    act: () => {
-      if (toast < 0) {
-        toast = 0;
-        stickHit.label = 'Take it off the fire';
-        sfx.tick(0.8);
-        return;
-      }
-      const got = DONE.find((x) => toast < x.until) ?? DONE[DONE.length - 1];
-      if (kit.bobHere()) speak([got.bob[roasts++ % got.bob.length]], 'bob');
-      if (got.label === 'Golden') sfx.twinkle();
-      else sfx.tick(1.2);
-      toast = -1;
-      fresh = 0;
-      mallow.visible = false;
-      stickHit.label = `Roast another (last one: ${got.label.toLowerCase()})`;
-    },
-  });
-  const tickMallow = (d: number, t: number) => {
-    if (toast >= 0) {
-      toast += d;
-      const i = Math.min(TOAST.length - 1, Math.max(1, TOAST.findIndex(([at]) => at > toast)));
-      const [[t0, c0], [t1, c1]] = [TOAST[i - 1], TOAST[i]];
-      mallowM.color.copy(c0).lerp(c1, Math.min(1, (toast - t0) / (t1 - t0)));
-      // it puffs up, and turns slowly on the stick
-      mallow.scale.setScalar(1 + Math.min(0.35, toast * 0.06));
-      mallow.rotation.z = t * 0.8;
-      if (toast >= CATCH) {
-        toast = -1;
-        burning = 0;
-        stickHit.label = 'Roast another (last one: on fire)';
-        sfx.whirr();
-        if (kit.bobHere()) speak(["It's on fire! That's okay! That's how it lets you know it's done!"], 'bob');
-      }
-    }
-    mallowFire.visible = burning >= 0 && mallow.visible;
-    if (burning >= 0) {
-      burning += d;
-      mallowFire.scale.setScalar(0.8 + Math.sin(burning * 24) * 0.25);
-      if (burning > 2.2 && mallow.visible) {
-        mallow.visible = false;
-        flare = 1;
-        sfx.thump();
-      }
-      if (burning > 3.4) {
-        burning = -1;
-        fresh = 0;
-      }
-    }
-    if (fresh >= 0) {
-      fresh += d;
-      if (fresh > 1.4) {
-        fresh = -1;
-        mallow.visible = true;
-        mallow.scale.setScalar(1);
-        mallowM.color.copy(TOAST[0][1]);
-      }
-    }
-  };
-  const mallowFire = add(new THREE.ConeGeometry(0.055, 0.2, 6), glow(0xffa030), 0, 0.64, 0.92, 0, stick);
-  mallowFire.visible = false;
-
   // ---- the way in
   buildGate(kit, haloM, (x, z, h, kind, ry) => pine(x, z, h, kind, kind, ry));
   buildPortalSurrounds(kit, haloM);
@@ -1063,10 +929,11 @@ export function buildBigWeekend(kit: RoomKit) {
       prop,
       machine: toWorld(TRI[0] - 0.5, TRI[1] - 0.7),
       run: () => runT,
+      fuss: () => roast.burning(),
       greet: [
         `The big weekend! ${items.length} ${items.length === 1 ? 'game' : 'games'} up the mountain, waiting for two days with nothing else in them. Pack snacks!`,
-        "Ring the triangle and somebody goes up for one! Not me. I'm on fire duty!",
-        "Try the hammock! The stars are free. All of them!",
+        "Ring the triangle and the gondola goes up for one! I'd ride it, but I'm on fire duty!",
+        "Marshmallows are on the picnic table! And try the hammock! The stars are free. All of them!",
       ],
     };
   }
@@ -1087,7 +954,6 @@ export function buildBigWeekend(kit: RoomKit) {
         if (r < 5.5 && now >= 5.5) {
           sfx.twinkle();
         }
-        if (r < 6.5 && now >= 6.5) sfx.whirr();
         if (r < 8.0 && now >= 8.0) sfx.twinkle();
         if (r < 8.4 && now >= 8.4) {
           flapWant = 1;
@@ -1114,30 +980,11 @@ export function buildBigWeekend(kit: RoomKit) {
         const flashing = k === flashK && flashT < 4 && Math.floor(flashT * 6) % 2 === 0;
         m.material = flashing ? lightFlash : k <= litTo ? lightOn : lightOff;
       });
-      // the hiker: waits at the trail's foot; climbs it from 1.0 s to 5.5 s
-      const hu = run ? smooth((now - 1.0) / 4.5) : 0;
-      const hp = trailAt(hu);
-      hiker.position.set(hp.x, hp.y, hp.z - 0.2);
-      hiker.visible = !run || now < 6.0 || now > RUN - 0.1;
-      const walking = run && now > 1.0 && now < 5.5;
-      if (walking) hiker.position.y += Math.abs(Math.sin(now * 12)) * 0.05;
-      hikerLegs.forEach((l, i) => (l.rotation.x = walking ? Math.sin(now * 12 + i * Math.PI) * 0.7 : 0));
-      // he leans the way he's going
-      if (walking) {
-        const to = trailAt(Math.min(1, hu + 0.02)).x - hp.x;
-        hiker.rotation.y += ((to < 0 ? 0.7 : -0.7) - hiker.rotation.y) * Math.min(1, d * 8);
-      } else hiker.rotation.y *= 1 - Math.min(1, d * 4);
-      (halo.material as THREE.SpriteMaterial).opacity = run ? 1 : 0.45;
+      gondola.tick(d, t, runT);
       // the flag goes up at the summit, and stays up till the next run
       if (run && now >= 5.3) flagUp = Math.min(1, flagUp + d * 2);
       flag.position.y = 0.1 + flagUp * 0.48;
       flag.rotation.y = Math.sin(t * 3) * 0.25;
-      // the backpack on the zipline
-      if (run && now >= 6.5 && now < 8.4) {
-        const u = smooth((now - 6.5) / 1.9);
-        rider.position.copy(zip.from).lerp(zip.to, u);
-        rider.position.y -= 0.18;
-      } else rider.position.set(0, -5, 0);
       // the shooting star
       if (run && now >= 8.0 && now < 8.9) {
         const u = (now - 8.0) / 0.9;
@@ -1178,7 +1025,7 @@ export function buildBigWeekend(kit: RoomKit) {
         flies.setMatrixAt(i, m4);
       });
       flies.instanceMatrix.needsUpdate = true;
-      tickMallow(d, t);
+      roast.tick(d, t);
     },
   });
 }

@@ -170,6 +170,8 @@ export interface BobBeat {
   prop: THREE.Object3D;
   machine: [number, number];
   run(): number;
+  /** Something's up (a marshmallow's on fire): he runs his rounds in a panic till it's over. */
+  fuss?(): boolean;
   /** What he says when you find him: what this room is (Sam: say it somewhere; Bob says it). */
   greet: string[];
 }
@@ -224,6 +226,8 @@ export interface BacklogStage extends Stage {
   library: GreatLibrary | null;
   /** A scripted move in progress (the library walking you somewhere): where you are this frame. Moving breaks a walk. */
   drive(dt: number, interrupt: boolean): DriveFrame | null;
+  /** The view's set for this frame, from room `ri`: whatever you're carrying in there goes with it. */
+  carry(camera: THREE.Camera, ri: number, dt: number): void;
   /** The library's spiral stairs take your step while you're on one (null: walk as usual). */
   step(x: number, z: number, mx: number, mz: number, r?: number): StairStep | null;
 }
@@ -2195,6 +2199,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const soundPos = new THREE.Vector3();
   /** A room's own ground (the party room's sunken ball pit, its slide): steps and rides it takes over. */
   const walkers: Array<RoomWalk | undefined> = [];
+  const carriers: Array<((camera: THREE.Camera | null, dt: number) => void) | undefined> = [];
   /** Each door's opening (width, height), sized like the real thing (Sam): a garage door is wide and low, a club door is one leaf. */
   const DOOR_SIZE: Record<WhyRoomId, [number, number]> = {
     tried: [2.5, 2.6], // laundromat: a round hole into a drum you walk through
@@ -3719,6 +3724,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       toLocal: (wx: number, wz: number): [number, number] => [wx * cosA - (wz - CZ) * sinA, wx * sinA + (wz - CZ) * cosA],
       yawToWorld: (yLocal: number) => Math.PI - ang - yLocal,
       walk: (walkers[ri] = {}),
+      inHand: (fn) => void (carriers[ri] = fn),
       blockedAt: (wx: number, wz: number, r = 0.25) => blocked(wx, wz, r),
       bobHere: () => bobIn === ri,
       labelFn,
@@ -4719,6 +4725,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     exits,
     toys: [...toyBox.toys, ...heroToys], // the library adds its own as its shelves go up (addToy)
     library,
+    carry: (camera, ri, dt) => carriers.forEach((fn, i) => fn?.(i === ri ? camera : null, dt)),
     drive: (dt, interrupt) => {
       const lib = library?.drive(dt, interrupt);
       if (lib) return lib;
