@@ -81,7 +81,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     scene.add(m);
     return m;
   };
-  const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => add(new THREE.BoxGeometry(w, h, d), mat, x, y, z);
+  const box = (w: number, h: number, d: number, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number) => add(new THREE.BoxGeometry(w, h, d), mat, x, y, z);
   const label = (text: string, w: number, h: number, bg: string, fg: string, size: number, x: number, y: number, z: number, lit = true) => {
     const t = labelTexture(text, size, bg, fg);
     return add(new THREE.PlaneGeometry(w, h), lit ? new THREE.MeshBasicMaterial({ map: t }) : lam(0xffffff, { map: t }), x, y, z);
@@ -178,9 +178,11 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     const gate = securityGateTexture();
     gate.wrapS = gate.wrapT = THREE.RepeatWrapping;
     gate.repeat.set(3, 3);
-    const gateMesh = box(7, 2.4, 0.1, lam(0xffffff, { map: gate }), x, 1.4, 0.02);
+    // (pictures on the front only: squeezed round the edges, they sparkle beside the store's pillars)
+    const faced = (front: THREE.Material) => [trim, trim, trim, trim, front, trim];
+    const gateMesh = box(7, 2.4, 0.1, faced(lam(0xffffff, { map: gate })), x, 1.4, 0.02);
     const glassM = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const glass = box(7, 2.4, 0.08, glassM, x, 1.4, 0.01);
+    const glass = box(7, 2.4, 0.08, faced(glassM), x, 1.4, 0.01);
     box(7.2, 0.22, 0.3, trim, x, 2.72, 0.1); // the rolled-up gate's drum housing
     const signOn = label(name, 5, 0.7, bg, fg, 26, x, 3.6, 0.03, false);
     const signOff = label(name, 5, 0.7, '#2a2834', '#4a4858', 26, x, 3.6, 0.031, false);
@@ -371,7 +373,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   car.rotation.y = -0.05;
   scene.add(car);
 
-  // the lot's own life: a puddle by the walk with the sign in it, birds, moths, and a cat on the newspaper boxes
+  // the lot's own life: a puddle by the walk with the sign in it, birds, moths, and Miles on the newspaper boxes
   const reduce = prefersReducedMotion();
   const puddle = buildPuddle(neonWordTexture(word, tubeStyle, { w: 512, h: 96 }), { x: 0, y: 3.62, w: 8, h: 1.5, z: 0.44 });
   puddle.mesh.position.set(0.2, 0.02, 6.2);
@@ -381,7 +383,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     return 11.5 - Math.sin(((x - poles[i]) / (poles[i + 1] - poles[i])) * Math.PI) * 0.9;
   };
   const life = buildLotLife(
-    { cat: [-5.1, 1.2, 2.5], birds: [-5.4, -4.9, -3.7, -2.2, -1.8].map((x) => [x, wireY(x) - 0.02, -11]), lamp: [-5.8, 5.05, 4.2] },
+    { cat: [-5.13, 1.2, 2.5], birds: [-5.4, -4.9, -3.7, -2.2, -1.8].map((x) => [x, wireY(x) - 0.02, -11]), lamp: [-5.8, 5.05, 4.2] },
     reduce,
   );
   scene.add(life.group);
@@ -474,7 +476,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
       const sway = reduce ? 0 : Math.sin((t - t0) * 0.25) * 0.35;
       // up to the doors, which swing in ahead of you, and over the sill
       const swing = Math.min(1, Math.max(0, (walk - 0.55) / 0.3));
-      inside.setDoors(swing * swing * (3 - 2 * swing));
+      inside.setDoors(swing * swing * (3 - 2 * swing), life.door);
       camera.position.set((0.4 + sway) * (1 - walk), 1.7, 11.5 - walk * 11.4);
       camera.lookAt(0, 2.15 - walk * 0.6, -walk * 5);
     },
@@ -492,7 +494,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
       if (lettering && raycaster.intersectObject(lettering, false).length) return 'placard';
       return life.hit(raycaster) ?? (raycaster.intersectObject(door, false).length ? 'door' : null);
     },
-    greet: (who) => life.greet(who),
+    greet: (who) => life.greet(who, camera.position),
     dispose() {
       alive = false;
       window.clearInterval(clock);

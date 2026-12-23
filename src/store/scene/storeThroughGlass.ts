@@ -33,6 +33,8 @@ const FLOOR = 0.19;
 const HALF_W = 6.2;
 const TOP = 3.05;
 const DEPTH = 10;
+/** How thick the storefront's own wall is (exterior.ts). */
+const FACADE = 0.3;
 /** Each aisle fixture: where it stands, its sign and the colors of its stock. */
 const FIXTURES = [
   { x: -4.1, name: 'ACTION', bg: '#ff6b5a', stock: ['#d8342f', '#ff9f43', '#8a2030', '#f6f3ea', '#3a3a48'] },
@@ -67,8 +69,8 @@ const towerFace = () =>
 
 export interface StoreThroughGlass {
   setPhase(phase: Phase): void;
-  /** 0 shut .. 1 swung in. */
-  setDoors(open: number): void;
+  /** 0 shut .. 1 swung in; `left` is that leaf alone, nosed open by somebody shorter. */
+  setDoors(open: number, left?: number): void;
   update(dt: number, t: number): void;
   /** Bring SAM in behind the counter (once her model has downloaded). */
   staff(): void;
@@ -111,8 +113,10 @@ export function buildStoreThroughGlass(scene: THREE.Scene, trim: THREE.Material,
     at(0.07, 1.07, mat(null, k * 0.8, { color: 0xef5dff }), 0.012).material.userData.base = 0xef5dff;
   };
   side(HALF_W * 2, 0.95, 0, -DEPTH, 0);
-  side(DEPTH, 0.75, -HALF_W, -DEPTH / 2, Math.PI / 2);
-  side(DEPTH, 0.75, HALF_W, -DEPTH / 2, -Math.PI / 2);
+  // the side walls start behind the facade: the ends of its window openings are at this same x
+  const deep = DEPTH - FACADE;
+  side(deep, 0.75, -HALF_W, -FACADE - deep / 2, Math.PI / 2);
+  side(deep, 0.75, HALF_W, -FACADE - deep / 2, -Math.PI / 2);
 
   // three aisle fixtures end-on to the street, each capped with a giant desktop PC like the real ones
   const laminate = mat(laminateTexture('#b4ad9c'), 0.8);
@@ -265,8 +269,8 @@ export function buildStoreThroughGlass(scene: THREE.Scene, trim: THREE.Material,
       winGlass.paint(phase);
       doorGlass.paint(phase);
     },
-    setDoors(open) {
-      leaves.forEach(({ leaf, s }) => (leaf.rotation.y = -s * open * 1.45));
+    setDoors(open, left = 0) {
+      leaves.forEach(({ leaf, s }) => (leaf.rotation.y = -s * (s < 0 ? Math.max(open, left) : open) * 1.45));
     },
     staff() {
       if (sam) return;

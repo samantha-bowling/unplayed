@@ -3,7 +3,7 @@ import { BAYS, BAY_Z, buildTowerBack, buildTowerFront } from './shelfTowers';
 import { SPINE_KINDS, SPINE_LIFT, STORE_MOOD, buildLot, floorShade, spineGeometry, spineTexture, windowSpill } from './storeDetail';
 import type { BacklogStage } from './backlog';
 import type { FortuneStep } from './backlogToys';
-import { stopPlaceSound, updatePlaceSound, walkedOn } from '../engine/placeSound';
+import { playClip, stopPlaceSound, updatePlaceSound, walkedOn } from '../engine/placeSound';
 import { walkStep, type WalkInput } from '../engine/walk';
 import type { FoundFigure } from './moonSet';
 import { disposeScene, HI_RES_LAYER, hiResUniforms, type Stage } from '../engine/pixelRenderer';
@@ -37,6 +37,7 @@ import { createClerk, type ClerkClip } from './clerkRig';
 import { createTrailerPlayer, trailerCount, trailersFor } from '../engine/trailers';
 import { createBackroom, type BackArea } from './backroom';
 import type { LibraryControls } from './greatLibrary';
+import { createMiles, whereabouts, type Step } from './miles';
 import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
 import { gradeCardTexture } from '../engine/gradeCard';
 import { sfx } from '../engine/sfx';
@@ -320,6 +321,9 @@ const SPINE_STEP = 0.045;
 const SAM_HOME = new THREE.Vector3(4.9, 0, -2.7);
 const SAM_FACING = -Math.PI / 2 - 0.3;
 
+/** The sidewalk, as the lot outside is drawn (storeDetail.ts): a step down from the floor. */
+const OUT_Y = -0.15;
+
 /** Jump-to views; the back view follows the back wall, wherever the library puts it. */
 const viewsFor = (D: number): Record<ViewName, { p: [number, number, number]; t: [number, number, number] }> => ({
   entrance: { p: [0, EYE, -0.6], t: [0.3, 1.3, -8] },
@@ -563,15 +567,27 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   });
   // the glass door, from inside, lined up with the storefront: a frame (jambs, header, threshold) and two
   // leaves, each with stiles, a top rail, a kick plate and a chrome push bar on standoffs
-  const doorGlass = add(new THREE.PlaneGeometry(1.9, 2.6), glassM, 0, 1.3, 0.03, Math.PI);
+  const doorGlass = add(new THREE.PlaneGeometry(0.95, 2.6), glassM, 0.475, 1.3, 0.03, Math.PI);
   const jambD = 0.16;
   [-1, 1].forEach((s) => box(0.12, DOORWAY.top, jambD, frameM, s * 0.98, DOORWAY.top / 2, 0.06)); // jambs, flush with the pillars
   box(2.08, 0.14, jambD, frameM, 0, DOORWAY.top - 0.07, 0.06); // header
   box(1.9, 0.02, 0.2, lam(0x8a8894), 0, 0.01, 0.06); // threshold
   const chromeM = lam(0xd7d9de);
+  const boxIn = box;
   const kickM = lam(0x9a9ca4);
+  // the left leaf hangs on a hinge, for a customer who lets himself in (Miles, below)
+  const catLeaf = new THREE.Group();
+  catLeaf.position.set(-0.92, 0, 0.015);
+  scene.add(catLeaf);
+  const catGlass = add(new THREE.PlaneGeometry(0.95, 2.6), glassM, -0.475, 1.3, 0.03, Math.PI);
+  catLeaf.attach(catGlass);
   [-1, 1].forEach((s) => {
     const cx = s * 0.47; // leaf center
+    const box = (...a: Parameters<typeof boxIn>) => {
+      const part = boxIn(...a);
+      if (s < 0) catLeaf.attach(part);
+      return part;
+    };
     box(0.05, 2.58, 0.05, frameM, s * 0.025, 1.3, 0.015); // meeting stile
     box(0.05, 2.58, 0.05, frameM, s * 0.895, 1.3, 0.015); // hinge stile
     box(0.92, 0.07, 0.05, frameM, cx, 2.565, 0.015); // top rail
@@ -1158,6 +1174,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const toggle = box(0.025, 0.045, 0.02, lam(0xf6f3ea), 1.43, 1.265, -0.025);
   clickables.push({ obj: plate, hit: { kind: 'lights' } }, { obj: toggle, hit: { kind: 'lights' } });
   egg(doorGlass, 'door');
+  egg(catGlass, 'door');
   // ---- the shop bell: brass, on a sprung bracket off the inside of the door header. Click it and it rings
   const brass = lam(0xc9a03c, { side: THREE.DoubleSide });
   box(0.012, 0.012, 0.1, brass, 0.72, DOORWAY.top - 0.09, -0.06); // the bracket
@@ -2715,6 +2732,118 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     hlLight.intensity = 0;
   };
 
+  // ---- Miles, in off the street: he keeps you company for a while, lets himself out, and turns up again later
+  const miles = createMiles(reduce);
+  scene.add(miles.group);
+  const milesHit = add(new THREE.BoxGeometry(0.55, 0.5, 0.55), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, -5, 0);
+  const MILES_LINES = [
+    ["That's Miles.", 'He works here about as much as I do.'],
+    ['He has seniority.', "And better hair. I've made my peace with it."],
+    ['Careful.', 'You start petting him and then you live here.'],
+    ["He's never finished a game either.", 'Just walks across the keyboard and leaves.'],
+    [],
+    [],
+  ];
+  let milesPets = 0;
+  clickables.push({
+    obj: milesHit,
+    hit: {
+      kind: 'note',
+      label: 'Miles',
+      get lines() {
+        return MILES_LINES[(milesPets + MILES_LINES.length - 1) % MILES_LINES.length];
+      },
+      act: () => {
+        if (!miles.adore(camera.position)) return;
+        milesPets++;
+        playClip('meow', 0.8);
+      },
+    },
+  });
+  /** His places: in the sun under the window, by the counter (on the customers' side), and down the aisles. */
+  const MILES_SPOTS: Array<{ at: Pt; how: 'sit' | 'lie'; face: number }> = [
+    { at: [-2.45, -1.05], how: 'lie', face: 0.9 },
+    { at: [2.75, -2.2], how: 'sit', face: Math.PI / 2 },
+    { at: [-2.8, -5.6], how: 'lie', face: 0.4 },
+    { at: [-0.2, -6.4], how: 'sit', face: 0 },
+    { at: [2.4, -5.4], how: 'lie', face: -0.5 },
+    { at: [0.95, -1.75], how: 'sit', face: Math.PI + 0.6 },
+  ];
+  const DOOR_X = -0.13; // his way through, between the open leaf and the shut one
+  let milesNav: NavGrid | null = null;
+  let milesSpot = -1;
+  let milesVisits = 0; // spots he's tried since he came in
+  let milesAway = whereabouts.inside ? 0 : 9; // seconds until he follows you in
+  let catDoor = 0;
+  let catDoorTo = 0;
+  const milesPath = (from: Pt, to: Pt): Step[] | null => {
+    milesNav ??= createNavGrid([-W / 2, W / 2, -D, 0], blocks.filter((b) => b !== staffOnly), 0.17);
+    return milesNav.path(from, to)?.slice(1).map((p) => ({ go: p })) ?? null;
+  };
+  const milesTo = (i: number, from: Pt): Step[] => {
+    const spot = MILES_SPOTS[i];
+    const way = milesPath(from, spot.at);
+    if (!way) return [];
+    milesSpot = i;
+    milesVisits++;
+    const secs = 18 + Math.random() * 22;
+    return [...way, { rest: 'sit', secs: 3, face: spot.face }, { rest: spot.how, secs }];
+  };
+  const milesElsewhere = () => (milesSpot + 1 + Math.floor(Math.random() * (MILES_SPOTS.length - 1))) % MILES_SPOTS.length;
+  const catFlap = (open: boolean) => {
+    catDoorTo = open ? 1 : 0;
+    if (open) {
+      sfx.bell();
+      ringBell();
+    }
+  };
+  if (whereabouts.inside) {
+    const spot = MILES_SPOTS[0];
+    milesSpot = 0;
+    miles.place(spot.at[0], 0, spot.at[1], spot.face, 'lie');
+  } else miles.group.visible = false;
+  const updateMiles = (dt: number, t: number) => {
+    catDoor += (catDoorTo - catDoor) * Math.min(1, dt * (catDoorTo ? 4 : 2.2));
+    catLeaf.rotation.y = catDoor * 0.76;
+    if (!miles.group.visible) {
+      if (reduce || (milesAway -= dt) > 0) return;
+      // up the walk, a word with the door, and in
+      miles.place(-3.2, OUT_Y, 1.1, Math.PI / 2, 'sit', OUT_Y);
+      miles.group.visible = true;
+      milesVisits = 0;
+      whereabouts.inside = true;
+      miles.plan([{ go: [-0.5, 1.0] }, { go: [DOOR_X, 0.55] }, { rest: 'sit', secs: 1.6, face: Math.PI }, { then: () => catFlap(true) }, { go: [DOOR_X, -1.15] }, { then: () => catFlap(false) }]);
+    }
+    if (miles.idle && !reduce) {
+      const here: Pt = [miles.at.x, miles.at.z];
+      const home = milesVisits > 5 ? milesPath(here, [DOOR_X, -1.3]) : null;
+      if (home)
+        miles.plan([
+          ...home,
+          { go: [DOOR_X, -1.3] },
+          { rest: 'sit', secs: 2.4, face: 0 },
+          { then: () => catFlap(true) },
+          { go: [DOOR_X, 0.7] },
+          { then: () => ((whereabouts.inside = false), catFlap(false)) },
+          { go: [-3.4, 1.2] },
+          {
+            then: () => {
+              miles.group.visible = false;
+              milesAway = 60 + Math.random() * 60;
+            },
+          },
+        ]);
+      else miles.plan(milesTo(milesElsewhere(), here));
+    }
+    // SAM's coming through: he gives way, she wouldn't
+    if (sam.visible && miles.resting && !miles.idle && (wander || trip) && Math.hypot(sam.position.x - miles.at.x, sam.position.z - miles.at.z) < 0.9) miles.moveAlong();
+    // the sidewalk's a step down from the carpet
+    if (miles.resting || miles.at.z > -0.3) miles.at.y += ((miles.at.z > 0.12 ? OUT_Y : 0) - miles.at.y) * Math.min(1, dt * 10);
+    miles.setGround(miles.at.z > 0.12 ? OUT_Y : 0);
+    miles.update(dt, t);
+    milesHit.position.set(miles.at.x, miles.at.y + 0.22, miles.at.z);
+  };
+
   scene.add(floorShade(W, D, blocks));
   lightStore();
 
@@ -3329,6 +3458,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       const dYaw = Math.atan2(Math.sin(samYaw - sam.rotation.y), Math.cos(samYaw - sam.rotation.y));
       sam.rotation.y += dYaw * Math.min(1, dt * (wander ? 8 : 5));
       clerk.update(dt, t);
+      updateMiles(dt, t);
 
       // free walking
       dir.subVectors(tLook, tPos);

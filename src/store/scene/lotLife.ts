@@ -3,15 +3,18 @@ import { playClip } from '../engine/placeSound';
 import { canvasTexture } from '../engine/textures';
 import type { Phase } from '../engine/timeOfDay';
 import { sfx } from '../engine/sfx';
+import { createMiles, whereabouts, type Step } from './miles';
 
 /**
  * What goes on in the parking lot while nobody is going in: a puddle with the sign in it, birds on the wires by day,
- * moths round the lamp after dark, a parked hatchback, and the cat who has decided the newspaper boxes are hers.
+ * moths round the lamp after dark, a parked hatchback, and Miles (miles.ts), who sits on the newspaper boxes until he'd rather be inside.
  */
 
 /** Who's out: birds keep daylight hours, moths don't. */
 const BIRDS_OUT: Record<Phase, boolean> = { night: false, dawn: true, day: true, dusk: true };
 const MOTHS_OUT: Record<Phase, boolean> = { night: true, dawn: false, day: false, dusk: true };
+/** The store's room is painted light (storeThroughGlass.ts); this is how much of it falls on a cat in the window. */
+const SHOP_LIGHT: Record<Phase, number> = { night: 2.6, dusk: 1.7, dawn: 1.2, day: 1 };
 
 // ---- the puddle
 
@@ -170,98 +173,49 @@ function buildBirds(spots: Array<[number, number, number]>, reduce: boolean) {
   };
 }
 
-// ---- the cat
+// ---- Miles's rounds
 
-/** An orange tabby, sitting: about 40 cm to the ears. */
-function buildCat(reduce: boolean) {
-  const group = new THREE.Group();
-  const coat = canvasTexture(16, 16, (g) => {
-    g.fillStyle = '#d8843a';
-    g.fillRect(0, 0, 16, 16);
-    g.fillStyle = '#a85a22';
-    for (let y = 1; y < 16; y += 4) g.fillRect(0, y, 16, 1.5);
-  });
-  const fur = new THREE.MeshLambertMaterial({ map: coat, flatShading: true });
-  const plain = new THREE.MeshLambertMaterial({ color: 0xd8843a, flatShading: true });
-  const cream = new THREE.MeshLambertMaterial({ color: 0xf4e4c8, flatShading: true });
-  const pink = new THREE.MeshLambertMaterial({ color: 0xd87a7a, flatShading: true });
-  const eye = new THREE.MeshBasicMaterial({ color: 0xb8e05a });
-  const slit = new THREE.MeshBasicMaterial({ color: 0x14121c });
-  const part = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D) => {
-    const o = new THREE.Mesh(geo, m);
-    o.position.set(x, y, z);
-    to.add(o);
-    return o;
-  };
-  const body = new THREE.Group();
-  group.add(body);
-  const haunch = part(new THREE.SphereGeometry(0.12, 9, 7), fur, 0, 0.1, -0.05, body);
-  haunch.scale.set(1.02, 0.9, 1.15);
-  const chest = part(new THREE.CylinderGeometry(0.062, 0.1, 0.24, 9), fur, 0, 0.17, 0.02, body);
-  chest.rotation.x = -0.16;
-  part(new THREE.SphereGeometry(0.052, 7, 6), cream, 0, 0.205, 0.072, body).scale.set(0.85, 1.35, 0.6);
-  for (const s of [-1, 1]) {
-    part(new THREE.CylinderGeometry(0.023, 0.026, 0.17, 6), plain, s * 0.042, 0.085, 0.09, body);
-    part(new THREE.SphereGeometry(0.03, 6, 5), cream, s * 0.042, 0.018, 0.105, body).scale.set(1, 0.6, 1.3);
-  }
-  const head = new THREE.Group();
-  head.position.set(0, 0.325, 0.045);
-  body.add(head);
-  part(new THREE.SphereGeometry(0.082, 9, 7), fur, 0, 0, 0, head).scale.set(1.08, 0.92, 0.95);
-  part(new THREE.SphereGeometry(0.036, 7, 5), cream, 0, -0.026, 0.066, head).scale.set(1.15, 0.75, 0.8);
-  part(new THREE.BoxGeometry(0.016, 0.011, 0.012), pink, 0, -0.008, 0.094, head);
-  const lids = [-1, 1].map((s) => {
-    const ear = part(new THREE.ConeGeometry(0.036, 0.075, 4), plain, s * 0.052, 0.085, 0, head);
-    ear.rotation.set(0, Math.PI / 4, -s * 0.2);
-    const e = new THREE.Group();
-    e.position.set(s * 0.035, 0.012, 0.074);
-    e.rotation.y = s * 0.35;
-    head.add(e);
-    part(new THREE.SphereGeometry(0.017, 6, 5), eye, 0, 0, 0, e).scale.z = 0.5;
-    part(new THREE.BoxGeometry(0.007, 0.024, 0.004), slit, 0, 0, 0.009, e);
-    return e;
-  });
-  // the tail hangs down off whatever she's sitting on, and never quite stops moving
-  const tail: THREE.Group[] = [];
-  let hang: THREE.Object3D = body;
-  for (let i = 0; i < 6; i++) {
-    const j = new THREE.Group();
-    j.position.set(i ? 0 : 0.1, i ? -0.052 : 0.05, i ? 0 : -0.04);
-    hang.add(j);
-    part(new THREE.CylinderGeometry(0.017, 0.016, 0.06, 6).translate(0, -0.026, 0), i === 5 ? cream : i % 2 ? plain : fur, 0, 0, 0, j);
-    tail.push(j);
-    hang = j;
-  }
-  tail[0].rotation.z = 1.25;
-  let since = 99;
-  const DONE = 3.4;
-  const ease = (k: number) => k * k * (3 - 2 * k);
-  return {
-    group,
-    pet() {
-      if (since < DONE) return false;
-      since = 0;
-      return true;
-    },
-    update(dt: number, t: number) {
-      since += dt;
-      const on = since < DONE ? ease(Math.min(1, since / 0.35, (DONE - since) / 0.6)) : 0;
-      const idle = reduce ? 0 : Math.sin(t * 0.31) > 0.2 ? 0.55 : -0.35;
-      // she looks at the street, until you say something
-      const want = on > 0.05 ? 0 : idle;
-      head.rotation.y += (want - head.rotation.y) * Math.min(1, dt * 5);
-      head.rotation.x = -0.12 * on;
-      head.rotation.z = 0.2 * on;
-      // a slow blink: from a cat, that's a compliment
-      const asleep = since > 1 && since < 2.4 ? ease(Math.min(1, (since - 1) / 0.4, (2.4 - since) / 0.4)) : !reduce && t % 5.3 < 0.13 ? 1 : 0;
-      lids.forEach((e) => (e.scale.y = Math.max(0.1, 1 - asleep)));
-      if (reduce) return;
-      tail.forEach((j, i) => {
-        if (i) j.rotation.z = -0.22 + Math.sin(t * (on ? 4 : 1.5) - i * 0.6) * (0.12 + on * 0.1);
-      });
-      body.scale.y = 1 + Math.sin(t * 1.9) * 0.008 + on * 0.05;
-    },
-  };
+/** Where he stands to nose the left-hand door open, going in and coming out: beside where the leaf meets its twin. */
+const DOOR_X = -0.13;
+const WALK_Y = 0.18;
+/** The step in the left window, between the demo machine and the big boxes, looking out. */
+const WINDOW_SEAT: [number, number, number] = [-3.93, 0.49, -0.74];
+/** The floor behind the window, clear of the step in front of it. */
+const BEHIND: [number, number] = [-3.93, -1.45];
+
+/** Down off the newspaper boxes, along the walk, in by the front door and up into the window. */
+export function milesGoesIn(box: [number, number, number], nudge: (open: boolean) => void, crossed: () => void): Step[] {
+  return [
+    { hop: [box[0] + 0.15, WALK_Y, 1.55] },
+    { go: [-0.55, 1.2] },
+    { go: [DOOR_X, 0.5] },
+    // he sits and looks at the door until it's his idea
+    { rest: 'sit', secs: 2.6, face: Math.PI },
+    { then: () => nudge(true) },
+    { go: [DOOR_X, -1.3] },
+    { then: () => (nudge(false), crossed()) },
+    { go: BEHIND },
+    { hop: WINDOW_SEAT },
+    { rest: 'sit', secs: 26, face: 0.15 },
+    { rest: 'lie', secs: 24, face: 1.2 },
+  ];
+}
+/** ...and the same way back, to the newspaper boxes. */
+export function milesComesOut(box: [number, number, number], nudge: (open: boolean) => void, crossed: () => void): Step[] {
+  return [
+    { hop: [BEHIND[0], WALK_Y + 0.01, BEHIND[1]] },
+    { go: [DOOR_X, -1.45] },
+    { rest: 'sit', secs: 2.2, face: 0 },
+    { then: () => nudge(true) },
+    { go: [DOOR_X, 0.75] },
+    { then: () => (nudge(false), crossed()) },
+    // out in the middle of the walk for a bit, in everyone's way
+    { go: [-0.75, 1.5] },
+    { rest: 'lie', secs: 14, face: 0.35 },
+    { go: [box[0] + 0.15, 1.5] },
+    { hop: box },
+    { rest: 'sit', secs: 30, face: 0.3 },
+  ];
 }
 
 // ---- the hatchback
@@ -346,11 +300,18 @@ export type LotCreature = 'cat' | 'birds';
 
 export function buildLotLife(at: { cat: [number, number, number]; birds: Array<[number, number, number]>; lamp: [number, number, number] }, reduce: boolean) {
   const group = new THREE.Group();
-  const cat = buildCat(reduce);
-  cat.group.position.set(...at.cat);
-  cat.group.rotation.y = 0.3;
+  const miles = createMiles(reduce);
+  // wherever you left him: up in the window if he was in the store, out on his box if he wasn't
+  if (whereabouts.inside) miles.place(...WINDOW_SEAT, 0.15, 'sit', WALK_Y);
+  else miles.place(...at.cat, 0.3, 'sit', WALK_Y);
+  let shopLight = 1;
+  let indoors = whereabouts.inside ? 1 : 0;
+  let door = 0;
+  let nudged = false;
+  let lounge = 22;
+  const nudge = (open: boolean) => (nudged = open);
   const birds = buildBirds(at.birds, reduce);
-  group.add(cat.group, birds.group);
+  group.add(miles.group, birds.group);
   const mothGeo = new THREE.BufferGeometry();
   const MOTHS = 7;
   mothGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(MOTHS * 3), 3));
@@ -366,11 +327,16 @@ export function buildLotLife(at: { cat: [number, number, number]; birds: Array<[
     return o;
   };
   const xs = at.birds.map((b) => b[0]);
-  const catHit = target(0.42, 0.52, 0.42, at.cat[0], at.cat[1] + 0.22, at.cat[2]);
+  const catHit = target(0.55, 0.52, 0.55, 0, 0, 0);
   const birdHit = target(Math.max(...xs) - Math.min(...xs) + 1, 1.3, 0.5, (Math.max(...xs) + Math.min(...xs)) / 2, at.birds[0][1] + 0.2, at.birds[0][2]);
   return {
     group,
+    /** How far Miles has the left-hand door open (0..1 of all the way). */
+    get door() {
+      return door * 0.52;
+    },
     setPhase(phase: Phase) {
+      shopLight = SHOP_LIGHT[phase];
       birds.group.visible = BIRDS_OUT[phase];
       moths.visible = MOTHS_OUT[phase];
     },
@@ -379,13 +345,22 @@ export function buildLotLife(at: { cat: [number, number, number]; birds: Array<[
       return birds.group.visible && ray.intersectObject(birdHit, false).length ? 'birds' : null;
     },
     /** Say hello. */
-    greet(who: LotCreature) {
+    greet(who: LotCreature, from: THREE.Vector3) {
       if (who === 'cat') {
-        if (cat.pet()) playClip('meow', 0.8);
+        if (miles.adore(from)) playClip('meow', 0.8);
       } else if (birds.startle()) sfx.wings();
     },
     update(dt: number, t: number) {
-      cat.update(dt, t);
+      // in or out? he can never decide for long
+      if (miles.idle && !reduce && (lounge -= dt) <= 0) {
+        lounge = 6;
+        miles.plan(whereabouts.inside ? milesComesOut(at.cat, nudge, () => (whereabouts.inside = false)) : milesGoesIn(at.cat, nudge, () => (whereabouts.inside = true)));
+      }
+      miles.update(dt, t);
+      indoors += ((miles.at.z < 0 ? 1 : 0) - indoors) * Math.min(1, dt * 3);
+      miles.lift(1 + (shopLight - 1) * indoors);
+      catHit.position.copy(miles.at).y += 0.22;
+      door += ((nudged ? 1 : 0) - door) * Math.min(1, dt * (nudged ? 4 : 2.2));
       birds.update(dt, t);
       if (!moths.visible) return;
       const p = mothGeo.attributes.position as THREE.BufferAttribute;
