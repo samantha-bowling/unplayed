@@ -44,12 +44,14 @@ export function buildPresentPortal({ L, add, box }: Kit, face: THREE.Object3D, s
   const side = paper(D, H);
   [-1, 1].forEach((s) => box(0.02, H, D, side, s * (W / 2), H / 2, D / 2, 0, face));
   box(W, 0.02, D, paper(W, D), 0, H, D / 2, 0, face);
+  // (long rips and short ones between, and one that runs right up to the lid: hands did this, not scissors)
   const tear = (rx: number, ry: number, jag: number, seed: number) => {
     const q = seeded(seed);
-    const n = 26;
+    const n = 34;
     return Array.from({ length: n }, (_, i) => {
       const a = (i / n) * Math.PI * 2;
-      const k = 1 + (q() - 0.5) * jag;
+      const rip = jag > 0.2 && (i === 5 || i === 13) ? 0.3 : 0;
+      const k = 1 + (q() - 0.5) * jag * (i % 2 ? 1.25 : 0.5) + rip;
       return new THREE.Vector2(Math.cos(a) * rx * k, Math.max(0.03, 0.36 + Math.sin(a) * ry * k));
     });
   };
@@ -58,7 +60,7 @@ export function buildPresentPortal({ L, add, box }: Kit, face: THREE.Object3D, s
     sh.holes.push(new THREE.Path(hole));
     add(new THREE.ShapeGeometry(sh), m, 0, 0, z, 0, face);
   };
-  const paperHole = tear(0.4, 0.36, 0.22, 4);
+  const paperHole = tear(0.42, 0.37, 0.42, 4).map((p) => new THREE.Vector2(p.x, Math.min(p.y, H - 0.03)));
   sheet(paperHole, paper(), D);
   sheet(tear(0.335, 0.3, 0.1, 9), kraft, D - 0.02);
   // the box's inside: card, then the static at the back of it
@@ -74,8 +76,8 @@ export function buildPresentPortal({ L, add, box }: Kit, face: THREE.Object3D, s
     g.position.set(p.x, p.y, D + 0.004);
     g.rotation.z = a;
     face.add(g);
-    const l = 0.07 + r() * 0.1;
-    const w = 0.07 + r() * 0.05;
+    const l = 0.1 + r() * 0.2;
+    const w = 0.08 + r() * 0.08;
     const curl = new THREE.BufferGeometry();
     const pos: number[] = [];
     const at = (k: number): [number, number, number] => [l * Math.sin(k * 1.9) * 0.55, l * 0.5 * (1 - Math.cos(k * 2.3)), w * (1 - k * 0.75)];
@@ -112,7 +114,10 @@ export function buildPresentPortal({ L, add, box }: Kit, face: THREE.Object3D, s
   more('hatbox', 0.66, 0.42, 0.66, H + 0.02, -0.16, 0.4, 0.14, 0);
   more('bag', 0.3, 0.36, 0.34, H + 0.02, 0.4, 0.5, -0.4, 5);
   more('box', 0.4, 0.34, 0.38, H + 0.44, -0.14, 0.4, -0.25, 3);
-  cold(face, 0.36, D - 0.1, 1.1);
+  cold(face, 0.36, D - 0.1, 1.5);
+  // the static's light spills out over the floor, so it catches your eye across the room
+  const spill = add(new THREE.PlaneGeometry(1.5, 1.2), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0x9ab4ff, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: 0.55 }), 0, 0.03, D + 0.45, 0, face);
+  spill.rotation.x = -Math.PI / 2;
   return { back: BACK, front: D };
 }
 

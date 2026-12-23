@@ -79,6 +79,8 @@ export interface RoomKit {
   lamp: (hex: number, base: number, dist: number, x: number, y: number, z: number, parent?: THREE.Object3D, flicker?: number) => THREE.PointLight;
   /** How far the lamp-lit room has come up (0 out of it, 1 in it): for glows that should brighten with it. */
   lampLevel: () => number;
+  /** Where you're standing (world x, z). */
+  you: () => [number, number];
   sharedFlagGeo: THREE.ConeGeometry;
   signStyle: [string, string];
   signTex: (lines: string[], bg: string, fg: string, w?: number, h?: number, size?: number) => THREE.CanvasTexture;

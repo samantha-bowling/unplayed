@@ -284,6 +284,13 @@ export const sfx = {
   whirr: () => tone(300, 0.45, { type: 'sawtooth', gain: 0.03, slide: 1.6 }),
   /** Soft UI blip. */
   blip: () => tone(880, 0.06, { type: 'square', gain: 0.06 }),
+  /** A big arcade button going right down and springing back. */
+  clunk: () => {
+    noise(0.03, { gain: 0.4, freq: 1500, q: 1.2 });
+    tone(150, 0.12, { type: 'triangle', gain: 0.3, slide: 0.45 });
+    noise(0.03, { at: 0.24, gain: 0.2, freq: 2300, q: 2 });
+    tone(210, 0.06, { type: 'triangle', gain: 0.12, at: 0.24, slide: 1.4 });
+  },
   /** A bass beat through a padded door. */
   thump: () => {
     tone(58, 0.2, { type: 'sine', gain: 0.35, slide: 0.6 });
@@ -351,6 +358,13 @@ export const sfx = {
   ding: () => {
     tone(1975, 1.2, { type: 'sine', gain: 0.14 });
     tone(1975 * 2.4, 0.4, { type: 'sine', gain: 0.03 });
+  },
+  /** A hopscotch square underfoot (0 to 5): a toy xylophone, up the scale, over a scuff of chalk. */
+  hop: (i: number) => {
+    const f = [523, 587, 659, 784, 880, 1047][i] ?? 523;
+    noise(0.05, { gain: 0.06, freq: 3200, q: 0.8 });
+    tone(f, 0.55, { type: 'sine', gain: 0.13 });
+    tone(f * 4, 0.12, { type: 'sine', gain: 0.03 });
   },
   /** A constellation found in the coin-op viewer: a soft rising shimmer. */
   twinkle: () => [1319, 1568, 1976, 2637].forEach((f, i) => tone(f, 0.5, { type: 'sine', gain: 0.07, at: i * 0.09 })),

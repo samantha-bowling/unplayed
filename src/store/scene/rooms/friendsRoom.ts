@@ -1203,7 +1203,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   kit.propStart('kids-table', 'the LAN table');
   {
     const TX = 3.3;
-    const TZ = 16.4;
+    const TZ = 16.6;
     const top = 0.75;
     const cable = L(0x2f6fd6);
     // a paper cloth over it, hanging to a scalloped hem
@@ -1227,8 +1227,9 @@ export function buildFriendsRoom(kit: RoomKit) {
     ];
     seats.forEach(([x, side], i) => {
       const hex = PARTY[i];
-      // the chair, pushed in a little, empty, no two quite straight
-      foldingChair(kit, group(x + [0.03, -0.05, 0.04, -0.02][i], 0, TZ + side * 1.06, (side < 0 ? 0 : Math.PI) + [0.12, -0.2, -0.1, 0.3][i]), PARTY_HEX[i]);
+      // the chair, pushed in a little, empty, no two quite straight (the red one over from its PC, out of the way of
+      // the torn present behind it)
+      foldingChair(kit, group(x + [-0.34, -0.05, 0.04, -0.02][i], 0, TZ + side * 1.06, (side < 0 ? 0 : Math.PI) + [0.12, -0.2, -0.1, 0.3][i]), PARTY_HEX[i]);
       const mon = group(x, top + 0.03, TZ + side * 0.24, (side < 0 ? Math.PI : 0) + [0.08, -0.1, -0.06, 0.12][i]);
       const cv = document.createElement('canvas');
       cv.width = 96;

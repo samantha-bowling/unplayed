@@ -12,6 +12,8 @@ import { addBacklogToys, type Toy } from './backlogToys';
 import type { Readable } from '../engine/readable';
 import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
+import { buildYardGate } from './rooms/yardGate';
+import { bigButton } from './rooms/bigButton';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
 import { envelopeBackTex, envelopeFrontTex, sheetFor, STAMP_TILE, stampSheetTex, WORM_STAMP } from './mailroomArt';
@@ -20,6 +22,7 @@ import { beadStrandTex, entryWallTex, MOOD_BAND_Y, MOOD_PIT, MOOD_PIT_FLOOR, SEV
 import { CAMP, CAMPSITE, STARS_TILE, starsTex } from './campArt';
 import { gateLeaf, paintGateFront } from './rooms/campGate';
 import { partyFloorTex, partyWallTex, PARTY_WALL_TILE } from './rooms/partyWalls';
+import { lostFound } from './rooms/lostFound';
 import { buildPresentPortal, buildTurretPortal } from './rooms/partyPortals';
 import { buildCakeFront, forkHandle, sliceTex } from './rooms/partyCake';
 import { FOREST_FOOT, FOREST_TILE, forestEntryTex, forestWallTex } from './campForest';
@@ -2971,15 +2974,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           const toParty = WHY_ROOMS[next].id === 'friends';
           const HW = toParty ? 0.2 : 0.18;
           const HH = toParty ? 0.48 : 0.62;
-          const hole = new THREE.Path();
-          hole.moveTo(-HW, 0.02);
-          hole.lineTo(-HW, HH - HW);
-          hole.absarc(0, HH - HW, HW, Math.PI, 0, true);
-          hole.lineTo(HW, 0.02);
-          hole.lineTo(-HW, 0.02);
           // the fence carries on across the doorway, sky above it
           const fenceT = fenceTex();
-          add(holed(toParty ? null : hole, GARAGE.fenceH), onShape(L(0xffffff, { map: sheetFor(fenceT, W, GARAGE.fenceH, FENCE_TILE) }), W, GARAGE.fenceH, W, u0), 0, 0, 0, 0, face);
+          add(holed(null, GARAGE.fenceH), onShape(L(0xffffff, { map: sheetFor(fenceT, W, GARAGE.fenceH, FENCE_TILE) }), W, GARAGE.fenceH, W, u0), 0, 0, 0, 0, face);
           faceWall(GARAGE.fenceH);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           // a house front: walls hw either side, wh tall, a gable up to peak, its door (dw either side, dh tall) cut in it
@@ -3002,8 +2999,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           };
           // the static at the hole in the fence; the code-built stand-ins (in `stand`) get a short dark crawl to it,
           // Sam's models have their own insides (Sam: tunnels only where they make sense)
-          // (the doghouse is a portal, a small one, 2026-12-22: the fence behind it is whole, static fills its doorway)
-          if (!toParty) add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
+          // (both are portals, small ones, 2026-12-22: the fence behind them is whole, static fills their doorways)
+          secret.small = true;
           const stand = new THREE.Group();
           face.add(stand);
           const tunnel = (d: number) => add(new THREE.BoxGeometry(HW * 2 + 0.02, HH + 0.02, d), L(0x2a241c, { side: THREE.BackSide }), 0, HH / 2 + 0.01, d / 2, 0, stand);
@@ -3029,7 +3026,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             secret.swing.push((k) => (flap.rotation.x = -k * k * (3 - 2 * k) * 1.35));
             dress('garage-doghouse', face, [1.14, 1.0, D], [0, 0, D / 2], 0, [stand], { uniform: true });
             add(planeGeo(0.5, 0.56), makeStatic(), 0, 0.3, D - 0.26, 0, face);
-            secret.small = true;
             (secret.portal ??= []).push({ face, trig: [-0.24, 0.24, 0, D - 0.2], exit: [0, D + 0.4] });
             // the water bowl out front, nobody's name on it
             add(new THREE.CylinderGeometry(0.12, 0.1, 0.07, 14), L(0x1f6fd1), 0.42, 0.035, D + 0.3, 0, face);
@@ -3066,21 +3062,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             dshape.absarc(0.21, 0.38, 0.21, 0, Math.PI, false);
             dshape.closePath();
             const standDoor = [add(new THREE.ShapeGeometry(dshape, 10), L(0x1f6fd1, { side: THREE.DoubleSide }), 0, 0.02, 0.02, 0, pivot), add(new THREE.SphereGeometry(0.02, 6, 4), L(0xffd60a), 0.36, 0.28, 0.04, 0, pivot)];
-            // the bit of its back wall over the hole drops away when it opens (you can see in over the half-door)
-            const back = new THREE.Group();
-            face.add(back);
+            // static right across the inside, just behind the front wall and wider than the doorway, so the playhouse's
+            // own arch is what cuts it: no edge of it shows (Sam, 2026-12-22: cut to the arch, it floated in there)
+            const wide = 1.16;
+            const tall = 1.36;
+            const glow = planeGeo(wide, tall).clone();
+            const uv = glow.attributes.uv;
+            for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * wide * 2, uv.getY(i) * tall * 1.7); // as fine as the other doors'
+            add(glow, makeStatic(), 0, tall / 2 + 0.02, D - 0.2, 0, face);
+            (secret.portal ??= []).push({ face, trig: [-0.24, 0.24, 0, D - 0.2], exit: [0, D + 0.45] });
             dress('garage-playhouse', face, [1.43, 1.7, D], [0, 0, D / 2], 0, [stand, ...standDoor], {
               uniform: true,
-              onModel: (m) =>
-                carve(m, [
-                  { test: (p) => p.z > D - 0.3 && Math.abs(p.x) < 0.21 && p.y < 0.76 && p.y > 0.01, into: pivot },
-                  { test: (p) => p.z < 0.35 && Math.abs(p.x) < HW + 0.05 && p.y < HH + 0.05, into: back },
-                ]),
-            });
-            secret.swing.push((k) => {
-              const e = k * k * (3 - 2 * k);
-              back.position.y = -0.8 * e;
-              back.visible = e < 0.99;
+              onModel: (m) => carve(m, [{ test: (p) => p.z > D - 0.3 && Math.abs(p.x) < 0.21 && p.y < 0.76 && p.y > 0.045, into: pivot }]),
             });
             swing(pivot, 1.7);
             const [cx, cz] = onFace(0, D / 2);
@@ -3185,13 +3178,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           hole.lineTo(HW, 0.02);
           hole.lineTo(-HW, 0.02);
           // the room's own wall across the doorway: wainscot to waist height, its paint above
-          add(holed(hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
+          // (the lost and found is a portal, 2026-12-22, a small one: the wall behind it is whole, static fills its hatch)
+          add(holed(kind === 'lost' ? null : hole, WAINSCOT), wainsOf(M.wains), 0, 0, 0, 0, face);
           faceWall(WAINSCOT);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const D = kind === 'turret' ? 0.9 : 0.7;
           // the crawl from its hatch to the hole in the wall, static at the far end
           add(new THREE.BoxGeometry(HW * 2 + 0.02, HH + 0.02, D), L(0x2a241c, { side: THREE.BackSide }), 0, HH / 2 + 0.01, D / 2, 0, face);
-          add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
+          if (kind === 'lost') {
+            add(planeGeo(HW * 2 + 0.02, HH + 0.02), makeStatic(), 0, HH / 2 + 0.01, D - 0.16, 0, face);
+            secret.small = true;
+            (secret.portal ??= []).push({ face, trig: [-0.24, 0.24, 0, D - 0.12], exit: [0, D + 0.45] });
+          } else add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
           // the thing itself: a body round the tunnel, open at the front where the hatch is
           const body = (w: number, h: number, mat: THREE.Material) => {
             [-1, 1].forEach((sd) => box((w - HW * 2) / 2, h, D, mat, sd * (HW + (w - HW * 2) / 4), h / 2, D / 2, 0, face));
@@ -3217,17 +3215,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             box(0.1, 0.03, 0.03, L(0xd8b050), HW * 2 - 0.04, HH / 2, 0.025, 0, pivot);
             label = 'The parcel drop';
           } else if (kind === 'lost') {
-            // a lost-and-found bin: a deep plastic bin on castors, odd socks and a mitten over its rim
-            const blue = L(0x3a8ad8);
-            body(0.9, 0.78, blue);
-            box(0.94, 0.05, D + 0.04, L(0x2a6ab0), 0, 0.8, D / 2, 0, face);
-            [-0.38, 0.38].forEach((x) => [0.12, D - 0.12].forEach((z) => add(new THREE.SphereGeometry(0.04, 6, 4), L(0x2a2a2e), x, 0.03, z, 0, face)));
-            [0xe89ab8, 0xffd27a, 0x7ed957, 0xffffff, 0xff6a5a].forEach((hex, k) => {
-              const sock = box(0.07, 0.2, 0.03, L(hex), -0.34 + k * 0.17, 0.84, 0.14 + (k % 2) * 0.32, 0, face);
-              sock.rotation.set(0.3 * (k % 2 ? 1 : -1), 0, 0.6 - k * 0.3);
-            });
-            pivot.position.set(-HW - 0.02, 0.03, D + 0.01);
-            box(HW * 2 + 0.04, HH + 0.02, 0.03, L(0x2a6ab0), HW + 0.02, HH / 2, 0, 0, pivot);
+            // (rooms/lostFound.ts) its hatch never quite shuts, so you can see the static behind it
+            const bin = lostFound(face, [HW, HH], D);
+            secret.swing.push((k) => (bin.pivot.rotation.y = -(bin.rest + k * k * (3 - 2 * k) * (1.9 - bin.rest))));
+            bin.pivot.rotation.y = -bin.rest;
             label = 'The lost and found';
           } else {
             // a little inflatable turret, the castle's colors, its flap zipped up at the bottom
@@ -3247,7 +3238,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             label = 'The bouncy turret';
           }
           if (kind === 'turret') secret.swing.push((k) => (pivot.rotation.x = -k * k * (3 - 2 * k) * 1.5));
-          else swing(pivot, 1.7);
+          else if (kind === 'chute') swing(pivot, 1.7);
           const [cx, cz] = onFace(0, D / 2);
           block(cx, cz, kind === 'turret' ? 0.67 : 0.47, D / 2, ry, true);
           heroToys.push({ obj: face, hit: { kind: 'note', label, lines: [] }, act: () => openSecret(secret) });
@@ -3691,6 +3682,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         return l;
       },
       lampLevel: () => lampK,
+      you: () => [playerX, playerZ],
       sharedFlagGeo,
       signStyle,
       signTex,
@@ -3826,8 +3818,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       add(faceGeo, new THREE.MeshBasicMaterial({ map: outer, transparent: true, alphaTest: 0.5 }), 0, 0, SHOP_Z - 0.125, Math.PI);
     }
     if (def.id === 'bin') {
-      // the garage sale's front (Sam picked A): a white picket fence with a gate under a rose arbor. Rotunda side:
-      // sky over a hedge. Room side: the street, the houses across the road, a telephone pole with a flyer.
+      // the garage sale's front (Sam picked A): a white picket fence and gate, under an arch of what's for sale
+      // (rooms/yardGate.ts). Rotunda side: sky over a hedge. Room side: the street, the houses across the road, a telephone pole with a flyer.
       const face = new THREE.Shape();
       face.moveTo(-wHalf, 0);
       face.lineTo(-OPEN_W / 2, 0);
@@ -3853,7 +3845,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const caps = new THREE.InstancedMesh(boxGeo(0.064, 0.064, 0.03), white, 160);
       let n = 0;
       const o = new THREE.Object3D();
-      [-1, 1].forEach((zs) =>
+      [1].forEach((zs) =>
         [-1, 1].forEach((sd) => {
           const x0 = OPEN_W / 2 + 0.22;
           for (let x = x0; x < wHalf - 0.05 && n < 160; x += 0.17) {
@@ -3872,35 +3864,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       );
       pickets.count = caps.count = n;
       room.add(pickets, caps);
-      // the arbor over the gate: four posts, a beam each side, rafters across, climbing roses. All of it just inside
-      // the room (Sam: it poked out through the grand doors when they shut)
-      const AZ = SHOP_Z + 0.55;
-      const ax = OPEN_W / 2 + 0.08;
-      [-1, 1].forEach((sd) =>
-        [-1, 1].forEach((zs) => {
-          box(0.1, OPEN_H + 0.1, 0.1, white, sd * ax, (OPEN_H + 0.1) / 2, AZ + zs * 0.32);
-          box(0.03, OPEN_H - 0.2, 0.42, white, sd * ax, OPEN_H / 2, AZ + zs * 0.18);
-        }),
-      );
-      [-1, 1].forEach((zs) => box(OPEN_W + 0.5, 0.1, 0.08, white, 0, OPEN_H + 0.12, AZ + zs * 0.32));
-      for (let k = 0; k < 7; k++) box(0.05, 0.08, 0.86, white, -OPEN_W / 2 - 0.1 + (k * (OPEN_W + 0.2)) / 6, OPEN_H + 0.2, AZ);
-      const leaf = L(0x3f8f2f);
-      const rose = [L(0xff5fa2), L(0xd62828), L(0xffb3d1)];
-      for (let k = 0; k < 26; k++) {
-        const sd = k % 2 ? 1 : -1;
-        const zs = k % 4 < 2 ? 1 : -1;
-        const up = (k * 0.37) % 1;
-        const y = up < 0.7 ? 0.3 + up * 3.0 : OPEN_H + 0.2;
-        const x = up < 0.7 ? sd * ax : sd * ((up - 0.7) / 0.3) * ax;
-        add(new THREE.IcosahedronGeometry(0.09, 0), leaf, x + ((k * 13) % 7) * 0.01, y, AZ + zs * (0.38 + ((k * 7) % 5) * 0.01));
-        if (k % 3 === 0) add(new THREE.IcosahedronGeometry(0.05, 0), rose[k % 3], x + 0.04, y + 0.05, AZ + zs * 0.45);
-      }
+      buildYardGate({ L, add, box, group, block, SHOP_Z }, { openW: OPEN_W, openH: OPEN_H, archTop, archHalf: GRAND_DOOR_HALF });
     }
     // ---- the arch over the room's door, seen from the Rotunda through the grand doorway: each room fills it with
     // its own art (Sam picked B): the laundromat a giant porthole full of suds, the mail room a giant stamp; the
     // rooms still to come their colors and their banner's emblem for now. (The campground's gate reaches up into
-    // the arch itself: Sam didn't want a picture over the door there.)
-    if (def.id !== 'big' && def.id !== 'friends') {
+    // the arch itself, and so do the party's cake and the garage sale's heap: Sam didn't want a picture over the door.)
+    if (def.id !== 'big' && def.id !== 'friends' && def.id !== 'bin') {
       const w = GRAND_DOOR_HALF + 0.22;
       const yb = def.id === 'tried' ? 2.66 : def.id === 'free' ? OPEN_H + 0.2 : Math.min(ARCH_SPRING, OPEN_H + 0.95);
       const top = (u: number) => archTop(u) + 0.12;
@@ -4089,38 +4059,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           g.lineTo(lx + H * 0.2, bot);
           g.lineTo(lx - H * 0.2, bot);
           g.fill();
-        } else if (def.id === 'bin') {
-          // a hand-lettered SALE sign slapped with dot stickers, on sky (Sam picked the gate; this is its arch)
-          px(g, YARD.sky, 0, 0, cw, ch);
-          g.fillStyle = '#ffffff';
-          archPath(g, 0.12);
-          g.fill();
-          g.strokeStyle = YARD.ink;
-          g.lineWidth = 4;
-          archPath(g, 0.12);
-          g.stroke();
-          g.save();
-          g.translate(cw / 2, cy(yb + (yt - yb) * 0.42));
-          g.rotate(-0.05);
-          g.fillStyle = YARD.red;
-          g.font = `bold ${Math.round(ch * 0.42)}px "Comic Sans MS", "Marker Felt", sans-serif`;
-          g.textAlign = 'center';
-          g.textBaseline = 'middle';
-          g.fillText('SALE', 0, 0);
-          g.restore();
-          [
-            [0.2, 0.25, STICKERS[0]],
-            [0.78, 0.55, STICKERS[2]],
-            [0.66, 0.2, STICKERS[3]],
-          ].forEach(([u, v, c]) => {
-            g.fillStyle = c as string;
-            g.beginPath();
-            g.arc(cw * (u as number), cy(yb + (yt - yb) * (v as number)), ch * 0.09, 0, Math.PI * 2);
-            g.fill();
-            g.strokeStyle = YARD.ink;
-            g.lineWidth = 2;
-            g.stroke();
-          });
         } else {
           // the rooms still to come: their colors, a gold rule round the arch, their banner's emblem
           const emblem: Record<string, string> = { mood: '☾', big: '★', friends: '♥', bin: '%' };
@@ -4144,7 +4082,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // and on the room's side, the way back
     const backTex = signTex(['BACK TO THE ROTUNDA'], signStyle[0], signStyle[1], 192, 24, 13);
     // (the campground's is a board on its gate)
-    if (def.id !== 'big' && def.id !== 'friends') add(planeGeo(1.6, 0.2), new THREE.MeshBasicMaterial({ map: backTex, fog: false }), 0, OPEN_H + 0.38, SHOP_Z + 0.13, 0);
+    if (def.id !== 'big' && def.id !== 'friends' && def.id !== 'bin') add(planeGeo(1.6, 0.2), new THREE.MeshBasicMaterial({ map: backTex, fog: false }), 0, OPEN_H + 0.38, SHOP_Z + 0.13, 0);
     // the room's own door (Sam: the Rotunda keeps its uniform grand doors). It opens a beat after the
     // grand door, its own way, with its own sound; click it from either side too.
     if (def.id === 'tried') {
@@ -4447,8 +4385,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         break;
       }
       case 'bin': {
-        // the garage sale is built in rooms/underTen.ts; the pedestal stands in a big cardboard box on the driveway
-        sceneLight(0, GARAGE.ped[1] + 0.1, 0xfff4d6, 3.4);
+        // the garage sale is built in rooms/underTen.ts, lit by its own morning sun; the pedestal stands in a big cardboard box on the driveway
         ped = B(GARAGE.ped[0], GARAGE.ped[1]);
         break;
       }
@@ -4570,34 +4507,19 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         // (in the 70s room it stands further out, clear of the coffee table round the pedestal)
         const [bdx, bdz] = def.id === 'mood' ? [1.85, -0.25] : [1.05, -0.4];
         const pedButton = group(hx + bdx, pedFloor, hz + bdz, -0.35);
-        const cap = new THREE.Group();
-        pedButton.add(cap);
-        const capStand = box(0.9, 0.7, 0.85, L(0x7a7e88), 0, 0.35, 0, 0, cap);
-        dress('bigbutton', cap, [1.0, 0.75, 0.9], [0, 0, 0], 0, [capStand], { uniform: true });
+        const capStand = box(0.9, 0.7, 0.85, L(0x7a7e88), 0, 0.35, 0, 0, pedButton);
+        const button = bigButton(pedButton);
+        dress('bigbutton', pedButton, [1.0, 0.75, 0.9], [0, 0, 0], 0, [capStand], { uniform: true, onModel: button.model });
         block(hx + bdx, hz + bdz, 0.52, 0.48, -0.35);
-        let pushT = -1;
         heroToys.push({
           obj: pedButton,
           hit: { kind: 'note', label: 'The button', lines: [] },
           act: () => {
-            pushT = 0;
-            sfx.blip();
+            button.press();
             pedGate.start?.();
           },
         });
-        roomTicks.push({
-          room,
-          tick: (dt) => {
-            if (pushT < 0) return;
-            pushT += Math.min(dt, 0.1);
-            // pressed in, and back up
-            cap.scale.y = 1 - Math.sin(Math.min(1, pushT / 0.35) * Math.PI) * 0.18;
-            if (pushT > 0.35) {
-              cap.scale.y = 1;
-              pushT = -1;
-            }
-          },
-        });
+        roomTicks.push({ room, tick: button.tick });
         // the game on the pedestal sinks into it when a run starts, so the next one pops out new (Sam: a new
         // title each press), with a burst of confetti
         let sinkT = -1;
