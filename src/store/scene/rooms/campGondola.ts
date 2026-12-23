@@ -82,11 +82,15 @@ export function buildGondola(kit: RoomKit, dock: [number, number], pack: THREE.V
   const mast = new THREE.Group();
   room.add(mast);
   const highWheel = new THREE.Group();
+  const legs = new THREE.Group();
   {
     const m = solids(mast);
-    [-1, 1].forEach((s) => (m.box(0.04, 0.8, 0.04, wood, s * 0.09, -0.38, 0.14).rotation.z = s * 0.16));
     m.box(0.24, 0.045, 0.045, wood, 0, 0.01, 0.14);
     mast.add(highWheel);
+    mast.add(legs);
+    const l = solids(legs);
+    // a meter tall, stretched to stand on the rock
+    [-1, 1].forEach((s) => (l.box(0.04, 1, 0.04, wood, s * 0.09, -0.48, 0.14).rotation.z = s * 0.13));
     const w = solids(highWheel);
     w.add(new THREE.TorusGeometry(0.1, 0.018, 6, 20), red, 0, 0, 0).rotation.x = Math.PI / 2;
     w.box(0.18, 0.014, 0.02, red, 0, 0, 0);
@@ -178,9 +182,10 @@ export function buildGondola(kit: RoomKit, dock: [number, number], pack: THREE.V
   const home = parcel.position.clone();
   return {
     car,
-    /** Where the cable ends, in the room: once Sam's mountain is in and its summit's known. */
-    summit: (x: number, y: number, z: number) => {
+    /** Where the cable ends, in the room: once Sam's mountain is in and its summit's known; `foot` is the height of the rock under it. */
+    summit: (x: number, y: number, z: number, foot: number) => {
       high.set(x, y, z);
+      legs.scale.y = Math.max(0.3, y - foot + 0.08);
       lay();
     },
     /** `run`: seconds into a run, or -1. */
@@ -230,33 +235,4 @@ export function buildGondola(kit: RoomKit, dock: [number, number], pack: THREE.V
       } else parcel.rotation.set(0, 0, 0);
     },
   };
-}
-
-/**
- * A tiny pup tent, lit from inside: its door end (toward the room, -z) brightest, the canvas shaded each side. The
- * shading's in its colors, so one plain material per state (on, off, flashing) does for all of them.
- */
-export function campTentGeo(): THREE.BufferGeometry {
-  const W = 0.13;
-  const H = 0.17;
-  const D = 0.12;
-  const pos: number[] = [];
-  const col: number[] = [];
-  const tri = (pts: number[][], k: [number, number, number]) => pts.forEach((p) => (pos.push(...p), col.push(...k)));
-  const [fl, fr, ft] = [[-W, 0, -D], [W, 0, -D], [0, H, -D]];
-  const [bl, br, bt] = [[-W, 0, D], [W, 0, D], [0, H, D]];
-  tri([fl, ft, fr], [1, 0.92, 0.7]);
-  // the door's flaps, a dark slit between them
-  tri([[-0.022, 0, -D - 0.004], [0, H * 0.72, -D - 0.004], [0.022, 0, -D - 0.004]], [0.3, 0.14, 0.06]);
-  const left: [number, number, number] = [0.86, 0.5, 0.24];
-  const right: [number, number, number] = [0.62, 0.33, 0.16];
-  tri([fl, bl, bt], left);
-  tri([fl, bt, ft], left);
-  tri([fr, bt, br], right);
-  tri([fr, ft, bt], right);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  return g;
 }

@@ -97,7 +97,7 @@ export function canvasWeaveTex(hex: string): THREE.CanvasTexture {
   );
 }
 
-/** The trail map at the trailhead: the mountain, its switchbacks, the summit flag. Pins are separate meshes. */
+/** The trail map at the trailhead: the mountain, the gondola up it. Pins are separate meshes. */
 export function trailMapTex(): THREE.CanvasTexture {
   return canvasTexture(256, 192, (g) => {
     px(g, '#efe4c4', 0, 0, 256, 192);
@@ -127,7 +127,7 @@ export function trailMapTex(): THREE.CanvasTexture {
       g.arc(128, 34, r, 0.25 * Math.PI, 0.75 * Math.PI);
       g.stroke();
     }
-    // the gondola: up from camp to the flag, a car on the way
+    // the gondola: up from camp to the summit, a car on the way
     g.strokeStyle = '#6b4a2a';
     g.beginPath();
     g.moveTo(66, 164);
@@ -135,8 +135,6 @@ export function trailMapTex(): THREE.CanvasTexture {
     g.stroke();
     px(g, '#d62828', 84, 118, 12, 9);
     px(g, '#ffe2a0', 86, 120, 8, 3);
-    px(g, '#1b2540', 127, 22, 2, 14);
-    px(g, '#d62828', 129, 22, 8, 6);
   });
 }
 

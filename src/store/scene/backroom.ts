@@ -1174,7 +1174,10 @@ export function createBackroom(deps: BackroomDeps) {
       const live = stage.toys.filter((t) => t.active?.() !== false);
       const toyObjs = live.map((t) => t.obj);
       const targets = [...stage.exits, ...(bob?.holder.visible && !behind ? [bob.holder] : []), ...toyObjs];
-      for (const h of raycaster.intersectObjects(targets, true)) {
+      // the ray goes through walls: only what's in the room you're in answers (reach.ts)
+      const here = stage;
+      const hitsOf = (objs: THREE.Object3D[]) => raycaster.intersectObjects(objs, true).filter((h) => here.inReach(pos.x, pos.z, h.point.x, h.point.z, h.object));
+      for (const h of hitsOf(targets)) {
         if (stage.exits.includes(h.object)) return { kind: 'backlog-exit' };
         // the nearest toy this hit belongs to (a segment, the machine, the viewer)
         let o: THREE.Object3D | null = h.object;
@@ -1195,7 +1198,7 @@ export function createBackroom(deps: BackroomDeps) {
       if (far.length) {
         raycaster.far = Math.max(...far.map((t) => t.reach ?? 0));
         const objs = far.map((t) => t.obj);
-        const hits = raycaster.intersectObjects(objs, true);
+        const hits = hitsOf(objs);
         raycaster.far = 9;
         // a far toy that knows exactly what was hit (a book up on the gallery)
         for (const fh of hits) {
