@@ -5,6 +5,8 @@ import { pedestalPick } from '../../lib/backlogRooms';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { laundryOutfit } from './bobGear';
 import type { RoomKit } from './kit';
+import { buildLaundryCart } from './laundryCart';
+import { WASH, mockLaundry } from './laundryMock';
 
 /** The laundromat (Tried it once): built into its wedge by backlog.ts's buildWhyRoom. */
 export function buildLaundromat(kit: RoomKit) {
@@ -18,6 +20,7 @@ export function buildLaundromat(kit: RoomKit) {
   const clothes = [0x5aa0d8, 0xd8604a, 0xe8c84a, 0x6ab87a, 0xb07ad8, 0xe89ab8];
   // the wall machines: a washer-dryer stack every third spot, washers between, all mid-cycle
   let wk = 0;
+  const doors: Array<[THREE.Object3D, boolean]> = [];
   [-1, 1].forEach((sd) => {
     alongWall(sd, SHOP_Z + 1.3, 26.4, 0.74, 0.36).forEach(([x, z]) => {
       const g = group(x, 0, z, inward(sd));
@@ -26,6 +29,7 @@ export function buildLaundromat(kit: RoomKit) {
       const stand = [box(0.68, h, 0.62, white, 0, h / 2, 0, 0, g), box(0.66, 0.1, 0.04, gray, 0, h - 0.06, 0.32, 0, g)];
       dress(stack ? 'washerdryer' : 'commercialwasher', g, [0.68, h, 0.62], [0, 0, 0], 0, stand);
       block(x, z, 0.36, 0.34, inward(sd));
+      doors.push([g, stack]);
     });
   });
   // two folding counters with baskets of wash, clear of the conveyor's dives
@@ -148,6 +152,7 @@ export function buildLaundromat(kit: RoomKit) {
   const mPerTile = (tickCanvas.width / TH) * STRIP_H;
   const strips: THREE.Texture[] = [];
   const strip = (len: number, x: number, z: number, ry: number) => {
+    if (WASH) return;
     const tex = new THREE.CanvasTexture(tickCanvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.magFilter = THREE.NearestFilter;
@@ -180,6 +185,7 @@ export function buildLaundromat(kit: RoomKit) {
     'centripetal',
   );
   const railLen = rail.getLength();
+  const kids = room.children.length;
   // hatches in the washer's top where the rail dives in and climbs out, rubber flaps round them
   {
     const probe = rail.getSpacedPoints(2400);
@@ -259,7 +265,9 @@ export function buildLaundromat(kit: RoomKit) {
   // the split-flap board is the big washer's own display, over its door (Sam: at the back, where you look
   // as you come in; over the way in it was easy to walk under and miss)
   const railNear = rail.getSpacedPoints(900);
+  const before = room.children.length;
   flapBoard(purposeRows(), [0, portY + portR + 0.68, FZ - 0.07], { width: 3.1, hang: false });
+  const flaps = room.children.slice(before);
   {
     const clear = (p: THREE.Vector3) =>
       railNear.every((q) => q.distanceToSquared(p) > 0.55 * 0.55) && !(Math.abs(p.x) < MW / 2 + 0.4 && Math.abs(p.z - MZ) < MD / 2 + 0.4);
@@ -333,6 +341,12 @@ export function buildLaundromat(kit: RoomKit) {
     sockInst.instanceMatrix.needsUpdate = true;
   };
 
+  if (WASH) {
+    // MOCKUP: no conveyor and no clotheslines
+    room.children.slice(kids).forEach((o) => { if (!(o instanceof THREE.Group && o === drum) && !flaps.includes(o)) o.visible = false; });
+    mockLaundry(kit, doors);
+  }
+
   // ---- a load: click the big washer (or the empty pedestal). It shudders, the drum winds up, the rail
   // races, the socks swing, and when it spins down the game it's washed turns up on the pedestal.
   const washerHit = add(boxGeo(MW, MH, MD), new THREE.MeshBasicMaterial({ visible: false }), 0, MH / 2, MZ);
@@ -355,6 +369,7 @@ export function buildLaundromat(kit: RoomKit) {
   heroToys.push({ obj: washerHit, hit: { kind: 'note', label: 'Start a load', lines: [] }, act: startRun });
   pedGate.on = true;
   pedGate.start = startRun;
+  pedGate.stand = buildLaundryCart(kit, () => (runT < 0 || runT >= 9 ? 0 : Math.min(1, runT / 2)));
   const railSpeed = (r: number) => (r < 1.2 ? 0 : r < 2.6 ? ((r - 1.2) / 1.4) * TOP : r < 7.4 ? TOP : r < 8.6 ? ((8.6 - r) / 1.2) * TOP : 0);
   // Bob's beat: a loop round the front of the room, a laundry basket balanced on his head
   {

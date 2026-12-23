@@ -3727,7 +3727,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       [4.2, 20.6],
     ].forEach(([x, z]) => {
       // the mood room hangs its own (globes, a chandelier, an arc lamp)
-      if (def.id === 'mood' || def.id === 'bin' || def.id === 'big') return;
+      if (def.id === 'mood' || def.id === 'bin' || def.id === 'big' || (def.id === 'tried' && location.search.includes('wash='))) return;
       if (def.id === 'tried') box(1.2, 0.06, 0.22, glow(0xf0fff4), x, WEDGE_H - 0.04, z, Math.atan2(x, z));
       else if (def.id === 'friends') box(0.3, 0.06, 0.3, glow(lightHex), x, WEDGE_H - 0.05, z);
       else {
