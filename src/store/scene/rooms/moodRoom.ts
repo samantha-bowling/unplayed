@@ -760,7 +760,8 @@ export function buildMoodRoom(kit: RoomKit) {
       block(-6.4, APOTHEM_OUT - 0.45, 1.1, 0.35);
       propEnd();
       // the print: Sam's model lies flat, so it's stood up on the wall (over the sideboard, by the way in)
-      propStart('wall-art', 'abstract print');
+      // (a new name: layouts saved before the windows went in have it on the old back wall)
+      propStart('abstract-print', 'abstract print');
       const art = group(3.3, 2.08, SHOP_Z + 0.16, 0);
       const artUp = new THREE.Group();
       artUp.rotation.x = Math.PI / 2;
