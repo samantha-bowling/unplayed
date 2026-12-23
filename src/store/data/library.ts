@@ -102,7 +102,8 @@ function blockCache(fetchBlock: (from: number) => Promise<LibBook[]>) {
 /** The real catalog, through the four public functions. */
 export function supabaseLibrary(): LibrarySource {
   // the four functions aren't in the generated types until the runbook's step 2 has run
-  const rpc = supabase.rpc as unknown as (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+  // (bound: rpc is a method, and pulled off the client on its own it throws before it asks anything)
+  const rpc = supabase.rpc.bind(supabase) as unknown as (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
   const call = async <T>(fn: string, args?: Record<string, unknown>): Promise<T> => {
     const { data, error } = await rpc(fn, args);
     if (error) throw new Error(error.message);
@@ -196,8 +197,9 @@ export async function loadLibrary(force?: 'sample'): Promise<{ source: LibrarySo
     try {
       const plan = await Promise.race([real.plan(), new Promise<never>((_, no) => window.setTimeout(() => no(new Error('slow')), 6000))]);
       if (plan.total > 0) return { source: real, plan };
-    } catch {
-      /* not set up yet, or offline: the sample shelves */
+    } catch (e) {
+      // not set up yet, or offline: the sample shelves (and say why, so a bug here can't pass for either)
+      console.warn('[library] the real catalog is unavailable, showing the sample shelves:', e);
     }
   }
   const source = sampleLibrary();
