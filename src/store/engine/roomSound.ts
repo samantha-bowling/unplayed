@@ -5,7 +5,7 @@ import { onStoreVolume, storeVolume, volumeGain } from './storeVolume';
 
 /**
  * What each Backlog room sounds like when nothing's happening (Sam, 2026-12-22: "outdoor nature sounds, crickets,
- * and a crackling fire for the adventure room"). A room has a quiet bed that fades in at its door, sounds that come
+ * and a crackling fire for the adventure room"). A room can have a quiet bed that fades in at its door, sounds that come
  * from things in it (louder as you walk up, and from their side of you), and now and then a one-off. Out in the
  * Rotunda, an open door lets a little of it out, muffled. It's a quiet layer under the store's music, with its own
  * slider in Options (storeVolume).
@@ -26,7 +26,8 @@ interface Loop {
   gain: number;
 }
 interface RoomSound {
-  bed: Loop;
+  /** Everywhere in the room alike. A room can do without: the 70s room's sounds all come from things. */
+  bed?: Loop;
   /** Sounds that come from a thing in the room, by the name its room gave the spot (kit.soundAt). `reach`: how far off it's half as loud. */
   spots?: Record<string, Loop & { reach: number }>;
   /** One of these every so often (seconds, at random between the two), from somewhere off to one side. */
@@ -46,12 +47,14 @@ export const ROOM_SOUND: Record<WhyRoomId, RoomSound> = {
     spots: { press: { file: 'press', length: 33.2335, gain: 0.6, reach: 3.5 } },
     sometimes: { files: ['paper-1', 'paper-2'], gain: 0.4, every: [14, 32] },
   },
-  // the 70s room: a record's crackle over whatever the store is playing, the fireplace, the starburst clock
+  // the 70s room: the record player crackling away in the pit, the fireplace, the starburst clock, and the pool lapping
+  // outside the picture windows
   mood: {
-    bed: { file: 'den', length: 14, gain: 0.3 },
     spots: {
+      record: { file: 'record', length: 14, gain: 0.5, reach: 3.5 },
       fireplace: { file: 'fireplace', length: 40, gain: 0.75, reach: 3 },
       clock: { file: 'clock', length: 3.6868, gain: 0.3, reach: 2 },
+      pool: { file: 'pool', length: 26, gain: 0.4, reach: 3 },
     },
   },
   // the campground: crickets, wind in the trees, the fire; an owl
@@ -168,10 +171,12 @@ function openVoice(ctx: AudioContext, id: WhyRoomId): Voice {
       .catch(() => {
         /* offline, or a host without the file: the room's just quiet */
       });
-  const bed = ctx.createGain();
-  bed.gain.value = def.bed.gain;
-  bed.connect(muffle);
-  void loop(def.bed, bed);
+  if (def.bed) {
+    const bed = ctx.createGain();
+    bed.gain.value = def.bed.gain;
+    bed.connect(muffle);
+    void loop(def.bed, bed);
+  }
   for (const [name, s] of Object.entries(def.spots ?? {})) {
     const level = ctx.createGain();
     level.gain.value = 0;

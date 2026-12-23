@@ -376,6 +376,17 @@ export const sfx = {
   },
   /** A constellation found in the coin-op viewer: a soft rising shimmer. */
   twinkle: () => [1319, 1568, 1976, 2637].forEach((f, i) => tone(f, 0.5, { type: 'sine', gain: 0.07, at: i * 0.09 })),
+  /** A gas lantern turned up: the squeak of its wheel, a soft hiss, and the flame taking. */
+  lamp: () => {
+    [0, 0.12, 0.24].forEach((at, i) => tone(900 + i * 130, 0.06, { type: 'triangle', gain: 0.035, at, slide: 1.2 }));
+    noise(0.9, { at: 0.12, gain: 0.06, freq: 5200, q: 0.5, type: 'highpass' });
+    noise(0.35, { at: 0.36, gain: 0.22, freq: 320, q: 0.6 });
+  },
+  /** A tin toy's crank going round: a ratchet, and the odd plink from the music box inside. */
+  crank: () => {
+    for (let i = 0; i < 18; i++) noise(0.018, { at: i * 0.11, gain: 0.1, freq: 2400, q: 4 });
+    [784, 988, 880, 1175, 988].forEach((f, i) => tone(f, 0.35, { type: 'sine', gain: 0.07, at: 0.1 + i * 0.4 }));
+  },
   /** A coin down the slot. */
   coin: () => {
     tone(2600, 0.08, { type: 'triangle', gain: 0.08 });
