@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { canvasTexture, px } from '../engine/textures';
 import { seeded } from '../lib/picker';
 import { partsKit } from './backOfHouse';
+import { boardAt } from './hallEggs';
 
 /** Fittings for the stockroom, the restroom and the break room (hall.ts puts them in and says what they do). */
 
@@ -124,7 +125,7 @@ export function rollDoor(w: number, h: number): RollDoor {
 export function safetyBoard(days: number | null) {
   const W = 180;
   const H = 120;
-  const draw = (g: CanvasRenderingContext2D) => {
+  const draw = (g: CanvasRenderingContext2D, s: string, turning = false) => {
     px(g, '#f4f1e2', 0, 0, W, H);
     px(g, '#2f7a4a', 0, 0, W, 26);
     g.textAlign = 'center';
@@ -136,7 +137,6 @@ export function safetyBoard(days: number | null) {
     g.fillText('THIS STORE HAS GONE', W / 2, 42);
     g.fillText('DAYS WITHOUT', W / 2, 96);
     g.fillText('PLAYING A GAME', W / 2, 110);
-    const s = days === null ? '---' : String(days).padStart(3, '0').slice(-4);
     const cw = 24;
     [...s].forEach((c, i) => {
       const x = W / 2 + (i - s.length / 2) * (cw + 3) + 1;
@@ -145,15 +145,24 @@ export function safetyBoard(days: number | null) {
       g.fillStyle = '#ffd866';
       g.font = 'bold 28px monospace';
       g.fillText(c, x + cw / 2, 76);
+      if (turning) {
+        // the top flap, halfway down
+        px(g, '#1b1c22', x, 49, cw, 9);
+        px(g, '#4a4a54', x, 58, cw, 8);
+      }
       px(g, '#0c0c10', x, 66, cw, 1);
     });
   };
-  const tex = canvasTexture(W, H, draw);
+  const tex = canvasTexture(W, H, (g) => draw(g, boardAt(days, 9).text));
   const m = plate(1.05, 0.7, tex);
   const frame = partsKit();
   frame.box(1.1, 0.75, 0.02, 0x2a4a38, 0, 0, -0.011);
   m.add(frame.done());
-  return m;
+  const show = (text: string, turning: boolean) => {
+    draw((tex.image as HTMLCanvasElement).getContext('2d')!, text, turning);
+    tex.needsUpdate = true;
+  };
+  return { group: m, show };
 }
 
 // ---------------------------------------------------------------------------------------------------------

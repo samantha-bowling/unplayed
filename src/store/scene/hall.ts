@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
+import { cardRows, mirrorReflection, playBoard, playCard, punchRow } from './hallEggs';
 import { loadProp } from '../engine/props';
 import { assetUrl } from '../engine/assets';
 import { canvasTexture, coverTexture, fittedLabelTexture, px } from '../engine/textures';
@@ -9,12 +10,13 @@ import { playClip } from '../engine/placeSound';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
-import { cleanLog, dustJars, heightMarks, pizzaSliceLines, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
+import { cleanLog, dustJars, heightMarks, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
 import type { Readable, ReadableDraw } from '../engine/readable';
 import { speak } from '../engine/speech';
 import { blockWall, checkerFloor, concreteFloor, partsKit, roomShade } from './backOfHouse';
 import { ceilingVent, drain, fridgeSide, handDryer, rollDoor, safetyBoard, stallDoorHardware, stallHardware, vanityLight, wallCupboards } from './backRooms';
 import { BEACH_DEPTH, BEACH_LEN, beachCorner } from './beachCorner';
+import { buildPizza, PIE_R, type Pizza } from './pizza';
 import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
@@ -45,6 +47,8 @@ export type HallHit =
   | { kind: 'bob' }
   /** The pizza box on the break room table: open it and look down at it as a pie chart. */
   | { kind: 'pizza' }
+  /** One of its slices (pizzaSlices order), once you're looking down at it. */
+  | { kind: 'pizza-slice'; slice: number }
   | null;
 
 export const HALL = { half: 0.9, len: 10, h: 2.6 };
@@ -80,6 +84,10 @@ export interface HallStage extends Stage {
   addBob(holder: THREE.Object3D): void;
   /** Swing the pizza box's lid open (it stays open). */
   openPizza(): void;
+  /** Pick a slice up: it lifts and drops back. False if it's already in the air. */
+  liftSlice(slice: number): boolean;
+  /** Raise the slice being pointed at a little (null: none). */
+  pointSlice(slice: number | null): void;
   /**
    * The pie, for the overhead view: its center and rim radius, where to look down from, and a point
    * on each slice (in pizzaSlices order), all in world space.
@@ -150,12 +158,21 @@ export function buildHall(opts: HallOptions): HallStage {
   // ---- easter eggs: one-off animations (each runs until it returns false), and things left running (a tap,
   // the microwave) that get quieter the further you walk off and stop when you leave the back of house
   const anims: Array<(dt: number) => boolean> = [];
+  const cleanups: Array<() => void> = [];
   type Running = { at: THREE.Vector3; snd: SoundLoop; off: () => void };
   const running = new Set<Running>();
   const quietAll = () => [...running].forEach((r) => r.off());
   /** A click that runs `act` and says whatever it hands back (often nothing: the egg speaks for itself). */
   const egg = (obj: THREE.Object3D, label: string, act: () => string[] | void) => {
-    const hit = { kind: 'note' as const, label, lines: [] as string[], act: () => void (hit.lines = act() || []) };
+    const hit = {
+      kind: 'note' as const,
+      label,
+      lines: [] as string[],
+      act: () => {
+        hit.lines = act() || [];
+        if (hit.lines.some((l) => l.startsWith('(intercom)'))) talking = Math.max(talking, 1.2 + 1.3 * hit.lines.length); // the LED blinks
+      },
+    };
     clickables.push({ obj, hit });
     return hit;
   };
@@ -236,11 +253,9 @@ export function buildHall(opts: HallOptions): HallStage {
     t: 0,
     target: 0,
     lidOpen: -1.85,
-    radius: 0.185,
+    pie: null as Pizza | null,
     box: null as THREE.Object3D | null,
     hinges: [] as THREE.Object3D[],
-    /** a point inside each slice, in the box's own space */
-    mids: [] as THREE.Vector3[],
     /** a warm glow off the pie once the lid's up, so it reads when you lean over it */
     glow: null as THREE.PointLight | null,
   };
@@ -593,7 +608,7 @@ export function buildHall(opts: HallOptions): HallStage {
   drawClock();
   const clockBody = box(0.06, 0.34, 0.3, lam(0xd9d4c2), hw - 0.03, 1.45, -1.25);
   plane(0.2, 0.07, new THREE.MeshBasicMaterial({ map: clockTex }), hw - 0.061, 1.53, -1.25, -Math.PI / 2);
-  box(0.02, 0.025, 0.12, lam(0x2a2a2a), hw - 0.065, 1.4, -1.25); // the card slot
+  box(0.02, 0.025, 0.12, lam(0x2a2a2a), hw - 0.065, 1.29, -1.25); // the card slot, on the bottom edge
   // cards: SAM (always in), BOB (?), and yours, punched on the days you actually played
   const plays = inventory.shelved
     .filter((i) => i.lastPlayed && !i.extra)
@@ -613,25 +628,51 @@ export function buildHall(opts: HallOptions): HallStage {
       px(g, '#1b1c22', 2, 9, w - 4, 1);
       g.font = '5px monospace';
       g.fillStyle = '#4a3a8a';
-      rows.forEach((r, i) => g.fillText(r, w / 2, 16 + i * 7));
+      rows.forEach((r, i) => {
+        g.fillStyle = r.includes(':') ? '#c2321e' : '#4a3a8a'; // today's punches are in red
+        g.fillText(r, w / 2, 16 + i * 7, w - 1);
+      });
     });
-  box(0.04, 0.4, 0.42, lam(0x8a8f96), hw - 0.02, 1.05, -1.25); // rack
-  [
+  const rack = box(0.04, 0.4, 0.42, lam(0x8a8f96), hw - 0.02, 1.05, -1.25);
+  const cards = [
     ['SAM', ['IN', 'IN', 'IN', 'IN', 'IN'], '#f2eedd'],
     ['BOB', ['?'], '#f2eedd'],
     ['YOU', plays.length ? plays : ['-'], '#a3f7bf'],
-  ].forEach(([name, rows, bg], i) => {
+  ].map(([name, rows, bg], i) => {
     const c = plane(0.1, 0.2, lam(0xffffff, { map: cardTex(name as string, rows as string[], bg as string) }), hw - 0.045, 1.1, -1.39 + i * 0.13, -Math.PI / 2);
     c.rotation.z = (rnd() - 0.5) * 0.06;
+    return c;
   });
-  click(
-    clockBody,
-    note(
-      'Time clock',
-      plays.length ? `(intercom) Your card. Last punch: ${plays[0].slice(0, 3)} ${Number(plays[0].slice(3))}.` : "(intercom) Your card's blank. Never clocked in.",
-      recentDays ? `(intercom) ${recentDays} game${recentDays === 1 ? '' : 's'} this month. Bob's says "?".` : '(intercom) Bob’s card says "?". Yours says less.',
-    ),
-  );
+  // your card goes up into the clock and comes back stamped: in, then out, then in again
+  {
+    const yours = cards[2];
+    const punches: string[] = [];
+    let busy = false;
+    let n = 0;
+    const punch = egg(clockBody, 'Time clock', () => {
+      if (busy) return ["(intercom) One at a time. There's one of you."];
+      busy = true;
+      const turn = n++;
+      anims.push(
+        playCard(
+          yours,
+          { y: 1.42, z: -1.25 },
+          () => {
+            punches.push(punchRow(turn, new Date()));
+            const mat = yours.material as THREE.MeshLambertMaterial;
+            mat.map?.dispose();
+            mat.map = cardTex('YOU', cardRows(punches, plays), '#a3f7bf');
+          },
+          opts.reduce,
+          () => (busy = false),
+        ),
+      );
+      if (turn % 2) return ['(intercom) Clocked out. Good shift.', recentDays ? `(intercom) ${recentDays} game${recentDays === 1 ? '' : 's'} this month. Bob's says "?".` : '(intercom) Bob’s card says "?". Yours says less.'];
+      if (turn) return ["(intercom) Back in. That still isn't playing."];
+      return ['(intercom) Clocked in. That counts as standing here.', plays.length ? `(intercom) Last time you played was ${plays[0].slice(0, 3)} ${Number(plays[0].slice(3))}.` : '(intercom) Your card was blank before that.'];
+    });
+    [rack, ...cards].forEach((o) => click(o, punch));
+  }
 
   // ---- corkboard (left wall, past the stockroom)
   const grade = inventory.total ? dustGrade(inventory).grade : '-';
@@ -1161,10 +1202,24 @@ export function buildHall(opts: HallOptions): HallStage {
     const played = Math.max(0, ...inventory.shelved.map((i) => (i.lastPlayed ? Date.parse(i.lastPlayed) || 0 : 0)));
     const since = played ? Math.max(0, Math.floor((Date.now() - played) / 864e5)) : null;
     const safety = safetyBoard(since);
-    safety.position.set(-4.3, 1.92, STOCK.z1 - 0.03);
-    safety.rotation.y = Math.PI;
-    scene.add(safety);
-    click(safety, note('Safety board', since === null ? '(intercom) Nobody has ever played anything. Very safe.' : since < 14 ? '(intercom) We had a good streak going.' : "(intercom) That's a record. Nobody's proud of it.", '(intercom) Bob does the numbers. He takes it seriously.'));
+    safety.group.position.set(-4.3, 1.92, STOCK.z1 - 0.03);
+    safety.group.rotation.y = Math.PI;
+    scene.add(safety.group);
+    // it takes a click for somebody finally playing something, and then it checks
+    const lines = [
+      ['(intercom) Wait. Did you play something?', "(intercom) No. Didn't think so."],
+      [since === null ? '(intercom) Nobody has ever played anything. Very safe.' : since < 14 ? '(intercom) We had a good streak going.' : "(intercom) That's a record. Nobody's proud of it.", '(intercom) Bob does the numbers. He takes it seriously.'],
+    ];
+    if (since === 0) lines[0] = ['(intercom) You played today. It keeps trying to forget.'];
+    let busy = false;
+    let n = 0;
+    egg(safety.group, 'Safety board', () => {
+      if (busy) return ["(intercom) It's counting."];
+      busy = true;
+      const run = playBoard(since, safety.show, opts.reduce);
+      anims.push((dt) => (busy = run(dt)));
+      return lines[n++ % lines.length];
+    });
   }
 
   // ---- Sam's mop and bucket, parked against the wall between the doorway and the cage
@@ -1334,7 +1389,23 @@ export function buildHall(opts: HallOptions): HallStage {
     sticky.position.set(1.95, 1.3, LOO.z1 - 0.041);
     sticky.rotation.set(0, Math.PI, 0.08);
     scene.add(sticky);
-    click(mirror, note('Mirror', "(intercom) Mirror's been like that since the last patch.", "(intercom) Trust me, you look fine. Probably."));
+    const back = mirrorReflection(scene, { x: 1.75, y: 1.55, z: LOO.z1 - 0.038, w: 0.56, h: 0.76 });
+    back.group.position.z = 0.001;
+    mirror.add(back.group);
+    cleanups.push(back.dispose);
+    const says = [
+      ["(intercom) That's you. Your textures never loaded.", '(intercom) You look fine. Probably.'],
+      ["(intercom) Turn that off. You're dropping frames."],
+      ["(intercom) Mirror's been like that since the last patch."],
+    ];
+    let busy = false;
+    let looks = 0;
+    egg(mirror, 'Mirror', () => {
+      if (busy) return ["(intercom) Clicking it more won't help."];
+      busy = true;
+      anims.push(back.play(opts.reduce, () => (busy = false)));
+      return says[looks++ % says.length];
+    });
     // the cleaning log, on its clipboard by the door: Clean Score, as the restroom checklist
     {
       const log = cleanLog(inventory, opts.stats?.clean ?? null);
@@ -1624,9 +1695,28 @@ export function buildHall(opts: HallOptions): HallStage {
 
     // ---- easter eggs: the counter's tap, and the microwave (it runs, it dings, it remembers the fish)
     tap(counter, 0.67, -0.09, 1.1, 0.72, 'Sink', [["(intercom) Bob's mug is in there. Don't wash it.", "(intercom) It's a science project."], [], ['(intercom) Off. Off. Turn it off.'], []]);
-    const glowM = new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0, depthWrite: false });
-    const mwGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.27, 0.17), glowM);
-    mwGlow.position.set(-0.07, 0.135, 0.173);
+    // lit from the top right through the door's mesh, on an empty turntable (fitted to microwave.glb's own window)
+    const glowTex = canvasTexture(96, 64, (g, w, h) => {
+      const lamp = g.createRadialGradient(w * 0.7, h * 0.2, 2, w * 0.5, h * 0.5, w * 0.62);
+      lamp.addColorStop(0, '#ffe7a8');
+      lamp.addColorStop(0.45, '#c98a35');
+      lamp.addColorStop(1, '#2c1708');
+      g.fillStyle = lamp;
+      g.fillRect(0, 0, w, h);
+      const plate = (ry: number, y: number, c: string) => {
+        g.fillStyle = c;
+        g.beginPath();
+        g.ellipse(w / 2, y, w * 0.36, ry, 0, 0, Math.PI * 2);
+        g.fill();
+      };
+      plate(8, h * 0.8, '#5a3512');
+      plate(7, h * 0.77, '#e0b468');
+      plate(4.5, h * 0.775, '#c4944a');
+      for (let y = 0; y < h; y += 3) for (let x = (y / 3) % 2 ? 1 : 0; x < w; x += 3) px(g, 'rgba(20,10,4,.4)', x, y, 1, 1);
+    });
+    const glowM = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0, depthWrite: false });
+    const mwGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.246, 0.162), glowM);
+    mwGlow.position.set(-0.075, 0.139, 0.173);
     mwGlow.visible = false;
     microwave.add(mwGlow);
     let mwClock: HTMLCanvasElement | null = null;
@@ -1634,8 +1724,8 @@ export function buildHall(opts: HallOptions): HallStage {
       mwClock = g.canvas as HTMLCanvasElement;
       px(g, '#0c140e', 0, 0, w, h);
     });
-    const mwDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.028), new THREE.MeshBasicMaterial({ map: mwTex }));
-    mwDisplay.position.set(0.17, 0.2, 0.173);
+    const mwDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.043, 0.02), new THREE.MeshBasicMaterial({ map: mwTex }));
+    mwDisplay.position.set(0.131, 0.222, 0.173); // over the model's own clock
     microwave.add(mwDisplay);
     const showTime = (sec: number | null) => {
       const g = mwClock?.getContext('2d');
@@ -1685,7 +1775,7 @@ export function buildHall(opts: HallOptions): HallStage {
       anims.push((dt) => {
         if (mwRun !== me) return false;
         t += dt;
-        glowM.opacity = 0.42 + (opts.reduce ? 0 : Math.sin(t * 9) * 0.06);
+        glowM.opacity = 0.9 + (opts.reduce ? 0 : Math.sin(t * 9) * 0.06);
         const left = Math.max(0, Math.ceil(RUN - t));
         if (left !== shown) showTime((shown = left));
         if (t < RUN) return true;
@@ -1939,8 +2029,7 @@ export function buildHall(opts: HallOptions): HallStage {
     });
     prop('mug2', tx - 0.28, 0.745, tz + 0.22, 0.126, 0.1, 0.087, 2.2);
 
-    // the Unplayed Pizza, delivered: slices are sealed games by genre (aisle colors), the played
-    // part of each genre already eaten down to crumbs. Sam's box: a flat box whose lid sits on its
+    // the Unplayed Pizza, delivered (pizza.ts bakes it). Sam's box: a flat box whose lid sits on its
     // own hinge node (LidHinge, at the back edge), swung open here so it stands behind the slices.
     {
       const PB = 0.44;
@@ -1988,41 +2077,20 @@ export function buildHall(opts: HallOptions): HallStage {
         slip.scale.setScalar(k);
         hinge.add(slip);
       });
-      const R0 = 0.185;
       pizza.box = pz;
       pizza.glow = new THREE.PointLight(0xffe2b0, 0, 0.9, 1.6);
       pizza.glow.position.set(0, 0.42, 0);
       pz.add(pizza.glow);
-      pizza.radius = R0;
       pizza.lidOpen = LID_OPEN;
-      add(new THREE.CylinderGeometry(R0, R0, 0.016, 28), lam(0xd9a54e), 0, 0.012, 0, 0, pz); // crust, on the box floor
-      let a = 0;
-      pizzaSlices(inventory).forEach((sl) => {
-        // a point inside the slice for the pie view's label to point at
-        const mid = a + sl.arc / 2;
-        pizza.mids.push(new THREE.Vector3(Math.cos(mid) * R0 * 0.62, 0.024, -Math.sin(mid) * R0 * 0.62));
-        const sealedArc = sl.arc * (sl.sealed / Math.max(1, sl.sealed + sl.played));
-        if (sealedArc > 0.01) {
-          const slice = new THREE.Mesh(new THREE.CircleGeometry(R0 - 0.018, 12, a, sealedArc), lam(sl.color));
-          slice.rotation.x = -Math.PI / 2;
-          slice.position.y = 0.022;
-          pz.add(slice);
-          // the cut between slices
-          const cut = new THREE.Mesh(new THREE.PlaneGeometry(R0 - 0.02, 0.004), lam(0x8a5a2a));
-          cut.rotation.set(-Math.PI / 2, 0, a);
-          cut.position.set(Math.cos(a) * (R0 / 2), 0.023, -Math.sin(a) * (R0 / 2));
-          pz.add(cut);
-          click(slice, note(`${sl.genre} slice`, ...pizzaSliceLines(sl)));
-        }
-        // the eaten part: crumbs
-        const eaten = sl.arc - sealedArc;
-        for (let i = 0; i < Math.round(eaten * 14); i++) {
-          const t = a + sealedArc + rnd() * eaten;
-          const r = 0.03 + rnd() * (R0 - 0.06);
-          box(0.008, 0.006, 0.008, lam(0xa07a3a), Math.cos(t) * r, 0.024, -Math.sin(t) * r, rnd() * 3, pz);
-        }
-        a += sl.arc;
+      const pie = buildPizza({
+        slices: pizzaSlices(inventory),
+        reduce: opts.reduce,
+        seed: inventory.owned * 11 + 5,
+        onDrop: () => sfx.plop(),
       });
+      pizza.pie = pie;
+      pz.add(pie.group);
+      pie.parts.forEach((objs, slice) => objs.forEach((o) => click(o, { kind: 'pizza-slice', slice })));
       click(pz, { kind: 'pizza' });
     }
     block(tx, tz, 0.8, 0.8);
@@ -2207,17 +2275,21 @@ export function buildHall(opts: HallOptions): HallStage {
       if (!clickables.some((c) => c.obj === holder)) clickables.push({ obj: holder, hit: { kind: 'bob' } });
     },
     openPizza() {
+      if (pizza.target === 1) return;
       pizza.target = 1;
+      pizza.pie?.puff(); // seven years of dust
     },
+    liftSlice: (slice) => pizza.pie?.lift(slice) ?? false,
+    pointSlice: (slice) => pizza.pie?.point(slice),
     pizzaPoints() {
       const box = pizza.box!;
       box.updateMatrixWorld(true);
       const center = box.localToWorld(new THREE.Vector3(0, 0.024, 0));
       // looking down from over the doorway side, the lid at the top of the picture
       const back = box.localToWorld(new THREE.Vector3(0, 0, -1)).sub(box.getWorldPosition(new THREE.Vector3())).normalize();
-      const eye = center.clone().addScaledVector(back, -0.1);
-      eye.y += 0.64;
-      return { center, radius: pizza.radius, eye, up: back, slices: pizza.mids.map((m) => box.localToWorld(m.clone())) };
+      const eye = center.clone().addScaledVector(back, -0.07);
+      eye.y += 0.47;
+      return { center, radius: PIE_R, eye, up: back, slices: (pizza.pie?.mids ?? []).map((m) => box.localToWorld(m.clone())) };
     },
     blocked(x, z, r) {
       const within = ([a, b, c, d]: Rect, rx: number, rz: number) => x > a + rx && x < b - rx && z > c + rz && z < d - rz;
@@ -2255,11 +2327,12 @@ export function buildHall(opts: HallOptions): HallStage {
         const [px0, pz0] = lastSeen;
         running.forEach((r) => r.snd.level(Math.max(0, Math.min(1, 1.15 - Math.hypot(px0 - r.at.x, pz0 - r.at.z) / 5))));
       }
+      pizza.pie?.update(dt);
       if (pizza.t !== pizza.target) {
         pizza.t = Math.min(pizza.target, pizza.t + dt * (opts.reduce ? 10 : 1.8));
         const angle = pizza.lidOpen * ease(pizza.t);
         pizza.hinges.forEach((h) => (h.rotation.x = angle));
-        if (pizza.glow) pizza.glow.intensity = 0.75 * ease(pizza.t);
+        if (pizza.glow) pizza.glow.intensity = 0.4 * ease(pizza.t);
       }
       swings.forEach((sw) => {
         if (sw.open === sw.target) return;
@@ -2308,6 +2381,7 @@ export function buildHall(opts: HallOptions): HallStage {
     dispose() {
       alive = false;
       quietAll();
+      cleanups.forEach((f) => f());
       disposeScene(scene);
       sheetGeo.dispose();
       sheetM.dispose();
