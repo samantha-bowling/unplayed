@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { canvasTexture, px } from '../../engine/textures';
 import { PARTY, PARTY_CREAM, PARTY_HEX } from '../partyArt';
 import type { RoomKit } from './kit';
+import { glossy, joinStill, solids } from './solid';
 
 /**
  * What the party room's game pops out of (Sam, 2026-12-22: not a pedestal): a big tin jack-in-the-box. Its crank
@@ -44,16 +45,21 @@ export function buildJackBox(kit: RoomKit, winding: () => number) {
   g.add(lid);
   box(S + 0.06, 0.05, S + 0.06, trim, 0, 0.02, S / 2, 0, lid);
   box(S - 0.12, 0.02, S - 0.12, L(PARTY_HEX[0]), 0, 0.05, S / 2, 0, lid);
-  // the crank
+  // the crank: what starts the room (Sam, 2026-12-23), so it's big enough for two hands, with a red ball to grab
   const crank = new THREE.Group();
-  crank.position.set(S / 2 + 0.03, S * 0.52, 0);
+  crank.position.set(S / 2 + 0.03, S * 0.56, 0);
   g.add(crank);
-  const steel = L(0xb8bec8);
-  const pin = (r: number, l: number, m: THREE.Material, x: number, y: number) => (add(new THREE.CylinderGeometry(r, r, l, 8), m, x, y, 0, 0, crank).rotation.z = Math.PI / 2);
-  pin(0.07, 0.03, trim, 0, 0);
-  pin(0.022, 0.12, steel, 0.05, 0);
-  box(0.025, 0.2, 0.035, steel, 0.1, 0.09, 0, 0, crank);
-  pin(0.04, 0.14, L(PARTY_HEX[1]), 0.18, 0.18);
+  const k = solids(crank);
+  const steel = glossy(0xc4ccd2, { spec: 0xffffff, shine: 80, glow: 0.2 });
+  const yellow = glossy(PARTY_HEX[3], { spec: 0xffffff, shine: 60, glow: 0.18 });
+  k.cyl(0.15, 0.15, 0.04, yellow, 0, 0, 0, undefined, 'x');
+  k.cyl(0.05, 0.05, 0.2, steel, 0.09, 0, 0, undefined, 'x');
+  k.round(0.055, 0.44, 0.1, 0.027, yellow, 0.2, 0.16, 0);
+  k.cyl(0.045, 0.045, 0.2, steel, 0.3, 0.33, 0, undefined, 'x');
+  k.add(new THREE.SphereGeometry(0.12, 22, 16), glossy(PARTY_HEX[0], { spec: 0xffffff, shine: 70, glow: 0.18 }), 0.45, 0.33, 0);
+  joinStill(crank);
+  // at rest it leans toward whoever walks in
+  crank.rotation.x = 0.7;
   // the spring, a meter tall as made and squashed to fit
   const coil = new THREE.CatmullRomCurve3(Array.from({ length: 73 }, (_, n) => new THREE.Vector3(Math.cos(n * 0.7) * 0.15, n / 72, Math.sin(n * 0.7) * 0.15)));
   const spring = add(new THREE.TubeGeometry(coil, 200, 0.017, 5), L(0xc8ced8), 0, 0.11, 0, 0, g);
@@ -81,6 +87,7 @@ export function buildJackBox(kit: RoomKit, winding: () => number) {
   });
   return {
     group: g,
+    crank,
     /** Where the game sits before it's out, and the front of the tin for its tag. */
     from: 0.42,
     badge: [0, 0.3, S / 2 + 0.025] as [number, number, number],

@@ -15,7 +15,7 @@ import { speak } from '../engine/speech';
 import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY_ROOMS, yearAisles, type WhyRoomId } from '../lib/backlogRooms';
 import { buildLaundryGate } from './rooms/laundryGate';
 import { buildYardGate } from './rooms/yardGate';
-import { bigButton } from './rooms/bigButton';
+import { buildStarter } from './rooms/starters';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import type { FoundFigure } from './moonSet';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
@@ -4244,24 +4244,26 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         let popT = -1;
         /** Where the game starts, down inside what it comes out of. */
         const IN = own?.from ?? 0.95;
-        // Sam's big green button, full size on the floor beside the pedestal (Sam: not on the pedestal): press it
-        // and the room runs. It stays for every run after the first.
-        // (in the 70s room it stands further out, clear of the coffee table round the pedestal)
+        // beside it, what starts the room (Sam, 2026-12-23: something of the room's own, not the same green button in
+        // each; see rooms/starters.ts). It stays for every run after the first.
+        // (in the 70s room it stands further out, clear of the coffee table round the record player)
         const [bdx, bdz] = def.id === 'mood' ? [1.85, -0.25] : [1.05, -0.4];
-        const pedButton = group(hx + bdx, pedFloor, hz + bdz, -0.35);
-        const capStand = box(0.9, 0.7, 0.85, L(0x7a7e88), 0, 0.35, 0, 0, pedButton);
-        const button = bigButton(pedButton);
-        dress('bigbutton', pedButton, [1.0, 0.75, 0.9], [0, 0, 0], 0, [capStand], { uniform: true, onModel: button.model });
-        block(hx + bdx, hz + bdz, 0.52, 0.48, -0.35);
-        heroToys.push({
-          obj: pedButton,
-          hit: { kind: 'note', label: 'The button', lines: [] },
-          act: () => {
-            button.press();
-            pedGate.start?.();
-          },
-        });
-        roomTicks.push({ room, tick: button.tick });
+        const starterGroup = group(hx + bdx, pedFloor, hz + bdz, -0.35);
+        const starter = buildStarter(def.id, starterGroup);
+        if (starter) {
+          block(hx + bdx, hz + bdz, 0.48, 0.42, -0.35);
+          heroToys.push({
+            obj: starterGroup,
+            hit: { kind: 'note', label: starter.label, lines: [] },
+            act: () => {
+              starter.press();
+              pedGate.start?.();
+            },
+          });
+          roomTicks.push({ room, tick: starter.tick });
+        } else room.remove(starterGroup);
+        // the party room's is on the jack-in-the-box itself: its crank
+        if (own?.crank) heroToys.push({ obj: own.crank, hit: { kind: 'note', label: 'Turn the crank', lines: [] }, act: () => (sfx.crank(), pedGate.start?.()) });
         // the game on the pedestal sinks into it when a run starts, so the next one pops out new (Sam: a new
         // title each press), with a burst of confetti
         let sinkT = -1;
