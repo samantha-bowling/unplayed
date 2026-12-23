@@ -1151,8 +1151,8 @@ export function buildMoodRoom(kit: RoomKit) {
     const wall = new THREE.Shape([new THREE.Vector2(-hw, 0), new THREE.Vector2(hw, 0), new THREE.Vector2(hw, 3.2), new THREE.Vector2(-hw, 3.2)]);
     const way = new THREE.Path();
     way.moveTo(-0.75, 0);
-    way.lineTo(-0.75, 1.85);
-    way.absarc(0, 1.85, 0.75, Math.PI, 0, true);
+    way.lineTo(-0.75, 2.6);
+    way.lineTo(0.75, 2.6);
     way.lineTo(0.75, 0);
     wall.holes.push(way);
     const geo = new THREE.ShapeGeometry(wall);
@@ -1408,7 +1408,7 @@ export function buildMoodRoom(kit: RoomKit) {
     });
   }
   propEnd();
-  // the starburst clock over the door
+  // the starburst clock, beside the porch
   const clockCv = document.createElement('canvas');
   clockCv.width = 64;
   clockCv.height = 64;
@@ -1421,10 +1421,10 @@ export function buildMoodRoom(kit: RoomKit) {
   tickClock();
   propStart('clock', 'starburst clock');
   {
-    const cy = kit.DOOR_SIZE[def.id][1] + 1.45;
-    kit.soundAt('clock', 0, EZ);
-    add(planeGeo(1.2, 1.2), new THREE.MeshLambertMaterial({ map: sunburstMirrorTex(SEVENTIES.mustard, '#fff3dc'), transparent: true, alphaTest: 0.5 }), 0, cy, EZ + 0.02);
-    add(new THREE.CircleGeometry(0.22, 20), new THREE.MeshBasicMaterial({ map: clockTex, transparent: true }), 0, cy, EZ + 0.04);
+    const [cx, cy] = [-2.1, 2.3];
+    kit.soundAt('clock', cx, EZ);
+    add(planeGeo(1.0, 1.0), new THREE.MeshLambertMaterial({ map: sunburstMirrorTex(SEVENTIES.mustard, '#fff3dc'), transparent: true, alphaTest: 0.5 }), cx, cy, EZ + 0.02);
+    add(new THREE.CircleGeometry(0.18, 20), new THREE.MeshBasicMaterial({ map: clockTex, transparent: true }), cx, cy, EZ + 0.04);
   }
   propEnd();
   // a round shag rug just inside the door

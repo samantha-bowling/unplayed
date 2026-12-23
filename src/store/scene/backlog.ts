@@ -25,6 +25,7 @@ import { CAMP, CAMPSITE, STARS_TILE, starsTex } from './campArt';
 import { gateLeaf, paintGateFront } from './rooms/campGate';
 import { BOX_MINT, buildMailGate } from './rooms/mailGate';
 import { parcelDrop } from './rooms/parcelDrop';
+import { buildMoodPorch } from './rooms/moodPorch';
 import { PLAYER_BASE } from './rooms/moodPlayer';
 import { mailCeilTex, mailFloorTex, mailWallTex, poWallTex } from './rooms/mailPaint';
 import { glassTex, LAUNDRY_WALL_TILE, laundryCeilTex, laundryFloorTex, laundryWallTex } from './laundryArt';
@@ -2198,7 +2199,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const DOOR_SIZE: Record<WhyRoomId, [number, number]> = {
     tried: [2.5, 2.6], // laundromat: a round hole into a drum you walk through
     free: [2.6, 2.3], // mail room: a giant letterbox, flap and all
-    mood: [1.5, 2.6], // a round-topped doorway hung with a beaded curtain (Sam picked A)
+    mood: [1.5, 2.6], // the glass house's front door, hung with a beaded curtain (Sam)
     big: [1.5, 2.3], // a log trailhead gate (Sam)
     friends: [1.6, 2.4], // a slice cut out of a layer cake (Sam)
     bin: [1.4, 2.4], // a picket gate under a rose arbor (Sam picked A)
@@ -3795,21 +3796,21 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       buildCakeFront({ L, add, box, glow, room, roomTicks, SHOP_Z, WEDGE_H }, new THREE.ShapeGeometry(face, 1), wHalf, OPEN_W, OPEN_H);
     }
     if (def.id === 'mood') {
-      // inside, the entry wall (canvas "Inside: the entry wall"): walnut, the side walls' bands running across, and
-      // the bands wrapping over the round-topped door as a rainbow arch. Rotunda side: walnut paneling.
+      // inside, the entry wall (canvas "Inside: the entry wall"): walnut, the side walls' bands running across into
+      // the porch's steel frame. Rotunda side: walnut paneling. The door itself is the glass house's front (moodPorch.ts).
       const face = new THREE.Shape();
       const R = OPEN_W / 2;
       face.moveTo(-wHalf, 0);
       face.lineTo(-R, 0);
-      face.lineTo(-R, OPEN_H - R);
-      face.absarc(0, OPEN_H - R, R, Math.PI, 0, true);
+      face.lineTo(-R, OPEN_H);
+      face.lineTo(R, OPEN_H);
       face.lineTo(R, 0);
       face.lineTo(wHalf, 0);
       face.lineTo(wHalf, WEDGE_H);
       face.lineTo(-wHalf, WEDGE_H);
       face.closePath();
       const faceGeo = new THREE.ShapeGeometry(face, 12);
-      const inner = entryWallTex(2 * wHalf, WEDGE_H, OPEN_W, OPEN_H, MOOD_BAND_Y);
+      const inner = entryWallTex(2 * wHalf, WEDGE_H, MOOD_BAND_Y);
       inner.repeat.set(1 / (2 * wHalf), 1 / WEDGE_H);
       inner.offset.set(0.5, 0);
       add(faceGeo, L(0xffffff, { map: inner }), 0, 0, SHOP_Z + 0.125, 0);
@@ -3889,100 +3890,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       room.add(pickets, caps);
       buildYardGate({ L, add, box, group, block, SHOP_Z }, { openW: OPEN_W, openH: OPEN_H, archTop, archHalf: GRAND_DOOR_HALF });
     }
-    // ---- the arch over the room's door, seen from the Rotunda through the grand doorway: the 70s room
-    // fills it with a picture for now. (Everywhere else the entrance itself reaches up into the arch: Sam didn't want a
-    // picture over the door.)
-    if (def.id === 'mood') {
-      const w = GRAND_DOOR_HALF + 0.22;
-      const yb = Math.min(ARCH_SPRING, OPEN_H + 0.95);
-      const top = (u: number) => archTop(u) + 0.12;
-      const yt = top(0);
-      const sh = new THREE.Shape();
-      sh.moveTo(-w, yb);
-      sh.lineTo(-w, ARCH_SPRING);
-      for (let k = 0; k <= 40; k++) {
-        const u = (k / 40) * 2 - 1;
-        sh.lineTo(u * w, Math.max(yb, top(u)));
-      }
-      sh.lineTo(w, yb);
-      sh.closePath();
-      const CW = 256;
-      const CH = Math.round((CW * (yt - yb)) / (2 * w));
-      const cx = (x: number) => ((x + w) / (2 * w)) * CW;
-      const cy = (y: number) => CH - ((y - yb) / (yt - yb)) * CH;
-      /** The arch's outline in canvas pixels, inset by `m` meters. */
-      const archPath = (g: CanvasRenderingContext2D, m: number) => {
-        g.beginPath();
-        g.moveTo(cx(-w + m), cy(yb));
-        g.lineTo(cx(-w + m), cy(Math.max(yb, ARCH_SPRING - m)));
-        for (let k = 0; k <= 40; k++) {
-          const u = (k / 40) * 2 - 1;
-          g.lineTo(cx(u * (w - m)), cy(Math.max(yb, top(u) - m)));
-        }
-        g.lineTo(cx(w - m), cy(yb));
-        g.closePath();
-      };
-      const art = canvasTexture(CW, CH, (g, cw, ch) => {
-        // a giant lava lamp glowing in the arch, on walnut (Sam picked A): you can tell the room from across the Rotunda
-        for (let x = 0; x < cw; x += 9) {
-          px(g, '#7a4826', x, 0, 7, ch);
-          px(g, '#5e351a', x + 7, 0, 2, ch);
-        }
-        g.strokeStyle = SEVENTIES.mustard;
-        g.lineWidth = 5;
-        archPath(g, 0.08);
-        g.stroke();
-        const lx = cw / 2;
-        const top = cy(yt - 0.25);
-        const bot = cy(yb + 0.05);
-        const H = bot - top;
-        const glow = g.createRadialGradient(lx, top + H * 0.5, 4, lx, top + H * 0.5, H * 0.7);
-        glow.addColorStop(0, 'rgba(255,190,110,0.7)');
-        glow.addColorStop(1, 'rgba(255,190,110,0)');
-        g.fillStyle = glow;
-        g.fillRect(0, 0, cw, ch);
-        g.fillStyle = '#b8c0c8';
-        g.beginPath();
-        g.moveTo(lx - H * 0.08, top);
-        g.lineTo(lx + H * 0.08, top);
-        g.lineTo(lx + H * 0.11, top + H * 0.12);
-        g.lineTo(lx - H * 0.11, top + H * 0.12);
-        g.fill();
-        g.fillStyle = '#ffd27a';
-        g.beginPath();
-        g.moveTo(lx - H * 0.11, top + H * 0.12);
-        g.quadraticCurveTo(lx - H * 0.24, top + H * 0.5, lx - H * 0.15, top + H * 0.76);
-        g.lineTo(lx + H * 0.15, top + H * 0.76);
-        g.quadraticCurveTo(lx + H * 0.24, top + H * 0.5, lx + H * 0.11, top + H * 0.12);
-        g.fill();
-        g.fillStyle = SEVENTIES.orange;
-        [
-          [0, 0.62, 0.11, 0.08],
-          [-0.04, 0.42, 0.06, 0.07],
-          [0.05, 0.27, 0.05, 0.05],
-          [0, 0.7, 0.14, 0.05],
-        ].forEach(([dx, dy, rx, ry]) => {
-          g.beginPath();
-          g.ellipse(lx + dx * H, top + dy * H, rx * H, ry * H, 0, 0, Math.PI * 2);
-          g.fill();
-        });
-        g.fillStyle = '#b8c0c8';
-        g.beginPath();
-        g.moveTo(lx - H * 0.15, top + H * 0.76);
-        g.lineTo(lx + H * 0.15, top + H * 0.76);
-        g.lineTo(lx + H * 0.2, bot);
-        g.lineTo(lx - H * 0.2, bot);
-        g.fill();
-      });
-      art.repeat.set(1 / (2 * w), 1 / (yt - yb));
-      art.offset.set(0.5, -yb / (yt - yb));
-      // faces the Rotunda, just proud of the shop front
-      add(new THREE.ShapeGeometry(sh, 4), new THREE.MeshBasicMaterial({ map: art, fog: false }), 0, 0, SHOP_Z - 0.13, Math.PI);
-    }
     // and on the room's side, the way back
     const backTex = signTex(['BACK TO THE ROTUNDA'], signStyle[0], signStyle[1], 192, 24, 13);
     // (the others have it on the entrance itself)
-    if (def.id === 'mood') add(planeGeo(1.6, 0.2), new THREE.MeshBasicMaterial({ map: backTex, fog: false }), 0, OPEN_H + 0.38, SHOP_Z + 0.13, 0);
+    if (def.id === 'mood') buildMoodPorch({ L, add, box, SHOP_Z }, { archTop, archHalf: GRAND_DOOR_HALF, openW: OPEN_W, openH: OPEN_H, back: backTex });
     // the room's own door (Sam: the Rotunda keeps its uniform grand doors). It opens a beat after the
     // grand door, its own way, with its own sound; click it from either side too.
     if (def.id === 'tried') {
@@ -4043,7 +3954,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       let sound = () => sfx.knock();
       const leafW = W2 + 0.012; // the leaves overlap a hair at the seam, so a click dead center lands
       if (def.id === 'mood') {
-        // a beaded curtain across the round-topped doorway (Sam picked A): walk up and the strands part round
+        // a beaded curtain across the porch's doorway (Sam picked A): walk up and the strands part round
         // you, then clack back
         right = null;
         const N = 22;
@@ -4052,9 +3963,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         for (let i = 0; i < N; i++) {
           const u = (i + 0.5) / N;
           const x = -W2 + u * W2 * 2;
-          // under the round top the strands are shorter
-          const dx = Math.abs(x) / W2;
-          const topY = SP - W2 + Math.sqrt(Math.max(0, 1 - dx * dx)) * W2 - 0.04;
+          const topY = SP - 0.02;
           const m = gAdd(planeGeo(0.05, topY - 0.06), beadMats[i % beadMats.length], x + W2, (topY + 0.06) / 2, 0, left);
           strands.push({ m, x0: x + W2 });
         }
