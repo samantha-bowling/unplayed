@@ -9,13 +9,13 @@ import { playClip } from '../engine/placeSound';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
+import { cardRows, mirrorReflection, playBoard, playCard, punchRow } from './hallEggs';
 import { cleanLog, dustJars, heightMarks, pizzaSliceLines, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
 import type { Readable, ReadableDraw } from '../engine/readable';
 import { speak } from '../engine/speech';
 import { blockWall, checkerFloor, concreteFloor, partsKit, roomShade } from './backOfHouse';
 import { ceilingVent, drain, fridgeSide, handDryer, rollDoor, safetyBoard, stallDoorHardware, stallHardware, vanityLight, wallCupboards } from './backRooms';
 import { BEACH_DEPTH, BEACH_LEN, beachCorner } from './beachCorner';
-import { cardRows, mirrorReflection, playBoard, playCard, punchRow } from './hallEggs';
 import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
