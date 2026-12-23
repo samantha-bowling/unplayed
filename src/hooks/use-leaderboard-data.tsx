@@ -126,25 +126,6 @@ export const useLeaderboardData = (type: LeaderboardType, initialPageSize: numbe
   // stable order. Sorting by them keeps pages consistent with the saved ranks.
   const orderByColumn = type === 'dust' ? 'ranking' : 'clean_ranking';
 
-  // Query for total count
-  const countQuery = useQuery({
-    queryKey: ['leaderboard-count', type, lastUpdatedQuery.data],
-    queryFn: async () => {
-      if (!lastUpdatedQuery.data) return 0;
-      
-      const { count, error } = await supabase
-        .from(LEADERBOARD_VIEW)
-        .select('id', { count: 'exact', head: true })
-        .eq('snapshot_date', lastUpdatedQuery.data);
-      
-      if (error) throw error;
-      return count || 0;
-    },
-    enabled: !!lastUpdatedQuery.data,
-    staleTime: 60 * 1000,
-    gcTime: 5 * 60 * 1000
-  });
-
   const fetchLeaderboardPage = async (
     pageNumber: number,
     pageSize: number,
@@ -152,7 +133,7 @@ export const useLeaderboardData = (type: LeaderboardType, initialPageSize: numbe
   ): Promise<LeaderboardQueryResult> => {
     let query = supabase
       .from(LEADERBOARD_VIEW)
-      .select('id, username, is_anonymous, dust_score, clean_score, ranking, clean_ranking, previous_ranking, previous_clean_ranking, rank_change, snapshot_date, user_id, library_value_cents');
+      .select('id, username, is_anonymous, dust_score, clean_score, ranking, clean_ranking, previous_ranking, previous_clean_ranking, rank_change, snapshot_date, user_id, library_value_cents', { count: 'exact' });
     
     // For all-time leaderboard, get the most recent snapshot for each user
     if (!timeframeFilter) {
@@ -168,7 +149,7 @@ export const useLeaderboardData = (type: LeaderboardType, initialPageSize: numbe
     const from = (pageNumber - 1) * pageSize;
     const to = from + pageSize - 1;
     
-    const { data, error } = await query
+    const { data, error, count } = await query
       .order(orderByColumn, { ascending: true, nullsFirst: false })
       .order('id', { ascending: true }) // Tie-breaker for stable pagination
       .range(from, to);
@@ -178,7 +159,7 @@ export const useLeaderboardData = (type: LeaderboardType, initialPageSize: numbe
     // previous_ranking and rank_change are saved with each snapshot by the nightly
     // job, so no per-row lookups are needed.
     const results = (data || []) as LeaderboardEntry[];
-    const totalCount = countQuery.data || 0;
+    const totalCount = count ?? 0; // counted with the rows, so the board needs one request, not two in a row
     const hasMore = (pageNumber * pageSize) < totalCount;
     
     return {
@@ -196,7 +177,7 @@ export const useLeaderboardData = (type: LeaderboardType, initialPageSize: numbe
     queryFn: async () => {
       return await fetchLeaderboardPage(pagination.page, pagination.pageSize, timeFilter);
     },
-    enabled: !!lastUpdatedQuery.data && !!countQuery.data, // Only run when we have the latest snapshot date and count
+    enabled: !!lastUpdatedQuery.data, // Only run when we have the latest snapshot date
     staleTime: 60 * 1000, // 1 min stale
     gcTime: 5 * 60 * 1000, // 5 min in cache
     refetchOnWindowFocus: false,
@@ -206,7 +187,7 @@ export const useLeaderboardData = (type: LeaderboardType, initialPageSize: numbe
   // Prefetch next page
   useEffect(() => {
     // Only prefetch if we have data and there's more to fetch
-    if (queryResult.data?.hasMore && lastUpdatedQuery.data && countQuery.data) {
+    if (queryResult.data?.hasMore && lastUpdatedQuery.data) {
       queryClient.prefetchQuery({
         queryKey: ['leaderboard', type, timeframe, pagination.page + 1, pagination.pageSize, lastUpdatedQuery.data],
         queryFn: async () => {
@@ -215,7 +196,7 @@ export const useLeaderboardData = (type: LeaderboardType, initialPageSize: numbe
         gcTime: 5 * 60 * 1000
       });
     }
-  }, [queryResult.data, type, timeframe, pagination.page, pagination.pageSize, queryClient, timeFilter, lastUpdatedQuery.data, countQuery.data]);
+  }, [queryResult.data, type, timeframe, pagination.page, pagination.pageSize, queryClient, timeFilter, lastUpdatedQuery.data]);
 
   const goToPage = (page: number) => {
     setPagination(prev => ({
@@ -283,8 +264,8 @@ export const useLeaderboardData = (type: LeaderboardType, initialPageSize: numbe
 
   return {
     data: leaderboardEntries,
-    isLoading: queryResult.isLoading || lastUpdatedQuery.isLoading || countQuery.isLoading,
-    error: queryResult.error || lastUpdatedQuery.error || countQuery.error,
+    isLoading: queryResult.isLoading || lastUpdatedQuery.isLoading,
+    error: queryResult.error || lastUpdatedQuery.error,
     refetch: queryResult.refetch,
     timeframe,
     setTimeframe: changeTimeframe,

@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Unplayed · Your PC games are gathering dust</title>
-    <meta name="description" content="See the Steam games you own and haven't played: how many, how old, and what they're worth at today's prices. Then get one picked for tonight. Free." />
+    <title>Unplayed · Pick a game from your Steam backlog</title>
+    <meta name="description" content="See the Steam games you own and haven't played: how many, how old, and what they're worth at today's prices. Then get one picked for tonight. Free." data-rh="true" />
     <meta name="author" content="Unplayed" />
     <meta name="theme-color" content="#0B0C0B" />
 
@@ -14,13 +14,14 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
 
-    <!-- Link previews. Chat apps and most social sites read only this file, so it's the card for every
-         page. Keep in step with src/lib/site-meta.ts (site-meta.test.ts checks). -->
+    <!-- Link previews. Apps that don't run our code read only this file, so it's their card for every page.
+         Keep in step with src/lib/site-meta.ts (site-meta.test.ts checks). data-rh="true" hands a tag to
+         PageMeta, which swaps in each page's own words instead of adding a second copy. -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Unplayed" />
-    <meta property="og:url" content="https://unplayed.wtf/" />
-    <meta property="og:title" content="Unplayed · Your PC games are gathering dust" />
-    <meta property="og:description" content="See the Steam games you own and haven't played: how many, how old, and what they're worth at today's prices. Then get one picked for tonight. Free." />
+    <meta property="og:url" content="https://unplayed.wtf/" data-rh="true" />
+    <meta property="og:title" content="Unplayed · Your PC games are gathering dust" data-rh="true" />
+    <meta property="og:description" content="See the Steam games you own and haven't played: how many, how old, and what they're worth at today's prices. Then get one picked for tonight. Free." data-rh="true" />
     <meta property="og:image" content="https://unplayed.wtf/share/unplayed-share.jpg?v=2026-12" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
@@ -28,8 +29,8 @@
     <meta property="og:image:alt" content="The Unplayed storefront at night under a neon UNPLAYED sign, with the words: Your PC games are gathering dust." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@unplayed_wtf" />
-    <meta name="twitter:title" content="Unplayed · Your PC games are gathering dust" />
-    <meta name="twitter:description" content="See the Steam games you own and haven't played: how many, how old, and what they're worth at today's prices. Then get one picked for tonight. Free." />
+    <meta name="twitter:title" content="Unplayed · Your PC games are gathering dust" data-rh="true" />
+    <meta name="twitter:description" content="See the Steam games you own and haven't played: how many, how old, and what they're worth at today's prices. Then get one picked for tonight. Free." data-rh="true" />
     <meta name="twitter:image" content="https://unplayed.wtf/share/unplayed-share.jpg?v=2026-12" />
     <meta name="twitter:image:alt" content="The Unplayed storefront at night under a neon UNPLAYED sign, with the words: Your PC games are gathering dust." />
 

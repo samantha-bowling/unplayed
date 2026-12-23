@@ -1,15 +1,4 @@
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-User-agent: Twitterbot
-Allow: /
-
-User-agent: facebookexternalhit
-Allow: /
-
+# One group for every crawler: a crawler with a group of its own ignores this one, Disallow lines included.
 User-agent: *
 Allow: /
 Disallow: /admin

@@ -55,7 +55,11 @@ const AuthPage = () => {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen px-4 text-center">
-      <PageMeta title="Join" path="/auth" />
+      <PageMeta
+        title="Join"
+        description="Sign in with Discord or Twitch, then link Steam to see the games you own and haven't played. Free."
+        path="/auth"
+      />
       <AnimatePresence>
         {isLoading && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mb-6">

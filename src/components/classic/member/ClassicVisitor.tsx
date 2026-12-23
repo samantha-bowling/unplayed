@@ -79,7 +79,7 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
   return (
     <div className="classic-page relative flex-grow">
       <ProfileBackgroundAnimations packId={(profile.background_animation_pack || 'gaming') as AnimationPackId} enabled={!!profile.background_animation_pack && profile.background_animation_pack !== 'none'} />
-      <PageMeta title={profile.steam_name || profile.profile_username || 'Member file'} path={`/u/${userId}`}>
+      <PageMeta title={name} description={`${name}'s member file on Unplayed: their Steam library, the dust on it, and their membership card.`} path={`/u/${userId}`}>
         <script type="application/ld+json">
           {JSON.stringify({ '@context': 'https://schema.org', '@type': 'ProfilePage', name: profile.steam_name, description: profile.profile_tagline || `${profile.steam_name}'s Unplayed member file`, url: siteUrl(`/u/${userId}`), image: profile.steam_avatar || SHARE_IMAGE })}
         </script>
