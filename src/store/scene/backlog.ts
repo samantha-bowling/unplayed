@@ -39,7 +39,8 @@ import { mailCeilTex, mailFloorTex, mailWallTex, poWallTex } from './rooms/mailP
 import { glassTex, LAUNDRY_WALL_TILE, laundryCeilTex, laundryFloorTex, laundryWallTex } from './laundryArt';
 import { partyFloorTex, partyWallTex, PARTY_WALL_TILE } from './rooms/partyWalls';
 import { lostFound } from './rooms/lostFound';
-import { buildPresentPortal, buildTurretPortal } from './rooms/partyPortals';
+import { buildFortPortal } from './rooms/partyFort';
+import { buildPresentPortal } from './rooms/partyPortals';
 import { buildCakeFront, forkHandle, sliceTex } from './rooms/partyCake';
 import { FOREST_FOOT, FOREST_TILE, forestEntryTex, forestWallTex } from './campForest';
 import { FENCE_TILE, fenceTex, GARAGE, gardenFrontTex, SKY_TILE, SKY_ZENITH, skyTex, streetWallTex, STICKERS, YARD, YARD_HEX } from './garageArt';
@@ -250,7 +251,9 @@ export interface BacklogStage extends Stage {
   /** The Great Unplayed Library past the north door (null when it's off). */
   library: GreatLibrary | null;
   /** A scripted move in progress (the library walking you somewhere): where you are this frame. Moving breaks a walk. */
-  drive(dt: number, interrupt: boolean): DriveFrame | null;
+  drive(dt: number, interrupt: boolean, step: THREE.Vector3): DriveFrame | null;
+  /** The space bar: true if whatever ride you're on used it. */
+  hop(): boolean;
   /** The view's set for this frame, from room `ri`: whatever you're carrying in there goes with it. */
   carry(camera: THREE.Camera, ri: number, dt: number): void;
   /** The library's spiral stairs take your step while you're on one (null: walk as usual). */
@@ -3293,15 +3296,15 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           }
           heroToys.push({ obj: face, hit: { kind: 'note', label, lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'friends') {
-          // the party's way to the garage sale's playhouse: a baby bounce house, the big one's colors
+          // the party's way to the garage sale's playhouse: a blanket fort (rooms/partyFort.ts)
           faceWall(0);
-          const { back, front } = buildTurretPortal({ L, add, box, roomTicks, room }, face, makeStatic());
+          const { back, front } = buildFortPortal({ L, add, box }, face, makeStatic());
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const [cx, cz] = onFace(0, front / 2);
           block(cx, cz, 0.92, front / 2, ry, true);
           secret.small = true;
           (secret.portal ??= []).push({ face, trig: [-0.27, 0.27, 0, back], exit: [0, front + 0.4] });
-          heroToys.push({ obj: face, hit: { kind: 'note', label: 'The baby bouncer', lines: [] }, act: () => openSecret(secret) });
+          heroToys.push({ obj: face, hit: { kind: 'note', label: 'The blanket fort', lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'free' || def.id === 'tried') {
           // Sam: every door different. The mail room's other way (to the 70s room) is a parcel drop chute; the
           // laundromat's other way (to the garage sale, across the Rotunda) its lost-and-found bin; the party's way
@@ -3830,6 +3833,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       toLocal: (wx: number, wz: number): [number, number] => [wx * cosA - (wz - CZ) * sinA, wx * sinA + (wz - CZ) * cosA],
       yawToWorld: (yLocal: number) => Math.PI - ang - yLocal,
       walk: (walkers[ri] = {}),
+      reduce: !!opts.reduce,
       inHand: (fn) => void (carriers[ri] = fn),
       blockedAt: (wx: number, wz: number, r = 0.25) => blocked(wx, wz, r),
       bobHere: () => bobIn === ri,
@@ -4846,11 +4850,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     toys: [...toyBox.toys, ...heroToys], // the library adds its own as its shelves go up (addToy)
     library,
     carry: (camera, ri, dt) => carriers.forEach((fn, i) => fn?.(i === ri ? camera : null, dt)),
-    drive: (dt, interrupt) => {
+    hop: () => walkers.some((w) => w?.hop?.()),
+    drive: (dt, interrupt, step) => {
       const lib = library?.drive(dt, interrupt);
       if (lib) return lib;
       for (const w of walkers) {
-        const frame = w?.drive?.(dt, interrupt);
+        const frame = w?.drive?.(dt, interrupt, step);
         if (frame) return frame;
       }
       return null;
