@@ -20,6 +20,7 @@ import { bays, hallTrim } from './longHall';
 import { bobGallery } from './bobGallery';
 import { roomShade } from './backOfHouse';
 import { beadMaze, fishTank, lobbyFloor, lobbyLights, lobbyMoldings, loungeRug, magazines, tankNotice, wallClock } from './lobbyDetail';
+import { sunPools, type SunPool } from './sunPools';
 import { libraryStatue, STATUE_R } from './libraryStatue';
 import { bannerCloth, bannerHardware, bannerTexture, faceBrass, plaqueFrame, type BannerCloth } from './rotundaBrass';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
@@ -1414,6 +1415,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const grandDoors: Array<{ yi: number; left: THREE.Group; right: THREE.Group | null; t: number; target: number; apply?: (e: number) => void }> = [];
   /** Light shafts falling through the stained glass (their glow breathes a little). */
   const shafts: Array<{ mat: THREE.MeshBasicMaterial; base: number; phase: number }> = [];
+  /** Where they land. */
+  let pools: ReturnType<typeof sunPools> | null = null;
   /** The moving ocean overhead, and the sky, orrery and jellyfish in the middle. */
   let oceanDome: OceanDome | null = null;
   let center: RotundaCenter | null = null;
@@ -2016,6 +2019,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       g.fillRect(0, 0, w, h);
     });
     shaftFade.magFilter = shaftFade.minFilter = THREE.LinearFilter;
+    const feet: SunPool[] = [];
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
       const top = new THREE.Vector3(Math.sin(a) * 6.5, ROT_H + 8, Math.cos(a) * 6.5);
@@ -2029,12 +2033,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       rotunda.add(shaft);
       customGeos.push(shaft.geometry);
       shafts.push({ mat, base: 0.1, phase: i * 1.7 });
-      const poolMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-      const pool = rAdd(new THREE.CircleGeometry(1.7, 20), poolMat, foot.x, 0.02, foot.z);
-      pool.rotation.x = -Math.PI / 2;
-      customGeos.push(pool.geometry);
-      shafts.push({ mat: poolMat, base: 0.22, phase: i * 1.7 + 0.4 });
+      feet.push({ x: foot.x, z: foot.z, color: col, phase: i * 1.7 + 0.4 });
     }
+    pools = sunPools(feet, !!opts.reduce);
+    rotunda.add(pools.mesh);
 
     // ---- the middle: a hole in the floor with the night sky underneath, the orrery over it, jellyfish above
     center = buildRotundaCenter({
@@ -4971,6 +4973,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
       if (rotunda.visible) {
         shafts.forEach((sh) => (sh.mat.opacity = sh.base * (0.75 + 0.25 * Math.sin(t * 0.7 + sh.phase))));
+        pools?.update(t);
         oceanDome?.update(t);
         center?.update(dt, t);
         statue?.update(dt, playerX, playerZ - CZ);
@@ -5081,6 +5084,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       planeGeos.forEach((g) => g.dispose());
       customGeos.forEach((g) => g.dispose());
       oceanDome?.dispose();
+      pools?.dispose();
       center?.dispose();
       statue?.dispose();
       library?.dispose();
