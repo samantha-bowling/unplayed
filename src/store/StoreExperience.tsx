@@ -1922,7 +1922,7 @@ function GameCanvas({
       label = hitLabel(h, visitName);
     } else if (place === 'outside') {
       const h = exteriorRef.current?.hit(ndc(e));
-      label = h === 'placard' && visitName ? `${possessive(visitName)} card` : h === 'cat' ? 'Miles' : h === 'birds' ? 'Birds' : h ? 'Go inside' : null;
+      label = h === 'placard' && visitName ? `${possessive(visitName)} card` : h === 'cat' ? 'Miles' : h === 'birds' ? 'Birds' : h === 'pizza' ? 'Pizza by the slice' : h === 'pawn' ? 'Pawn shop' : h ? 'Go inside' : null;
     }
     setHover(label);
   };
@@ -1940,7 +1940,7 @@ function GameCanvas({
     if (place === 'outside') {
       const h = exteriorRef.current?.hit(ndc(e));
       if (h === 'placard') onPlacard?.();
-      else if (h === 'cat' || h === 'birds') exteriorRef.current?.greet(h);
+      else if (h && h !== 'door') exteriorRef.current?.greet(h);
       else if (h) enter();
     } else if (place === 'inside' && apiRef.current) {
       latest.current.onHit(hitNear(apiRef.current, ndc(e)));
@@ -2039,6 +2039,9 @@ function GameCanvas({
       }
       if (c.place === 'outside') {
         if (f.pressed(PAD.A)) c.enter();
+        else if (f.pressed(PAD.X)) exteriorRef.current?.greet('cat');
+        else if (f.pressed(PAD.LEFT)) exteriorRef.current?.greet('pizza');
+        else if (f.pressed(PAD.RIGHT)) exteriorRef.current?.greet('pawn');
         else if (f.pressed(PAD.Y) && !c.signedIn) c.signIn();
         return;
       }

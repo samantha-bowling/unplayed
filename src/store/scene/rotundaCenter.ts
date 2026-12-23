@@ -7,6 +7,7 @@ import { loadProp } from '../engine/props';
 import type { StoreItem } from '../data/inventory';
 import type { Toy } from './backlogToys';
 import { buildOrrery } from './orrery';
+import { hatchWell } from './hatchWell';
 import { pitRail } from './rotundaBrass';
 import { buildMoonSet, MOON_H, type MoonSet } from './moonSet';
 
@@ -869,7 +870,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
   };
 
   // ---- the hatch: north of the rail (between the inlaid count and the pools of light), a brass lid that swings
-  // up; under it, steps going down into the dark
+  // up; under it, the top of the studio's steel stair (hatchWell.ts)
   const HZ = -(o.railR + 1.55);
   const HS = 1.3;
   const hatch = new THREE.Group();
@@ -883,21 +884,9 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
     b.position.set((sd * HS) / 2, 0.02, 0);
     hatch.add(b);
   });
-  const wellTex = canvasTexture(64, 64, (g, w, h) => {
-    px(g, '#07070d', 0, 0, w, h);
-    // a few steps, lit from above, curving away into the dark
-    for (let i = 0; i < 6; i++) {
-      const y = 4 + i * 10;
-      const shade = Math.max(10, 70 - i * 12);
-      px(g, `rgb(${shade},${shade - 6},${shade + 14})`, 6 + i * 3, y, w - 12 - i * 6, 6);
-      px(g, '#b8913e', 6 + i * 3, y, w - 12 - i * 6, 1);
-    }
-  });
-  texs.push(wellTex);
-  const well = new THREE.Mesh(keep(new THREE.PlaneGeometry(HS, HS)), keepM(new THREE.MeshBasicMaterial({ map: wellTex, fog: false })));
-  well.rotation.x = -Math.PI / 2;
-  well.position.y = 0.016;
-  hatch.add(well);
+  const well = hatchWell(HS - 0.06);
+  well.group.position.y = 0.022;
+  hatch.add(well.group);
   const lidPivot = new THREE.Group();
   lidPivot.position.set(0, 0.03, -HS / 2); // hinged on the far edge: it lifts toward the north wall
   hatch.add(lidPivot);
@@ -1034,6 +1023,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
         lidT = lidTarget > lidT ? Math.min(1, lidT + dt * 1.6) : Math.max(0, lidT - dt * 1.6);
         lidPivot.rotation.x = -lidT * lidT * (3 - 2 * lidT) * 1.95;
       }
+      well.show(lidT > 0 && !below);
       starUni.uT.value = t;
       if (below) moon.update(dt, t);
       skies.forEach((s) => (s.obj.rotation.y = t * s.spin));
@@ -1059,6 +1049,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
     dispose() {
       disposed = true;
       moon.dispose();
+      well.dispose();
       machine.dispose();
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());

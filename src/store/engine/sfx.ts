@@ -328,6 +328,12 @@ export const sfx = {
     noise(1.0, { gain: 0.12, freq: 160, q: 0.7 });
     tone(70, 1.0, { type: 'sawtooth', gain: 0.025 });
   },
+  /** Marble turning on marble: grit all the way round, and a knock as it settles. */
+  grind: (dur: number) => {
+    for (let at = 0; at < dur; at += 0.11) noise(0.16, { at, gain: 0.1 + Math.random() * 0.07, freq: 240 + Math.random() * 190, q: 1.4 });
+    tone(46, dur, { type: 'sawtooth', gain: 0.03 });
+    noise(0.09, { at: dur, gain: 0.26, freq: 210, q: 1.2 });
+  },
   /** An old flash camera: the shutter, the bulb's pop, and the whine as it charges again. */
   photo: () => {
     noise(0.03, { gain: 0.22, freq: 3200, q: 1.2 });
@@ -361,6 +367,42 @@ export const sfx = {
     for (let b = 0; b < 4; b++)
       for (let i = 0; i < 11; i++) noise(0.045, { at: b * 0.09 + i * (0.062 + b * 0.006), gain: 0.085 * (1 - i / 12), freq: 700 + b * 160, q: 0.9 });
     [0.1, 0.34, 0.46].forEach((at, i) => tone(3300 + i * 260, 0.06, { type: 'sine', gain: 0.03, at, slide: 0.75 }));
+  },
+  /** Hands on a steel roll-down grille, and all its links settling. */
+  rattle: () => {
+    for (let i = 0; i < 15; i++) noise(0.035, { at: i * 0.036 + (i % 3) * 0.008, gain: 0.15 * (1 - i / 17), freq: 2300 + ((i * 7) % 5) * 420, q: 4 });
+    [0, 0.13, 0.27].forEach((at, i) => tone(196 + i * 18, 0.12, { type: 'square', gain: 0.02, at, slide: 0.9 }));
+  },
+  /** Something thrown up hard. */
+  whoosh: () => noise(0.32, { gain: 0.13, freq: 850, q: 0.7 }),
+  /** Dough meeting a ceiling. */
+  splat: () => {
+    noise(0.09, { gain: 0.3, freq: 420, q: 0.8 });
+    noise(0.16, { at: 0.02, gain: 0.1, freq: 1300, q: 1.4 });
+    tone(130, 0.12, { type: 'sine', gain: 0.22, slide: 0.5 });
+  },
+  /** ...and coming back. */
+  plop: () => {
+    tone(300, 0.13, { type: 'sine', gain: 0.2, slide: 0.4 });
+    noise(0.06, { gain: 0.16, freq: 600, q: 0.8 });
+  },
+  /** A wall of guitars, a little out of tune with each other. */
+  strum: () => {
+    [82, 110, 147, 196, 247, 330].forEach((f, i) => {
+      tone(f, 1.5, { type: 'triangle', gain: 0.075, at: i * 0.035 });
+      tone(f * 2.012, 0.7, { type: 'sawtooth', gain: 0.012, at: i * 0.035 });
+    });
+    [165, 208, 247, 331].forEach((f, i) => tone(f, 1.2, { type: 'triangle', gain: 0.04, at: 0.4 + i * 0.04 }));
+  },
+  /** A novelty fish giving it everything through a two-dollar speaker. */
+  fishSong: (delay = 0) => {
+    [262, 262, 311, 349, 0, 349, 392, 349, 311, 262, 233, 262].forEach((f, i) => {
+      const at = delay + i * 0.25;
+      noise(0.03, { at, gain: i % 2 ? 0.05 : 0.02, freq: 4200, q: 1 });
+      if (!f) return;
+      tone(f, 0.2, { type: 'square', gain: 0.04, at, slide: 1.03 });
+      tone(f / 2, 0.16, { type: 'triangle', gain: 0.07, at });
+    });
   },
   /** A roller shutter going up. */
   shutter: () => {

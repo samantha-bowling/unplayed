@@ -28,11 +28,9 @@ export interface MoonStairsOptions {
   cast: (tri: number[]) => void;
 }
 
-const FRAME = 0x707a9a;
-const GRATE = 0xaab0c6;
-const SAFETY = 0xf2b840;
-const RAIL = 0xe0a52e;
-const DARK = 0x2a2c3a;
+/** The stair's paint: shared with what shows of it through the hatch (hatchWell.ts). */
+export const STAIR_PAINT = { FRAME: 0x707a9a, GRATE: 0xaab0c6, SAFETY: 0xf2b840, RAIL: 0xe0a52e, DARK: 0x2a2c3a };
+const { FRAME, GRATE, SAFETY, RAIL, DARK } = STAIR_PAINT;
 
 export function buildMoonStairs(o: MoonStairsOptions) {
   const group = new THREE.Group();

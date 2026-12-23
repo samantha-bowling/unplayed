@@ -826,9 +826,10 @@ export function buildHall(opts: HallOptions): HallStage {
     obstacles.push([cx - hx, cx + hx, cz - hz, cz + hz]);
     return slots;
   };
-  const back = shelving(STEEL, 'shelf-steel', -4.85, STOCK.z0 + 0.25, 2.3, 0);
+  // two of them stand on the wall shared with the store; the far wall is kept clear for the receiving door
+  const back = shelving(STEEL, 'shelf-steel', -2.5, STOCK.z1 - 0.25, 2.3, Math.PI);
   const side = shelving(STEEL, 'shelf-steel', STOCK.x0 + 0.25, -3.4, 2.3, Math.PI / 2);
-  const wire = shelving(WIRE, 'shelf-wire', -3.1, STOCK.z0 + 0.26, 0.95, 0);
+  const wire = shelving(WIRE, 'shelf-wire', -5.36, STOCK.z1 - 0.26, 0.95, Math.PI);
   // eye level first, then down, then up
   const order = (sl: Slot[]) => [...sl].sort((a, b) => Math.abs(a.y - 1.0) - Math.abs(b.y - 1.0) || a.x - b.x || a.z - b.z);
   const slots = [...order(back), ...order(side)];
@@ -1116,14 +1117,15 @@ export function buildHall(opts: HallOptions): HallStage {
     obstacles.push([STOCK.x0, STOCK.x0 + 0.5, RZ - 0.55, RZ + 0.55]);
   }
 
-  // ---- the receiving door, on the wall to your right as you come in. It hasn't had a delivery in years. It rolls
+  // ---- the receiving door, on the far wall: the one that could have outdoors behind it (the near one is the sales
+  // floor). It lines up with the pallet. It hasn't had a delivery in years. It rolls
   // up as far as it sticks, somebody back there looks at you, and it comes back down
   {
     const roll = rollDoor(1.7, 2.0);
-    roll.group.position.set(-2.55, 0, STOCK.z1 - 0.002);
-    roll.group.rotation.y = Math.PI;
+    const DX = -4.2; // clear of the duct overhead on one side and the cage on the other
+    roll.group.position.set(DX, 0, STOCK.z0 + 0.002);
     scene.add(roll.group);
-    [-1, 1].forEach((sd) => block(-2.55 + sd * 1.05, STOCK.z1 - 0.16, 0.16, 0.18));
+    [-1, 1].forEach((sd) => block(DX + sd * 1.05, STOCK.z0 + 0.16, 0.16, 0.18));
     let busy = false;
     let visits = 0;
     egg(roll.group, 'Receiving door', () => {
