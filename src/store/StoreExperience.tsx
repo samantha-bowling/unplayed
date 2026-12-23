@@ -1718,6 +1718,7 @@ function GameCanvas({
     const firstTime = place === 'entering';
     const interior = buildInterior({
       inventory,
+      phase,
       staffPicks: hiddenGems(inventory, 3),
       dustGrade: inventory.total ? dustGrade(inventory) : undefined,
       posters: posterPicks(inventory, 6),

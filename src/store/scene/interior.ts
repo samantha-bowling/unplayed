@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SPINE_KINDS, SPINE_LIFT, STORE_MOOD, buildLot, floorShade, spineGeometry, spineTexture, windowSpill } from './storeDetail';
 import type { BacklogStage } from './backlog';
 import type { FortuneStep } from './backlogToys';
 import { stopPlaceSound, updatePlaceSound, walkedOn } from '../engine/placeSound';
@@ -19,7 +20,6 @@ import {
   counterFrontTexture,
   counterTopTexture,
   laminateTexture,
-  outsideViewTexture,
   pegboardTexture,
   priceRailTexture,
   repeatOf,
@@ -29,7 +29,7 @@ import {
   wornPathTexture,
 } from '../engine/surfaces';
 import { loadCover } from '../engine/shelfArt';
-import { phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
+import { phaseFor, prefersReducedMotion, type Phase } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
 import { createTrailerPlayer, trailerCount, trailersFor } from '../engine/trailers';
@@ -127,6 +127,8 @@ export interface InteriorOptions {
   openBox?: StoreItem[];
   /** The library's dust grade, for the inspection card by the door. */
   dustGrade?: DustGrade;
+  /** Hold the store at one time of day; otherwise it follows the player's clock. */
+  phase?: Phase | 'auto';
   onSay?: (lines: string[]) => void;
   onView?: (view: ViewName | 'ask') => void;
   /** A quick cut to black and back (going through the stockroom door); the swap happens mid-blink. */
@@ -526,16 +528,19 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
 
   // daylight through the front door follows the player's clock
   // the lot outside, seen through the windows and the door; repainted when the time of day changes
-  let outsidePhase = phaseFor();
-  const outsideM = new THREE.MeshBasicMaterial({ map: outsideViewTexture(outsidePhase), fog: false });
-  add(new THREE.PlaneGeometry(W + 4, H + 1), outsideM, 0, H / 2, 2.5, Math.PI);
+  const clockPhase = () => (opts.phase && opts.phase !== 'auto' ? opts.phase : phaseFor());
+  let outsidePhase = clockPhase();
+  const lot = buildLot();
+  lot.paint(outsidePhase);
+  scene.add(lot.group);
+  const spill = windowSpill([[-WIN.x0 - winW, -WIN.x0], [-0.95, 0.95], [WIN.x0, WIN.x0 + winW]]);
+  scene.add(...spill.meshes);
   const skyClock = window.setInterval(() => {
-    const p = phaseFor();
+    const p = clockPhase();
     if (p === outsidePhase) return;
     outsidePhase = p;
-    outsideM.map?.dispose();
-    outsideM.map = outsideViewTexture(p);
-    outsideM.needsUpdate = true;
+    lot.paint(p);
+    lightStore();
   }, 60_000);
   // glass, frames, and what's taped to the windows: poster backs, the vinyl lettering and the
   // OPEN sign, all seen from behind (mirrored), where the storefront has them
@@ -627,6 +632,21 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     ceilingLights.push(l);
   }
   let flickerT = 2;
+  /** The store's light for the hour: cool and even by day, low sun at dusk, warm pools under the tubes at night. */
+  const lightStore = () => {
+    const m = STORE_MOOD[outsidePhase];
+    amb.color.set(m.amb[0]);
+    top.color.set(m.top[0]);
+    ceilingLights.forEach((l) => {
+      l.color.set(m.lights[0]);
+      l.intensity = m.lights[1];
+    });
+    amb.intensity = closed ? 0.1 : m.amb[1];
+    hemi.intensity = closed ? 0.06 : m.hemi;
+    top.intensity = closed ? 0.05 : m.top[1];
+    ceiling.material.color.set(m.ceiling).multiplyScalar(closed ? 0.22 : 1);
+    spill.set(m.spill[0], m.spill[1], m.reach);
+  };
 
   // ---- clickable things
   const clickables: Array<{ obj: THREE.Object3D; hit: Exclude<InteriorHit, null> }> = [];
@@ -872,13 +892,19 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   inst.computeBoundingSphere();
   if (blankMats.length) {
-    const blanks = new THREE.InstancedMesh(boxGeo, lam(0xffffff), blankMats.length);
-    blankMats.forEach((m, i) => {
-      blanks.setMatrixAt(i, m);
-      blanks.setColorAt(i, blankCols[i]);
-    });
-    blanks.computeBoundingSphere();
-    scene.add(blanks);
+    // six printed designs, dealt out in turn, so no two neighbors match
+    const print = lam(0xffffff, { map: spineTexture() });
+    for (let k = 0; k < SPINE_KINDS; k++) {
+      const mine = blankMats.map((_, i) => i).filter((i) => (i * 5 + Math.floor(i / 7)) % SPINE_KINDS === k);
+      if (!mine.length) continue;
+      const blanks = new THREE.InstancedMesh(spineGeometry(k), print, mine.length);
+      mine.forEach((i, n) => {
+        blanks.setMatrixAt(n, blankMats[i]);
+        blanks.setColorAt(n, blankCols[i].multiplyScalar(SPINE_LIFT));
+      });
+      blanks.computeBoundingSphere();
+      scene.add(blanks);
+    }
   }
   const shelfArt = new ShelfArt(inst, byInstance.filter(Boolean));
 
@@ -973,19 +999,19 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const setClosed = (on: boolean) => {
     if (on === closed) return;
     closed = on;
-    amb.intensity = on ? 0.1 : 0.85;
-    hemi.intensity = on ? 0.06 : 0.55;
     // unlit materials (signs, the ceiling, posters) don't care about the lights, so dim them by hand;
     // neon (transparent, no depth write) stays on, like it would
     scene.traverse((o) => {
       const m = (o as THREE.Mesh).material;
-      if (!m || Array.isArray(m) || !(m instanceof THREE.MeshBasicMaterial) || (m.transparent && !m.depthWrite) || o.name === 'screen') return;
+      if (!m || Array.isArray(m) || !(m instanceof THREE.MeshBasicMaterial) || (m.transparent && !m.depthWrite) || o.name === 'screen' || o.userData.outside) return;
       if (on) {
         if (!unlitColors.has(m)) unlitColors.set(m, m.color.clone());
         m.color.copy(unlitColors.get(m)!).multiplyScalar(0.22);
-      } else if (unlitColors.has(m)) m.color.copy(unlitColors.get(m)!);
+      }
     });
-    top.intensity = on ? 0.05 : 0.75;
+    // every one of them, in the scene or not: the ceiling tubes' lit picture is off its hook while you're closed
+    if (!on) unlitColors.forEach((c, m) => m.color.copy(c));
+    lightStore();
     ceilingLights.forEach((l) => (l.visible = !on));
     troffers.forEach((t) => (t.material = on ? trofferOff : trofferOn));
     // the exit sign of it all: one tube by the door stays on, dim
@@ -2671,8 +2697,11 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     hlLight.intensity = 0;
   };
 
+  scene.add(floorShade(W, D, blocks));
+  lightStore();
+
   // ---- camera
-  const camera = new THREE.PerspectiveCamera(68, 1, 0.05, 40);
+  const camera = new THREE.PerspectiveCamera(68, 1, 0.05, 110); // as far as the sky over the lot
   // zoom: 1 = normal, up to ZOOM_MAX; eased, applied to whichever camera is live
   const ZOOM_MAX = 1.8;
   let zoomT = 1;
@@ -3305,6 +3334,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       const [wasX, wasZ] = [pos.x, pos.z];
       pos.lerp(tPos, k);
       updatePlaceSound('floor', dt);
+      if (!reduce) lot.update(dt);
       walkedOn(moved ? Math.hypot(pos.x - wasX, pos.z - wasZ) : 0, 'carpet', dt);
       // the security towers: carrying a box across the line between them
       if (alarmT > 0) alarmT -= dt;
@@ -3327,6 +3357,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       shelfArt.update(camera.position, t * 1000);
     },
     dispose() {
+      lot.dispose();
       trailer.dispose();
       window.clearInterval(skyClock);
       stopPlaceSound();
