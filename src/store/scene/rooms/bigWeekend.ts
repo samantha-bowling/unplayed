@@ -11,7 +11,7 @@ import { CAMP_HEX as C, CAMPSITE, canvasWeaveTex, drawSummitSign, seeded, type S
 import { groundTex, TREELINE } from '../campForest';
 import { buildEyes, buildRucksack, noticeBackTex, trailRegister } from './campGear';
 import { buildGate } from './campGate';
-import { buildGondola } from './campGondola';
+import { buildGondola, campTentGeo } from './campGondola';
 import { buildPortalSurrounds } from './campPortals';
 import { buildRoast } from './campRoast';
 import { buildCampScenery } from './campScenery';
@@ -26,28 +26,17 @@ const smooth = (k: number) => {
 /** The side doors' place on the walls (backlog.ts's ring of doorways): keep trees and tents clear of them. */
 const R_RING = 16.1;
 const RING_DOOR_HALF = 0.92;
-/** The trail up the big mountain's face: its switchbacks as (how far across the face, -1 to 1; height), foot to
- * summit. The face narrows as it climbs, so the turns come in. */
-const TRAIL: Array<[number, number]> = [
-  [-0.72, 0.12],
-  [0.7, 0.8],
-  [-0.66, 1.55],
-  [0.62, 2.3],
-  [-0.55, 3.05],
-  [0.4, 3.75],
-  [0, 4.5],
-];
 /** The ring of log seats round the fire: angles (0 is toward the mountain) and the radius. */
 const LOG_RING = [0, 1.257, -1.257, 2.513, -2.513];
 const LOG_R = 1.8;
-/** How many games wait on the trail at once (the map pages through the rest). */
-const ON_TRAIL = 60;
+/** How many games are camped on the mountain at once (the map pages through the rest). */
+const ON_FACE = 60;
 
 /**
  * Saving it for a big weekend: a campground at night under a mountain (Sam, 2026-12-09; canvas "Big weekend:
  * Campground and summit"). Tents round a campfire, pines along the walls, lanterns on posts, a picnic table and a
- * hammock; the back wall rises into a mountain with a switchback trail to a flag at the summit, every game waiting on
- * the trail under its own little light. Machine: ring the camp triangle; the gondola takes supplies up to the flag
+ * hammock; the back wall rises into a mountain with a flag at the summit, every game camped on
+ * its face in its own little lit tent. Machine: ring the camp triangle; the gondola takes supplies up to the flag
  * (campGondola.ts) and the game comes down on it, into a backpack. Browse: the trail map, a pin per game. Readout: the game's signpost. Toys: roast
  * a marshmallow (campRoast.ts); lie in the hammock; sit on a log. Round the back of the map: the trail register. The way in (a log gate) and the side doors (an outhouse, a hollow stump) are
  * in backlog.ts.
@@ -146,78 +135,40 @@ export function buildBigWeekend(kit: RoomKit) {
     const hit = ray.intersectObject(mountain, true).find((h) => h.object.visible);
     return hit ? room.worldToLocal(hit.point.clone()) : null;
   };
-  // the trail: points every 0.2 m along the switchbacks
-  const trailPts: THREE.Vector2[] = [];
-  /** The big mountain's half-width at a height, roughly (the model's a cone, more or less). */
-  const across = ([f, y]: [number, number]): [number, number] => [f * MT_HALF * (1 - y / PEAK), y];
-  for (let i = 0; i < TRAIL.length - 1; i++) {
-    const [x0, y0] = across(TRAIL[i]);
-    const [x1, y1] = across(TRAIL[i + 1]);
-    const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / 0.2));
-    for (let k = 0; k < n; k++) trailPts.push(new THREE.Vector2(x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n));
-  }
-  trailPts.push(new THREE.Vector2(...across(TRAIL[TRAIL.length - 1])));
-  const trailLen: number[] = [0];
-  for (let i = 1; i < trailPts.length; i++) trailLen.push(trailLen[i - 1] + trailPts[i].distanceTo(trailPts[i - 1]));
-  const TOTAL = trailLen[trailLen.length - 1];
-  /** A point on the trail, `u` of the way up (0 foot, 1 summit), on the mountain's face. */
-  let faceCache: Array<THREE.Vector3 | null> = [];
-  const placeTrail = () => {
-    faceCache = trailPts.map((p) => onFace(p.x, p.y));
-  };
-  const trailAt = (u: number) => {
-    const d = Math.max(0, Math.min(1, u)) * TOTAL;
-    let i = trailLen.findIndex((l) => l >= d);
-    if (i <= 0) i = 1;
-    const k = (d - trailLen[i - 1]) / Math.max(1e-6, trailLen[i] - trailLen[i - 1]);
-    const a = faceCache[i - 1] ?? new THREE.Vector3(trailPts[i - 1].x, trailPts[i - 1].y, APOTHEM_OUT - 1);
-    const b = faceCache[i] ?? new THREE.Vector3(trailPts[i].x, trailPts[i].y, APOTHEM_OUT - 1);
-    return a.clone().lerp(b, k);
-  };
-  // the trail's path, drawn on the face as a dashed line of flat stones
-  const trailStones = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.03, 0.1), L(0xd8c79a), trailPts.length);
-  room.add(trailStones);
-  // every game waits at a spot on the trail under a little lantern: the most recent near the foot, the one that's
-  // waited longest near the summit
+  // every game's camped somewhere on the mountain in a little lit tent (Sam, 2026-12-23: no path up the face now
+  // there's a gondola): the most recent near the foot, the one that's waited longest near the summit
   const byWait = [...items].sort((a, b) => (a.dustScore ?? 0) - (b.dustScore ?? 0) || a.title.localeCompare(b.title));
   let page = 0;
-  const pages = Math.max(1, Math.ceil(byWait.length / ON_TRAIL));
-  const onPage = () => byWait.slice(page * ON_TRAIL, page * ON_TRAIL + ON_TRAIL);
-  const lightOn = new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false });
-  const lightFlash = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
-  const lightOff = new THREE.MeshBasicMaterial({ color: 0x8a7a5a });
+  const pages = Math.max(1, Math.ceil(byWait.length / ON_FACE));
+  const onPage = () => byWait.slice(page * ON_FACE, page * ON_FACE + ON_FACE);
+  const lightOn = new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false, vertexColors: true, side: THREE.DoubleSide });
+  const lightFlash = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, vertexColors: true, side: THREE.DoubleSide });
+  const lightOff = new THREE.MeshBasicMaterial({ color: 0x8a7a5a, vertexColors: true, side: THREE.DoubleSide });
   const lamps: THREE.Mesh[] = [];
-  for (let i = 0; i < ON_TRAIL; i++) {
-    const m = add(new THREE.BoxGeometry(0.13, 0.16, 0.13), lightOn, 0, -5, 0);
+  const tentGeo = campTentGeo();
+  for (let i = 0; i < ON_FACE; i++) {
+    const m = add(tentGeo, lightOn, 0, -5, 0);
     m.visible = false;
     lamps.push(m);
   }
-  const lampU = (k: number, n: number) => 0.04 + (k / Math.max(1, n - 1)) * 0.9;
-  const layTrail = () => {
-    placeTrail();
-    const o = new THREE.Object3D();
-    trailPts.forEach((_, i) => {
-      const p = faceCache[i];
-      if (!p) {
-        o.position.set(0, -5, 0);
-      } else {
-        o.position.set(p.x, p.y + 0.02, p.z - 0.05);
-        const q = trailPts[Math.min(i + 1, trailPts.length - 1)];
-        o.rotation.set(0, 0, Math.atan2(q.y - trailPts[i].y, q.x - trailPts[i].x) * 0.3);
-      }
-      o.updateMatrix();
-      trailStones.setMatrixAt(i, o.matrix);
-    });
-    trailStones.instanceMatrix.needsUpdate = true;
+  /** Where camp `k` of `n` is on the face (x across, height): higher the longer it's waited, scattered side to side. */
+  const campAt = (k: number, n: number): [number, number] => {
+    const y = 0.75 + ((k + 0.5) / Math.max(4, n)) * (PEAK - 1.45);
+    const side = ((k * 0.618 + 0.21) % 1) * 2 - 1;
+    return [side * 0.7 * MT_HALF * (1 - y / PEAK), y];
+  };
+  const pitchCamps = () => {
     const games = onPage();
     lamps.forEach((m, k) => {
       m.visible = k < games.length;
       if (!m.visible) return;
-      const p = trailAt(lampU(k, games.length));
-      m.position.set(p.x, p.y + 0.14, p.z - 0.12);
+      const [x, y] = campAt(k, games.length);
+      const p = onFace(x, y) ?? new THREE.Vector3(x, y, APOTHEM_OUT - 1);
+      m.position.set(p.x, p.y - 0.03, p.z - 0.07);
+      m.rotation.y = ((k * 0.37) % 1) * 0.9 - 0.45;
     });
     // the summit flag's pole
-    const top = trailAt(1);
+    const top = onFace(0, 4.5) ?? new THREE.Vector3(0, 4.5, APOTHEM_OUT - 1);
     flagPole.position.set(top.x, top.y, top.z - 0.1);
     gondola.summit(top.x + 0.42, Math.min(WEDGE_H - 0.12, top.y + 0.42), top.z - 0.35);
   };
@@ -230,8 +181,8 @@ export function buildBigWeekend(kit: RoomKit) {
   const flag = box(0.32, 0.2, 0.01, L(0xd62828), 0.17, 0.1, 0, 0, flagPole);
   let flagUp = 0;
   const gondola = buildGondola(kit, [PX + 0.95, PZ + 0.95], new THREE.Vector3(PX, 0.85, PZ));
-  layTrail();
-  // when Sam's mountain loads, lay the trail on it again
+  pitchCamps();
+  // when Sam's mountain loads, pitch the camps on it again
   let relaid = 0;
 
   // ---- the night: stars scattered over the ceiling and the sky above the painted trees, every one in its own place
@@ -570,11 +521,12 @@ export function buildBigWeekend(kit: RoomKit) {
       block(x, z, 0.75, 0.22, a);
       logSeats.push({ g: seatG, x, z, a });
     });
-    // the trailhead: everybody's packs in a heap by the map
-    const packs = group(-3.4, 0, 15.2, 0.7);
+    // everybody's packs in a heap by the gondola, next to go up (Sam, 2026-12-23: by the map they
+    // blocked the way to the stump)
+    const packs = group(4.55, 0, 20.1, -0.6);
     const packStand = box(1.2, 0.6, 1.0, L(0x5a6a3a), 0, 0.3, 0, 0, packs);
     dress('adventure-hikinggear', packs, [1.3, 0.72, 1.4], [0, 0, 0], 0, [packStand], { uniform: true });
-    block(-3.4, 15.2, 0.65, 0.6, 0.7);
+    block(4.55, 20.1, 0.65, 0.6, -0.6);
   }
   // the camp triangle on its tripod: the machine
   const TRI: [number, number] = [-CAMPSITE.ped[0], CAMPSITE.ped[1]];
@@ -610,7 +562,7 @@ export function buildBigWeekend(kit: RoomKit) {
   let flapOpen = 0;
   let flapWant = 0;
 
-  // ---- the run: ring the triangle. The lights come on up the trail, the gondola takes the supplies up,
+  // ---- the run: ring the triangle. The tents light up the mountain, the gondola takes the supplies up,
   // the flag goes up, it comes down with a parcel, a shooting star, and the game comes out of the backpack. Pick: unchanged
   // (the one that's waited longest).
   pedGate.on = true;
@@ -685,7 +637,7 @@ export function buildBigWeekend(kit: RoomKit) {
         : most === 'unopened'
           ? "Most people who own it are waiting for the same weekend you are. It'll keep."
           : most === 'opened'
-            ? "Most people who own it have set out. The trail's well worn."
+            ? "Most people who own it have set out. The mountain's well climbed."
             : 'Pack snacks.',
     };
   };
@@ -733,16 +685,11 @@ export function buildBigWeekend(kit: RoomKit) {
     pinsG.clear();
     const games = onPage();
     games.forEach((item, k) => {
-      // the trail's spot, drawn on the map: the face (x across, height up) into the map's mountain
-      const u = lampU(k, games.length);
-      const d = u * TOTAL;
-      let i = trailLen.findIndex((l) => l >= d);
-      if (i <= 0) i = 1;
-      const f = (d - trailLen[i - 1]) / Math.max(1e-6, trailLen[i] - trailLen[i - 1]);
-      const p = trailPts[i - 1].clone().lerp(trailPts[i], f);
+      // its camp, on the map: the face (x across, height up) into the map's mountain
+      const [px0, py0] = campAt(k, games.length);
       const pin = new THREE.Mesh(pinGeo, pinM);
       // the map's mountain: 0.7 either side at its foot (v -0.4), its summit at v 0.32; the room's +x is the map's left
-      pin.position.set(-(p.x / MT_HALF) * 0.7, -0.4 + (p.y / PEAK) * 0.72, 0.02);
+      pin.position.set(-(px0 / MT_HALF) * 0.7, -0.4 + (py0 / PEAK) * 0.72, 0.02);
       pinsG.add(pin);
       const hit = { kind: 'note' as const, label: item.title, lines: [] as string[], read: undefined as Readable | undefined };
       addToy({
@@ -767,21 +714,21 @@ export function buildBigWeekend(kit: RoomKit) {
     });
   };
   layPins();
-  // more games than the trail holds: turn the map over to the next stretch
+  // more games than the mountain holds: turn the map over to the next lot of camps
   if (pages > 1) {
     const lever = box(0.08, 0.3, 0.08, L(0xd62828), 0.72, 1.0, 0.06, 0, mapG);
-    const leverHit = { kind: 'note' as const, label: `Next stretch of trail (1 of ${pages})`, lines: [] as string[] };
+    const leverHit = { kind: 'note' as const, label: `More camps (1 of ${pages})`, lines: [] as string[] };
     heroToys.push({
       obj: lever,
       hit: leverHit,
       act: () => {
         page = (page + 1) % pages;
-        leverHit.label = `Next stretch of trail (${page + 1} of ${pages})`;
-        // whatever was picked off the last stretch goes back
+        leverHit.label = `More camps (${page + 1} of ${pages})`;
+        // whatever was picked off the last page goes back
         flashK = -1;
         if (shown) mapG.remove(shown.mesh);
         shown = null;
-        layTrail();
+        pitchCamps();
         layPins();
         sfx.rustle();
       },
@@ -942,10 +889,10 @@ export function buildBigWeekend(kit: RoomKit) {
     room,
     tick: (dt, t) => {
       const d = Math.min(dt, 0.1);
-      // Sam's mountain arrived since the last frame: lay the trail on it
+      // Sam's mountain arrived since the last frame: pitch the camps on it
       if (relaid < 2 && mountain.children.length > 3) {
         relaid++;
-        layTrail();
+        pitchCamps();
       }
       const r = runT;
       if (r >= 0) {
@@ -971,7 +918,7 @@ export function buildBigWeekend(kit: RoomKit) {
       tickFlaps(r);
       const run = runT >= 0;
       const now = runT;
-      // the trail's lights: on one by one up the mountain at the start of a run, steady after; a picked one flashes
+      // the tents' lights: on one by one up the mountain at the start of a run, steady after; a picked one flashes
       const games = onPage().length;
       const litTo = run && now < 1.6 ? Math.floor((now / 1.6) * games) : games;
       if (flashK >= 0) flashT += d;

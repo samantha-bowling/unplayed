@@ -107,7 +107,7 @@ export function trailMapTex(): THREE.CanvasTexture {
     g.fillStyle = '#6b4a2a';
     g.font = 'bold 18px serif';
     g.textAlign = 'left';
-    g.fillText('TRAIL MAP', 30, 26);
+    g.fillText('CAMP MAP', 30, 26);
     g.font = '10px monospace';
     g.textAlign = 'right';
     g.fillText('YOU ARE HERE ▲', 226, 183);
@@ -127,6 +127,14 @@ export function trailMapTex(): THREE.CanvasTexture {
       g.arc(128, 34, r, 0.25 * Math.PI, 0.75 * Math.PI);
       g.stroke();
     }
+    // the gondola: up from camp to the flag, a car on the way
+    g.strokeStyle = '#6b4a2a';
+    g.beginPath();
+    g.moveTo(66, 164);
+    g.lineTo(126, 36);
+    g.stroke();
+    px(g, '#d62828', 84, 118, 12, 9);
+    px(g, '#ffe2a0', 86, 120, 8, 3);
     px(g, '#1b2540', 127, 22, 2, 14);
     px(g, '#d62828', 129, 22, 8, 6);
   });

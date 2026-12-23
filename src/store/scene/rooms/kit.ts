@@ -10,7 +10,10 @@ import type { DriveFrame, StairStep } from '../greatLibrary';
 export interface RoomWalk {
   /** r: how wide you are right now (smaller at an open secret door), for blockedAt. */
   step?: (x: number, z: number, mx: number, mz: number, r: number) => StairStep | null;
-  drive?: (dt: number, interrupt: boolean) => DriveFrame | null;
+  /** `step`: the way the keys are pushing (world space), for a ride you can move about on. */
+  drive?: (dt: number, interrupt: boolean, step: THREE.Vector3) => DriveFrame | null;
+  /** The space bar while you're on a ride: true if the ride used it. */
+  hop?: () => boolean;
 }
 
 /** A place on a shelf, rack or table that holds one game (filled by the room's fillSlots / fillContainers). */
@@ -63,6 +66,8 @@ export interface RoomKit {
   pool: (x: number, z: number, r: number, hex: number, strength?: number) => THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[], THREE.Object3DEventMap>;
   purposeRows: () => string[];
   ri: number;
+  /** Reduced motion: keep things small and still. */
+  reduce: boolean;
   rnd: () => number;
   roman: (n: number) => string;
   room: THREE.Group<THREE.Object3DEventMap>;

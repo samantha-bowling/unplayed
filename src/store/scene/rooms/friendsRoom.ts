@@ -18,6 +18,8 @@ import { buildStreamers } from './partyStreamers';
 import { buildPartyWalls } from './partyWalls';
 import { partyOutfit } from './bobGear';
 import type { RoomKit } from './kit';
+import { speak } from '../../engine/speech';
+import { buildPopperDecal } from './partyPopper';
 
 const EYE = 1.6;
 /** How far you sink wading into the middle of the ball pit (chest deep). */
@@ -871,7 +873,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   // ---- the bounce house (Sam's party-bouncehouse; Sam, 2026-12-11: twice the size, as big as the room's height
   // allows), in the back corner on the right as you face the back wall (room-local +x), its own little slide out
   // toward the ball pit. Its baked-in window panels are swapped for real netting. It's the ride now: climb up its
-  // slide, bounce, and slide back down and off the end into the balls.
+  // slide, bounce as long as you like, and slide back down and off the end into the balls.
   /** A point on the model (its own x, y, z) in the room. */
   const onHouse = (mx: number, my: number, mz: number) =>
     new THREE.Vector3(HX + (mx * Math.cos(HOUSE_RY) + mz * Math.sin(HOUSE_RY)) * hk, (my - HM.base) * hk - SINK, HZ + (-mx * Math.sin(HOUSE_RY) + mz * Math.cos(HOUSE_RY)) * hk);
@@ -1064,12 +1066,18 @@ export function buildFriendsRoom(kit: RoomKit) {
     block(bl.x, bl.z, 0.38, 0.28, HOUSE_RY);
   }
 
-  // ---- the bounce house ride: click it and you climb up its slide, bounce a few times, then slide down and fly off
-  // the end into the ball pit
+  // ---- the bounce house: click it and you climb up its slide, and then it's yours (Sam, 2026-12-23: go in and
+  // bounce): look about, walk about, the space bar as you land to go higher. Out by the front, or a click, and you
+  // slide down and fly off the end into the ball pit
   type Phase = 'walk' | 'climb' | 'bounce' | 'slide' | 'fly' | 'splash';
   const ride = { on: false, phase: 'walk' as Phase, t: 0, len: 1, fx: 0, fz: 0, fy: EYE };
   const SIT = 0.9;
   const STAND = 1.1;
+  /** Bouncing: how high you are and how fast, how high the next one goes, when you last pressed, and where you're standing (the model's own x and z). */
+  const hop = { y: 0, v: 0, aim: 0.3, press: -1, mx: 0, mz: -0.25, best: 0 };
+  const HOP_G = 7.5;
+  const HOP_IDLE = 0.24;
+  const HOP_MAX = kit.reduce ? 0.3 : 1.25;
   const slideCurve = new THREE.CatmullRomCurve3([FLOOR_C.clone().setX(FLOOR_C.x - 0.6), SLIDE_TOP, SLIDE_MID, SLIDE_TIP]);
   const tangent = new THREE.Vector3();
   const pt = new THREE.Vector3();
@@ -1098,7 +1106,18 @@ export function buildFriendsRoom(kit: RoomKit) {
   /** The train ride's own drive (set up with the train, further down): null when you're not on it. */
   let trainDrive: ((dt: number, interrupt: boolean) => DriveFrame | null) | null = null;
   let trainRiding = () => false;
-  kit.walk.drive = (dt, interrupt) => {
+  let hinted = false;
+  const leaveHouse = () => {
+    bouncing = 0;
+    next('slide', 1.3);
+  };
+  const inHouse = () => ride.on && ride.phase === 'bounce';
+  kit.walk.hop = () => {
+    if (!inHouse()) return false;
+    hop.press = ride.t;
+    return true;
+  };
+  kit.walk.drive = (dt, interrupt, step) => {
     const onTrain = trainDrive?.(dt, interrupt);
     if (onTrain) return onTrain;
     if (!ride.on) return null;
@@ -1125,22 +1144,54 @@ export function buildFriendsRoom(kit: RoomKit) {
         const y = k < 0.25 ? eyeAt(FOOT[0], FOOT[1]) + (SLIDE_TIP.y + STAND - eyeAt(FOOT[0], FOOT[1])) * smooth(k / 0.25) : pt.y + STAND;
         if (Math.floor(k * 6) !== Math.floor((k - 0.02) * 6)) sfx.blip();
         if (k >= 1) {
-          next('bounce', 2.8);
-          sfx.whirr();
+          next('bounce', 1);
+          Object.assign(hop, { y: 0, v: Math.sqrt(2 * HOP_G * HOP_IDLE), aim: HOP_IDLE, press: -1, mx: 0, mz: 0.3, best: 0 });
+          sfx.bounce(0);
+          if (!hinted && kit.bobHere()) speak(['Hit space right as you land! You go higher!', 'Walk out the front when your legs give up.'], 'bob');
+          hinted = true;
         }
         return frame(pt.x, y + Math.sin(k * Math.PI * 6) * 0.03, pt.z, IN, 0.05);
       }
       case 'bounce': {
-        // in, three big bounces, and round to face the slide
-        const p = SLIDE_TOP.clone().lerp(FLOOR_C, smooth(Math.min(1, k * 2)));
-        const hop = Math.abs(Math.sin(k * Math.PI * 3)) * 0.45 * (1 - k * 0.4);
-        bouncing = hop;
-        if (Math.floor(k * 3) !== Math.floor((k - 0.04) * 3)) sfx.land();
-        if (k >= 1) {
-          bouncing = 0;
-          next('slide', 1.3);
+        const d = Math.min(dt, 0.1);
+        const c = Math.cos(HOUSE_RY);
+        const s = Math.sin(HOUSE_RY);
+        // the keys push you about in there; the first moments carry you in off the slide
+        const [ox, oz] = kit.toLocal(0, 0);
+        const [sx, sz] = kit.toLocal(step.x, step.z);
+        const dx = (sx - ox) * 0.7;
+        const dz = (sz - oz) * 0.7;
+        const settling = ride.t < 0.7;
+        if (settling) hop.mz += (-0.25 - hop.mz) * Math.min(1, d * 6);
+        else {
+          hop.mx += (dx * c - dz * s) / hk;
+          hop.mz += (dx * s + dz * c) / hk;
+          // out by the doorway, down the slide
+          if (hop.mz > 0.16 && Math.abs(hop.mx) < 0.26) {
+            leaveHouse();
+            break;
+          }
+          hop.mx = Math.max(-0.46, Math.min(0.46, hop.mx));
+          hop.mz = Math.max(-0.74, Math.min(0.17, hop.mz));
         }
-        return frame(p.x, FLOOR_C.y + STAND + hop, p.z, lerpAngle(IN, OUT, smooth(Math.max(0, k * 1.6 - 0.6))), -0.1 * hop);
+        hop.v -= HOP_G * d;
+        hop.y += hop.v * d;
+        if (hop.y <= 0 && hop.v < 0) {
+          // down: pressed as you landed and it throws you higher, and higher; leave it and it settles
+          const timed = ride.t - hop.press < 0.32;
+          hop.aim = timed ? Math.min(HOP_MAX, hop.aim + 0.27) : Math.max(HOP_IDLE, hop.aim * 0.62);
+          hop.y = 0;
+          hop.v = Math.sqrt(2 * HOP_G * hop.aim);
+          hop.press = -1;
+          sfx.bounce(hop.aim / 1.25);
+          if (hop.aim >= HOP_MAX && hop.best < HOP_MAX && !kit.reduce && kit.bobHere()) speak(["You're so high up! Say hi to the train!"], 'bob');
+          hop.best = Math.max(hop.best, hop.aim);
+        }
+        bouncing = Math.max(0.001, hop.y);
+        const p = onHouse(hop.mx, -0.42, hop.mz);
+        const [wx, wz] = toWorld(p.x, p.z);
+        // (you look about for yourself, once you're in)
+        return settling ? frame(p.x, p.y + STAND + hop.y, p.z, lerpAngle(IN, OUT, smooth(ride.t / 0.7)), 0) : { x: wx, y: p.y + STAND + hop.y, z: wz };
       }
       case 'slide': {
         const u = Math.pow(k, 1.5);
@@ -1176,7 +1227,9 @@ export function buildFriendsRoom(kit: RoomKit) {
     }
     return null;
   };
-  rideObjs.forEach((obj) => heroToys.push({ obj, hit: { kind: 'note', label: 'Bounce in the bounce house', lines: [] }, active: () => !ride.on && !trainRiding(), act: startRide }));
+  const houseHit = { kind: 'note' as const, label: 'Bounce in the bounce house', lines: [] as string[] };
+  rideObjs.forEach((obj) => heroToys.push({ obj, hit: houseHit, active: () => (!ride.on || inHouse()) && !trainRiding(), act: () => (inHouse() ? leaveHouse() : startRide()) }));
+  roomTicks.push({ room, tick: () => (houseHit.label = inHouse() ? 'Slide out into the balls' : 'Bounce in the bounce house') });
 
   // ---- wading: the pit takes over your step anywhere near it, sinking you to the chest in the middle
   kit.walk.step = (x, z, mx, mz, r) => {
@@ -1812,14 +1865,8 @@ export function buildFriendsRoom(kit: RoomKit) {
     const nearTrack = (x: number, z: number, r: number) => trackPts.some((p) => Math.hypot(p.x - x, p.z - z) < r);
     // (the piñata's rig counts too)
     buildStreamers(kit, (x, z) => Math.min(Math.hypot(x, z - PZ) - 1.6, Math.hypot(x - HOUSE_C[0], z - HOUSE_C[1]) - 2.6, ...trackPts.map((p) => Math.hypot(p.x - x, p.z - z))));
-    // Sam's party popper (party-popperemojidecor), big, on the floor just in from the way in, as if it set all the
-    // streamers off
-    {
-      const pop = group(-1.9, 0, 14.5, 0.7);
-      const stand = add(new THREE.ConeGeometry(0.45, 1.3, 10), L(PARTY_HEX[3]), 0, 0.65, 0, 0, pop);
-      kit.dress('party-popperemojidecor', pop, [1.5, 1.5, 0.9], [0, 0, 0], 0, [stand], { uniform: true, tint: 0xffffff });
-      block(-1.9, 14.5, 0.55, 0.55);
-    }
+    // the party popper: a big sticker on the front wall, going off over the way in
+    buildPopperDecal(kit, [3.45, 2.2, SHOP_Z + 0.16], 3.1);
     // what's left of the balloons: a few bunches up in the corners and along the walls
     const N = 24;
     const round = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
@@ -1871,7 +1918,7 @@ export function buildFriendsRoom(kit: RoomKit) {
 
   // ---- the machine: the piñata hangs from the ceiling over the jack-in-the-box (Sam, 2026-12-11: no frame, no pillars), a
   // bat on a spring arm off a rod from the ceiling, and a rope to pull hanging down beside it. A run: the rope lowers
-  // it, it sways, the bat bonks it four times, it bursts (candy everywhere, the train races), the game springs
+  // it, the bat bonks it four times and it swings back for more, it bursts (candy everywhere, the train races), the game springs
   // out of the box, and a new piñata comes down from the ceiling.
   pedGate.on = true;
   const rig = group(0, 0, PZ, 0);
@@ -1922,14 +1969,25 @@ export function buildFriendsRoom(kit: RoomKit) {
   // Sam's donkey piñata (party-pinata) hangs side on to the way in; the code star stands in till it loads
   kit.dress('party-pinata', star, [0.5, 1.25, 1.05], [0, -0.42, 0], Math.PI / 2, [...starParts], { uniform: true, tint: 0xffffff });
   const STAR_TOP = 0.92;
-  const REST = 0.38;
+  /** Where the rope's tied on, from the piñata's middle: the donkey's back, once it's in and can be measured. */
+  let hook = 0.9;
+  const knot = new THREE.Group();
+  star.add(knot);
+  add(new THREE.TorusGeometry(0.07, 0.016, 6, 14), ropeM, 0, 0.05, 0, 0, knot);
+  add(new THREE.SphereGeometry(0.04, 8, 6), ropeM, 0, 0.13, 0, 0, knot);
+  add(new THREE.CylinderGeometry(0.075, 0.09, 0.03, 12), L(PARTY_HEX[1]), 0, -0.005, 0, 0, knot);
+  // low enough that the bat rests against its side
+  const REST = 0.74;
   const LOW = 0.88;
   let ropeLen = REST;
   const setRope = (len: number) => {
     ropeLen = len;
-    hangRope.scale.y = Math.max(0.01, len);
-    hangRope.position.y = -Math.max(0.01, len) / 2;
-    hangRope.visible = len > 0.02;
+    // from the pulley right down to the knot on its back
+    const rope = Math.max(0.01, len + STAR_TOP - hook - 0.13);
+    hangRope.scale.y = rope;
+    hangRope.position.y = -rope / 2;
+    hangRope.visible = rope > 0.02;
+    knot.position.y = hook;
     star.position.y = -(len + STAR_TOP);
     // the rope down the post takes up what the piñata gives
     const down = Math.min(BEAM_Y - 0.14 - 0.3, BEAM_Y - 0.14 - 1.1 + (REST - len) * 0.8);
@@ -1938,21 +1996,36 @@ export function buildFriendsRoom(kit: RoomKit) {
     handle.position.y = BEAM_Y - 0.14 - down;
   };
   setRope(REST);
-  // the swing: a pendulum, kicked by the bat
+  /** The donkey's in: tie the rope to its back, wherever that is under the pulley. */
+  let tied = false;
+  const tie = () => {
+    const model = star.children.find((c) => c !== knot && !starParts.includes(c as THREE.Mesh));
+    if (!model || !star.visible) return;
+    tied = true;
+    star.updateWorldMatrix(true, true);
+    const from = star.localToWorld(new THREE.Vector3(0, 3, 0));
+    const hit = new THREE.Raycaster(from, new THREE.Vector3(0, -1, 0)).intersectObject(model, true)[0];
+    if (hit) hook = star.worldToLocal(hit.point.clone()).y - 0.01;
+    setRope(ropeLen);
+  };
+  // the swing: a pendulum
   const sw = { z: 0, vz: 0, x: 0, vx: 0, spin: 0, vs: 0 };
   // the bat, on a spring arm off the right post
   const armPivot = new THREE.Group();
-  armPivot.position.set(POST - 0.15, 2.75, 0);
+  armPivot.position.set(POST - 0.4, 2.85, 0);
   rig.add(armPivot);
   // its rod up to the ceiling
-  box(0.04, WEDGE_H - 2.85, 0.04, steelM, POST - 0.15, (WEDGE_H + 2.85) / 2, 0, 0, rig);
-  box(0.24, 0.04, 0.24, steelM, POST - 0.15, WEDGE_H - 0.02, 0, 0, rig);
+  box(0.04, WEDGE_H - 2.85, 0.04, steelM, POST - 0.4, (WEDGE_H + 2.85) / 2, 0, 0, rig);
+  box(0.24, 0.04, 0.24, steelM, POST - 0.4, WEDGE_H - 0.02, 0, 0, rig);
   for (let k = 0; k < 5; k++) add(new THREE.TorusGeometry(0.1, 0.025, 5, 10), L(0xd8dde6), 0, -0.12 + k * 0.06, 0, 0, armPivot).rotation.x = Math.PI / 2;
   box(1.0, 0.07, 0.07, L(0x8a8f99), -0.5, 0, 0, 0, armPivot);
   const bat = add(new THREE.CylinderGeometry(0.09, 0.045, 1.0, 8), L(PARTY_HEX[3]), -1.45, 0, 0, 0, armPivot);
   bat.rotation.z = Math.PI / 2;
   box(0.14, 0.14, 0.14, L(PARTY_HEX[0]), -1.0, 0, 0, 0, armPivot);
-  const ARM_REST = 1.35;
+  // it leans on the donkey's side, the one you see from the way in; it winds up out from there
+  const ARM_REST = -0.2;
+  const ARM_BACK = -1.45;
+  const ARM_THROUGH = 0.12;
   armPivot.rotation.y = ARM_REST;
   const BONKS = [1.4, 2.35, 3.25, 4.15];
   const BURST = 4.15;
@@ -1963,12 +2036,20 @@ export function buildFriendsRoom(kit: RoomKit) {
       const s = r - (b - 0.3);
       if (s < 0 || s > 0.9) continue;
       // wind up, swing through, spring back with a wobble
-      if (s < 0.2) return ARM_REST + 0.35 * smooth(s / 0.2);
-      if (s < 0.3) return ARM_REST + 0.35 - (ARM_REST + 0.45) * ((s - 0.2) / 0.1);
+      if (s < 0.2) return ARM_REST + (ARM_BACK - ARM_REST) * smooth(s / 0.2);
+      if (s < 0.3) return ARM_BACK + (ARM_THROUGH - ARM_BACK) * ((s - 0.2) / 0.1);
       const k = (s - 0.3) / 0.6;
-      return -0.1 + (ARM_REST + 0.1) * smooth(k) + Math.sin(k * 18) * 0.12 * (1 - k);
+      return ARM_THROUGH + (ARM_REST - ARM_THROUGH) * smooth(k) + Math.sin(k * 18) * 0.1 * (1 - k);
     }
     return ARM_REST;
+  };
+  /** How far the last bonk's knocked it back: away and home again, just in time to meet the next one. */
+  const knockAt = (r: number) => {
+    for (let i = 0; i < BONKS.length - 1; i++) {
+      const k = (r - BONKS[i]) / (BONKS[i + 1] - BONKS[i]);
+      if (k >= 0 && k < 1) return Math.sin(Math.PI * Math.pow(k, 0.8)) * (0.3 + i * 0.12);
+    }
+    return 0;
   };
   // the burst: the star's bits fly, candy rains down and stays where it lands
   const debris = starParts.slice(0, 6).map((p) => {
@@ -2085,9 +2166,8 @@ export function buildFriendsRoom(kit: RoomKit) {
         if (now < 0.7) setRope(REST + (LOW - REST) * smooth(now / 0.7));
         BONKS.forEach((b, i) => {
           if (r < b && now >= b && i < BONKS.length - 1) {
-            sw.vz -= 1.5 + rnd() * 0.4;
-            sw.vx += (rnd() - 0.5) * 0.8;
-            sw.vs += (rnd() - 0.5) * 6;
+            sw.vz += (rnd() - 0.5) * 0.3;
+            sw.vs += (i % 2 ? 1 : -1) * (1.6 + rnd());
             sfx.thump();
           }
         });
@@ -2120,6 +2200,7 @@ export function buildFriendsRoom(kit: RoomKit) {
         }
       }
       tickFlaps(r);
+      if (!tied) tie();
       armPivot.rotation.y = armAt(r < 0 ? -10 : runT);
       // the pendulum: a gentle sway between runs
       const g = 9.8 / (ropeLen + STAR_TOP + 0.4);
@@ -2127,11 +2208,11 @@ export function buildFriendsRoom(kit: RoomKit) {
       sw.vx += (-g * sw.x - 0.5 * sw.vx) * d;
       sw.z += sw.vz * d;
       sw.x += sw.vx * d;
-      sw.vs -= sw.vs * 0.8 * d;
+      sw.vs -= (sw.vs * 1.6 + sw.spin * 14) * d;
       sw.spin += sw.vs * d;
       pivot.rotation.z = sw.z + Math.sin(t * 0.9) * 0.025;
-      pivot.rotation.x = sw.x + Math.sin(t * 0.7 + 1) * 0.02;
-      star.rotation.y = sw.spin + Math.sin(t * 0.5) * 0.15;
+      pivot.rotation.x = sw.x + Math.sin(t * 0.7 + 1) * 0.012 - knockAt(runT);
+      star.rotation.y = sw.spin + Math.sin(t * 0.5) * 0.05;
       debris.forEach((dd) => {
         if (!dd.m.visible) return;
         dd.v.y -= 7 * d;

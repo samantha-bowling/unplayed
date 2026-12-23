@@ -244,6 +244,11 @@ export const sfx = {
   },
   /** Picker lands: a little rising arpeggio. */
   land: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, { type: 'triangle', gain: 0.16, at: i * 0.07 })),
+  /** Off a bouncy castle's floor: a rubbery thud and a spring, more of it the higher you go (0 to 1). */
+  bounce: (k: number) => {
+    noise(0.12, { gain: 0.08 + k * 0.1, freq: 240, q: 0.7 });
+    tone(120 + k * 40, 0.24 + k * 0.12, { type: 'sine', gain: 0.1 + k * 0.08, slide: 1.9 + k * 0.6 });
+  },
   /** The bell over the door. */
   bell: () => {
     [1568, 2093].forEach((f, i) => tone(f, 0.9, { type: 'sine', gain: 0.12, at: i * 0.11 }));

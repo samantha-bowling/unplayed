@@ -231,3 +231,32 @@ export function buildGondola(kit: RoomKit, dock: [number, number], pack: THREE.V
     },
   };
 }
+
+/**
+ * A tiny pup tent, lit from inside: its door end (toward the room, -z) brightest, the canvas shaded each side. The
+ * shading's in its colors, so one plain material per state (on, off, flashing) does for all of them.
+ */
+export function campTentGeo(): THREE.BufferGeometry {
+  const W = 0.13;
+  const H = 0.17;
+  const D = 0.12;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const tri = (pts: number[][], k: [number, number, number]) => pts.forEach((p) => (pos.push(...p), col.push(...k)));
+  const [fl, fr, ft] = [[-W, 0, -D], [W, 0, -D], [0, H, -D]];
+  const [bl, br, bt] = [[-W, 0, D], [W, 0, D], [0, H, D]];
+  tri([fl, ft, fr], [1, 0.92, 0.7]);
+  // the door's flaps, a dark slit between them
+  tri([[-0.022, 0, -D - 0.004], [0, H * 0.72, -D - 0.004], [0.022, 0, -D - 0.004]], [0.3, 0.14, 0.06]);
+  const left: [number, number, number] = [0.86, 0.5, 0.24];
+  const right: [number, number, number] = [0.62, 0.33, 0.16];
+  tri([fl, bl, bt], left);
+  tri([fl, bt, ft], left);
+  tri([fr, bt, br], right);
+  tri([fr, ft, bt], right);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
