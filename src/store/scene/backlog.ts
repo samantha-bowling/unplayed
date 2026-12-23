@@ -22,6 +22,7 @@ import { beadStrandTex, entryWallTex, MOOD_BAND_Y, MOOD_PIT, MOOD_PIT_FLOOR, SEV
 import { CAMP, CAMPSITE, STARS_TILE, starsTex } from './campArt';
 import { gateLeaf, paintGateFront } from './rooms/campGate';
 import { partyFloorTex, partyWallTex, PARTY_WALL_TILE } from './rooms/partyWalls';
+import { lostFound } from './rooms/lostFound';
 import { buildPresentPortal, buildTurretPortal } from './rooms/partyPortals';
 import { buildCakeFront, forkHandle, sliceTex } from './rooms/partyCake';
 import { FOREST_FOOT, FOREST_TILE, forestEntryTex, forestWallTex } from './campForest';
@@ -3070,7 +3071,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             st.closePath();
             const stG = new THREE.ShapeGeometry(st, 16);
             const uv = stG.attributes.uv;
-            for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + 0.5, uv.getY(i) / 1.2);
+            for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2 + 1, uv.getY(i) * 1.7); // as fine as the other doors' static
             add(stG, makeStatic(), 0, 0, D - 0.24, 0, face);
             (secret.portal ??= []).push({ face, trig: [-0.24, 0.24, 0, D - 0.2], exit: [0, D + 0.45] });
             dress('garage-playhouse', face, [1.43, 1.7, D], [0, 0, D / 2], 0, [stand, ...standDoor], {
@@ -3217,17 +3218,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             box(0.1, 0.03, 0.03, L(0xd8b050), HW * 2 - 0.04, HH / 2, 0.025, 0, pivot);
             label = 'The parcel drop';
           } else if (kind === 'lost') {
-            // a lost-and-found bin: a deep plastic bin on castors, odd socks and a mitten over its rim
-            const blue = L(0x3a8ad8);
-            body(0.9, 0.78, blue);
-            box(0.94, 0.05, D + 0.04, L(0x2a6ab0), 0, 0.8, D / 2, 0, face);
-            [-0.38, 0.38].forEach((x) => [0.12, D - 0.12].forEach((z) => add(new THREE.SphereGeometry(0.04, 6, 4), L(0x2a2a2e), x, 0.03, z, 0, face)));
-            [0xe89ab8, 0xffd27a, 0x7ed957, 0xffffff, 0xff6a5a].forEach((hex, k) => {
-              const sock = box(0.07, 0.2, 0.03, L(hex), -0.34 + k * 0.17, 0.84, 0.14 + (k % 2) * 0.32, 0, face);
-              sock.rotation.set(0.3 * (k % 2 ? 1 : -1), 0, 0.6 - k * 0.3);
-            });
-            pivot.position.set(-HW - 0.02, 0.03, D + 0.01);
-            box(HW * 2 + 0.04, HH + 0.02, 0.03, L(0x2a6ab0), HW + 0.02, HH / 2, 0, 0, pivot);
+            // (rooms/lostFound.ts) its hatch never quite shuts, so you can see the static behind it
+            const bin = lostFound(face, [HW, HH], D);
+            secret.swing.push((k) => (bin.pivot.rotation.y = -(bin.rest + k * k * (3 - 2 * k) * (1.9 - bin.rest))));
+            bin.pivot.rotation.y = -bin.rest;
             label = 'The lost and found';
           } else {
             // a little inflatable turret, the castle's colors, its flap zipped up at the bottom
@@ -3247,7 +3241,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             label = 'The bouncy turret';
           }
           if (kind === 'turret') secret.swing.push((k) => (pivot.rotation.x = -k * k * (3 - 2 * k) * 1.5));
-          else swing(pivot, 1.7);
+          else if (kind === 'chute') swing(pivot, 1.7);
           const [cx, cz] = onFace(0, D / 2);
           block(cx, cz, kind === 'turret' ? 0.67 : 0.47, D / 2, ry, true);
           heroToys.push({ obj: face, hit: { kind: 'note', label, lines: [] }, act: () => openSecret(secret) });

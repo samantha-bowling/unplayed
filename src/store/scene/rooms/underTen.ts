@@ -155,7 +155,7 @@ export function buildUnderTen(kit: RoomKit) {
         }
       }
     });
-    leafy(room, over, { greens: BUSHES[0], sun: SUN, seed: 31, size: 0.2, per: 60 });
+    leafy(room, over, { greens: BUSHES[0], sun: SUN, seed: 31, size: 0.2, per: 60, room });
   }
 
   // ---- a few bushes along the fence (Sam: sparingly), round clumps of leaves sat on the lawn
@@ -191,7 +191,7 @@ export function buildUnderTen(kit: RoomKit) {
           m.material = inside;
           lumps.push(m);
         }
-        leafy(lumps[0].parent!, lumps, { greens: BUSHES[i % 3], sun: SUN, seed: 40 + i, size: 0.2, per: 70 });
+        leafy(lumps[0].parent!, lumps, { greens: BUSHES[i % 3], sun: SUN, seed: 40 + i, size: 0.2, per: 70, room });
         block(x, z, r * 0.9, r * 0.8);
       }),
     );
@@ -284,7 +284,7 @@ export function buildUnderTen(kit: RoomKit) {
         grow = made;
         build[kind](x, z, h, w);
         made.forEach((m) => (m.material = inside));
-        leafy(made[0].parent!, made, { greens: TREES[kind], sun: SUN, seed: 90 + n, size: kind === 'laurel' ? 0.26 : 0.2, per: kind === 'laurel' ? 55 : 80 });
+        leafy(made[0].parent!, made, { greens: TREES[kind], sun: SUN, seed: 90 + n, size: kind === 'laurel' ? 0.26 : 0.2, per: kind === 'laurel' ? 55 : 80, room });
         block(x, z, w * 0.4, w * 0.4);
       });
     };
