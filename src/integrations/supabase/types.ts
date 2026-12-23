@@ -1228,7 +1228,7 @@ export type Database = {
           background_animation_pack?: string | null
           created_at?: string | null
           id?: string | null
-          leaderboard_visibility?: string | null
+          leaderboard_visibility?: never
           profile_badge_1?: string | null
           profile_badge_2?: string | null
           profile_badge_3?: string | null
@@ -1237,7 +1237,7 @@ export type Database = {
           profile_theme?: string | null
           profile_username?: string | null
           profile_visibility?: string | null
-          public_card?: Json | null
+          public_card?: never
           show_mint_glow?: boolean | null
           steam_avatar?: string | null
           steam_id?: string | null
@@ -1247,7 +1247,7 @@ export type Database = {
           background_animation_pack?: string | null
           created_at?: string | null
           id?: string | null
-          leaderboard_visibility?: string | null
+          leaderboard_visibility?: never
           profile_badge_1?: string | null
           profile_badge_2?: string | null
           profile_badge_3?: string | null
@@ -1256,7 +1256,7 @@ export type Database = {
           profile_theme?: string | null
           profile_username?: string | null
           profile_visibility?: string | null
-          public_card?: Json | null
+          public_card?: never
           show_mint_glow?: boolean | null
           steam_avatar?: string | null
           steam_id?: string | null
@@ -1426,10 +1426,11 @@ export type Database = {
       get_public_user_metrics: {
         Args: { p_user_id: string }
         Returns: {
-          average_dust_score: number
+          clean_band: number
           clean_score: number
           clean_score_tier: string
           clean_streak: number
+          dust_band: number
           recently_played_count: number
           total_dust_score: number
           total_playtime_hours: number
