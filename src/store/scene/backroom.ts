@@ -9,7 +9,7 @@ import { sfx } from '../engine/sfx';
 import { ROOM_SURFACE, updatePlaceSound, walkedOn, type Place, type Surface } from '../engine/placeSound';
 import { stopRoomSound, updateRoomSound } from '../engine/roomSound';
 import { BACKLOG_BOB, BACKLOG_ENTRY, backlogSpace, BACKLOG_LOBBY_D, BACKLOG_LIBRARY, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
-import type { LibraryStats } from '../lib/libraryStats';
+import { pizzaSliceLines, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
 import { speak } from '../engine/speech';
 import { handOver, readingHandout } from '../engine/readable';
 import { buildMembership } from '../lib/membership';
@@ -93,6 +93,14 @@ export type BackroomHit =
 
 type Speaker = 'sam' | 'bob';
 type Beat = [Speaker, string, ClerkClip];
+
+/** Bob, watching you handle his pizza. */
+const PIZZA_BOB = [
+  ['Ooh, good one! I was saving that one.', "I'm saving all of them."],
+  ["See how the cheese still does that? Since 2019! That's quality."],
+  ["You can hold it! Just put it back where it lives."],
+  ["It's not old, it's sealed! Mostly. In a way."],
+];
 
 const VISITS_KEY = 'unplayed.backlog.visits';
 const visits = () => {
@@ -1014,6 +1022,10 @@ export function createBackroom(deps: BackroomDeps) {
   let pizzaT = 0; // 0 standing .. 1 looking down
   let pizzaTarget = 0;
   let pizzaPts: ReturnType<HallStage['pizzaPoints']> | null = null;
+  // how many times each slice has been picked up, whether you've had them all, and Bob's place in his lines
+  const pizzaTurns = new Map<number, number>();
+  let pizzaAll = false;
+  let pizzaBob = 0;
   const standLook = new THREE.Vector3();
   // easing the view over to a toy that's showing you something (0 your own view .. 1 the toy's)
   let focusK = 0;
@@ -1164,7 +1176,12 @@ export function createBackroom(deps: BackroomDeps) {
     fromBacklog,
     hit(ndc: THREE.Vector2): BackroomHit {
       raycaster.setFromCamera(ndc, camera);
-      if (place === 'hall') return hall?.hit(raycaster) ?? null;
+      if (place === 'hall') {
+        const h = hall?.hit(raycaster) ?? null;
+        // looking down at the pizza there's just the pizza (and Bob's elbow); standing up, a slice is only the box
+        if (pizzaTarget === 1) return h?.kind === 'pizza-slice' || h?.kind === 'bob' ? h : null;
+        return h?.kind === 'pizza-slice' ? { kind: 'pizza' } : h;
+      }
       if (!stage) return null;
       /** Bob, with a wall between you: you can't click him through it. */
       const behind = stage.wallBetween(pos.x, pos.z, bobAt.x, bobAt.y);
@@ -1242,7 +1259,34 @@ export function createBackroom(deps: BackroomDeps) {
         hall.openPizza();
         pizzaPts = hall.pizzaPoints();
         pizzaTarget = 1;
-      } else pizzaTarget = 0;
+      } else {
+        pizzaTarget = 0;
+        hall.pointSlice(null);
+      }
+    },
+    /** A slice of it was picked: it lifts, and somebody has something to say (now and then it's Bob, who's sitting right there). */
+    pickSlice(slice: number): { who: Speaker; lines: string[] } | null {
+      if (place !== 'hall' || !hall || pizzaT < 1 || pizzaTarget !== 1) return null;
+      const slices = pizzaSlices(inventory);
+      const sl = slices[slice];
+      if (!sl || !hall.liftSlice(slice)) return null;
+      if (sl.sealed) sfx.cheese();
+      else sfx.crunch();
+      const turn = pizzaTurns.get(slice) ?? 0;
+      pizzaTurns.set(slice, turn + 1);
+      const lifts = [...pizzaTurns.values()].reduce((t, n) => t + n, 0);
+      if (bob) {
+        if (!pizzaAll && slices.length > 2 && slices.every((_, i) => pizzaTurns.has(i))) {
+          pizzaAll = true;
+          return { who: 'bob', lines: ["That's every slice! You've met the whole pizza.", "I was saving it. But we could split it. In here. Whenever."] };
+        }
+        if (lifts % 4 === 3) return { who: 'bob', lines: PIZZA_BOB[pizzaBob++ % PIZZA_BOB.length] };
+      }
+      return { who: 'sam', lines: pizzaSliceLines(sl, turn) };
+    },
+    /** Raise the slice being pointed at (null: none). */
+    pointSlice(slice: number | null) {
+      hall?.pointSlice(slice);
     },
     /** Where the pie is on screen (NDC) once you're looking down at it, for the chart's labels. */
     pizzaAnchors() {
