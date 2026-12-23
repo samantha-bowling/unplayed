@@ -160,12 +160,40 @@ export function pizzaSlices(inv: Inventory): PizzaSlice[] {
   return slices;
 }
 
-/** What SAM says over the intercom about a slice (the same lines in the room and in the pie view). */
-export function pizzaSliceLines(sl: PizzaSlice): string[] {
+/** What each shelf comes topped with, and what SAM has to say about it. */
+export type ToppingKind = 'pepperoni' | 'mushroom' | 'olive' | 'pepper' | 'pineapple' | 'meatball' | 'sausage' | 'jalapeno' | 'basil' | 'onion' | 'anchovy' | 'mystery';
+const TOPPINGS: Record<string, { kind: ToppingKind; name: string; line: string }> = {
+  Horror: { kind: 'olive', name: 'olives', line: 'Olives. They look at you.' },
+  Roguelikes: { kind: 'mushroom', name: 'mushrooms', line: 'Mushrooms. Different every time. Same ending.' },
+  Puzzle: { kind: 'pepper', name: 'peppers', line: 'Peppers. They fit together if you turn them.' },
+  Cozy: { kind: 'pineapple', name: 'pineapple', line: "Pineapple. I'm not having this conversation." },
+  RPG: { kind: 'pepperoni', name: 'pepperoni', line: 'Pepperoni. The chosen one. Again.' },
+  Shooters: { kind: 'meatball', name: 'meatballs', line: 'Meatballs. For throwing, mostly.' },
+  'Co-op & Party': { kind: 'sausage', name: 'sausage', line: 'Sausage. Needs friends. So it sat.' },
+  Strategy: { kind: 'jalapeno', name: 'jalapeños', line: "Jalapeños. You'll plan around them for an hour." },
+  Story: { kind: 'basil', name: 'basil', line: 'Basil. It has a backstory.' },
+  'Sim & Sports': { kind: 'onion', name: 'onions', line: "Onions. Real ones. It's a sim." },
+  'Action & Adventure': { kind: 'anchovy', name: 'anchovies', line: 'Anchovies. Somebody went a long way for those.' },
+};
+export const toppingFor = (genre: string) => TOPPINGS[genre] ?? { kind: 'mystery' as const, name: 'mystery topping', line: "I don't know what that topping is. Neither does the shop." };
+
+/** The most toppings the pie has room for before they pile up. */
+const MOST_TOPPINGS = 72;
+/** How many sealed games one topping stands for: one, until a library's too big to fit on a pizza. */
+export function gamesPerTopping(slices: PizzaSlice[]): number {
+  const sealed = slices.reduce((t, s) => t + s.sealed, 0);
+  for (const k of [1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 50]) if (sealed / k <= MOST_TOPPINGS) return k;
+  return Math.ceil(sealed / MOST_TOPPINGS / 50) * 50;
+}
+/** Toppings on a slice: none on one that's all eaten, at least one on any other. */
+export const toppingCount = (sl: PizzaSlice, per: number) => (sl.sealed ? Math.max(1, Math.round(sl.sealed / per)) : 0);
+
+/** What SAM says over the intercom about a slice (`turn` counts the times you've picked it up, from 0). */
+export function pizzaSliceLines(sl: PizzaSlice, turn = 0): string[] {
   const older = sl.oldest?.releaseDate ? ` (${sl.oldest.releaseDate.slice(0, 4)})` : '';
   return [
     `(intercom) ${sl.genre}: ${sl.sealed} sealed. ${sl.played ? `${sl.played} already eaten.` : 'Not one bite.'}`,
-    sl.oldest ? `(intercom) Oldest slice: ${sl.oldest.title}${older}. Still warm. It isn't.` : "(intercom) It's mostly crust.",
+    !sl.oldest ? "(intercom) It's mostly crust." : turn % 2 ? `(intercom) ${toppingFor(sl.genre).line}` : `(intercom) Oldest slice: ${sl.oldest.title}${older}. Still warm. It isn't.`,
   ];
 }
 

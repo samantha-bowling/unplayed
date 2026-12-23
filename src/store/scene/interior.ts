@@ -102,6 +102,7 @@ export type InteriorHit =
   | { kind: 'lib-directory' }
   // the break room's pizza box: open it and lean over it (the store shows the pie chart)
   | { kind: 'pizza' }
+  | { kind: 'pizza-slice'; slice: number }
   /** A new member's first delivery: their Steam library on a pallet inside the door. */
   | { kind: 'delivery' }
   // the arcade: DUST DYNASTY (the dust leaderboard) or CLEAN SWEEP (the clean one); the store plays it
@@ -216,6 +217,10 @@ export interface InteriorStage extends Stage {
   lean(target: 'kiosk' | 'photo' | 'tv' | 'arcade-dust' | 'arcade-clean' | null): void;
   /** In the break room: open the pizza box and lean over it, or stand back up. */
   pizza(open: boolean): void;
+  /** Pick up a slice (pizzaSlices order) while you're leaning over it: who says what about it, or null if it's already up. */
+  pickSlice(slice: number): { who: 'sam' | 'bob'; lines: string[] } | null;
+  /** Raise the slice being pointed at (null: none). */
+  pointSlice(slice: number | null): void;
   /** Zip the counter's dot-matrix printer head and advance its green-bar paper. */
   printReceipt(): void;
   /** The delivery pallet unpacks as the import lands: the share of cartons still on it, 0..1. */
@@ -3292,6 +3297,8 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     },
     printReceipt,
     setDelivery,
+    pickSlice: (slice) => (backroom.active ? backroom.pickSlice(slice) : null),
+    pointSlice: (slice) => backroom.pointSlice(slice),
     pizzaAnchors: () => (backroom.active ? backroom.pizzaAnchors() : null),
     lean(target) {
       zoomT = 1;

@@ -380,6 +380,12 @@ export const sfx = {
     for (let i = 0; i < 15; i++) noise(0.035, { at: i * 0.036 + (i % 3) * 0.008, gain: 0.15 * (1 - i / 17), freq: 2300 + ((i * 7) % 5) * 420, q: 4 });
     [0, 0.13, 0.27].forEach((at, i) => tone(196 + i * 18, 0.12, { type: 'square', gain: 0.02, at, slide: 0.9 }));
   },
+  /** Old cheese letting go of a pizza, a string at a time. */
+  cheese: () => {
+    tone(170, 0.7, { type: 'triangle', gain: 0.07, slide: 1.9 });
+    noise(0.6, { gain: 0.05, freq: 700, q: 1.6 });
+    [0.42, 0.55, 0.63, 0.8].forEach((at, i) => tone(620 + i * 130, 0.05, { type: 'sine', gain: 0.07, at, slide: 0.6 }));
+  },
   /** Something thrown up hard. */
   whoosh: () => noise(0.32, { gain: 0.13, freq: 850, q: 0.7 }),
   /** Dough meeting a ceiling. */
