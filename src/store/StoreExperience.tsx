@@ -1922,7 +1922,7 @@ function GameCanvas({
       label = hitLabel(h, visitName);
     } else if (place === 'outside') {
       const h = exteriorRef.current?.hit(ndc(e));
-      label = h === 'placard' && visitName ? `${possessive(visitName)} card` : h ? 'Go inside' : null;
+      label = h === 'placard' && visitName ? `${possessive(visitName)} card` : h === 'cat' ? 'The lot cat' : h === 'birds' ? 'Birds' : h ? 'Go inside' : null;
     }
     setHover(label);
   };
@@ -1940,6 +1940,7 @@ function GameCanvas({
     if (place === 'outside') {
       const h = exteriorRef.current?.hit(ndc(e));
       if (h === 'placard') onPlacard?.();
+      else if (h === 'cat' || h === 'birds') exteriorRef.current?.greet(h);
       else if (h) enter();
     } else if (place === 'inside' && apiRef.current) {
       latest.current.onHit(hitNear(apiRef.current, ndc(e)));

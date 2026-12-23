@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { disposeScene, type Stage } from '../engine/pixelRenderer';
+import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, labelTexture, px } from '../engine/textures';
 import { phaseFor, prefersReducedMotion, type Phase } from '../engine/timeOfDay';
 import { neonOpenTexture, neonWordTexture } from '../engine/neon';
@@ -15,9 +15,10 @@ import {
   concreteTexture,
   neighborGlassTexture,
   securityGateTexture,
-  storefrontGlassTexture,
   stuccoTexture,
 } from '../engine/exteriorSurfaces';
+import { buildHatchback, buildLotLife, buildPuddle, type LotCreature } from './lotLife';
+import { buildStoreThroughGlass } from './storeThroughGlass';
 
 const BASE = import.meta.env.BASE_URL;
 const PROPS = {
@@ -50,7 +51,9 @@ export interface ExteriorStage extends Stage {
   setPhase(phase: Phase | 'auto'): void;
   setDustGrade(grade: DustGrade | undefined): void;
   /** Hit-test at normalized device coords. */
-  hit(ndc: THREE.Vector2): 'door' | 'placard' | null;
+  hit(ndc: THREE.Vector2): 'door' | 'placard' | LotCreature | null;
+  /** Click on the cat, or the birds. */
+  greet(who: LotCreature): void;
 }
 
 type PhaseLook = {
@@ -145,9 +148,28 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   }
 
   // strip mall: the neighbors (open by day, gated after dark) and the store
-  const stucco = lam(0xffffff, { map: stuccoTexture('#6f6c80', 18, 2.3) });
+  const stucco = lam(0xffffff, { map: stuccoTexture('#6f6c80') });
   const trim = lam(0x3b3848);
-  box(36, 4.6, 6, stucco, 0, 2.3, -3);
+  // the front wall, in pieces round the store's two windows and its door (so you can see in); each piece carries on
+  // the same stucco, one tile to 2 m
+  const WALL = 0.3;
+  const wall = (x0: number, x1: number, y0: number, y1: number) => {
+    const geo = new THREE.BoxGeometry(x1 - x0, y1 - y0, WALL);
+    const pos = geo.attributes.position;
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const across = Math.floor(i / 4) < 2 ? pos.getZ(i) : pos.getX(i) + (x0 + x1) / 2;
+      uv.setXY(i, across / 2, (pos.getY(i) + (y0 + y1) / 2) / 2);
+    }
+    add(geo, stucco, (x0 + x1) / 2, (y0 + y1) / 2, -WALL / 2);
+  };
+  wall(-18, -6.2, 0, 4.6);
+  wall(6.2, 18, 0, 4.6);
+  wall(-6.2, 6.2, 2.7, 4.6);
+  for (const s of [-1, 1]) {
+    wall(s < 0 ? -1.6 : 1, s < 0 ? -1 : 1.6, 0, 2.7);
+    wall(s < 0 ? -6.2 : 1.6, s < 0 ? -1.6 : 6.2, 0, 0.3);
+  }
   box(36, 0.5, 6.2, trim, 0, 4.85, -3);
   const neighbors = ([
     [-10.5, 'laundry', 'COIN LAUNDRY', '#2a6f9a', '#f6f3ea', ['dawn', 'day']],
@@ -183,14 +205,6 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   [-6.6, 6.6].forEach((x) => box(0.34, 4.6, 0.34, pilaster, x, 2.3, 0.07));
 
   // windows, posters, vinyl lettering, OPEN neon, hours card
-  const glassTex = new Map<string, THREE.CanvasTexture>();
-  const glassFor = (phase: Phase, kind: 'shelves' | 'counter' | 'door') => {
-    const key = `${phase}:${kind}`;
-    if (!glassTex.has(key)) glassTex.set(key, storefrontGlassTexture(phase, kind));
-    return glassTex.get(key)!;
-  };
-  const winL = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const winR = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const tile = lam(0xffffff, { map: bulkheadTileTexture(4.8) });
   // striped canvas awnings over the two windows, sloping out over the walk
   const awningTex = canvasTexture(48, 24, (g, w, h) => {
@@ -198,8 +212,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     for (let x = 0; x < w; x += 6) px(g, 'rgba(0,0,0,0)', x, h - 3, 3, 3);
   });
   const awningM = lam(0xffffff, { map: awningTex, side: THREE.DoubleSide, alphaTest: 0.5, transparent: true });
-  [-3.9, 3.9].forEach((x, i) => {
-    box(4.6, 2.5, 0.05, i ? winR : winL, x, 1.45, 0.02);
+  [-3.9, 3.9].forEach((x) => {
     box(4.8, 0.12, 0.2, trim, x, 2.75, 0.05);
     box(4.8, 0.3, 0.2, tile, x, 0.15, 0.05);
     const slope = add(new THREE.PlaneGeometry(4.9, 1.25), awningM, x, 2.66, 0.72);
@@ -271,15 +284,13 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   setDustGrade(opts.dustGrade);
 
   // glass door
-  const doorMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const door = box(1.9, 2.6, 0.05, doorMat, 0, 1.3, 0.02);
+  const door = box(1.9, 2.6, 0.05, trim, 0, 1.3, 0.02);
+  door.visible = false; // the doorway, for clicks: the doors themselves swing (storeThroughGlass)
   box(0.12, 2.7, 0.18, trim, -0.98, 1.35, 0.05);
   box(0.12, 2.7, 0.18, trim, 0.98, 1.35, 0.05);
   box(2.1, 0.14, 0.18, trim, 0, 2.7, 0.05);
-  box(0.04, 2.5, 0.06, trim, 0, 1.3, 0.06);
   const chrome = lam(0xd7d9de);
-  box(0.06, 0.4, 0.06, chrome, -0.15, 1.2, 0.12);
-  box(0.06, 0.4, 0.06, chrome, 0.15, 1.2, 0.12);
+  const inside = buildStoreThroughGlass(scene, trim, chrome);
   const spill = [-3.9, 0, 3.9].map((x) => {
     const l = new THREE.PointLight(0xbfe8ff, 6, 6);
     l.position.set(x, 1.6, 1.2);
@@ -355,23 +366,29 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   const lamp = new THREE.PointLight(0xffa040, 18, 12);
   lamp.position.set(-5.8, 4.6, 4.2);
   scene.add(lamp);
-  const car = new THREE.Group();
-  car.position.set(7.6, 0, 6.4);
-  car.rotation.y = -0.12;
+  const car = buildHatchback();
+  car.position.set(7.5, 0, 6.8);
+  car.rotation.y = -0.05;
   scene.add(car);
-  const body = lam(0x2ed3b7);
-  const tire = lam(0x10141c);
-  const glass = lam(0x1b2a3a);
-  ([[2.0, 0.6, 3.8, 0, 0.55, 0, body], [1.8, 0.55, 2.0, 0, 1.1, 0.3, body], [1.82, 0.42, 1.6, 0, 1.12, 0.35, glass]] as const).forEach(([w, h, d, x, y, z, m]) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    mesh.position.set(x, y, z);
-    car.add(mesh);
-  });
-  [[-0.9, -1.2], [0.9, -1.2], [-0.9, 1.2], [0.9, 1.2]].forEach(([x, z]) => {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.25, 8), tire);
-    m.rotation.z = Math.PI / 2;
-    m.position.set(x, 0.33, z);
-    car.add(m);
+
+  // the lot's own life: a puddle by the walk with the sign in it, birds, moths, and a cat on the newspaper boxes
+  const reduce = prefersReducedMotion();
+  const puddle = buildPuddle(neonWordTexture(word, tubeStyle, { w: 512, h: 96 }), { x: 0, y: 3.62, w: 8, h: 1.5, z: 0.44 });
+  puddle.mesh.position.set(0.2, 0.02, 6.2);
+  scene.add(puddle.mesh);
+  const wireY = (x: number) => {
+    const i = Math.max(0, poles.findIndex((p, k) => x >= p && x < (poles[k + 1] ?? Infinity)));
+    return 11.5 - Math.sin(((x - poles[i]) / (poles[i + 1] - poles[i])) * Math.PI) * 0.9;
+  };
+  const life = buildLotLife(
+    { cat: [-5.1, 1.2, 2.5], birds: [-5.4, -4.9, -3.7, -2.2, -1.8].map((x) => [x, wireY(x) - 0.02, -11]), lamp: [-5.8, 5.05, 4.2] },
+    reduce,
+  );
+  scene.add(life.group);
+
+  // SAM is drawn at full resolution, on her own layer: the street's light has to reach her there too
+  scene.traverse((o) => {
+    if (o instanceof THREE.Light) o.layers.enable(HI_RES_LAYER);
   });
 
   // time of day
@@ -395,10 +412,9 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     orb.position.set(c.orb[1], c.orb[2], c.orb[3]);
     lamp.intensity = c.lamp;
     bulbMat.color.setHex(c.bulb);
-    winL.map = glassFor(k, 'shelves');
-    winR.map = glassFor(k, 'counter');
-    doorMat.map = glassFor(k, 'door');
-    [winL, winR, doorMat].forEach((m) => (m.needsUpdate = true));
+    inside.setPhase(k);
+    life.setPhase(k);
+    puddle.look({ sky: c.fog, wall: new THREE.Color(0x4a4658).multiplyScalar(k === 'day' ? 0.9 : k === 'night' ? 0.12 : 0.4), lot: c.lot, sign: c.sign, glow: new THREE.Color(0xc8b890).multiplyScalar(k === 'day' ? 0.12 : 0.3) });
     lotMat.color.setHex(LOT_TINT[k]);
     neighbors.forEach((n) => n.set(k));
     on.setScalar(c.sign >= 0.8 ? 1 : c.sign >= 0.5 ? 0.85 : 0.6); // washed out by daylight
@@ -411,12 +427,12 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   const clock = window.setInterval(tick, 60_000);
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 80);
-  const reduce = prefersReducedMotion();
   const flickState = flick.map(() => ({ next: 0, until: 0 }));
   let walk = 0;
   let entering = false;
   let entered = false;
   let t0 = -1;
+  let staffed = false;
   const raycaster = new THREE.Raycaster();
 
   return {
@@ -441,6 +457,14 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
       signLight.intensity = (6 + lit * 0.6) * signBoost;
       openSign.material.color.setScalar(Math.sin((t - t0) * 1.3) > 0.985 ? 0.4 : 1);
       if (lettering) lettering.material.color.setScalar(reduce ? 1 : 0.72 + 0.28 * (0.5 + 0.5 * Math.sin((t - t0) * 2.6)));
+      // SAM's model started downloading as you pulled up; bring her in while you're only looking
+      if (!staffed && !entering && t - t0 > 2.5) {
+        staffed = true;
+        inside.staff();
+      }
+      inside.update(dt, t);
+      life.update(dt, t);
+      puddle.update(reduce ? 0 : t);
       const goal = entering ? 1 : 0;
       walk += (goal - walk) * Math.min(1, dt * (reduce ? 8 : 2.4));
       if (entering && !entered && walk > 0.97) {
@@ -448,8 +472,11 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
         opts.onEntered?.();
       }
       const sway = reduce ? 0 : Math.sin((t - t0) * 0.25) * 0.35;
-      camera.position.set(0.4 + sway * (1 - walk), 1.7, 11.5 - walk * 10);
-      camera.lookAt(0, 2.15 - walk * 0.7, 0);
+      // up to the doors, which swing in ahead of you, and over the sill
+      const swing = Math.min(1, Math.max(0, (walk - 0.55) / 0.3));
+      inside.setDoors(swing * swing * (3 - 2 * swing));
+      camera.position.set((0.4 + sway) * (1 - walk), 1.7, 11.5 - walk * 11.4);
+      camera.lookAt(0, 2.15 - walk * 0.6, -walk * 5);
     },
     enter() {
       entering = true;
@@ -463,12 +490,13 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     hit(ndc) {
       raycaster.setFromCamera(ndc, camera);
       if (lettering && raycaster.intersectObject(lettering, false).length) return 'placard';
-      return raycaster.intersectObject(door, false).length ? 'door' : null;
+      return life.hit(raycaster) ?? (raycaster.intersectObject(door, false).length ? 'door' : null);
     },
+    greet: (who) => life.greet(who),
     dispose() {
       alive = false;
       window.clearInterval(clock);
-      glassTex.forEach((t) => t.dispose());
+      inside.dispose();
       neighbors.forEach((n) => n.dispose());
       disposeScene(scene);
     },
