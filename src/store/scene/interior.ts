@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BAYS, BAY_Z, buildTowerBack, buildTowerFront } from './shelfTowers';
+import { BACK_LEDGES, buildShelfEnd, CASE_ON_LEDGE, END, LEDGES, type EndSide } from './shelfEnds';
 import { SPINE_KINDS, SPINE_LIFT, GLASS_SHINE, STORE_MOOD, buildLot, floorShade, spineGeometry, spineTexture, windowSpill } from './storeDetail';
 import type { BacklogStage } from './backlog';
 import type { FortuneStep } from './backlogToys';
@@ -767,8 +767,9 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const peg = pegboardTexture();
   const shelfLam = laminateTexture();
   const rail = priceRailTexture();
-  const capM = lam(0xffffff, { map: laminateTexture('#5d5a68') });
-  const towers: Array<ReturnType<typeof buildTowerFront>> = [];
+  const endKickM = lam(0x4a4752);
+  const bandM = lam(0xb4b0a6);
+  const uprightM = lam(0xffffff, { map: laminateTexture('#dcd8cb') });
   const chainM = lam(0x8a8794);
 
   pairs.forEach(([a, b], k) => {
@@ -790,59 +791,70 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         box(0.006, 0.045, sl, railM, x + 0.452, y - 0.005, zc);
         box(0.006, 0.045, sl, railM, x - 0.452, y - 0.005, zc);
       }
-      box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - u0 + 0.03);
-      box(0.92, 2.15, 0.06, capM, x, 1.07, Z0 - u1 - 0.03);
-      // aisle color on every end cap: a kick band and a top band per side, so each gondola says what it holds
-      sides.forEach(([aisle, s]) => {
-        const cm = lam(aisle.color);
+      box(0.92, 2.15, 0.06, uprightM, x, 1.07, Z0 - u0 + 0.03);
+      box(0.92, 2.15, 0.06, uprightM, x, 1.07, Z0 - u1 - 0.03);
+      // a dark kick band and a gray top band on every end
+      sides.forEach(([, s]) => {
         const half = b ? 0.45 : 0.9;
         const cx = b ? x + s * 0.23 : x;
         [Z0 - u0 + 0.065, Z0 - u1 - 0.065].forEach((z) => {
-          box(half, 0.14, 0.012, cm, cx, 0.09, z);
-          box(half, 0.06, 0.012, cm, cx, 2.1, z);
+          box(half, 0.14, 0.012, endKickM, cx, 0.09, z);
+          box(half, 0.06, 0.012, bandM, cx, 2.1, z);
         });
       });
       block(x, zc, 0.95, sl + 0.1);
     });
-    // end-cap display facing the door: each aisle's three most-played games, face out
-    // in the drive bays of a giant desktop PC per genre (shelfTowers)
-    sides.forEach(([aisle, s], j) => {
-      const tower = buildTowerFront({ genre: aisle.genre, color: aisle.color, w: b ? 0.462 : 0.924, n: k * 2 + j });
-      tower.group.position.set(b ? x + s * 0.231 : x, 0, Z0 + 0.06);
-      scene.add(tower.group);
-      towers.push(tower);
-      tower.clickables.forEach(({ obj, label, lines, act }) => clickables.push({ obj, hit: { kind: 'note', label, lines, act } }));
-    });
-    block(x, Z0 + 0.17, 0.95, 0.28);
-    sides.forEach(([aisle, s]) => {
-      const ranked = aisle.items.filter((i) => i.played).sort((p, q) => q.playtimeMinutes - p.playtimeMinutes);
-      const top = (ranked.length ? ranked : aisle.items).slice(0, 3);
-      const cx = b ? x + s * 0.231 : x;
-      top.forEach((item, r) => {
-        const side = lam(aisle.color);
-        const face = lam(0xffffff, { map: coverTexture(item, aisle.color) });
-        const m = box(0.17, 0.24, 0.04, [side, side, side, side, face, side], cx, BAYS[2 - r] + 0.128, Z0 + 0.06 + BAY_Z);
-        m.rotation.x = -0.1;
-        clickables.push({ obj: m, hit: { kind: 'item', item } });
-      });
+    // the end facing the door: slatwall and ledges, with each aisle's most-played games facing out
+    const halves: EndSide[] = sides.map(([, s]) => ({ x: b ? s * 0.23 : 0, w: b ? 0.46 : 0.92 }));
+    const rankedOf = (aisle: Aisle) => aisle.items.filter((i) => i.played).sort((p, q) => q.playtimeMinutes - p.playtimeMinutes);
+    const front = buildShelfEnd({ sides: halves, ledges: LEDGES, header: (h) => (rankedOf(sides[halves.indexOf(h)][0]).length ? 'MOST PLAYED' : 'STILL SEALED') });
+    front.position.set(x, 0, Z0 + 0.06);
+    scene.add(front);
+    block(x, Z0 + 0.15, 0.95, 0.24);
+    sides.forEach(([aisle], j) => {
+      const across = b ? 2 : 4;
+      const ranked = rankedOf(aisle);
+      const top = (ranked.length ? ranked : aisle.items).slice(0, across * LEDGES.length);
+      const looks = new Map<StoreItem, THREE.Material>();
+      const side = lam(0x2e2a36);
+      // a short list fills the ledges the way a store would: another copy of the same game
+      if (top.length)
+        for (let q = 0; q < across * LEDGES.length; q++) {
+          const item = top[q % top.length];
+          if (!looks.has(item)) looks.set(item, lam(0xffffff, { map: coverTexture(item, aisle.color) }));
+          const face = looks.get(item)!;
+          const y = LEDGES[LEDGES.length - 1 - Math.floor(q / across)] + CASE_ON_LEDGE.up;
+          const m = box(0.17, 0.24, 0.04, [side, side, side, side, face, side], x + halves[j].x + ((q % across) - (across - 1) / 2) * 0.205, y, Z0 + 0.06 + CASE_ON_LEDGE.out);
+          m.rotation.x = CASE_ON_LEDGE.lean;
+          clickables.push({ obj: m, hit: { kind: 'item', item } });
+        }
     });
 
-    // the back end (facing the back wall): the backs of the PCs, each with its aisle's inventory label
-    block(x, Z0 - L - 0.12, 0.95, 0.16);
+    // the end facing the back wall: the same slatwall, an inventory card per aisle, and spare stock on two ledges
+    block(x, Z0 - L - 0.12, 0.95, 0.2);
+    const rear = buildShelfEnd({ sides: halves.map((h) => ({ ...h, x: -h.x })), ledges: BACK_LEDGES });
+    rear.position.set(x, 0, Z0 - L - 0.06);
+    rear.rotation.y = Math.PI;
+    scene.add(rear);
     sides.forEach(([aisle, s], j) => {
-      const rear = buildTowerBack({ genre: aisle.genre, color: aisle.color, w: b ? 0.462 : 0.924, n: k * 2 + j });
-      rear.group.position.set(b ? x + s * 0.231 : x, 0, Z0 - L - 0.06);
-      rear.group.rotation.y = Math.PI;
-      scene.add(rear.group);
+      BACK_LEDGES.forEach((y) => {
+        const n = b ? 8 : 16;
+        for (let q = 0; q < n; q++) {
+          if (rnd() < 0.12) continue;
+          const m = new THREE.Matrix4().makeRotationY(Math.PI / 2).multiply(tmp.makeRotationZ((rnd() - 0.5) * 0.03));
+          m.setPosition(x + halves[j].x + (q - (n - 1) / 2) * 0.046, y + 0.135, Z0 - L - 0.06 - END.deep - 0.058);
+          blank(m, new THREE.Color(CASE_COLS[Math.floor(rnd() * CASE_COLS.length)]));
+        }
+      });
       const dustiest = [...aisle.items].filter((i) => !i.extra).sort((p, q) => (q.dustScore ?? 0) - (p.dustScore ?? 0))[0];
-      const c = hex(aisle.color);
       const tex = canvasTexture(72, 96, (g, w, h) => {
         px(g, '#f2eedd', 0, 0, w, h);
-        px(g, c, 0, 0, w, 18);
-        g.fillStyle = '#0b0c0b';
+        px(g, '#4a4752', 0, 0, w, 18);
+        g.fillStyle = '#f6f3ea';
         g.font = 'bold 9px monospace';
         g.textAlign = 'center';
         g.fillText(aisle.genre.toUpperCase().slice(0, 12), w / 2, 12);
+        g.fillStyle = '#0b0c0b';
         g.font = 'bold 22px monospace';
         g.fillText(String(aisle.items.length), w / 2, 46);
         g.font = '7px monospace';
@@ -854,8 +866,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
           g.fillText(dustiest.title.toUpperCase().slice(0, 14), w / 2, 84);
         }
       });
-      const cx = b ? x + s * 0.231 : x;
-      add(new THREE.PlaneGeometry(0.33, 0.44), lam(0xffffff, { map: tex }), cx, 1.33, Z0 - L - 0.064 - rear.depth, Math.PI);
+      const cx = b ? x + s * 0.23 : x;
+      add(new THREE.PlaneGeometry(0.36, 0.48), lam(0xffffff, { map: tex }), cx, 1.58, Z0 - L - 0.066 - END.deep, Math.PI);
     });
     // nothing on top of the gondolas: overstock lives in the stockroom (Sam)
 
@@ -2126,7 +2138,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   // ---- staff picks endcap (the Picker, in the world), against the front wall by the counter
   // far enough from the counter's front end that SAM fits between them on her way out
   const SP = 2.3;
-  box(1.0, 1.5, 0.4, capM, SP, 0.75, -0.55);
+  box(1.0, 1.5, 0.4, uprightM, SP, 0.75, -0.55);
   block(SP, -0.55, 1.1, 0.5);
   sign('STAFF PICKS', 1.0, 0.24, '#ef5dff', '#0b0c0b', SP, 1.68, -0.76, Math.PI, 18);
   [0xffd866, 0x2ed3b7, 0xff3c38].forEach((c, i) => {
@@ -3403,7 +3415,6 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       if (tvStatic > 0) tvStatic -= dt;
       for (let i = anims.length - 1; i >= 0; i--) if (!anims[i](dt)) anims.splice(i, 1);
       screenTicks.forEach((tick) => tick(t));
-      towers.forEach((p) => p.update(dt, reduce));
       // the dying tube: mostly on, then a stutter every few seconds
       if (flicker && !closed && !reduce && (flickerT -= dt) <= 0) {
         const wasOn = flicker.material === trofferOn;
