@@ -1259,8 +1259,9 @@ export function createBackroom(deps: BackroomDeps) {
         slices: pizzaPts.slices.map(ndc),
       };
     },
-    /** The space bar (or A, aimed at nothing): a low-gravity hop, down on the moon set. */
+    /** The space bar (or A, aimed at nothing): higher in the bounce house, or a low-gravity hop on the moon set. */
     hop() {
+      if (place === 'backlog' && !editing && stage?.hop()) return;
       if (editing || swapping || hopT >= 0 || !stage?.moonwalk()) return;
       hopT = 0;
       sfx.hop(0);
@@ -1360,12 +1361,13 @@ export function createBackroom(deps: BackroomDeps) {
       let changed = false; // came through a side door this frame
       // a scripted move (the library walking you to a shelf, up its stairs, up a ladder) has the controls until
       // it's done; a step breaks off a walk (not a climb)
-      const driven = stage.drive(dt, move.lengthSq() > 0);
+      const driven = stage.drive(dt, move.lengthSq() > 0, move);
       riding = !!driven && Math.abs(driven.y - pos.y) > 1e-4;
       if (driven) {
         pos.set(driven.x, driven.y, driven.z);
-        yaw = driven.yaw;
-        pitch = driven.pitch;
+        // (a ride can leave you to look around for yourself)
+        yaw = driven.yaw ?? yaw;
+        pitch = driven.pitch ?? pitch;
         move.set(0, 0, 0);
       }
       // a toy that wants your attention (Madame Poussière reading): the view eases over to it;

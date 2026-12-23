@@ -1,15 +1,14 @@
 import * as THREE from 'three';
-import { canvasTexture, px } from '../../engine/textures';
 import { seeded } from '../campArt';
-import { PARTY, PARTY_HEX } from '../partyArt';
+import { PARTY_HEX } from '../partyArt';
 import { glowTex } from './partyCake';
 import { GIFT_RIBBON, giftGeo, type GiftKind, giftPapers } from './partyGifts';
 import type { RoomKit } from './kit';
 
 /**
- * The party room's two little portal doors (Sam, 2026-12-22): the bottom present of a heap, its paper torn open, to
- * the campground's stump; and a baby bounce house, to the garage sale's playhouse. Both hang on their door's face:
- * u along the wall, z out into the room. They return where the static is and how far out they stand.
+ * The party room's little portal door to the campground's stump (Sam, 2026-12-22): the bottom present of a heap, its
+ * paper torn open. (The other one, to the garage sale, is the blanket fort: partyFort.ts.) It hangs on its door's face:
+ * u along the wall, z out into the room. It returns where the static is and how far out it stands.
  */
 type Kit = Pick<RoomKit, 'L' | 'add' | 'box'>;
 type Spot = { back: number; front: number };
@@ -118,110 +117,5 @@ export function buildPresentPortal({ L, add, box }: Kit, face: THREE.Object3D, s
   // the static's light spills out over the floor, so it catches your eye across the room
   const spill = add(new THREE.PlaneGeometry(1.5, 1.2), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0x9ab4ff, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: 0.55 }), 0, 0.03, D + 0.45, 0, face);
   spill.rotation.x = -Math.PI / 2;
-  return { back: BACK, front: D };
-}
-
-/** Blown-up vinyl, wrapped once round a tube `w` x `h` meters: seams, a sheen down one side, creases at the seams. */
-const vinylTex = (hex: string, w: number, h: number, pitch: number) =>
-  canvasTexture(Math.max(8, Math.round(w * 64)), Math.max(8, Math.round(h * 64)), (g, W, H) => {
-    const c = new THREE.Color(hex);
-    const r = seeded(Math.round(w * 100 + h * 10));
-    px(g, hex, 0, 0, W, H);
-    for (let y = 0; y < H; y += pitch * 64) {
-      px(g, '#' + c.clone().multiplyScalar(0.45).getHexString(), 0, Math.round(y), W, 1);
-      for (let i = 0; i < W / 5; i++) px(g, r() < 0.6 ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.25)', Math.floor(r() * W), Math.round(y) + (r() < 0.5 ? 1 : -4), 1, 4);
-    }
-  });
-
-export function buildTurretPortal({ L, add, roomTicks, room }: Kit & Pick<RoomKit, 'roomTicks' | 'room'>, face: THREE.Object3D, stat: THREE.Material): Spot {
-  const D = 0.95;
-  const BACK = 0.6;
-  const g = new THREE.Group();
-  face.add(g);
-  const vin = (k: number, w: number, h: number, pitch = 0.3) => L(0xffffff, { map: vinylTex(PARTY[k], w, h, pitch) });
-  /** A tube bulging between its seams, standing on `y`. */
-  const column = (x: number, z: number, y: number, rad: number, h: number, k: number, pitch = 0.3) => {
-    const pts: THREE.Vector2[] = [];
-    const n = Math.round(h / pitch);
-    for (let i = 0; i <= n * 6; i++) pts.push(new THREE.Vector2(rad * (0.9 + 0.1 * Math.sqrt(Math.abs(Math.sin((i / 6) * Math.PI)))), (i / (n * 6)) * h));
-    return add(new THREE.LatheGeometry(pts, 18), vin(k, rad * 6, h, h / n), x, y, z, 0, g);
-  };
-  const tube = (pts: Array<[number, number, number]>, rad: number, k: number, len: number) => {
-    const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
-    const m = vin(k, 0.5, len, 0.28);
-    const t = m.map!;
-    // a tube's u runs along it: turn the seams to cross it
-    t.center.set(0.5, 0.5);
-    t.rotation = Math.PI / 2;
-    return add(new THREE.TubeGeometry(c, 40, rad, 12), m, 0, 0, 0, 0, g);
-  };
-  const HW = 0.27;
-  const HH = 0.64;
-  const F = D - 0.2;
-  // the base: a fat blue tube round the front and sides, with a doorstep
-  [-1, 1].forEach((s) => tube([[s * 0.72, 0.15, 0.05], [s * 0.72, 0.15, F]], 0.16, 1, 0.8));
-  [-1, 1].forEach((s) => tube([[s * 0.72, 0.15, F], [s * (HW + 0.12), 0.15, F]], 0.16, 1, 0.5));
-  // the front wall, red, quilted, its doorway cut out; the sides and the top
-  const wall = new THREE.Shape([new THREE.Vector2(-0.66, 0), new THREE.Vector2(0.66, 0), new THREE.Vector2(0.66, 1.18), new THREE.Vector2(-0.66, 1.18)]);
-  const door = new THREE.Path();
-  door.moveTo(-HW, 0);
-  door.lineTo(-HW, HH - HW);
-  door.absarc(0, HH - HW, HW, Math.PI, 0, true);
-  door.lineTo(HW, 0);
-  door.closePath();
-  wall.holes.push(door);
-  const quilt = canvasTexture(32, 32, (c, W) => {
-    px(c, PARTY[0], 0, 0, W, W);
-    for (let x = 0; x < W; x++) px(c, `rgba(${x < 16 ? '255,255,255' : '0,0,0'},${(Math.abs(x - 16) / 16) * 0.13})`, x, 0, 1, W);
-    px(c, 'rgba(70,0,0,0.6)', 0, 0, 1, W);
-  });
-  quilt.wrapS = quilt.wrapT = THREE.RepeatWrapping;
-  quilt.repeat.set(1 / 0.22, 1);
-  const red = L(0xffffff, { map: quilt, side: THREE.DoubleSide });
-  const fw = add(new THREE.ExtrudeGeometry(wall, { depth: 0.1, bevelEnabled: false, curveSegments: 14 }), red, 0, 0, F - 0.12, 0, g);
-  void fw;
-  [-1, 1].forEach((s) => add(new THREE.PlaneGeometry(F, 1.18), red, s * 0.68, 0.59, F / 2, (s * Math.PI) / 2, g));
-  // a yellow tube round the doorway
-  const arch: Array<[number, number, number]> = [[-HW - 0.05, 0.02, F + 0.02], [-HW - 0.05, HH - HW - 0.04, F + 0.02]];
-  for (let i = 1; i < 8; i++) arch.push([-Math.cos((i / 8) * Math.PI) * (HW + 0.05), HH - HW + Math.sin((i / 8) * Math.PI) * (HW + 0.05), F + 0.02]);
-  arch.push([HW + 0.05, HH - HW - 0.04, F + 0.02], [HW + 0.05, 0.02, F + 0.02]);
-  tube(arch, 0.075, 3, 1.6);
-  // towers at the corners, striped cones on them, a fat red roll between with battlements
-  [-1, 1].forEach((s) => {
-    column(s * 0.72, F, 0.18, 0.19, 1.3, 0);
-    const cone = canvasTexture(32, 48, (c, W, H) => {
-      for (let i = 0; i < 6; i++) px(c, i % 2 ? PARTY[1] : PARTY[3], 0, i * 8, W, 8);
-      void H;
-    });
-    add(new THREE.ConeGeometry(0.25, 0.5, 18), L(0xffffff, { map: cone }), s * 0.72, 1.72, F, 0, g);
-    add(new THREE.SphereGeometry(0.05, 8, 6), L(PARTY_HEX[0]), s * 0.72, 1.98, F, 0, g);
-    column(s * 0.72, 0.16, 0.18, 0.15, 1.1, 0);
-    tube([[s * 0.7, 1.2, 0.05], [s * 0.7, 1.2, F]], 0.12, 0, 0.8);
-  });
-  tube([[-0.6, 1.2, F], [0, 1.24, F + 0.02], [0.6, 1.2, F]], 0.13, 0, 1.2);
-  [-0.36, 0, 0.36].forEach((x, i) => {
-    const b = add(new THREE.CapsuleGeometry(0.1, 0.1, 6, 12), vin(i === 1 ? 3 : 1, 0.6, 0.3, 0.5), x, 1.42, F, 0, g);
-    b.scale.z = 0.8;
-  });
-  // a gold star on the front, over the door
-  const star = new THREE.Shape(Array.from({ length: 10 }, (_, i) => new THREE.Vector2(Math.sin((i / 5) * Math.PI) * (i % 2 ? 0.055 : 0.125), Math.cos((i / 5) * Math.PI) * (i % 2 ? 0.055 : 0.125))));
-  add(new THREE.ShapeGeometry(star), L(PARTY_HEX[3]), 0, 0.93, F + 0.0, 0, g);
-  // inside: dark vinyl, and the static, the doorway's own shape and set back in it
-  add(new THREE.BoxGeometry(HW * 2 + 0.1, HH + 0.06, F - BACK), L(0x5a1410, { side: THREE.BackSide }), 0, HH / 2 + 0.02, (F + BACK) / 2, 0, face);
-  add(new THREE.PlaneGeometry(HW * 2 + 0.08, HH + 0.04), stat, 0, HH / 2 + 0.02, BACK + 0.015, 0, face);
-  cold(face, 0.36, F, 1.0);
-  // a doormat of the same vinyl, and the blower that keeps it up, its hose into the side
-  const mat = add(new THREE.CapsuleGeometry(0.1, 0.5, 4, 10), vin(1, 0.6, 0.6, 0.2), 0, 0.02, D - 0.03, 0, g);
-  mat.rotation.z = Math.PI / 2;
-  mat.scale.set(0.6, 0.8, 1.4);
-  const fanM = L(PARTY_HEX[3]);
-  const dark = L(0x23262e);
-  const fan = add(new THREE.CylinderGeometry(0.17, 0.17, 0.2, 18), fanM, -1.12, 0.2, 0.45, 0, face);
-  fan.rotation.z = Math.PI / 2;
-  add(new THREE.CylinderGeometry(0.11, 0.11, 0.21, 14), dark, -1.12, 0.2, 0.45, 0, face).rotation.z = Math.PI / 2;
-  add(new THREE.BoxGeometry(0.24, 0.04, 0.36), dark, -1.12, 0.02, 0.45, 0, face);
-  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-1.1, 0.12, 0.3), new THREE.Vector3(-1.02, 0.13, 0.16), new THREE.Vector3(-0.8, 0.16, 0.16)]), 10, 0.075, 8), L(PARTY_HEX[1]), 0, 0, 0, 0, face);
-  // it breathes
-  roomTicks.push({ room, tick: (_d, t) => g.scale.set(1 + Math.sin(t * 2.2) * 0.006, 1 + Math.sin(t * 2.2 + 0.7) * 0.009, 1) });
   return { back: BACK, front: D };
 }
