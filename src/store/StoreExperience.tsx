@@ -50,6 +50,9 @@ import { useCleanScoreBreakdowns } from '@/hooks/use-clean-score-breakdowns';
 import { useDustBreakdowns } from '@/hooks/use-dust-breakdowns';
 import { markStoreVisit } from '@/hooks/use-store-visit';
 import { useQueryClient } from '@tanstack/react-query';
+import { foundIn } from './lib/foundStars';
+import { figureFor } from './lib/telescope';
+import type { FoundFigure } from './scene/moonSet';
 import type { LibraryStats } from './lib/libraryStats';
 import { StoreLite } from './ui/StoreLite';
 import { FEATURE_FLAGS } from '@/lib/feature-flags';
@@ -256,6 +259,14 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     if (held) api.current?.showOnTv(held.item);
   }, [held]);
   const [panel, setPanel] = useState<Panel>('none');
+  // the planetarium: whose sky it is, and which of its constellations have been found (they hang on the wall)
+  const skyKey = visit ? `visit:${visit.name.trim().toLowerCase()}` : isDemo ? 'demo' : `own:${user?.id ?? ''}`;
+  const looking = panel === 'galaxy';
+  const skyFound = useMemo(() => {
+    const cons = looking ? [] : inventory.aisles.filter((a) => a.items.some((i) => !i.extra));
+    const have = foundIn(skyKey);
+    return { found: cons.filter((a) => have.has(a.genre)).map((a) => ({ genre: a.genre, color: a.color, fig: figureFor(a.genre) })), total: cons.length };
+  }, [looking, inventory, skyKey]);
   /** The Great Unplayed Library: the book whose card is open, and whether you're standing at it. */
   const [libCard, setLibCard] = useState<{ pos: number; here: boolean } | null>(null);
   const [speech, setSpeech] = useState<{ lines: string[]; nonce: number; who: Speaker }>({ lines: [], nonce: 0, who: 'sam' });
@@ -1055,6 +1066,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           overlay={panel === 'catalog' ? 'catalog' : panel !== 'none' || held || wish ? 'panel' : 'none'}
           highScores={highScores}
           libraryStats={libraryStats}
+          skyFound={skyFound}
           closed={closedUp}
           onClassic={onClassic}
           signedIn={!!user || !!fixture}
@@ -1284,7 +1296,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         {panel === 'galaxy' && (
           <GalaxyView
             inventory={inventory}
-            skyKey={visit ? `visit:${visit.name.trim().toLowerCase()}` : isDemo ? 'demo' : `own:${user?.id ?? ''}`}
+            skyKey={skyKey}
             onClose={() => setPanel('none')}
             onPick={(item) => {
               setPanel('none');
@@ -1495,6 +1507,7 @@ function GameCanvas({
   retry,
   highScores,
   libraryStats,
+  skyFound,
   closed,
   onClassic,
   signedIn,
@@ -1547,6 +1560,8 @@ function GameCanvas({
   onMuted: (m: boolean) => void;
   onOptions: () => void;
   libraryStats: LibraryStats;
+  /** The planetarium's constellations: the ones found so far, and how many there are. */
+  skyFound: { found: FoundFigure[]; total: number };
   onClassic?: () => void;
   highScores: AttractTables;
   closed: boolean;
@@ -1669,6 +1684,10 @@ function GameCanvas({
   const builtTotal = useRef<number | null>(null);
   useEffect(() => apiRef.current?.setHighScores(highScores), [highScores, apiRef]);
   useEffect(() => apiRef.current?.setStats(libraryStats), [libraryStats, apiRef]);
+  // (again as you go into the Backlog: it's built then)
+  useEffect(() => {
+    if (area === 'backlog') apiRef.current?.setFound(skyFound.found, skyFound.total);
+  }, [skyFound, area, apiRef]);
 
   // renderer + storefront
   useEffect(() => {
@@ -1735,13 +1754,7 @@ function GameCanvas({
       onArea: (a) => setArea(a),
       warm: (sc, cam) => {
         // shaders compiled and every texture uploaded while the blink covers it
-        r.renderer.compile(sc, cam);
-        sc.traverse((o) => {
-          const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-          (Array.isArray(m) ? m : m ? [m] : []).forEach((mat) => {
-            for (const v of Object.values(mat)) if ((v as THREE.Texture)?.isTexture) r.renderer.initTexture(v as THREE.Texture);
-          });
-        });
+        r.warm(sc, cam);
       },
       onBlink: () => {
         setBlink(true);
@@ -1806,6 +1819,11 @@ function GameCanvas({
         setKeyAim(true);
         const api = apiRef.current;
         if (api) latest.current.onHit(hitNear(api, CENTER));
+        return;
+      }
+      if (e.code === 'Space' && !(e.target as HTMLElement | null)?.closest?.('button, a')) {
+        e.preventDefault();
+        if (!e.repeat) apiRef.current?.hop();
         return;
       }
       if (JOG.includes(e.code)) return apiRef.current?.key(e.code, true);
@@ -2041,7 +2059,11 @@ function GameCanvas({
       }
       if (f.look.x || f.look.y) api.look(curve(f.look.x) * 600 * dt, curve(f.look.y) * 480 * dt);
       if (f.rt || f.lt) api.zoom((f.rt - f.lt) * 1.6 * dt);
-      if (f.pressed(PAD.A)) latest.current.onHit(hitNear(api, center));
+      if (f.pressed(PAD.A)) {
+        const aimed = hitNear(api, center);
+        latest.current.onHit(aimed);
+        if (!aimed) api.hop();
+      }
       if (f.pressed(PAD.B)) key('Escape');
       if (!c.closed) {
         if (f.pressed(PAD.X)) onPanel('ask');

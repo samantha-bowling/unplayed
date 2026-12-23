@@ -5,6 +5,7 @@ import type { BacklogStage } from './backlog';
 import type { FortuneStep } from './backlogToys';
 import { stopPlaceSound, updatePlaceSound, walkedOn } from '../engine/placeSound';
 import { walkStep, type WalkInput } from '../engine/walk';
+import type { FoundFigure } from './moonSet';
 import { disposeScene, HI_RES_LAYER, hiResUniforms, type Stage } from '../engine/pixelRenderer';
 import { drawCard as drawCardArt, H as CARD_H, SIGNATURE_FONT, W as CARD_W } from '../ui/cardArt';
 import type { Membership } from '../lib/membership';
@@ -192,6 +193,10 @@ export interface InteriorStage extends Stage {
   jumpBack(stop: string): void;
   /** The high score tables the two cabinets show between plays (DUST DYNASTY's, and CLEAN SWEEP's when there is one). */
   setHighScores(tables: AttractTables): void;
+  /** A low-gravity hop, if you're on the planetarium's moon set (nothing anywhere else). */
+  hop(): void;
+  /** The constellations found through the planetarium's viewer, to hang on its wall, and how many there are. */
+  setFound(found: FoundFigure[], total: number): void;
   /** Clean score and dust factors, as they load (the back of house reads them when you go back). */
   setStats(stats: LibraryStats): void;
   /** Put this game on the TV (its trailer, next). */
@@ -3139,6 +3144,10 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     setStats(next) {
       Object.assign(stats, next);
     },
+    hop: () => {
+      if (backroom.active) backroom.hop();
+    },
+    setFound: (found, total) => backroom.setFound(found, total),
     setHighScores(tables) {
       highScores.dust = tables.dust;
       highScores.clean = tables.clean;

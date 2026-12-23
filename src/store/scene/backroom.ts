@@ -15,6 +15,7 @@ import { handOver, readingHandout } from '../engine/readable';
 import { buildMembership } from '../lib/membership';
 import { BOB_WELCOME_BACK, bobRoomLines } from '../lib/bobLines';
 import { WHY_ROOMS } from '../lib/backlogRooms';
+import { HOP_SECONDS, hopHeight, type FoundFigure } from './moonSet';
 import { memberFile } from './memberFile';
 import { BREAK, buildHall, LOO, STOCK, HALL_BOB, HALL_ENTRY, HALL_FROM_EXIT, HALL_STOPS, type HallHit, type HallStage } from './hall';
 
@@ -894,6 +895,8 @@ export function createBackroom(deps: BackroomDeps) {
         shrink = 1;
         yaw = at.yaw;
         pitch = down ? 0.12 : -0.08;
+        hopT = -1;
+        if (down) deps.warm?.(stage.scene, camera); // the moon set's materials, while it's still black
       });
     };
     pos.set(BACKLOG_ENTRY[0], EYE, BACKLOG_ENTRY[1]);
@@ -904,7 +907,10 @@ export function createBackroom(deps: BackroomDeps) {
     // Bob's desk is behind the sliding-glass window; first visit of the session, he isn't at it yet
     stage.scene.add(bob!.holder);
     // everything's built while the screen's black: get it ready to draw now too, not on the first frames in view
+    // (from the Rotunda's floor: its lamps are lit from there on, and how many are lit is part of every shader)
+    stage.focus(BACKLOG_ROTUNDA[1], BACKLOG_ROTUNDA[0]);
     deps.warm?.(stage.scene, camera);
+    stage.focus(pos.z, pos.x);
     placeBob(BACKLOG_BOB[0], BACKLOG_BOB[1], 0, true);
     deskEnter();
     setBobRoom(-1);
@@ -1060,6 +1066,33 @@ export function createBackroom(deps: BackroomDeps) {
     });
   };
 
+  // down on the moon set: the ground isn't flat, you leave footprints, and the space bar hops you a good way up
+  let hopT = -1; // seconds since you left the ground (-1: you're on it)
+  let printX = 0;
+  let printZ = 0;
+  const moonwalk = (dt: number) => {
+    const moon = stage?.moonwalk();
+    if (!moon) return;
+    const base = moon.floor(pos.x, pos.z) + EYE;
+    if (hopT >= 0) {
+      hopT += dt;
+      if (hopT >= HOP_SECONDS) {
+        hopT = -1;
+        moon.land(pos.x, pos.z);
+      }
+      pos.y = base + hopHeight(Math.max(0, hopT));
+      return;
+    }
+    pos.y += (base - pos.y) * Math.min(1, dt * 10);
+    const [dx, dz] = [pos.x - printX, pos.z - printZ];
+    if (Math.hypot(dx, dz) > 0.55) {
+      // (not for wherever you were before the stairs)
+      if (Math.hypot(dx, dz) < 1.5) moon.tread(pos.x, pos.z, Math.atan2(dx, -dz));
+      printX = pos.x;
+      printZ = pos.z;
+    }
+  };
+
   /** Arrange mode has the camera: the Backlog keeps going, you don't walk. */
   let editing = false;
   let riding = false; // something's carrying you up or down
@@ -1212,6 +1245,16 @@ export function createBackroom(deps: BackroomDeps) {
         slices: pizzaPts.slices.map(ndc),
       };
     },
+    /** The space bar (or A, aimed at nothing): a low-gravity hop, down on the moon set. */
+    hop() {
+      if (editing || swapping || hopT >= 0 || !stage?.moonwalk()) return;
+      hopT = 0;
+      sfx.hop(0);
+    },
+    /** What's been found through the planetarium's viewer. */
+    setFound(found: FoundFigure[], total: number) {
+      stage?.setFound(found, total);
+    },
     look(dx: number, dy: number) {
       if (editing) return;
       if (pizzaTarget === 1 || hall?.inspecting) return; // leaning over the box or reading up close: the view's fixed
@@ -1352,6 +1395,7 @@ export function createBackroom(deps: BackroomDeps) {
         lastRoom = nowRoom;
         if (Math.hypot(pos.x - stage.exitPoint.x, pos.z - stage.exitPoint.y) < 1.0) deps.onExitFront();
       }
+      moonwalk(dt);
       standLook.set(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch));
       camera.position.copy(pos);
       if (focusK > 0) {

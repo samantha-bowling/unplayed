@@ -16,11 +16,13 @@ import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY
 import { buildLaundryGate } from './rooms/laundryGate';
 import { buildYardGate } from './rooms/yardGate';
 import { buildStarter } from './rooms/starters';
+import { bannerCloth, bannerHardware, bannerTexture, faceBrass, plaqueFrame, type BannerCloth } from './rotundaBrass';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { playClip, type Place, type Surface } from '../engine/placeSound';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
 import { sheetFor, STAMP_TILE } from './mailroomArt';
 import { PARTY, PARTY_HEX, PARTY_PAINT } from './partyArt';
+import type { FoundFigure } from './moonSet';
 import { beadStrandTex, entryWallTex, MOOD_BAND_Y, MOOD_PIT, MOOD_PIT_FLOOR, SEVENTIES, WALNUT_TILE, walnutSlatsTex } from './moodArt';
 import { CAMP, CAMPSITE, STARS_TILE, starsTex } from './campArt';
 import { gateLeaf, paintGateFront } from './rooms/campGate';
@@ -183,6 +185,12 @@ export interface BobBeat {
   greet: string[];
 }
 
+export interface Moonwalk {
+  floor(x: number, z: number): number;
+  tread(x: number, z: number, yaw: number): void;
+  land(x: number, z: number): void;
+}
+
 export interface BacklogStage extends Stage {
   /** The rooms' things that arrange mode moves (Sam's layouts). */
   arrange: ArrangeRegistry;
@@ -227,6 +235,10 @@ export interface BacklogStage extends Stage {
   onStairs?: (down: boolean) => void;
   /** Down in the planetarium under the Rotunda (or back up). */
   setBelow(below: boolean): void;
+  /** Down on the planetarium's moon set (null anywhere else): the ground under you, and the marks you leave on it. */
+  moonwalk(): Moonwalk | null;
+  /** The constellations found through the viewer: they're hung on the planetarium's wall. */
+  setFound(found: FoundFigure[], total: number): void;
   /** Where the stairs put you, in world space, and the floor height there. */
   stairsTo(down: boolean): { x: number; z: number; yaw: number; floor: number };
   /** The Great Unplayed Library past the north door (null when it's off). */
@@ -1380,6 +1392,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   /** The moving ocean overhead, and the sky, orrery and jellyfish in the middle. */
   let oceanDome: OceanDome | null = null;
   let center: RotundaCenter | null = null;
+  /** The banners' cloth stirring (null with reduced motion). */
+  let stirBanners: ((t: number) => void) | null = null;
   {
     const rAdd = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0) => {
       const m = new THREE.Mesh(geo, mat);
@@ -1389,7 +1403,31 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       return m;
     };
     const PALETTE = ['#a3f7bf', '#ef5dff', '#ffd866', '#ff3c38', '#5ac8fa', '#8a5cff', '#ff8a3c', '#2fd0b8'];
-    const gold = lam(0xd9a73e);
+    // polished brass: a picture of what a gold ball catches in here (daylight off the dome above, the dark floor below,
+    // a hot line where they meet), so it glints as you walk by. It needs no lamps
+    const gold = new THREE.MeshMatcapMaterial({
+      fog: false,
+      matcap: canvasTexture(64, 64, (g, w, h) => {
+        const sky = g.createLinearGradient(0, 0, 0, h);
+        [
+          [0, '#ffdc80'],
+          [0.3, '#e2ae44'],
+          [0.47, '#dba033'],
+          [0.52, '#fff0b8'],
+          [0.58, '#bd8226'],
+          [0.8, '#80521a'],
+          [1, '#94641f'],
+        ].forEach(([k, c]) => sky.addColorStop(k as number, c as string));
+        g.fillStyle = sky;
+        g.fillRect(0, 0, w, h);
+        const hot = g.createRadialGradient(22, 16, 0, 22, 16, 15);
+        hot.addColorStop(0, 'rgba(255,252,232,1)');
+        hot.addColorStop(0.45, 'rgba(255,240,184,0.55)');
+        hot.addColorStop(1, 'rgba(255,240,184,0)');
+        g.fillStyle = hot;
+        g.fillRect(0, 0, w, h);
+      }),
+    });
     const goldGlow = new THREE.MeshBasicMaterial({ color: 0xffd47a, fog: false });
 
     // Calacatta marble: warm white with gray and gold veins (pixel scale)
@@ -1408,7 +1446,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         }
       }
     });
-    const marble = (rw: number, rh: number) => lam(0xffffff, { map: repeatOf(marbleTex, rw / 2.4, rh / 4.8) });
+    // toned down: in here it takes six lamps at once, and at full white its veins and the floor's inlay burn out
+    const MARBLE_TONE = 0xcec7c5;
+    const marble = (rw: number, rh: number) => lam(MARBLE_TONE, { map: repeatOf(marbleTex, rw / 2.4, rh / 4.8) });
     const darkMarble = lam(0x3b3440);
 
     // The floor: marble with a giant inlaid compass star and a gold ring round the sculpture
@@ -1465,9 +1505,59 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       floorGeo.computeVertexNormals();
     }
     customGeos.push(floorGeo);
-    const rFloor = rAdd(floorGeo, lam(0xffffff, { map: floorTex }), 0, 0.004, 0);
+    const rFloor = rAdd(floorGeo, lam(MARBLE_TONE, { map: floorTex }), 0, 0.004, 0);
     rFloor.rotation.x = -Math.PI / 2;
     rFloor.rotation.z = Math.PI / 8;
+
+    // where things meet the floor: a soft shadow along the walls, round each column and under the rail. One see-through
+    // sheet over the marble (square to the room, so its picture's a plan)
+    {
+      const RO = R_IN + 0.12;
+      const shadeTex = canvasTexture(256, 256, (g, w) => {
+        const m = w / (2 * RO);
+        const at = (v: number) => (v + RO) * m;
+        const side = APOTHEM_IN * Math.tan(Math.PI / 8);
+        for (let i = 0; i < 8; i++) {
+          g.save();
+          g.translate(at(0), at(0));
+          g.rotate((i * Math.PI) / 4);
+          const wall = g.createLinearGradient(0, (APOTHEM_IN - 1.5) * m, 0, APOTHEM_IN * m);
+          wall.addColorStop(0, 'rgba(28,18,34,0)');
+          wall.addColorStop(0.6, 'rgba(28,18,34,0.3)');
+          wall.addColorStop(1, 'rgba(28,18,34,0.8)');
+          g.fillStyle = wall;
+          g.fillRect(-side * m, (APOTHEM_IN - 1.5) * m, side * 2 * m, 1.6 * m);
+          const k = 1 - 1.3 / R_IN;
+          const [cx, cy] = [side * k * m, APOTHEM_IN * k * m];
+          const col = g.createRadialGradient(cx, cy, 0.5 * m, cx, cy, 1.35 * m);
+          col.addColorStop(0, 'rgba(28,18,34,0.92)');
+          col.addColorStop(1, 'rgba(28,18,34,0)');
+          g.fillStyle = col;
+          g.fillRect(cx - 1.4 * m, cy - 1.4 * m, 2.8 * m, 2.8 * m);
+          g.restore();
+        }
+        g.strokeStyle = 'rgba(28,18,34,0.55)';
+        g.lineWidth = 0.22 * m;
+        g.beginPath();
+        g.arc(at(0), at(0), RAIL_R * m, 0, Math.PI * 2);
+        g.stroke();
+        // nothing over the hole
+        g.globalCompositeOperation = 'destination-out';
+        g.beginPath();
+        g.arc(at(0), at(0), PIT_R * m, 0, Math.PI * 2);
+        g.fill();
+      });
+      const sheet = new THREE.PlaneGeometry(2 * RO, 2 * RO);
+      customGeos.push(sheet);
+      const shade = rAdd(sheet, new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 0, 0.016, 0);
+      shade.rotation.x = -Math.PI / 2;
+      shade.raycast = () => undefined;
+    }
+    // and up under the cornice, where the wall loses the light
+    const eaveTex = canvasTexture(4, 32, (g, w, h) => {
+      for (let y = 0; y < h; y++) px(g, `rgba(40,26,40,${(0.42 * (1 - y / h) ** 1.8).toFixed(3)})`, 0, y, w, 1);
+    });
+    const eaveM = new THREE.MeshBasicMaterial({ map: eaveTex, transparent: true, depthWrite: false });
 
     // ---- the eight faces: marble walls, columns, a gold cornice, doors and arches
     const faceW = 2 * APOTHEM_IN * Math.tan(Math.PI / 8); // ~9.94m
@@ -1482,6 +1572,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       ...[3, 4, 5].map((i) => ({ label: years[i], accent: '#ffd866', kind: 'door' as const, yi: i })),
     ];
     const faceAngles = [0, -Math.PI / 4, -Math.PI / 2, (-3 * Math.PI) / 4, Math.PI, (3 * Math.PI) / 4, Math.PI / 2, Math.PI / 4];
+    const bannerG: BannerCloth = bannerCloth();
+    const bannerIron = bannerHardware();
+    customGeos.push(bannerG.geo, bannerIron);
+    stirBanners = opts.reduce ? null : bannerG.stir;
     const doorSlots: Array<{ group: THREE.Group; left: THREE.Group; right: THREE.Group; standIns: THREE.Mesh[] }> = [];
     const columnSlots: Array<{ face: THREE.Group; x: number; z: number; standIn: THREE.Group }> = [];
 
@@ -1526,7 +1620,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const railSpans: Array<[number, number]> = info.kind === 'sealed' ? [[0, faceW]] : [-1, 1].map((sd) => [sd * (oW / 2 + sideW / 2), sideW] as [number, number]);
       railSpans.forEach(([cx, len]) => {
         fAdd(boxGeo(len, 0.32, 0.06), darkMarble, cx, 0.16, APOTHEM_IN - 0.03);
-        fAdd(boxGeo(len, 0.1, 0.08), gold, cx, 1.2, APOTHEM_IN - 0.03);
       });
 
       // a column at the vertex (stand-in: marble shaft, gold base and capital, until Sam's column loads)
@@ -1545,7 +1638,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       ].forEach((m) => colStand.add(m));
       columnSlots.push({ face: faceG, x: vx, z: vz, standIn: colStand });
       // the cornice: a gold band and a marble ledge the dome sits on
-      fAdd(boxGeo(faceW, 0.5, 0.7), gold, 0, ROT_H - 0.25, APOTHEM_IN - 0.2);
+      const trim = faceBrass({ faceW, spans: railSpans, wallZ: APOTHEM_IN, top: ROT_H, arch: arched ? archTop(0) : undefined });
+      customGeos.push(trim);
+      fAdd(trim, gold, 0, 0, 0);
+      fAdd(planeGeo(faceW, 1.1), eaveM, 0, ROT_H - 1.05, APOTHEM_IN - 0.012, Math.PI).raycast = () => undefined;
       fAdd(boxGeo(faceW + 0.4, 0.25, 1.1), marble(faceW, 0.5), 0, ROT_H + 0.12, APOTHEM_IN - 0.35);
 
       // a gold architrave round the opening, a keystone, and the plaque over it
@@ -1583,8 +1679,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         };
         architrave(0.28, APOTHEM_IN - 0.16, 0.2);
         architrave(0.14, APOTHEM_IN + WT - 0.02, 0.1);
-        // the keystone, sat into the top of the arch
-        const key = fAdd(boxGeo(0.46, 0.62, 0.28), gold, 0, archTop(0) + 0.22, APOTHEM_IN - 0.12);
       } else if (info.kind !== 'sealed') {
         [-1, 1].forEach((sd) => fAdd(boxGeo(0.28, doorH + 0.3, 0.2), gold, sd * (doorW / 2 + 0.14), (doorH + 0.3) / 2, APOTHEM_IN - 0.05));
         fAdd(boxGeo(doorW + 0.56, 0.32, 0.22), gold, 0, doorH + 0.15, APOTHEM_IN - 0.05);
@@ -1593,11 +1687,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
       const plqTex = canvasTexture(240, 48, (g, w, h) => {
         px(g, '#16171f', 0, 0, w, h);
-        g.strokeStyle = info.accent;
-        g.lineWidth = 4;
-        g.strokeRect(3, 3, w - 6, h - 6);
         g.fillStyle = info.accent;
-        g.font = 'bold 24px monospace';
+        g.font = 'bold 26px monospace';
         g.textAlign = 'center';
         g.fillText(info.label, w / 2, 32);
       });
@@ -1623,106 +1714,47 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         });
         const num = fAdd(planeGeo(2.6, 1.06), new THREE.MeshBasicMaterial({ map: numTex, transparent: true, fog: false }), 0, archTop(0) + 1.3, APOTHEM_IN - 0.04, Math.PI);
         num.renderOrder = 1;
-      } else if (info.kind !== 'exit' && info.yi !== -3) fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
+      } else if (info.kind !== 'exit' && info.yi !== -3) {
+        fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
+        if (small) {
+          const frame = plaqueFrame(2.6, 0.52);
+          customGeos.push(frame);
+          fAdd(frame, gold, 0, oH + 0.55, APOTHEM_IN - 0.04);
+        }
+      }
       // heraldic banners either side of each room's grand door (Sam asked for them back, without the counts or a
-      // numeral): velvet in the room's color on a gilt rod, the room's emblem, its name, a point and a tassel
+      // numeral): velvet in the room's color, its arms and its name, hung on turned brass (rotundaBrass.ts)
       if (info.kind === 'door' && info.yi >= 0) {
-        const col = new THREE.Color(PALETTE[(info.yi * 3) % PALETTE.length]);
-        const deep = col.clone().lerp(new THREE.Color(0x120c18), 0.45).getStyle();
-        const dark = col.clone().lerp(new THREE.Color(0x120c18), 0.72).getStyle();
-        const room = WHY_ROOMS[info.yi];
-        const emblem: Record<string, string> = { tried: '1×', free: '$0', mood: '☾', big: '★', friends: '♥', bin: '%' };
-        const BW = 120;
-        const BH = 320;
-        const banTex = canvasTexture(BW, BH, (g, w, h) => {
-          g.clearRect(0, 0, w, h);
-          const vel = g.createLinearGradient(0, 0, w, 0);
-          vel.addColorStop(0, dark);
-          vel.addColorStop(0.45, deep);
-          vel.addColorStop(1, dark);
-          // the cloth, cut to a point at the foot
-          const tip = h - 34;
-          g.beginPath();
-          g.moveTo(0, 0);
-          g.lineTo(w, 0);
-          g.lineTo(w, tip);
-          g.lineTo(w / 2, h);
-          g.lineTo(0, tip);
-          g.closePath();
-          g.fillStyle = vel;
-          g.fill();
-          // gold border, inset, following the point
-          g.strokeStyle = '#d9a73e';
-          g.lineWidth = 5;
-          g.beginPath();
-          g.moveTo(8, 6);
-          g.lineTo(w - 8, 6);
-          g.lineTo(w - 8, tip - 3);
-          g.lineTo(w / 2, h - 12);
-          g.lineTo(8, tip - 3);
-          g.closePath();
-          g.stroke();
-          g.textAlign = 'center';
-          g.textBaseline = 'alphabetic';
-          const gold = (t: string, font: string, y: number) => {
-            g.font = font;
-            g.fillStyle = '#4a2c0c';
-            g.fillText(t, w / 2 + 1, y + 2);
-            g.fillStyle = '#f3cf72';
-            g.fillText(t, w / 2, y);
-          };
-          // no numeral at the top (Sam): the emblem leads, the numeral is over the door
-          gold(emblem[room?.id ?? ''] ?? '✦', 'bold 40px serif', 72);
-          px(g, '#d9a73e', w / 2 - 22, 88, 44, 3);
-          // the name, in serif capitals, as many lines as it takes
-          const lines = info.label.toUpperCase().split(' ').reduce<string[]>((ls, wd) => {
-            const last = ls[ls.length - 1];
-            if (last && `${last} ${wd}`.length <= 8) ls[ls.length - 1] = `${last} ${wd}`;
-            else ls.push(wd);
-            return ls;
-          }, []);
-          lines.slice(0, 6).forEach((l, i) => gold(l, 'bold 19px serif', 126 + i * 22));
-        });
-        const goldM = lam(0xd9a73e);
+        const banTex = bannerTexture(WHY_ROOMS[info.yi].id, info.label, new THREE.Color(PALETTE[(info.yi * 3) % PALETTE.length]));
+        const cloth = new THREE.MeshBasicMaterial({ map: banTex, vertexColors: true, side: THREE.DoubleSide });
         [-1, 1].forEach((sd) => {
-          const BWm = 1.8;
-          const BHm = 4.8;
           const bTop = archTop(0) + 2.05;
           // centered between the door's gold architrave and the column's shaft as you see them from the middle of the
           // Rotunda (from 3 m out: the column stands 1.2 m proud of the wall, so it reads further out than it is)
           const archEdge = doorW / 2 + 0.28;
           const colEdge = ((vx - 0.86) * (APOTHEM_IN - 3)) / (vz - 3);
           const bx = (sd * (archEdge + colEdge)) / 2;
-          const b = fAdd(planeGeo(BWm, BHm), new THREE.MeshBasicMaterial({ map: banTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), bx, bTop - BHm / 2, APOTHEM_IN - 0.12, Math.PI);
-          b.renderOrder = 1;
-          // the gilt rod and its finials, on two brackets into the wall
-          const rod = fAdd(new THREE.CylinderGeometry(0.035, 0.035, BWm + 0.36, 8), goldM, bx, bTop + 0.04, APOTHEM_IN - 0.14);
-          rod.rotation.z = Math.PI / 2;
-          [-1, 1].forEach((e) => {
-            fAdd(new THREE.SphereGeometry(0.075, 8, 6), goldM, bx + e * (BWm / 2 + 0.2), bTop + 0.04, APOTHEM_IN - 0.14);
-            fAdd(boxGeo(0.05, 0.05, 0.14), goldM, bx + e * (BWm / 2 - 0.1), bTop + 0.04, APOTHEM_IN - 0.07);
-          });
-          // the tassel under the point
-          fAdd(boxGeo(0.02, 0.14, 0.02), goldM, bx, bTop - BHm - 0.05, APOTHEM_IN - 0.12);
-          const tassel = fAdd(new THREE.ConeGeometry(0.07, 0.22, 8), goldM, bx, bTop - BHm - 0.22, APOTHEM_IN - 0.12);
-          tassel.rotation.x = Math.PI;
+          fAdd(bannerG.geo, cloth, bx, bTop, APOTHEM_IN - 0.16);
+          fAdd(bannerIron, gold, bx, bTop, APOTHEM_IN - 0.16);
         });
       }
       // the library's door: its name in gilt over the arch, like the rooms' banners' gilt
       if (info.kind === 'door' && info.yi === -3) {
-        const nameTex = canvasTexture(512, 64, (g, w, h) => {
+        const nameTex = canvasTexture(512, 128, (g, w, h) => {
           g.clearRect(0, 0, w, h);
-          g.font = 'bold 30px serif';
           g.textAlign = 'center';
           g.textBaseline = 'middle';
           g.lineJoin = 'round';
-          g.lineWidth = 5;
-          g.strokeStyle = '#5a3c0e';
-          g.strokeText('THE GREAT UNPLAYED LIBRARY', w / 2, h / 2 + 2, w - 12);
-          g.fillStyle = '#d9a73e';
-          g.fillText('THE GREAT UNPLAYED LIBRARY', w / 2, h / 2 + 2, w - 12);
+          [['THE GREAT UNPLAYED', 36, 34], ['LIBRARY', 66, 88]].forEach(([t, size, y]) => {
+            g.font = `bold ${size}px Georgia, serif`;
+            g.lineWidth = 6;
+            g.strokeStyle = '#5a3c0e';
+            g.strokeText(t as string, w / 2, y as number, w - 12);
+            g.fillStyle = '#e2b04a';
+            g.fillText(t as string, w / 2, y as number, w - 12);
+          });
         });
-        const nm = fAdd(planeGeo(4.6, 0.58), new THREE.MeshBasicMaterial({ map: nameTex, transparent: true, fog: false }), 0, archTop(0) + 1.3, APOTHEM_IN - 0.04, Math.PI);
+        const nm = fAdd(planeGeo(4.9, 1.225), new THREE.MeshBasicMaterial({ map: nameTex, transparent: true, fog: false }), 0, archTop(0) + 1.5, APOTHEM_IN - 0.04, Math.PI);
         nm.renderOrder = 1;
       }
       // the exit: a fire door in a metal-lined opening, an EXIT sign over it; click it and you're out front
@@ -2187,14 +2219,27 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
    * Lamp-lit rooms (Sam, the 70s room: lit only by its own lamps). In one, the house lights go down (the ambient,
    * the Rotunda's lamps, the room's ceiling pool, the fog) and its lamps come up; walk out and it reverses. A lamp is
    * a real light at its fitting, its strength `base` times how far the room has come up (and a flicker, for a fire
-   * or a screen). They're always in the scene (at nothing when you're elsewhere), so nothing recompiles.
+   * or a screen). They're always in the scene (at nothing when you're elsewhere), so nothing recompiles: the light
+   * itself hangs on the scene, not in its room (rooms come and go), and follows `at`, its place in the room.
    */
   /** How far down each one's house lights go (1: right down), and what they and the fog turn to on the way. */
   const lampRooms = new Map<number, { depth: number; dark: THREE.Color; house: THREE.Color; wash?: (t: number, c: THREE.Color) => void }>();
   let lampAt = -1;
   const washC = new THREE.Color();
   const wedgeBase = new THREE.Color(0xfff4e0);
-  const lamps: Array<{ ri: number; l: THREE.PointLight; base: number; flicker: number; ph: number }> = [];
+  const lamps: Array<{ ri: number; l: THREE.PointLight; at: THREE.Object3D; base: number; flicker: number; ph: number }> = [];
+  const addLamp = (ri: number, l: THREE.PointLight, parent: THREE.Object3D, base: number, flicker: number, ph: number) => {
+    const at = new THREE.Object3D();
+    at.position.copy(l.position);
+    parent.add(at);
+    scene.add(l);
+    lamps.push({ ri, l, at, base, flicker, ph });
+  };
+  /** Is it drawn (nothing it hangs from is hidden)? */
+  const drawn = (o: THREE.Object3D | null) => {
+    for (; o; o = o.parent) if (!o.visible) return false;
+    return true;
+  };
   let lampK = 0;
   let lampTarget = 0;
   const beats: Array<BobBeat | undefined> = [];
@@ -3308,8 +3353,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           {
             const sl = new THREE.PointLight(0xc8d4ff, 0, 4.5, 1.6);
             sl.position.set(0, 0.33 * S, FZ + 0.3 * S);
-            face.add(sl);
-            lamps.push({ ri, l: sl, base: 1.6, flicker: 0.6, ph: 3 });
+            addLamp(ri, sl, face, 1.6, 0.6, 3);
           }
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const [cx, cz] = onFace(0, FZ);
@@ -3710,8 +3754,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       lamp: (hex: number, base: number, dist: number, x: number, y: number, z: number, parent?: THREE.Object3D, flicker = 0) => {
         const l = new THREE.PointLight(hex, 0, dist, 1.6);
         l.position.set(x, y, z);
-        (parent ?? room).add(l);
-        lamps.push({ ri, l, base, flicker, ph: rnd() * 100 });
+        addLamp(ri, l, parent ?? room, base, flicker, rnd() * 100);
         return l;
       },
       lampLevel: () => lampK,
@@ -4656,6 +4699,19 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   wedgePool.position.set(0, WEDGE_H - 0.3, CZ + APOTHEM_IN + 4);
   scene.add(wedgePool);
 
+  /** Is a room's door onto the Rotunda open, or on its way? (No door to shut: always.) */
+  const doorAjar = (ri: number) => {
+    const door = grandDoors.find((d) => d.yi === ri);
+    return !door || door.target === 1 || door.t > 0;
+  };
+  // The Lobby's and the halls' own lights hang on the scene: those come and go as you walk, and a light going with
+  // them would recompile every material in sight. They only reach a few meters, so left on they cost nothing to see.
+  [lobby, entryWedge, northWedge].forEach((g) => {
+    const own: THREE.Object3D[] = [];
+    g.updateWorldMatrix(true, true);
+    g.traverse((o) => (o as THREE.Light).isLight && own.push(o));
+    own.forEach((l) => scene.attach(l));
+  });
   let shown = -99;
   const focus = (z: number, x = 0) => {
     playerX = x;
@@ -4666,9 +4722,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     entryWedge.visible = z > CZ - 2;
     northWedge.visible = z < CZ + 4;
     rotunda.visible = z < -2;
-    // Keep current wedge + adjacent wedges visible for seamless doorway views
+    // In a room: it and its neighbors, for seamless doorway views. Out of the rooms: only what's behind an open door
+    // (their entrances stand a little proud of the wall, and showed through the closed ones)
     rooms.forEach((r, i) => {
-      r.visible = at < 0 ? true : Math.abs(i - at) <= 1 || (at === 0 && i === N - 1) || (at === N - 1 && i === 0);
+      r.visible = at < 0 ? doorAjar(i) : Math.abs(i - at) <= 1 || (at === 0 && i === N - 1) || (at === N - 1 && i === 0);
     });
     // in the library: its own fog and light; past the anteroom the Rotunda and the rooms are out of sight
     if (library?.focus(x, z, { fog: scene.fog as THREE.Fog, background: scene.background as THREE.Color, pool: wedgePool })) {
@@ -4805,6 +4862,16 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     setBelow(b: boolean) {
       center?.setBelow(b);
     },
+    moonwalk() {
+      const c = center;
+      if (!c?.isBelow()) return null;
+      return {
+        floor: (x, z) => c.moonFloor + c.moon.ground(x, z - CZ),
+        tread: (x, z, yaw) => c.moon.tread(x, z - CZ, yaw),
+        land: (x, z) => c.moon.land(x, z - CZ),
+      };
+    },
+    setFound: (found, total) => center?.moon.setFound(found, total),
     stairsTo(down: boolean) {
       const at = center?.stairsTo(down) ?? { x: 0, z: 0, yaw: 0, floor: 0 };
       return { ...at, z: at.z + CZ };
@@ -4845,6 +4912,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         shafts.forEach((sh) => (sh.mat.opacity = sh.base * (0.75 + 0.25 * Math.sin(t * 0.7 + sh.phase))));
         oceanDome?.update(t);
         center?.update(dt, t);
+        stirBanners?.(t);
       }
       if (bobDoorPivot && bobDoorT !== bobDoorTarget) {
         bobDoorT = bobDoorTarget > bobDoorT ? Math.min(1, bobDoorT + dt * 1.8) : Math.max(0, bobDoorT - dt * 1.4);
@@ -4918,8 +4986,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           (scene.background as THREE.Color).copy(fog.color);
         }
         for (const lp of lamps) {
+          if (lp.ri !== lampAt || !drawn(lp.at)) {
+            lp.l.intensity = 0;
+            continue;
+          }
+          lp.at.getWorldPosition(lp.l.position);
           const fl = lp.flicker ? 1 - lp.flicker * (0.5 + 0.5 * Math.sin(t * 9.1 + lp.ph) * Math.sin(t * 3.7 + lp.ph * 1.3)) : 1;
-          lp.l.intensity = lp.ri !== lampAt ? 0 : lp.base * k * fl * ((lp.l.userData.mult as number | undefined) ?? 1);
+          lp.l.intensity = lp.base * k * fl * ((lp.l.userData.mult as number | undefined) ?? 1);
         }
       }
       for (const rt of roomTicks) if (rt.room.visible) rt.tick(dt, t);

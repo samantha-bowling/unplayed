@@ -118,6 +118,26 @@ export class PixelRenderer {
     this.resize();
   }
 
+  /**
+   * Get a scene ready to draw: shaders compiled, textures uploaded. A shader is made for the target it draws into, so
+   * the low-res scene's are compiled for the low-res target and the full-resolution layer's for the screen; the wrong
+   * one would only be compiled again on the first frame.
+   */
+  warm(scene: THREE.Scene, camera: THREE.Camera) {
+    this.renderer.setRenderTarget(this.target);
+    this.renderer.compile(scene, camera);
+    this.renderer.setRenderTarget(null);
+    const hiRes: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (m && o.layers.isEnabled(HI_RES_LAYER)) hiRes.push(o);
+      (Array.isArray(m) ? m : m ? [m] : []).forEach((mat) => {
+        for (const v of Object.values(mat)) if ((v as THREE.Texture)?.isTexture) this.renderer.initTexture(v as THREE.Texture);
+      });
+    });
+    hiRes.forEach((o) => this.renderer.compile(o, camera, scene));
+  }
+
   start() {
     if (this.raf) return;
     this.last = performance.now();
