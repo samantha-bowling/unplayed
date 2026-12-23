@@ -3062,21 +3062,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
             dshape.absarc(0.21, 0.38, 0.21, 0, Math.PI, false);
             dshape.closePath();
             const standDoor = [add(new THREE.ShapeGeometry(dshape, 10), L(0x1f6fd1, { side: THREE.DoubleSide }), 0, 0.02, 0.02, 0, pivot), add(new THREE.SphereGeometry(0.02, 6, 4), L(0xffd60a), 0.36, 0.28, 0.04, 0, pivot)];
-            // static fills its doorway, the open top half too, set back inside it: cut to the arch
-            const st = new THREE.Shape();
-            st.moveTo(-0.23, 0.02);
-            st.lineTo(0.23, 0.02);
-            st.lineTo(0.23, 0.98);
-            st.absarc(0, 0.98, 0.23, 0, Math.PI, false);
-            st.closePath();
-            const stG = new THREE.ShapeGeometry(st, 16);
-            const uv = stG.attributes.uv;
-            for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2 + 1, uv.getY(i) * 1.7); // as fine as the other doors' static
-            add(stG, makeStatic(), 0, 0, D - 0.24, 0, face);
+            // static right across the inside, just behind the front wall and wider than the doorway, so the playhouse's
+            // own arch is what cuts it: no edge of it shows (Sam, 2026-12-22: cut to the arch, it floated in there)
+            const wide = 1.16;
+            const tall = 1.36;
+            const glow = planeGeo(wide, tall).clone();
+            const uv = glow.attributes.uv;
+            for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * wide * 2, uv.getY(i) * tall * 1.7); // as fine as the other doors'
+            add(glow, makeStatic(), 0, tall / 2 + 0.02, D - 0.2, 0, face);
             (secret.portal ??= []).push({ face, trig: [-0.24, 0.24, 0, D - 0.2], exit: [0, D + 0.45] });
             dress('garage-playhouse', face, [1.43, 1.7, D], [0, 0, D / 2], 0, [stand, ...standDoor], {
               uniform: true,
-              onModel: (m) => carve(m, [{ test: (p) => p.z > D - 0.3 && Math.abs(p.x) < 0.21 && p.y < 0.76 && p.y > 0.01, into: pivot }]),
+              onModel: (m) => carve(m, [{ test: (p) => p.z > D - 0.3 && Math.abs(p.x) < 0.21 && p.y < 0.76 && p.y > 0.045, into: pivot }]),
             });
             swing(pivot, 1.7);
             const [cx, cz] = onFace(0, D / 2);
