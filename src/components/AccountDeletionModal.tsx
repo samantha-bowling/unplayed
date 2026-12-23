@@ -57,8 +57,8 @@ export function AccountDeletionModal({ open, onOpenChange }: AccountDeletionModa
       });
       
       // Sign out the user after successful deletion
-      setTimeout(() => {
-        signOut();
+      setTimeout(async () => {
+        await signOut(); // (leaving first would cut it off, and keep the session)
         window.location.href = "/";
       }, 1000);
       

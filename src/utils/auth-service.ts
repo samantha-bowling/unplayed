@@ -300,6 +300,8 @@ export const sanitizeRedirectUrl = (url: string | null): string => {
     // other sites even though they start with a slash.
     const urlObj = new URL(url, window.location.origin);
     if (urlObj.origin === window.location.origin) {
+      // A path can still resolve to "//other.host" ("/.//other.host"), which the router can't go to.
+      if (urlObj.pathname.startsWith('//')) return defaultRedirect;
       return urlObj.pathname + urlObj.search + urlObj.hash;
     }
     
@@ -312,12 +314,40 @@ export const sanitizeRedirectUrl = (url: string | null): string => {
   }
 };
 
+/** Where supabase-js keeps this site's session: "sb-<project>-auth-token" (and "-code-verifier", "-user"). */
+const SESSION_KEY = /^sb-.+-auth-token/;
+
+/**
+ * Sign out, and make sure this browser really is signed out. supabase-js keeps the saved session when the
+ * server can't be reached or fails (it returns the error rather than throwing), so the next page load would
+ * be signed in again: then the saved session is removed here instead.
+ * Returns false when only this browser was signed out (the server didn't confirm).
+ */
+export const endSession = async (): Promise<boolean> => {
+  let failed: unknown;
+  try {
+    failed = (await supabase.auth.signOut()).error;
+  } catch (e) {
+    failed = e;
+  }
+  if (!failed) return true;
+  console.warn('[Auth] the server did not confirm the sign-out; clearing this browser:', failed);
+  try {
+    Object.keys(localStorage)
+      .filter((k) => SESSION_KEY.test(k))
+      .forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* storage is blocked: no session was saved here */
+  }
+  return false;
+};
+
 /**
  * Force user sign out and redirect to auth page
  */
 export const forceSignOut = async () => {
   try {
-    await supabase.auth.signOut();
+    await endSession();
     AuthStorage.clearAuthData();
     toast.info('Your session has expired. Please sign in again.');
     window.location.href = '/auth';

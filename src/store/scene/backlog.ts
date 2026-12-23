@@ -54,6 +54,7 @@ import { buildBigWeekend } from './rooms/bigWeekend';
 import { buildFriendsRoom } from './rooms/friendsRoom';
 import { buildUnderTen } from './rooms/underTen';
 import { createLightPool } from '../engine/lightPool';
+import { runUntil } from '../engine/steps';
 import { createArrangeRegistry, type ArrangeRegistry, type FloorBox } from './arrange/registry';
 import { parseLayout, type RoomLayout } from './arrange/layout';
 
@@ -1880,6 +1881,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           obj: group,
           hit: { kind: 'note', label: info.yi === -2 ? 'The Rotunda' : info.yi === -3 ? 'The library doors' : `${info.label}: the doors`, lines: [] },
           act: () => {
+            if (roomFailed[info.yi]) return sfx.knock();
             door.target = door.target ? 0 : 1;
             sfx.whirr();
             window.setTimeout(() => sfx.knock(), door.target ? 900 : 700);
@@ -2717,6 +2719,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // (the room on the other side has to be there to step out into)
     needRoom(d.a);
     needRoom(d.b);
+    if (roomFailed[d.a] || roomFailed[d.b]) return sfx.knock(); // nothing to step out into
     if (d.target === 0) sfx.drawer();
     d.target = 1;
     d.until = clock + 8;
@@ -2725,6 +2728,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
 
   /** Which rooms are up, and a promise of each. */
   const roomBuilt: boolean[] = [];
+  /** A room whose code threw partway: it stays shut, and the rest of the Backlog carries on without it. */
+  const roomFailed: boolean[] = [];
   const builtNow: Array<() => void> = [];
   const isBuilt = WHY_ROOMS.map((_, i) => new Promise<void>((done) => (builtNow[i] = done)));
   /** Models that have arrived since, still to be got ready to draw. */
@@ -2735,7 +2740,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const roomPedestal = () => (pedestalModel ??= loadProp(`${import.meta.env.BASE_URL}models/props/pedestal.glb`, { place: { at: [0, 0], height: 0.94 }, tint: 0xf4f0e8 }));
   /** A room, start to finish: built, then its shaders and textures got ready, so walking in doesn't stop to do it. */
   function* roomSteps(ri: number): Generator<void> {
-    yield* buildWhyRoom(ri);
+    try {
+      yield* buildWhyRoom(ri);
+    } catch (e) {
+      console.error(`[backlog] ${WHY_ROOMS[ri].name} couldn't be built; its doors stay shut:`, e);
+      roomFailed[ri] = true;
+      grandDoors.forEach((d) => d.yi === ri && (d.target = 0));
+      return;
+    }
     roomBuilt[ri] = true;
     builtNow[ri]();
     yield;
@@ -4548,7 +4560,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const jobs = steps.map((st, ri) => ({ ri, steps: st }));
   /** Finish a room now: you're about to see it. */
   const needRoom = (ri: number) => {
-    while (!roomBuilt[ri]) steps[ri].next();
+    runUntil(steps[ri], () => roomBuilt[ri]);
   };
   /** What to get on with next: the nearest room that isn't up, then what's landed since, then the moon. */
   const nextSteps = (): Generator<void> | null => {

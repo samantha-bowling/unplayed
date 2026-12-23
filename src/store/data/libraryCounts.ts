@@ -36,7 +36,8 @@ const MOSTS = new Set(['opened', 'unopened', 'split']);
 
 const fromSupabase: Source = async (ids) => {
   // not in the generated types until the runbook's step 2b has run
-  const rpc = supabase.rpc as unknown as (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+  // (bound: see library.ts)
+  const rpc = supabase.rpc.bind(supabase) as unknown as (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
   const out: CrowdCounts = new Map();
   for (let i = 0; i < ids.length; i += 500) {
     const { data, error } = await rpc('get_library_counts', { p_ids: ids.slice(i, i + 500) });
@@ -66,7 +67,8 @@ export async function libraryCounts(ids: number[]): Promise<CrowdCounts> {
   if (!unique.length) return new Map();
   try {
     return await Promise.race([source(unique), new Promise<never>((_, no) => window.setTimeout(() => no(new Error('slow')), 8000))]);
-  } catch {
+  } catch (e) {
+    console.warn("[library] everyone's numbers are unavailable:", e);
     return new Map();
   }
 }

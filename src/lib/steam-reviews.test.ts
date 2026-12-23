@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RATING_LABELS, reviewSummary } from '../../supabase/functions/shared/steam-reviews';
+import { publicReviews, RATING_LABELS, reviewSummary } from '../../supabase/functions/shared/steam-reviews';
 
 // Shapes copied from real IStoreBrowseService/GetItems replies (include_reviews), 2026-12-07.
 describe('Steam review summaries from GetItems', () => {
@@ -36,5 +36,19 @@ describe('Steam review summaries from GetItems', () => {
   it("uses Steam's own words for every score", () => {
     expect(Object.keys(RATING_LABELS).map(Number).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(RATING_LABELS[6]).toBe('Mostly Positive');
+  });
+});
+
+describe('Reviews passed on to the site', () => {
+  it('keep the words and hours, not who wrote them', () => {
+    const [r] = publicReviews([
+      { review: 'x'.repeat(8000), timestamp_created: 1700000000, voted_up: true, language: 'english', author: { steamid: '1', num_games_owned: 9, playtime_forever: 120, playtime_at_review: 60 } },
+    ]);
+    expect(r).toEqual({ review: 'x'.repeat(2000), timestamp_created: 1700000000, voted_up: true, language: 'english', author: { playtime_forever: 120, playtime_at_review: 60 } });
+  });
+
+  it('are none when Steam sends none', () => {
+    expect(publicReviews(undefined)).toEqual([]);
+    expect(publicReviews([null, {}])).toEqual([]);
   });
 });
