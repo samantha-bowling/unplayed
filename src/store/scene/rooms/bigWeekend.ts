@@ -44,7 +44,7 @@ const ON_FACE = 60;
  * Sam's models (adventure-*.glb, 2026-12-09): the mountain (one relief on the back wall), campfire, tents, pines (from her tree collection), dead evergreens, lamp posts, picnic table,
  * log and hiking gear, each over a code stand-in. Her outhouse and hollow stump are the side doors (backlog.ts).
  */
-export function buildBigWeekend(kit: RoomKit) {
+export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, addToy, beats, block, box, def, dress, gameBox, glow, group, halfAt, heroToys, items, pedGate, planeGeo, pool, ri, rnd, room, roomTicks, toWorld } = kit;
   const [FX, FZ] = CAMPSITE.fire;
   const [PX, PZ] = CAMPSITE.ped;
@@ -71,6 +71,7 @@ export function buildBigWeekend(kit: RoomKit) {
     add(flat(new THREE.ShapeGeometry(shape)), L(0xffffff, { map: groundTex() }), 0, 0, 0);
   }
 
+  yield;
   // ---- the mountain: Sam's mountain (adventure-mountain) as a relief on the back wall (Sam, 2026-12-09: split in
   // half, a design on the wall). One mountain, its middle on the wall so only its front half is in the room, pressed
   // shallow and spread wide across the wall. A code peak stands in until the model loads.
@@ -173,6 +174,7 @@ export function buildBigWeekend(kit: RoomKit) {
     gondola.summit(top.x + 0.42, Math.min(WEDGE_H - 0.12, top.y + 0.42), top.z - 0.35);
   };
 
+  yield;
   // ---- the summit: a flag on a pole (it goes up during a run), and the gondola's cable from it down to camp
   const flagPole = new THREE.Group();
   flagPole.scale.setScalar(1.8);
@@ -185,6 +187,7 @@ export function buildBigWeekend(kit: RoomKit) {
   // when Sam's mountain loads, pitch the camps on it again
   let relaid = 0;
 
+  yield;
   // ---- the night: stars scattered over the ceiling and the sky above the painted trees, every one in its own place
   // and its own size and color, a few twinkling (Sam, 2026-12-09: more organic); a moon, fireflies, and a shooting
   // star during a run
@@ -263,6 +266,7 @@ export function buildBigWeekend(kit: RoomKit) {
   room.add(flies);
   const flySeeds = Array.from({ length: 24 }, (_, k) => ({ x: (rnd() - 0.5) * 10, y: 0.6 + rnd() * 1.6, z: 15 + rnd() * 7, p: rnd() * 6, s: 0.4 + rnd() * 0.5, k }));
 
+  yield;
   // ---- Sam's pines (cut from her tree collection, adventure-treecollection: twelve kinds, adventure-pine0..11) along
   // the walls, clear of the side doors; two on the right hold the hammock; small ones at the mountain's foot; a couple
   // of her dead evergreens among them. Stacked cones stand in till they load
@@ -359,6 +363,7 @@ export function buildBigWeekend(kit: RoomKit) {
   deadTree(-(halfAt(19.6) - 0.9), 19.6, 4.3);
   deadTree(9.0, 24.3, 3.8);
 
+  yield;
   // ---- the undergrowth and the mist, clear of what stands about and of the side doors' way through
   {
     const KEEP: Array<[number, number, number]> = [
@@ -392,6 +397,7 @@ export function buildBigWeekend(kit: RoomKit) {
     blending: THREE.AdditiveBlending,
     fog: false,
   });
+  yield;
   // ---- tents, a picnic table with the marshmallows on it, lantern posts round the camp
   (
     [
@@ -470,6 +476,7 @@ export function buildBigWeekend(kit: RoomKit) {
   });
 
   const logSeats: Array<{ g: THREE.Group; x: number; z: number; a: number }> = [];
+  yield;
   // ---- the campfire: a ring of stones, logs, flames that lick, sparks going up; the triangle on its tripod
   const flames: THREE.Mesh[] = [];
   const sparks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.022, 0.022, 0.022), new THREE.MeshBasicMaterial({ color: 0xffb04a, fog: false }), 18);
@@ -554,6 +561,7 @@ export function buildBigWeekend(kit: RoomKit) {
   }
   kit.propEnd();
 
+  yield;
   // ---- the pedestal: in a big backpack by the fire. Its flap flips open when the game comes down
   const PACK_H = 1.0;
   const packG = group(PX, 0, PZ, 0);
@@ -562,6 +570,7 @@ export function buildBigWeekend(kit: RoomKit) {
   let flapOpen = 0;
   let flapWant = 0;
 
+  yield;
   // ---- the run: ring the triangle. The tents light up the mountain, the gondola takes the supplies up,
   // the flag goes up, it comes down with a parcel, a shooting star, and the game comes out of the backpack. Pick: unchanged
   // (the one that's waited longest).
@@ -583,6 +592,7 @@ export function buildBigWeekend(kit: RoomKit) {
   pedGate.start = startRun;
   heroToys.push({ obj: tripod, hit: { kind: 'note', label: 'Ring the triangle', lines: [] }, active: () => runT < 0, act: startRun });
 
+  yield;
   // ---- the board, on a log frame at the trail's foot: what the room is, and you against everyone
   const rows = kit.purposeRows();
   rows[1] = 'RPGS, OPEN WORLDS, STRATEGY';
@@ -597,7 +607,7 @@ export function buildBigWeekend(kit: RoomKit) {
   kit.propEnd();
   const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
   let crowd: CrowdCounts | null = null;
-  libraryCounts(items.map((i) => i.appId)).then((counts) => {
+  void Promise.all([libraryCounts(items.map((i) => i.appId)), kit.built]).then(([counts]) => {
     if (!counts.size) return;
     crowd = counts;
     let saving = 0;
@@ -620,6 +630,7 @@ export function buildBigWeekend(kit: RoomKit) {
     lastFlap = r;
   };
 
+  yield;
   // ---- the readout: a game's signpost (everyone's numbers). Part B adds the hours; until then, who's saving it too
   const signFor = (item: StoreItem): SummitSign => {
     const c = crowd?.get(item.appId);
@@ -642,6 +653,7 @@ export function buildBigWeekend(kit: RoomKit) {
     };
   };
 
+  yield;
   // ---- browse: the trail map at the trailhead, a pin per game. Click one: its light flashes up the mountain, and
   // the game turns up in the box under the map (and its signpost is on the pin)
   const MAP: [number, number] = [-2.0, 14.5];
@@ -735,10 +747,12 @@ export function buildBigWeekend(kit: RoomKit) {
     });
   }
 
+  yield;
   // ---- the way in
   buildGate(kit, haloM, (x, z, h, kind, ry) => pine(x, z, h, kind, kind, ry));
   buildPortalSurrounds(kit, haloM);
 
+  yield;
   // ---- toys: the hammock between two pines; lie back and look at the stars, any step gets you out
   const ham = new THREE.Group();
   room.add(ham);
@@ -841,6 +855,7 @@ export function buildBigWeekend(kit: RoomKit) {
     return frame(r.x + (ox - r.x) * e, r.y + (EYE - r.y) * e, r.z + (oz - r.z) * e, r.th, r.pitch * (1 - e));
   };
 
+  yield;
   // ---- the ground's flat: walking here always puts you back at standing height (coming in from the party you can
   // arrive at whatever height its ball pit or slide left you at)
   kit.walk.step = (x, z, mx, mz, r) => {
@@ -853,6 +868,7 @@ export function buildBigWeekend(kit: RoomKit) {
     return { x: tx, z: tz, y: EYE, turn: 0 };
   };
 
+  yield;
   // ---- something's watching from the trees: eyes that blink, and go with a rustle when you come near
   {
     let lastGone = -1e9;
@@ -867,6 +883,7 @@ export function buildBigWeekend(kit: RoomKit) {
     );
   }
 
+  yield;
   // ---- Bob's beat: round the fire with his bucket hat and a backpack too big for him
   {
     const prop = new THREE.Group();

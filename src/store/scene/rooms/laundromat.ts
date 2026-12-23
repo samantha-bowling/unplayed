@@ -12,7 +12,7 @@ import { buildLaundryRows, rowWashers } from './laundryRows';
 import { buildLaundryWashers } from './laundryWashers';
 
 /** The laundromat (Tried it once): built into its wedge by backlog.ts's buildWhyRoom. */
-export function buildLaundromat(kit: RoomKit) {
+export function* buildLaundromat(kit: RoomKit): Generator<void> {
   const { L, add, beats, block, box, boxGeo, def, dress, flapBoard, gameBox, heroToys, items, mood, pedGate, purposeRows, ri, rnd, room, roomTicks, toWorld } = kit;
   // LAUNDROMAT at 2 AM (Sam, 2026-12-22: late night, neon, rain; the mail room next door is the bright one, and the
   // only one with a conveyor). Washers down both walls
@@ -103,6 +103,7 @@ export function buildLaundromat(kit: RoomKit) {
     return { m, y: m.position.y, ph: k * 1.7 };
   });
 
+  yield;
   // ---- the split-flap board is the big washer's own display, over its door (Sam: at the back, where you look
   // as you come in). It says what the room is, then turns over to a fact about your loads now and then.
   const byMin = [...items].sort((x, y) => y.playtimeMinutes - x.playtimeMinutes);
@@ -128,6 +129,7 @@ export function buildLaundromat(kit: RoomKit) {
     if (facts.length > 1 && flaps.seen) flaps.flapTo(facts[(fact = (fact + 1) % facts.length)]);
   };
 
+  yield;
   // ---- what's going round in it: a few of the games, in among somebody's wash
   const tumble = Array.from({ length: 20 }, (_, i) => {
     const item = i % 2 ? items[(i >> 1) % Math.max(1, items.length)] : undefined;
@@ -136,6 +138,7 @@ export function buildLaundromat(kit: RoomKit) {
     return { m, a: wash() * Math.PI * 2, r: 0.25 + wash() * 0.45, z: (wash() - 0.5) * 0.3, w: 0.8 + wash() * 0.5 };
   });
 
+  yield;
   // ---- a load: click the big washer (or the cart in front of it). It shudders, the drum winds up, the
   // wash goes round and round, and when it spins down the game it's washed comes up out of the laundry cart.
   const washerHit = add(boxGeo(MW, MH, MD), new THREE.MeshBasicMaterial({ visible: false }), 0, MH / 2, MZ);

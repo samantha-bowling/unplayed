@@ -1756,6 +1756,7 @@ function GameCanvas({
         // shaders compiled and every texture uploaded while the blink covers it
         r.warm(sc, cam);
       },
+      prepare: (roots, sc, cam) => r.prepare(roots, sc, cam),
       onBlink: () => {
         setBlink(true);
         window.setTimeout(() => setBlink(false), 260);

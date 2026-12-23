@@ -97,7 +97,8 @@ export function moonGround(ahead: number, right: number): number {
   return y * smooth(1.6, 3.4, Math.hypot(ahead + MOON_R - 1.6, right));
 }
 
-export function buildMoonSet(o: MoonSetOptions): MoonSet {
+/** Built a step at a time (each `yield` is a place it can stop for a frame): it's out of sight till you go down. */
+export function* buildMoonSet(o: MoonSetOptions): Generator<void, MoonSet> {
   const group = new THREE.Group();
   const toys: Toy[] = [];
   const geos: THREE.BufferGeometry[] = [];
@@ -211,6 +212,7 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
   const PLY = 0xc99a62;
   const PLY2 = 0xa87a48;
 
+  yield;
   // ---- the lander: gold foil and silver card, as far round as the camera can see
   const LANDER: [number, number] = [1.3, -1.9];
   const landerRy = facing(-1, 0.45);
@@ -291,6 +293,7 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
     );
   });
 
+  yield;
   // ---- the film light, on the right
   const lampRy = facing(1.3, -3.2);
   const lamp = thing(...LAMP, lampRy);
@@ -337,6 +340,7 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
     lampLines.splice(0, 1, lit ? '(intercom) And the sun is back. Science.' : '(intercom) You turned off the sun.');
   });
 
+  yield;
   // ---- the camera, the chair and the slate, where a crew of one would have them
   const cam = thing(-0.4, 3.1, facing(1, -2.6));
   for (let i = 0; i < 3; i++) {
@@ -460,6 +464,7 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
     nameTake();
   });
 
+  yield;
   // ---- the flag: no wind, so somebody's put a wire in it
   const flag = thing(0.7, -4.5, facing(-1, 0.6));
   flag.put(cyl(0.022, 0.022, 2.2, 5), STEEL, 0, 1.1, 0).put(box(1.2, 0.02, 0.02), STEEL, 0.6, 2.14, 0);
@@ -504,11 +509,13 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
     sfx.boing();
   });
 
+  yield;
   // ---- the stairs you came down
   const stairs = buildMoonStairs({ foot: o.foot, turn: o.turn, rise: MOON_H - 0.3, wall: MOON_R, sun: SUN, ground, cast: (t) => shadows.push(t) });
   group.add(stairs.group);
   toy(stairs.gate, 'Up to the Rotunda', [], o.onUp);
 
+  yield;
   // ---- a notice by the stairs
   const notice = thing(-2.7, -3.0, facing(-1, 0.7));
   notice.put(box(0.05, 1.3, 0.05), PLY2, 0, 0.65, -0.03);
@@ -544,6 +551,7 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
   stands(-2.7, -3.0, 0.15);
   toy(noticeObj, 'Low gravity', ["(intercom) The gravity's real. The rest's a set. Don't ask how we got it that way round."]);
 
+  yield;
   // ---- loose rocks (some throw you a look; none are worth anything)
   const rocks = thing(0, 0);
   const y00 = ground(...at(0, 0));
@@ -560,13 +568,14 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
   }
   rocks.done().traverse((m) => (m.raycast = () => undefined));
 
+  yield;
   // ---- the ground: one sheet, its light and every shadow painted on
   const TS = 768;
   const S = MOON_R * 2;
   const shade = document.createElement('canvas');
   shade.width = shade.height = TS;
   {
-    const g = shade.getContext('2d')!;
+    const g = shade.getContext('2d', { willReadFrequently: true })!;
     g.fillStyle = '#000';
     for (const t of shadows) {
       g.beginPath();
@@ -580,45 +589,48 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
     }
   }
   const shadeD = shade.getContext('2d')!.getImageData(0, 0, TS, TS).data;
-  const groundT = keepT(
-    canvasTexture(TS, TS, (g) => {
-      const img = g.createImageData(TS, TS);
-      const D = img.data;
-      const step = S / TS;
-      // heights once, on a coarser grid than the picture: the slopes come from it
-      const GN = 513;
-      const H = new Float32Array(GN * GN);
-      for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) H[j * GN + i] = ground((i / (GN - 1) - 0.5) * S, (j / (GN - 1) - 0.5) * S);
-      const cell = S / (GN - 1);
-      // powder: two sizes of blotch and a grain
-      const blot = Array.from({ length: 48 * 48 }, () => rnd());
-      const soft = (x: number, y: number, k: number) => {
-        const u = x * k;
-        const v = y * k;
-        const [i, j] = [Math.floor(u), Math.floor(v)];
-        const [fu, fv] = [u - i, v - j];
-        const b = (p: number, q: number) => blot[(q % 48) * 48 + (p % 48)];
-        return (b(i, j) * (1 - fu) + b(i + 1, j) * fu) * (1 - fv) + (b(i, j + 1) * (1 - fu) + b(i + 1, j + 1) * fu) * fv;
-      };
-      for (let y = 0; y < TS; y++) {
-        for (let x = 0; x < TS; x++) {
-          const i = Math.min(GN - 2, Math.max(1, Math.round((x * step) / cell)));
-          const j = Math.min(GN - 2, Math.max(1, Math.round((y * step) / cell)));
-          const nx = (H[j * GN + i - 1] - H[j * GN + i + 1]) / (2 * cell);
-          const nz = (H[(j - 1) * GN + i] - H[(j + 1) * GN + i]) / (2 * cell);
-          const l = Math.max(0, (nx * SUN.x + SUN.y + nz * SUN.z) / Math.sqrt(nx * nx + nz * nz + 1));
-          const p = (y * TS + x) * 4;
-          const dust = 0.82 + 0.2 * soft(x, y, 0.045) + 0.12 * soft(x, y, 0.21) + (rnd() - 0.5) * 0.07;
-          const v = Math.pow(Math.min(1, (0.045 + (shadeD[p + 3] > 90 ? 0 : 0.92 * l)) * dust), 1 / 2.2) * 255;
-          D[p] = v * 0.97;
-          D[p + 1] = v * 0.975;
-          D[p + 2] = Math.min(255, v * 1.04 + 3);
-          D[p + 3] = 255;
-        }
-      }
-      g.putImageData(img, 0, 0);
-    }),
-  );
+  yield;
+  const img = new ImageData(TS, TS);
+  const D = img.data;
+  const step = S / TS;
+  // heights once, on a coarser grid than the picture: the slopes come from it
+  const GN = 513;
+  const H = new Float32Array(GN * GN);
+  for (let j = 0; j < GN; j++) {
+    if (j % 64 === 63) yield;
+    for (let i = 0; i < GN; i++) H[j * GN + i] = ground((i / (GN - 1) - 0.5) * S, (j / (GN - 1) - 0.5) * S);
+  }
+  const cell = S / (GN - 1);
+  // powder: two sizes of blotch and a grain
+  const blot = Array.from({ length: 48 * 48 }, () => rnd());
+  const soft = (x: number, y: number, k: number) => {
+    const u = x * k;
+    const v = y * k;
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const [fu, fv] = [u - i, v - j];
+    const b = (p: number, q: number) => blot[(q % 48) * 48 + (p % 48)];
+    return (b(i, j) * (1 - fu) + b(i + 1, j) * fu) * (1 - fv) + (b(i, j + 1) * (1 - fu) + b(i + 1, j + 1) * fu) * fv;
+  };
+  yield;
+  for (let y = 0; y < TS; y++) {
+    if (y % 64 === 63) yield;
+    for (let x = 0; x < TS; x++) {
+      const i = Math.min(GN - 2, Math.max(1, Math.round((x * step) / cell)));
+      const j = Math.min(GN - 2, Math.max(1, Math.round((y * step) / cell)));
+      const nx = (H[j * GN + i - 1] - H[j * GN + i + 1]) / (2 * cell);
+      const nz = (H[(j - 1) * GN + i] - H[(j + 1) * GN + i]) / (2 * cell);
+      const l = Math.max(0, (nx * SUN.x + SUN.y + nz * SUN.z) / Math.sqrt(nx * nx + nz * nz + 1));
+      const p = (y * TS + x) * 4;
+      const dust = 0.82 + 0.2 * soft(x, y, 0.045) + 0.12 * soft(x, y, 0.21) + (rnd() - 0.5) * 0.07;
+      const v = Math.pow(Math.min(1, (0.045 + (shadeD[p + 3] > 90 ? 0 : 0.92 * l)) * dust), 1 / 2.2) * 255;
+      D[p] = v * 0.97;
+      D[p + 1] = v * 0.975;
+      D[p + 2] = Math.min(255, v * 1.04 + 3);
+      D[p + 3] = 255;
+    }
+  }
+  const groundT = keepT(canvasTexture(TS, TS, (g) => g.putImageData(img, 0, 0)));
+  yield;
   const groundG = keep(new THREE.PlaneGeometry(S, S, 150, 150));
   groundG.rotateX(-Math.PI / 2);
   {
@@ -640,61 +652,66 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
   groundMesh.raycast = () => undefined;
   group.add(groundMesh);
 
+  yield;
   // ---- the backdrop: painted space, painted hills, and the seam where the two flats of it don't quite meet
   const WW = 1536;
   const WH = 224;
   // the wall's twice as wide a stretch as it is tall: draw stars that much narrower so they land round
   const squeeze = MOON_H / WH / ((2 * Math.PI * MOON_R) / WW);
-  const wallT = keepT(
-    canvasTexture(WW, WH, (g, w, h) => {
-      for (let y = 0; y < h; y++) {
-        const k = y / h;
-        px(g, `rgb(${Math.round(3 + 11 * k * k)},${Math.round(4 + 16 * k * k)},${Math.round(12 + 38 * k * k)})`, 0, y, w, 1);
-      }
-      for (let i = 0; i < 2600; i++) {
-        const a = 0.2 + rnd() ** 2 * 0.8;
-        px(g, `rgba(${215 + rnd() * 40},${222 + rnd() * 30},255,${a})`, Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1);
-      }
-      for (let k = 0; k < 70; k++) {
-        const tint = ['255,246,216', '214,230,255', '255,226,200'][k % 3];
-        const rad = rnd() < 0.25 ? 6 : 3.5;
-        g.save();
-        g.translate(rnd() * w, rnd() * h * 0.8);
-        g.scale(squeeze, 1);
-        const halo = g.createRadialGradient(0, 0, 0, 0, 0, rad);
-        halo.addColorStop(0, `rgba(${tint},1)`);
-        halo.addColorStop(0.3, `rgba(${tint},0.4)`);
-        halo.addColorStop(1, `rgba(${tint},0)`);
-        g.fillStyle = halo;
-        g.fillRect(-rad, -rad, rad * 2, rad * 2);
-        g.restore();
-      }
-      // two ranges of hills, lit from the lamp's side
-      const lampA = Math.atan2(SUN.z, SUN.x);
-      [
-        [0.2, 0.062, 0.34, 3],
-        [0.13, 0.05, 0.62, 5],
-      ].forEach(([base, high, bright, n], layer) => {
-        const top = (u: number) => base + high * (0.55 * Math.sin(u * n + layer) + 0.3 * Math.sin(u * n * 3 + 2 + layer) + 0.15 * Math.sin(u * n * 7 + 4));
-        for (let x = 0; x < w; x++) {
-          // the cylinder's picture runs round from +z toward +x
-          const u = (x / w) * Math.PI * 2;
-          const wallA = Math.PI / 2 - u;
-          const y = Math.floor(h * (1 - top(u)));
-          const slope = (top(u + 0.02) - top(u - 0.02)) / 0.04;
-          const face = 0.55 - 0.4 * Math.cos(wallA - lampA) + slope * 1.6 * Math.sin(wallA - lampA);
-          for (let yy = y; yy < h; yy += 2) {
-            const v = Math.max(0.1, Math.min(1, face)) * bright * (0.86 + rnd() * 0.18) * 235;
-            px(g, `rgb(${v * 0.96},${v * 0.97},${Math.min(255, v * 1.05 + 4)})`, x, yy, 1, 2);
-          }
+  const wallC = document.createElement('canvas');
+  const [w, h] = [(wallC.width = WW), (wallC.height = WH)];
+  {
+    const g = wallC.getContext('2d')!;
+    for (let y = 0; y < h; y++) {
+      const k = y / h;
+      px(g, `rgb(${Math.round(3 + 11 * k * k)},${Math.round(4 + 16 * k * k)},${Math.round(12 + 38 * k * k)})`, 0, y, w, 1);
+    }
+    for (let i = 0; i < 2600; i++) {
+      const a = 0.2 + rnd() ** 2 * 0.8;
+      px(g, `rgba(${215 + rnd() * 40},${222 + rnd() * 30},255,${a})`, Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1);
+    }
+    for (let k = 0; k < 70; k++) {
+      const tint = ['255,246,216', '214,230,255', '255,226,200'][k % 3];
+      const rad = rnd() < 0.25 ? 6 : 3.5;
+      g.save();
+      g.translate(rnd() * w, rnd() * h * 0.8);
+      g.scale(squeeze, 1);
+      const halo = g.createRadialGradient(0, 0, 0, 0, 0, rad);
+      halo.addColorStop(0, `rgba(${tint},1)`);
+      halo.addColorStop(0.3, `rgba(${tint},0.4)`);
+      halo.addColorStop(1, `rgba(${tint},0)`);
+      g.fillStyle = halo;
+      g.fillRect(-rad, -rad, rad * 2, rad * 2);
+      g.restore();
+    }
+    // two ranges of hills, lit from the lamp's side
+    const lampA = Math.atan2(SUN.z, SUN.x);
+    for (const [layer, [base, high, bright, n]] of [
+      [0.2, 0.062, 0.34, 3],
+      [0.13, 0.05, 0.62, 5],
+    ].entries()) {
+      const top = (u: number) => base + high * (0.55 * Math.sin(u * n + layer) + 0.3 * Math.sin(u * n * 3 + 2 + layer) + 0.15 * Math.sin(u * n * 7 + 4));
+      for (let x = 0; x < w; x++) {
+        if (x % 384 === 0) yield;
+        // the cylinder's picture runs round from +z toward +x
+        const u = (x / w) * Math.PI * 2;
+        const wallA = Math.PI / 2 - u;
+        const y = Math.floor(h * (1 - top(u)));
+        const slope = (top(u + 0.02) - top(u - 0.02)) / 0.04;
+        const face = 0.55 - 0.4 * Math.cos(wallA - lampA) + slope * 1.6 * Math.sin(wallA - lampA);
+        for (let yy = y; yy < h; yy += 2) {
+          const v = Math.max(0.1, Math.min(1, face)) * bright * (0.86 + rnd() * 0.18) * 235;
+          px(g, `rgb(${v * 0.96},${v * 0.97},${Math.min(255, v * 1.05 + 4)})`, x, yy, 1, 2);
         }
-      });
-      // the seam, taped
-      const sx = Math.floor(w * 0.02);
-      px(g, 'rgba(0,0,0,0.7)', sx, 0, 1, h);
-      for (let y = 20; y < h; y += 46) px(g, '#b9bdce', sx - 3, y, 7, 5);
-    }),
-  );
+      }
+    }
+    // the seam, taped
+    const sx = Math.floor(w * 0.02);
+    px(g, 'rgba(0,0,0,0.7)', sx, 0, 1, h);
+    for (let y = 20; y < h; y += 46) px(g, '#b9bdce', sx - 3, y, 7, 5);
+  }
+  yield;
+  const wallT = keepT(canvasTexture(WW, WH, (g) => g.drawImage(wallC, 0, 0)));
   const wall = new THREE.Mesh(keep(new THREE.CylinderGeometry(MOON_R, MOON_R, MOON_H, 48, 1, true)), keepM(new THREE.MeshBasicMaterial({ map: wallT, side: THREE.BackSide, fog: false })));
   wall.position.y = MOON_H / 2;
   wall.raycast = () => undefined;
@@ -716,6 +733,7 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
   gel.raycast = () => undefined;
   group.add(gel);
 
+  yield;
   // ---- the Earth: the real photograph (Apollo 17's), on real string
   const EARTH_A = o.foot + THREE.MathUtils.degToRad(203);
   const EARTH_R = 1.55;
@@ -790,6 +808,7 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
     16,
   );
 
+  yield;
   // ---- footprints: a trail somebody left on the way to the ladder, and then yours
   const TRAIL = 22;
   const YOURS = 110;
@@ -828,6 +847,7 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
   prints.count = TRAIL;
   let yours = 0;
 
+  yield;
   // ---- dust, for landings
   const DUST = 46;
   const dustP = new Float32Array(DUST * 3).fill(-50);
@@ -842,6 +862,7 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
   group.add(dust);
   let dustT = 9;
 
+  yield;
   // ---- the constellations you've found, wired up in bulbs on the backdrop, clear of the stairs and the Earth
   const SLOTS: Array<[a: number, y: number]> = [];
   for (let i = 0; SLOTS.length < 14 && i < 40; i++) {
