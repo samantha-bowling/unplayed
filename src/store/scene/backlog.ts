@@ -1236,7 +1236,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // Coffee Bar directly underneath the Directory board (x = -3.72, z = -4.35)
     placeLobbyProp('lobbybar', -3.72, -4.35, 0.92, Math.PI / 2, 0, [-4.18, -3.26, -5.22, -3.48]);
     placeLobbyProp('coffeemaker', -3.68, -3.95, 0.36, Math.PI / 2 + 0.12, 0.92);
-    placeLobbyProp('mug1', -3.6, -4.45, 0.11, 0.4, 0.92);
+    placeLobbyProp('mug2', -3.6, -4.45, 0.11, 0.9, 0.92); // white, both: a black one vanished on the dark counter (Sam)
     placeLobbyProp('mug2', -3.7, -4.72, 0.11, -0.5, 0.92);
 
     // ---- easter egg: the coffee bar pours, Bob approves
@@ -1248,13 +1248,15 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       lobby.add(potHit);
       const coffee = new THREE.Mesh(new THREE.CircleGeometry(0.032, 12), new THREE.MeshLambertMaterial({ color: 0x3a2010 }));
       coffee.rotation.x = -Math.PI / 2;
-      coffee.position.set(-3.6, 0.92 + 0.02, -4.45);
+      // the middle of the cup itself: the model is centered with its handle
+      const CUP = [-3.613, -4.433];
+      coffee.position.set(CUP[0], 0.92 + 0.02, CUP[1]);
       coffee.visible = false;
       lobby.add(coffee);
       const steamM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
       const steam = [0, 1, 2].map((i) => {
         const m = new THREE.Mesh(new THREE.PlaneGeometry(0.02, 0.06), steamM);
-        m.position.set(-3.6 + (i - 1) * 0.012, 1.05, -4.45);
+        m.position.set(CUP[0] + (i - 1) * 0.012, 1.05, CUP[1]);
         m.visible = false;
         lobby.add(m);
         return m;
