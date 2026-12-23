@@ -103,14 +103,12 @@ export function buildMoodPorch(kit: Bits, { archTop, archHalf, openW, openH, bac
   const steel = L(0x4a3226, { emissive: 0x24140c });
   const cream = L(0xf2e2c8, { emissive: 0x3a2618 });
   const palms = palmTex();
-  const TOP_IN = 4.5;
 
-  /** The frame's outline on one side, `m` in from its edge: the arch on the Rotunda's side, squared off inside. */
-  const outline = (s: number, m: number) => {
+  /** The frame's outline, `m` in from its edge: the grand doorway's arch, the same on both sides (Sam). */
+  const outline = (m: number) => {
     const w = half - m;
     const p = [new THREE.Vector2(-w, 0)];
-    if (s > 0) p.push(new THREE.Vector2(-w, TOP_IN - m), new THREE.Vector2(w, TOP_IN - m));
-    else for (let k = 0; k <= 40; k++) p.push(new THREE.Vector2(((k / 40) * 2 - 1) * w, archTop((k / 40) * 2 - 1) + 0.12 - m));
+    for (let k = 0; k <= 40; k++) p.push(new THREE.Vector2(((k / 40) * 2 - 1) * w, archTop((k / 40) * 2 - 1) + 0.12 - m));
     p.push(new THREE.Vector2(w, 0));
     return p;
   };
@@ -142,7 +140,7 @@ export function buildMoodPorch(kit: Bits, { archTop, archHalf, openW, openH, bac
     /** A box standing `d` proud of the wall on this side. */
     const out = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, off = 0) => box(w, h, d, mat, x, y, face + s * (off + d / 2));
     // the glass: it works out the sky and the palms past it from where you're standing
-    const glass = new THREE.Shape(outline(s, 0.03));
+    const glass = new THREE.Shape(outline(0.03));
     glass.holes.push(doorway());
     const gg = new THREE.ShapeGeometry(glass);
     gg.translate(0, 0, face + s * 0.01);
@@ -175,11 +173,11 @@ export function buildMoodPorch(kit: Bits, { archTop, archHalf, openW, openH, bac
       0,
     );
     // the frame round the whole thing, and the two posts that run from the floor right up through the glass
-    const ring = new THREE.Shape(outline(s, 0));
-    ring.holes.push(new THREE.Path(outline(s, 0.075)));
+    const ring = new THREE.Shape(outline(0));
+    ring.holes.push(new THREE.Path(outline(0.075)));
     add(new THREE.ExtrudeGeometry(ring, { depth: 0.12, bevelEnabled: false }), steel, 0, 0, s < 0 ? face - 0.12 : face);
     const postX = HO + 0.035;
-    const postTop = s > 0 ? TOP_IN - 0.05 : archTop(postX / half) + 0.06;
+    const postTop = archTop(postX / half) + 0.06;
     [-1, 1].forEach((sd) => out(0.07, postTop, 0.17, steel, sd * postX, postTop / 2));
     // the breeze blocks, either side
     const blocks: THREE.BufferGeometry[] = [];
