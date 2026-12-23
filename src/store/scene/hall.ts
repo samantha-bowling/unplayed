@@ -14,6 +14,7 @@ import type { Readable, ReadableDraw } from '../engine/readable';
 import { speak } from '../engine/speech';
 import { blockWall, checkerFloor, concreteFloor, partsKit, roomShade } from './backOfHouse';
 import { ceilingVent, drain, fridgeSide, handDryer, rollDoor, safetyBoard, stallDoorHardware, stallHardware, vanityLight, wallCupboards } from './backRooms';
+import { BEACH_DEPTH, BEACH_LEN, beachCorner } from './beachCorner';
 import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
@@ -772,12 +773,12 @@ export function buildHall(opts: HallOptions): HallStage {
   };
   click(soap, soapHit);
 
-  // ---- the break room's motivational poster (Sam's), framed on the wall by the door
+  // ---- the break room's motivational poster (Sam's), framed on the wall past the door (Bob's vacation has its old spot)
   {
     const PW = 0.5;
     const PH = PW * (1200 / 896);
-    const frame = box(0.02, PH + 0.06, PW + 0.06, lam(0x1b1c22), BREAK.x0 + 0.032, 1.55, -1.45);
-    const face = plane(PW, PH, lam(0xffffff), BREAK.x0 + 0.044, 1.55, -1.45, Math.PI / 2);
+    const frame = box(0.02, PH + 0.06, PW + 0.06, lam(0x1b1c22), BREAK.x0 + 0.032, 1.55, -4.68);
+    const face = plane(PW, PH, lam(0xffffff), BREAK.x0 + 0.044, 1.55, -4.68, Math.PI / 2);
     new THREE.TextureLoader().load(assetUrl(`${import.meta.env.BASE_URL}textures/hang-in-there.png`), (t) => {
       if (!alive) return t.dispose();
       t.colorSpace = THREE.SRGBColorSpace;
@@ -1695,6 +1696,36 @@ export function buildHall(opts: HallOptions): HallStage {
       });
       return [];
     });
+
+    // Bob's vacation, in the corner by the door (Sam: keep the room uncrowded, so it stays inside BEACH_DEPTH).
+    // Try the lounger, or look at the picture too long, and for a moment you're there
+    {
+      const beach = beachCorner();
+      beach.group.position.set(BREAK.x0 + 0.02, 0, BREAK.z1);
+      scene.add(beach.group);
+      block(BREAK.x0 + 0.02 + (BEACH_DEPTH - 0.1) / 2, BREAK.z1 - BEACH_LEN / 2, BEACH_DEPTH - 0.1, BEACH_LEN - 0.08);
+      let away = false;
+      let trips = 0;
+      const go = () => {
+        if (away) return [];
+        away = true;
+        sfx.surf();
+        let t = 0;
+        anims.push((dt) => {
+          t += dt;
+          beach.shine(Math.min(1, t / 0.9) * Math.max(0, Math.min(1, (6.2 - t) / 1.6)));
+          away = t < 6.2;
+          return away;
+        });
+        return [
+          ["(intercom) That's Bob's vacation.", '(intercom) He has eleven minutes left of it.'],
+          ['(intercom) The sand was a request. From Bob. To Bob.'],
+          ["(intercom) You have games at home, you know. It's like a beach. Inside."],
+        ][trips++ % 3];
+      };
+      egg(beach.lounger, 'Vacation', go);
+      egg(beach.mural, 'Vacation', go);
+    }
 
     // wall cupboards over the counter. One won't shut; push it and it comes back
     const cup = wallCupboards(1.9, 4);

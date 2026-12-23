@@ -339,6 +339,32 @@ export const sfx = {
   },
   /** A tap running, until you turn it off: call the function it returns. */
   water: () => noiseLoop({ gain: 0.07, freq: 2400, q: 0.5, fade: 0.2 }),
+  /** Two waves coming in, and a gull. */
+  surf: () => {
+    const a = audio();
+    if (!a) return;
+    [0, 2.7].forEach((at) => {
+      const src = a.ctx.createBufferSource();
+      const buf = a.ctx.createBuffer(1, a.ctx.sampleRate * 3.4, a.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      src.buffer = buf;
+      const f = a.ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      const g = a.ctx.createGain();
+      const t = a.ctx.currentTime + at;
+      // it swells, breaks, and hisses back down the sand
+      f.frequency.setValueAtTime(260, t);
+      f.frequency.exponentialRampToValueAtTime(2600, t + 1.3);
+      f.frequency.exponentialRampToValueAtTime(700, t + 3.3);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.32, t + 1.25);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 3.35);
+      src.connect(f).connect(g).connect(a.out);
+      src.start(t);
+    });
+    [1.7, 2.05, 2.4].forEach((at, i) => tone(1500 - i * 90, 0.22, { type: 'triangle', gain: 0.05, at, slide: 0.62 }));
+  },
   /** A toilet flushing: the handle, the rush, the tank refilling. */
   flush: () => {
     tone(320, 0.05, { type: 'square', gain: 0.08 });
