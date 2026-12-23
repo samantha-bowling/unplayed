@@ -16,6 +16,10 @@ import { moodLabel, pedestalPick, sortIntoWhyRooms, topMoodOf, WHY_ROOM_AGE, WHY
 import { buildLaundryGate } from './rooms/laundryGate';
 import { buildYardGate } from './rooms/yardGate';
 import { buildStarter } from './rooms/starters';
+import { bays, hallTrim } from './longHall';
+import { bobGallery } from './bobGallery';
+import { roomShade } from './backOfHouse';
+import { beadMaze, fishTank, lobbyFloor, lobbyLights, lobbyMoldings, loungeRug, magazines, wallClock } from './lobbyDetail';
 import { bannerCloth, bannerHardware, bannerTexture, faceBrass, plaqueFrame, type BannerCloth } from './rotundaBrass';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { playClip, type Place, type Surface } from '../engine/placeSound';
@@ -598,18 +602,6 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       lobby.add(m);
       return m;
     };
-    const lFloorTex = canvasTexture(64, 64, (g, w, h) => {
-      px(g, '#cfc6b2', 0, 0, w, h);
-      for (let i = 0; i < 180; i++) {
-        const c = ['#bfb59e', '#ddd5c2', '#a89f8c', '#9c927e'][i % 4];
-        px(g, c, Math.floor(rnd() * w), Math.floor(rnd() * h), 2, 2);
-      }
-      px(g, '#b6ac98', 0, 0, w, 1);
-      px(g, '#b6ac98', 0, 0, 1, h);
-    });
-    lFloorTex.wrapS = lFloorTex.wrapT = THREE.RepeatWrapping;
-    lFloorTex.repeat.set(LOBBY_W / 0.55, BACKLOG_LOBBY_D / 0.55);
-
     const lWallTex = canvasTexture(64, 64, (g, w, h) => {
       px(g, '#ddd4be', 0, 0, w, h);
       for (let x = 0; x < w; x += 8) px(g, '#d5cbb4', x, 0, 2, h);
@@ -620,8 +612,18 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const lWainsM = (len: number) => lam(0xc8b8a4, { map: repeatOf(baseWains, len / 0.4, 1) });
     const lRailM = lam(0x8e794c);
 
-    const lf = lAdd(planeGeo(LOBBY_W, BACKLOG_LOBBY_D), lam(0xffffff, { map: lFloorTex }), 0, 0, -BACKLOG_LOBBY_D / 2);
-    lf.rotation.x = -Math.PI / 2;
+    // vinyl tile, worn from the front door to the window, the Archives door and the coffee
+    lobby.add(
+      lobbyFloor([-LOBBY_W / 2, LOBBY_W / 2, -BACKLOG_LOBBY_D, 0], {
+        seed: 31,
+        border: true,
+        paths: [
+          [[0, 0], [0.1, -2.6], [0.6, -4.9], [2.1, -5.9]],
+          [[0, 0], [-0.3, -1.4], [-0.35, -4.3], [HALL_DOOR_X, -BACKLOG_LOBBY_D]],
+          [[-0.3, -1.2], [-2.2, -2.2], [-2.9, -4.3]],
+        ],
+      }),
+    );
     const lc = lAdd(planeGeo(LOBBY_W, BACKLOG_LOBBY_D), lam(0xffffff, { map: repeatOf(baseCeil, LOBBY_W / 0.6, BACKLOG_LOBBY_D / 0.6) }), 0, ROOM.h, -BACKLOG_LOBBY_D / 2);
     lc.rotation.x = Math.PI / 2;
 
@@ -752,11 +754,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const vw = 3.2; // x = -2.4..+0.8
       const vxc = -0.8;
       // the same beige floor as the Lobby: the carpet starts past the second door
-      const vFloorTex = lFloorTex.clone();
-      vFloorTex.repeat.set(vw / 0.55, VESTIBULE_D / 0.55);
-      vFloorTex.needsUpdate = true;
-      const vf = lAdd(planeGeo(vw, VESTIBULE_D), lam(0xffffff, { map: vFloorTex }), vxc, 0, vzc);
-      vf.rotation.x = -Math.PI / 2;
+      lobby.add(lobbyFloor([vxc - vw / 2, vxc + vw / 2, vz1, vz0], { seed: 32, paths: [[[HALL_DOOR_X, vz0], [-1.2, vzc], [0, vz1]]] }));
       const vc = lAdd(planeGeo(vw, VESTIBULE_D), lam(0xffffff, { map: baseCeil }), vxc, ROOM.h, vzc);
       vc.rotation.x = Math.PI / 2;
       // Left & right vestibule walls
@@ -1075,12 +1073,31 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
     }
 
-    // Two quiet warm fluorescent ceiling panels
-    const lobbyTube = new THREE.MeshBasicMaterial({ color: 0xfef8e6, fog: false });
-    [-2.0, -4.5].forEach((tz) => {
-      const t = lAdd(planeGeo(1.4, 0.6), lobbyTube, 0, ROOM.h - 0.01, tz);
-      t.rotation.x = Math.PI / 2;
-    });
+    // Two quiet warm fluorescent ceiling panels, and moldings round the room
+    lobby.add(lobbyLights([[0, -2.0], [0, -4.5]], ROOM.h));
+    {
+      const X = LOBBY_W / 2;
+      const F = 0.07; // the door frames' faces
+      const trim = { base: false, rail: false };
+      lobby.add(
+        lobbyMoldings(
+          [
+            { from: [-X, 0], to: [-X, fz], into: [1, 0] },
+            { from: [X, 0], to: [X, fz], into: [-1, 0] },
+            { from: [-X, 0], to: [-eDoorW / 2 - F, 0], into: [0, -1] },
+            { from: [eDoorW / 2 + F, 0], to: [X, 0], into: [0, -1] },
+            { from: [-eDoorW / 2 - F, 0], to: [eDoorW / 2 + F, 0], into: [0, -1], ...trim },
+            { from: [-X, fz], to: [hDoorL - F, fz], into: [0, 1] },
+            { from: [hDoorL - F, fz], to: [hDoorR + F, fz], into: [0, 1], ...trim },
+            { from: [hDoorR + F, fz], to: [winX0 - F, fz], into: [0, 1] },
+            { from: [winX0 - F, fz], to: [winX1 + F, fz], into: [0, 1], rail: false },
+            { from: [winX1 + F, fz], to: [X, fz], into: [0, 1] },
+          ],
+          ROOM.h,
+          WAINSCOT + 0.025,
+        ),
+      );
+    }
 
     // ---- LEFT WALL (x = -4.2): Vending + Madame Poussière (front-left) | Directory HIGH UP over Coffee Bar (back-left) | Hanging CRT TV!
     // Directory moved HIGH UP (y = 1.90, height = 0.96 -> bottom at 1.42m, well clear of the 0.95m wood wainscot trim!)
@@ -1366,15 +1383,88 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // Bench 2 along right wall + Art 2 centered directly above it
     placeLobbyProp('lobbybench', 3.68, -2.45, 0.85, -Math.PI / 2, 0, [3.28, 4.15, -3.35, -1.55]);
     placeLobbyProp('art2', 4.14, -2.45, 0.86, -Math.PI / 2, 1.48);
-    // Coffee Table + Newspaper surrounded by the 2 benches & 2 additional chairs
+    // Coffee Table surrounded by the 2 benches & 2 additional chairs
     placeLobbyProp('lobbytable', 2.05, -2.45, 0.48, 0, 0, [1.55, 2.55, -2.82, -2.08]);
-    placeLobbyProp('newspaper', 2.08, -2.42, 0.045, 0.35, 0.48);
     placeLobbyProp('lobbychair', 0.88, -2.45, 0.88, Math.PI / 2 - 0.12, 0, [0.48, 1.28, -2.85, -2.05]);
     placeLobbyProp('lobbychair', 2.05, -3.72, 0.88, 0.14, 0, [1.65, 2.45, -4.12, -3.32]);
     // Spinning Magazine Rack & small wastebasket near the seating area
     placeLobbyProp('spinnerrack', 3.52, -4.55, 1.65, -0.3, 0, [3.12, 3.95, -4.95, -4.15]);
     // A full-size trash can in the back-left corner, under the hanging CRT (about counter height)
     placeLobbyProp('smalltrashcan', -3.82, -5.98, 0.85, 0.6, 0, [-4.2, -3.44, -6.4, -5.6]);
+
+    // ---- something to do while you wait: a tank of fish named after your games, a bead maze, magazines, a clock
+    {
+      const put = (o: THREE.Object3D, x: number, y: number, z: number, ry = 0) => {
+        o.position.set(x, y, z);
+        o.rotation.y = ry;
+        lobby.add(o);
+        return o;
+      };
+      put(loungeRug(2.75, 3.1), 2.1, 0.008, -2.3);
+
+      const tank = fishTank();
+      put(tank.group, -1.8, 0, -2.85);
+      const [a, b, c, d] = tank.foot;
+      obstacles.push([a - 1.8, b - 1.8, c - 2.85, d - 2.85]);
+      const named = all.filter((i) => !i.played && !i.extra && i.title.length < 26).slice(0, 6);
+      let meals = 0;
+      heroToys.push({
+        obj: tank.group,
+        hit: { kind: 'note', label: 'Feed the fish', lines: [] },
+        act: () => {
+          if (!tank.feed()) return;
+          sfx.bubbles();
+          const g = named[meals % Math.max(1, named.length)];
+          meals++;
+          speak(g ? [`That one's named ${g.title}!`, meals % 2 ? "Nobody's ever played with him! I feed him, though!" : 'She does one lap an hour! Very relaxing!'] : ["They're all named Bob!", 'It was easier!'], 'bob');
+        },
+      });
+
+      const maze = beadMaze();
+      put(maze.group, 2.32, 0.48, -2.52, 0.3);
+      heroToys.push({
+        obj: maze.group,
+        hit: { kind: 'note', label: 'Bead maze', lines: [] },
+        act: () => {
+          if (maze.push()) sfx.beads();
+        },
+      });
+
+      const mags = put(magazines(), 1.76, 0.482, -2.36, 0.2);
+      const magLines: string[] = [];
+      let issue = 0;
+      heroToys.push({
+        obj: mags,
+        hit: { kind: 'note', label: 'Magazines', lines: magLines },
+        act: () => {
+          playClip('paper', 0.6);
+          magLines.length = 0;
+          magLines.push(['Modern Queue. The cover story is about chairs.', 'Waiting, the winter issue. You put it down. You pick it up again.', 'Carpet. The Loud Issue. This one is on page 12.'][issue++ % 3]);
+        },
+      });
+
+      const wallTime = wallClock();
+      put(wallTime.group, LOBBY_W / 2 - 0.004, 2.12, -4.55, -Math.PI / 2);
+      const clockLines: string[] = [];
+      heroToys.push({
+        obj: wallTime.group,
+        hit: { kind: 'note', label: 'Clock', lines: clockLines },
+        act: () => {
+          if (!opts.reduce) wallTime.hurry();
+          sfx.ratchet();
+          clockLines.length = 0;
+          clockLines.push("(intercom) That's the wait time. All of it.");
+        },
+      });
+      lobbyTicks.push((dt, t) => {
+        if (playerZ < -BACKLOG_LOBBY_D - 2) return;
+        tank.update(dt, t);
+        maze.update(dt);
+        wallTime.update(dt);
+      });
+    }
+    // shade under all of it (the furniture's footprints, as you'd bump into them)
+    lobby.add(roomShade([-LOBBY_W / 2, LOBBY_W / 2, -BACKLOG_LOBBY_D, 0], obstacles.filter(([, , z0]) => z0 > -BACKLOG_LOBBY_D - 0.05)));
   }
 
   // ============================================================================
@@ -2075,6 +2165,30 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // the long walls
     wallSeg(L, -ENTRY_HALL_W / 2, zc, Math.PI / 2);
     wallSeg(L, ENTRY_HALL_W / 2, zc, -Math.PI / 2);
+    {
+      const LH = { w: ENTRY_HALL_W, h: H, zIn: zIn + 0.02, zOut: zOut - 0.06, wainscot: WAINSCOT };
+      const at = bays(LH, 6);
+      const hung = hallTrim(LH, at);
+      // Employee of the Year, back to the first one: a click takes the picture again
+      const gallery = bobGallery(LH, at, `${import.meta.env.BASE_URL}textures/bob-portrait.png`, opts.reduce);
+      hung.add(gallery.group);
+      gallery.pictures.forEach((p) => {
+        const lines: string[] = [];
+        heroToys.push({
+          obj: p.obj,
+          hit: { kind: 'note', label: p.label, lines },
+          act: () => {
+            sfx.photo();
+            const { who, lines: said } = p.press();
+            lines.length = 0;
+            if (who === 'bob') speak(said, 'bob');
+            else lines.push(...said);
+          },
+        });
+      });
+      lobbyTicks.push((dt) => gallery.update(dt, playerX, playerZ - CZ));
+      entryWedge.add(hung);
+    }
     // the near end: painted right up to the second door's frame (in front of the vestibule's fill boards)
     [-1, 1].forEach((sd) => wallSeg(ENTRY_HALL_W / 2 - DOOR_W / 2, sd * (DOOR_W / 2 + (ENTRY_HALL_W / 2 - DOOR_W / 2) / 2), zOut - 0.056, Math.PI));
     eAdd(planeGeo(DOOR_W, H - DOOR_H), paintM(DOOR_W, H - DOOR_H), 0, DOOR_H + (H - DOOR_H) / 2, zOut - 0.056, Math.PI);

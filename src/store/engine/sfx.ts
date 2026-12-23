@@ -328,6 +328,34 @@ export const sfx = {
     noise(1.0, { gain: 0.12, freq: 160, q: 0.7 });
     tone(70, 1.0, { type: 'sawtooth', gain: 0.025 });
   },
+  /** An old flash camera: the shutter, the bulb's pop, and the whine as it charges again. */
+  photo: () => {
+    noise(0.03, { gain: 0.22, freq: 3200, q: 1.2 });
+    noise(0.05, { at: 0.07, gain: 0.16, freq: 1700, q: 1.4 });
+    noise(0.22, { at: 0.02, gain: 0.1, freq: 900, q: 0.5 });
+    tone(1900, 0.9, { type: 'sine', gain: 0.018, at: 0.25, slide: 2.1 });
+  },
+  /** A pinch of food on the water, and a run of bubbles. */
+  bubbles: () => {
+    [0, 0.05, 0.11].forEach((at) => noise(0.03, { at, gain: 0.05, freq: 5200, q: 1 }));
+    for (let i = 0; i < 11; i++) tone(420 + ((i * 7) % 5) * 90, 0.07, { type: 'sine', gain: 0.05, at: 0.25 + i * 0.1 + ((i * 3) % 4) * 0.02, slide: 1.9 });
+  },
+  /** Wooden beads clacking round a wire, one after another. */
+  beads: () => {
+    for (let i = 0; i < 12; i++) {
+      const at = 0.5 + i * 0.085 + ((i * 5) % 3) * 0.02;
+      tone(900 + ((i * 7) % 5) * 130, 0.035, { type: 'triangle', gain: 0.07, at });
+      noise(0.02, { at, gain: 0.05, freq: 2600, q: 2 });
+    }
+  },
+  /** A clock's works running fast, then catching. */
+  ratchet: () => {
+    let at = 0;
+    for (let i = 0; i < 26; i++) {
+      tone(i % 2 ? 1500 : 1250, 0.02, { type: 'square', gain: 0.03, at });
+      at += 0.035 + i * i * 0.00022;
+    }
+  },
   /** A roller shutter going up. */
   shutter: () => {
     for (let i = 0; i < 16; i++) noise(0.04, { at: i * 0.055, gain: 0.12, freq: 1800 + i * 60, q: 3 });
