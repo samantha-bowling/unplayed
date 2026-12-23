@@ -5,18 +5,22 @@ interface TermsOfServiceDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/** The Terms of Service (rewritten 2026-12-07; review doc "Unplayed copy, Terms & Privacy review"). */
-const TERMS_EFFECTIVE = "December 7, 2026";
+/** The Terms of Service (rewritten 2026-12-07; visiting stores, gift lists and v1 added 2026-12-23; review doc "Unplayed copy, Terms & Privacy review"). */
+const TERMS_EFFECTIVE = "December 23, 2026";
 
 const TERMS: Array<[string, React.ReactNode]> = [
-  ["Who can use it.", "You need to be 13 or older. To see your own library you need a Steam account whose game details are public."],
+  ["Who can use it.", "You need to be 13 or older. To see your own library you need a Steam account whose profile and game details are public."],
   [
     "Your account.",
     "You sign in with Discord or Twitch and link Steam through Steam's own sign-in page. You're responsible for what happens under your account. We never see your Steam, Discord or Twitch password.",
   ],
   [
     "What you put on the site.",
-    "Your username, tagline and notes are yours. Public ones (username and tagline) must not be hateful, harassing, sexual, impersonate someone, or advertise anything. We can change or remove them, or hide a member page, if they break this.",
+    "Your tagline and notes are yours. Your name and avatar come from Steam. Anything other people can see (name, avatar and tagline) must not be hateful, harassing, sexual, impersonate someone, or advertise anything. We can change or remove it, or hide your member page and store, if it breaks this.",
+  ],
+  [
+    "Your page and store.",
+    "They're public unless you turn Public page off in your Member file, so anyone can look around your library. The Privacy Policy lists what visitors see and the switches for it.",
   ],
   [
     "Fair play.",
@@ -28,17 +32,21 @@ const TERMS: Array<[string, React.ReactNode]> = [
   ],
   [
     "Other people's content.",
-    "Game names, art and store details belong to their publishers and come from Steam. Review quotes are written by Steam users and shown as Steam provides them. Store characters and fortunes are for fun.",
+    "Game names, art, trailers and store details belong to their publishers and come from Steam. Review quotes are written by Steam users and shown as Steam provides them. Store characters and fortunes are for fun.",
+  ],
+  [
+    "Buying games.",
+    "We don't sell games. Store pages, sales and gift lists link to Steam, and anything you buy or gift there is between you and Steam.",
   ],
   ["Our stuff.", "The site's design, code, characters and writing belong to Unplayed. Don't copy or republish them without asking."],
   [
     "Steam.",
     "We use Valve's Steam Web API under its terms. Unplayed isn't affiliated with or endorsed by Valve. Breaking the Steam Subscriber Agreement through Unplayed can get your access removed.",
   ],
-  ["No guarantees.", "The site is provided as is. We don't promise it will always be available, error-free or accurate."],
+  ["No guarantees.", "The site is provided as is. We don't promise it will always be available, error-free or accurate. That goes for the data we get from Steam too, and Valve makes no promises about it here either."],
   ["Limits on liability.", "To the extent the law allows, Unplayed isn't liable for indirect, incidental or consequential damages from using the site."],
   ["Ending things.", "You can delete your account at any time. We can suspend or close accounts that break these terms."],
-  ["Changes.", "We'll post changes here and update the date. Using the site after a change means you accept it."],
+  ["Changes.", "We'll post changes here and update the date. Using the site after a change means you accept it. The old site on the wall of the store (v1) is a museum piece, old terms included; these are the ones that count."],
   [
     "Law.",
     <>
@@ -51,7 +59,7 @@ const TERMS: Array<[string, React.ReactNode]> = [
   ],
 ];
 
-export const TermsDates = () => <>Effective {TERMS_EFFECTIVE}. Replaces the version of May 10, 2025.</>;
+export const TermsDates = () => <>Effective {TERMS_EFFECTIVE}. Replaces the version of December 7, 2026.</>;
 
 /** The terms themselves, shared by the dialog and /terms. */
 export const TermsBody = () => (
