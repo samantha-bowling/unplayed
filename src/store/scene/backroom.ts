@@ -973,7 +973,7 @@ export function createBackroom(deps: BackroomDeps) {
     }
     updatePlaceSound(place, dt);
     // up a ladder or on the stairs, something's carrying you
-    walkedOn(riding || editing ? 0 : gone, surface, dt);
+    walkedOn(riding || editing || hopT >= 0 ? 0 : gone, surface, dt);
   };
   /** Through the EMERGENCY EXIT: the alarm doesn't sound. */
   const toBacklog = () => {

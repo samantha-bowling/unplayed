@@ -109,63 +109,15 @@ export function securityGateTexture() {
   });
 }
 
-/**
- * The store from the lot: its own interior through the glass (shelves, troffers, the teal wall),
- * under a reflection of the sky that's strong by day and nearly gone at night, when the inside glows.
- * kind: 'shelves' (left window), 'counter' (right window: the counter and SAM's neon), 'door' (the aisle).
- */
-export function storefrontGlassTexture(phase: Phase, kind: 'shelves' | 'counter' | 'door') {
-  const rnd = seeded(kind === 'shelves' ? 3 : kind === 'counter' ? 4 : 5);
-  const night = phase === 'night';
-  const lit = night ? 1 : phase === 'dusk' ? 0.9 : phase === 'dawn' ? 0.78 : 0.62;
-  const W = kind === 'door' ? 72 : 168;
-  const H = 96;
-  return canvasTexture(W, H, (g) => {
-    const c = (hexStr: string, k = 1) => shade(hexStr, lit * k);
-    // ceiling grid and troffers
-    px(g, c('#a29d8c'), 0, 0, W, 20);
-    for (let x = 0; x < W; x += 12) px(g, c('#8c8778'), x, 0, 1, 20);
-    px(g, c('#8c8778'), 0, 10, W, 1);
-    for (let x = 6; x < W; x += 30) px(g, night ? '#f4f8ff' : c('#e8ecf0'), x, 4, 16, 4);
-    // back wall, wainscot, carpet
-    px(g, c('#2b5e5a'), 0, 20, W, 30);
-    px(g, c('#c04ac4'), 0, 50, W, 2);
-    px(g, c('#5a3e2a'), 0, 52, W, 12);
-    for (let x = 0; x < W; x += 5) px(g, c('#4a3222'), x, 52, 1, 12);
-    px(g, c('#22203a'), 0, 64, W, H - 64);
-    for (let i = 0; i < W * 0.6; i++) px(g, c(['#ef5dff', '#2ed3b7', '#ffd866', '#5ac8fa'][Math.floor(rnd() * 4)], 0.55), Math.floor(rnd() * W), 64 + Math.floor(rnd() * (H - 64)), 1, 1);
-    if (kind === 'counter') {
-      // SAM's neon on the far wall is just a pink glow from out here; then the counter in front
-      g.globalAlpha = night ? 0.5 : 0.3;
-      px(g, '#ef5dff', W * 0.46, 28, W * 0.34, 6);
-      g.globalAlpha = 1;
-      px(g, c('#8a7a5a'), W * 0.3, 56, W * 0.66, 18);
-      px(g, c('#9ab8a8'), W * 0.3, 54, W * 0.66, 3);
-      px(g, c('#2a6f9a'), W * 0.6, 42, 8, 12); // SAM: a vest, a teal bob
-      px(g, c('#2ed3b7'), W * 0.6 + 1, 38, 6, 5);
-      px(g, c('#f6f3ea'), W * 0.6 + 2, 44, 4, 4);
-      // staff picks endcap near the glass
-      px(g, c('#4a4656'), 6, 40, 30, 40);
-      px(g, '#ef5dff', 6, 38, 30, 4);
-      for (let i = 0; i < 3; i++) px(g, ['#ff3c38', '#5ac8fa', '#ffd866'][i], 9 + i * 9, 48, 7, 10);
-    } else {
-      // gondola ends receding: gray caps with stripes of boxes on the sides
-      const rows = kind === 'door' ? [W * 0.5] : [W * 0.18, W * 0.5, W * 0.82];
-      rows.forEach((cx, r) => {
-        const near = kind === 'door' ? 1.4 : 1;
-        for (let k = 3; k >= 0; k--) {
-          const s = (1 - k * 0.18) * near;
-          const gw = 22 * s;
-          const gh = 46 * s;
-          const x = cx - gw / 2 + (kind === 'door' ? 0 : (r - 1) * k * 3);
-          const y = 64 - gh + k * 3;
-          px(g, c('#4a4656', 1 - k * 0.12), x, y, gw, gh);
-          for (let sh = 0; sh < 5; sh++)
-            for (let b = 0; b < Math.floor(gw / 4); b++)
-              if (rnd() > 0.15) px(g, c(['#ef5dff', '#5ac8fa', '#ff3c38', '#ffd866', '#2ed3b7', '#ff9f43'][Math.floor(rnd() * 6)], 0.85 - k * 0.12), x + 1 + b * 4, y + 3 + sh * (gh / 5), 3, gh / 5 - 2);
-        }
-      });
-    }
+/** How much the glass itself darkens what's behind it: more in daylight, when your eyes are used to the sun. */
+const PANE_TINT: Record<Phase, number> = { night: 0.04, dawn: 0.16, day: 0.24, dusk: 0.08 };
+
+/** A pane of the store's own glass, clear enough to see the room behind it: a tint, and the sky in it. */
+export function storefrontPaneTexture(phase: Phase, kind: 'window' | 'door') {
+  return canvasTexture(kind === 'door' ? 36 : 168, 96, (g, W, H) => {
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = `rgba(14,30,36,${PANE_TINT[phase]})`;
+    g.fillRect(0, 0, W, H);
     glassReflection(g, W, H, phase);
   });
 }

@@ -356,6 +356,12 @@ export const sfx = {
       at += 0.035 + i * i * 0.00022;
     }
   },
+  /** A few birds going up off a wire at once. */
+  wings: () => {
+    for (let b = 0; b < 4; b++)
+      for (let i = 0; i < 11; i++) noise(0.045, { at: b * 0.09 + i * (0.062 + b * 0.006), gain: 0.085 * (1 - i / 12), freq: 700 + b * 160, q: 0.9 });
+    [0.1, 0.34, 0.46].forEach((at, i) => tone(3300 + i * 260, 0.06, { type: 'sine', gain: 0.03, at, slide: 0.75 }));
+  },
   /** A roller shutter going up. */
   shutter: () => {
     for (let i = 0; i < 16; i++) noise(0.04, { at: i * 0.055, gain: 0.12, freq: 1800 + i * 60, q: 3 });

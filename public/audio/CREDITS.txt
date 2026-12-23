@@ -73,3 +73,4 @@ Sonniss #GameAudioGDC bundles under the same license:
 - toaster.mp3: "Latchlocker,steel,lever,small", Eiravaein Sound (2017); "LADDER Metal Small Rattle", SmartSoundFX (2023)
 - knob.mp3: "Coffee, Grinder, Knob, Turn, Click X3", UberDuo (2018)
 - book.mp3: "put_book_on_shelf_013", 3maze (2018)
+- meow.mp3: "animals cat blue meow 14", Soundholder, Meow Library (2020)
