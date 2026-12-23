@@ -25,6 +25,8 @@ import {
 } from '../moodArt';
 import { createLavaMotion, createLavaWax } from '../lavaWax';
 import { moodOutfit } from './bobGear';
+import { buildMoodPlayer } from './moodPlayer';
+import { cityView, sunOnFloor } from './cityView';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -57,7 +59,8 @@ export function buildMoodRoom(kit: RoomKit) {
   const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, alongWall, beats, block, box, def, dress, gameBox, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, pool, propEnd, propStart, ri, rnd, room, roomTicks, toWorld } = kit;
   // lit only by its own lamps (Sam): the house lights go down while you're in here. The warm lamps take a little of
   // the mood's color when the dial turns (the ones with a color of their own, lava lamps and the TV, don't)
-  kit.lampLit();
+  // (with the sunset in through the back windows, it's the last warm light of the day, not a dark den: Sam, 2026-12-22)
+  kit.lampLit({ depth: 0.55, dark: 0x5a2a1c, house: 0xffb488 });
   const warm: Array<[THREE.PointLight, THREE.Color]> = [];
   const lamp = (hex: number, base: number, dist: number, x: number, y: number, z: number, parent?: THREE.Object3D, flicker = 0) => {
     const l = kit.lamp(hex, base, dist, x, y, z, parent, flicker);
@@ -122,8 +125,6 @@ export function buildMoodRoom(kit: RoomKit) {
     return m;
   };
   roomTicks.push({ room, tick: () => halos.forEach((h) => (h.m.opacity = h.base * kit.lampLevel())) });
-  /** The coffee table's two lids, over the pedestal's top. */
-  let lids: THREE.Mesh[] = [];
   let lastY = EYE;
 
   // ---- the pit's outline (an oval), inside / distance to the edge
@@ -159,6 +160,12 @@ export function buildMoodRoom(kit: RoomKit) {
     return d > 0.75 ? PF : 0;
   };
 
+  /** The back wall: glass from the floor up either side of a solid middle, on steel posts at these x's. */
+  const PIER = 1.75;
+  const GLASS_W = halfAt(APOTHEM_OUT) - 0.12;
+  const BAYS = 4;
+  const POSTS = [-1, 1].flatMap((s) => Array.from({ length: BAYS + 1 }, (_, i) => s * (GLASS_W - (i * (GLASS_W - PIER)) / BAYS)));
+
   // ---- the floor: herringbone parquet, the pit cut out of it
   {
     const shape = new THREE.Shape();
@@ -173,6 +180,7 @@ export function buildMoodRoom(kit: RoomKit) {
     const geo = new THREE.ShapeGeometry(shape);
     geo.rotateX(-Math.PI / 2);
     add(geo, kit.floorMat, 0, 0, 0);
+    sunOnFloor(kit, geo, 0.006, APOTHEM_OUT, POSTS, [-PIER, PIER], 1.5);
     // the raised back and its step, right across the room
     const slab = (za: number, zb: number, y: number) => {
       const s = new THREE.Shape();
@@ -184,6 +192,7 @@ export function buildMoodRoom(kit: RoomKit) {
       const g = new THREE.ShapeGeometry(s);
       g.rotateX(-Math.PI / 2);
       add(g, kit.floorMat, 0, y, 0);
+      sunOnFloor(kit, g, y + 0.006, APOTHEM_OUT, POSTS, [-PIER, PIER], 1.5);
       // its riser, facing the room (turned round: facing the back wall it was culled from the room, and the night sky
       // under the floor showed through it)
       add(planeGeo(2 * halfAt(za), y - (za === RZ ? RH / 2 : 0)), darkWood, 0, (y + (za === RZ ? RH / 2 : 0)) / 2, za, Math.PI);
@@ -442,8 +451,7 @@ export function buildMoodRoom(kit: RoomKit) {
       const nl = Math.hypot(nx, nz);
       block(mid.x + (nx / nl) * 0.38, mid.y + (nz / nl) * 0.38, len / 2, 0.38, ry);
     }
-    // the coffee table: a travertine drum (was walnut); the pedestal comes up through its middle and two lids slide
-    // apart for it
+    // the coffee table: a travertine drum (was walnut), with the record player the game comes up off (moodPlayer.ts)
     const TOP = PF + 0.42;
     const trav = travertineTex();
     trav.repeat.set(3, 1);
@@ -453,27 +461,20 @@ export function buildMoodRoom(kit: RoomKit) {
     const stoneTop = L(0xffffff, { map: topTex, flatShading: false });
     // its sides run in a little under the top's lip, the way a carved drum does
     add(new THREE.CylinderGeometry(0.74, 0.7, TOP - PF - 0.05, 48, 1, true), stone, PCX, (TOP + PF) / 2 - 0.025, PCZ);
-    const ring = add(new THREE.RingGeometry(0.25, 0.8, 48), stoneTop, PCX, TOP + 0.003, PCZ);
+    const ring = add(new THREE.CircleGeometry(0.8, 48), stoneTop, PCX, TOP + 0.003, PCZ);
     ring.rotation.x = -Math.PI / 2;
     // the top's eased edge
     add(new THREE.TorusGeometry(0.8, 0.035, 8, 64), stone, PCX, TOP - 0.01, PCZ).rotation.x = Math.PI / 2;
     block(PCX, PCZ, 0.8, 0.8);
-    // the lids a shade darker, so their seam shows
-    const lidM = L(0xd8cbb0, { map: topTex, flatShading: false });
-    lids = [-1, 1].map((sd) => {
-      const lid = add(new THREE.CircleGeometry(0.27, 24, sd < 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI), lidM, PCX, TOP + 0.006, PCZ);
-      lid.rotation.x = -Math.PI / 2;
-      return lid;
-    });
     // things on it, styled: a stack of records, two big art books squared off with a ceramic bowl on top, an
     // avocado-glaze pot
-    for (let k = 0; k < 4; k++) add(new THREE.CylinderGeometry(0.15, 0.15, 0.012, 24), L([0x1b1410, C.orange, 0x1b1410, C.mustard][k]), PCX - 0.5, TOP + 0.01 + k * 0.013, PCZ + 0.2);
-    const books = group(PCX + 0.16, TOP + 0.004, PCZ + 0.5, 0.18);
+    for (let k = 0; k < 4; k++) add(new THREE.CylinderGeometry(0.15, 0.15, 0.012, 24), L([0x1b1410, C.orange, 0x1b1410, C.mustard][k]), PCX - 0.6, TOP + 0.01 + k * 0.013, PCZ + 0.2);
+    const books = group(PCX + 0.1, TOP + 0.004, PCZ + 0.56, 0.18);
     box(0.36, 0.035, 0.28, L(0xe9e1d0), 0, 0.018, 0, 0, books);
     box(0.33, 0.03, 0.25, L(0x2e3a4a), 0.01, 0.05, -0.005, 0.06, books);
     const bowl = add(new THREE.SphereGeometry(0.075, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(0xf0e8da, { side: THREE.DoubleSide, flatShading: false }), 0, 0.14, 0, 0, books);
     bowl.scale.y = 0.6;
-    add(new THREE.SphereGeometry(0.16, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(C.avocado, { side: THREE.DoubleSide, flatShading: false }), PCX + 0.48, TOP + 0.16, PCZ - 0.18);
+    add(new THREE.SphereGeometry(0.16, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(C.avocado, { side: THREE.DoubleSide, flatShading: false }), PCX + 0.6, TOP + 0.16, PCZ - 0.18);
   }
 
   // ---- the walls: the supergraphic's three bands come round the corner from the entry wall at the same height and
@@ -561,8 +562,19 @@ export function buildMoodRoom(kit: RoomKit) {
   {
     const outW = 2 * halfAt(APOTHEM_OUT);
     const gc = grassclothTex();
-    gc.repeat.set(outW / 1.2, WEDGE_H / 1.2);
-    add(planeGeo(outW, WEDGE_H - RH), L(0xffffff, { map: gc }), 0, RH + (WEDGE_H - RH) / 2, APOTHEM_OUT - 0.03, Math.PI);
+    gc.repeat.set((2 * PIER) / 1.2, (WEDGE_H - RH) / 1.2);
+    add(planeGeo(2 * PIER, WEDGE_H - RH), L(0xffffff, { map: gc }), 0, RH + (WEDGE_H - RH) / 2, APOTHEM_OUT - 0.1, Math.PI);
+    // the picture windows (Sam, 2026-12-22): slim bronze steel, a walnut beam across the top
+    const GT = 4.5;
+    const steel = L(0x4a3226, { emissive: 0x1c100a });
+    cityView(kit, APOTHEM_OUT - 0.045, [[-GLASS_W, -PIER], [PIER, GLASS_W]], RH, GT, RH - 0.08);
+    POSTS.forEach((x) => box(0.07, GT - RH, 0.12, steel, x, RH + (GT - RH) / 2, APOTHEM_OUT - 0.09));
+    [-1, 1].forEach((s) => {
+      const [w, x] = [GLASS_W - PIER, (s * (GLASS_W + PIER)) / 2];
+      box(w, 0.07, 0.14, steel, x, RH + 0.035, APOTHEM_OUT - 0.09);
+      box(0.1, WEDGE_H - RH, 0.16, walnut, s * PIER, RH + (WEDGE_H - RH) / 2, APOTHEM_OUT - 0.1);
+    });
+    box(outW - 0.1, WEDGE_H - GT, 0.18, walnut, 0, GT + (WEDGE_H - GT) / 2, APOTHEM_OUT - 0.1);
     for (let z = SHOP_Z + 1.2; z < APOTHEM_OUT - 0.5; z += 2.6) box(2 * halfAt(z) - 0.1, 0.16, 0.22, walnut, 0, WEDGE_H - 0.08, z);
   }
 
@@ -747,9 +759,9 @@ export function buildMoodRoom(kit: RoomKit) {
       dress('70s-sideboard', sb, [2.2, 0.57, 0.68], [0, 0, 0], 0, [box(2.1, 0.5, 0.5, walnut, 0, 0.3, 0, 0, sb)], { uniform: true });
       block(-6.4, APOTHEM_OUT - 0.45, 1.1, 0.35);
       propEnd();
-      // the print: Sam's model lies flat, so it's stood up on the wall
+      // the print: Sam's model lies flat, so it's stood up on the wall (over the sideboard, by the way in)
       propStart('wall-art', 'abstract print');
-      const art = group(-6.4, RH + 1.75, APOTHEM_OUT - 0.08, Math.PI);
+      const art = group(3.3, 2.08, SHOP_Z + 0.16, 0);
       const artUp = new THREE.Group();
       artUp.rotation.x = Math.PI / 2;
       art.add(artUp);
@@ -1132,6 +1144,20 @@ export function buildMoodRoom(kit: RoomKit) {
 
   // ---- by the way in (canvas "Inside: the entry wall"): the phone bench, the coat stand, the console TV, the clock
   const EZ = SHOP_Z + 0.14;
+  // the last of the sun reaches right across the room to this wall, round the way out
+  {
+    const hw = halfAt(SHOP_Z) - 0.05;
+    const wall = new THREE.Shape([new THREE.Vector2(-hw, 0), new THREE.Vector2(hw, 0), new THREE.Vector2(hw, 3.2), new THREE.Vector2(-hw, 3.2)]);
+    const way = new THREE.Path();
+    way.moveTo(-0.75, 0);
+    way.lineTo(-0.75, 1.85);
+    way.absarc(0, 1.85, 0.75, Math.PI, 0, true);
+    way.lineTo(0.75, 0);
+    wall.holes.push(way);
+    const geo = new THREE.ShapeGeometry(wall);
+    geo.translate(0, 0, SHOP_Z + 0.132);
+    sunOnFloor(kit, geo, 0, APOTHEM_OUT, POSTS, [-PIER, PIER], 7);
+  }
   // the phone bench
   propStart('phone-bench', 'phone bench');
   const phone = new THREE.Group();
@@ -1248,7 +1274,9 @@ export function buildMoodRoom(kit: RoomKit) {
     };
     phoneSet = handset;
     phoneCord();
-    // a framed abstract print above it
+    propEnd();
+    // a framed abstract print: over the two-seat bench by the way in, since the back wall's all glass now
+    propStart('sun-print', 'framed sun print');
     const art = document.createElement('canvas');
     art.width = 96;
     art.height = 72;
@@ -1267,8 +1295,8 @@ export function buildMoodRoom(kit: RoomKit) {
     ag.fillRect(14, 54, 66, 6);
     const at = new THREE.CanvasTexture(art);
     at.colorSpace = THREE.SRGBColorSpace;
-    box(1.12, 0.86, 0.04, darkWood, -3.4, 1.9, EZ + 0.02);
-    add(planeGeo(1.0, 0.75), L(0xffffff, { map: at }), -3.4, 1.9, EZ + 0.045);
+    box(1.12, 0.86, 0.04, darkWood, -3.2, 1.95, EZ + 0.02);
+    add(planeGeo(1.0, 0.75), L(0xffffff, { map: at }), -3.2, 1.95, EZ + 0.045);
   }
   propEnd();
   const LINES = ["Hello? Is the mood there? No? I'll hold.", 'Your backlog called. It says no rush.', 'Wrong number. Unless you fancy a story.', "It's the lamps. They want to know what you're playing.", 'Just checking in. Take your time.'];
@@ -1718,16 +1746,14 @@ export function buildMoodRoom(kit: RoomKit) {
   };
 
   // ---- the run (the machine): drop the needle or press the button. The lamps bubble, the mirror ball comes down and
-  // spins, the light slides through every mood faster and faster, settles on the room's, the coffee table opens and
-  // the game rises out of it.
+  // spins, the light slides through every mood faster and faster, settles on the room's, and the
+  // game rises off the record player on the coffee table.
   pedGate.on = true;
   const RUN = 9.4;
   const REVEAL = 8.6;
   let runT = -1;
   let everRun = false;
   let given: StoreItem | undefined;
-  let lidOpen = 0;
-  let lidWant = 0;
   const moodIds = MOODS.map((m) => m.id);
   let dialK = Math.max(0, moodIds.indexOf(mood ?? 'story'));
   const washTo = (hex: number) => {
@@ -1766,7 +1792,6 @@ export function buildMoodRoom(kit: RoomKit) {
     if (runT >= 0) return;
     runT = 0;
     pedGate.sink?.();
-    lidWant = 0;
     screenLines = ['> RUN MOOD'];
     say('LOADING FROM TAPE...');
     returnKey.position.y -= 0.05;
@@ -1775,6 +1800,7 @@ export function buildMoodRoom(kit: RoomKit) {
     sfx.whirr();
   };
   pedGate.start = startRun;
+  pedGate.stand = buildMoodPlayer(kit, () => runT, REVEAL);
   showReady();
   heroToys.push({ obj: returnKey, hit: { kind: 'note', label: 'Press RETURN', lines: [] }, active: () => runT < 0, act: startRun });
 
@@ -1859,7 +1885,6 @@ export function buildMoodRoom(kit: RoomKit) {
           sfx.ding();
         }
         if (r < 8.0 && now >= 8.0) {
-          lidWant = 1;
           sfx.whirr();
         }
         if (r < REVEAL && now >= REVEAL) {
@@ -1898,9 +1923,6 @@ export function buildMoodRoom(kit: RoomKit) {
       ball.rotation.y += d * (down ? 1.4 : 0.15);
       sparkM.opacity += ((down ? 0.85 : 0) - sparkM.opacity) * Math.min(1, d * 2);
       sparks.visible = sparkM.opacity > 0.01;
-      // the coffee table's lids
-      lidOpen += (lidWant - lidOpen) * Math.min(1, d * 3);
-      lids.forEach((l, i) => (l.position.x = PCX + (i ? 1 : -1) * lidOpen * 0.32));
       // the lava lamps: the wax climbs and sinks, merging and parting; a run switches them all on and hurries them
       const hurry = run && runT > 0.8;
       lamps.forEach((l) => {

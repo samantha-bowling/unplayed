@@ -25,6 +25,7 @@ import { CAMP, CAMPSITE, STARS_TILE, starsTex } from './campArt';
 import { gateLeaf, paintGateFront } from './rooms/campGate';
 import { BOX_MINT, buildMailGate } from './rooms/mailGate';
 import { parcelDrop } from './rooms/parcelDrop';
+import { PLAYER_BASE } from './rooms/moodPlayer';
 import { mailCeilTex, mailFloorTex, mailWallTex, poWallTex } from './rooms/mailPaint';
 import { glassTex, LAUNDRY_WALL_TILE, laundryCeilTex, laundryFloorTex, laundryWallTex } from './laundryArt';
 import { partyFloorTex, partyWallTex, PARTY_WALL_TILE } from './rooms/partyWalls';
@@ -2202,11 +2203,21 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     friends: [1.6, 2.4], // a slice cut out of a layer cake (Sam)
     bin: [1.4, 2.4], // a picket gate under a rose arbor (Sam picked A)
   };
+  /** The 70s room's darkest pieces stand against a bright window: a little warmth of their own keeps them wood and
+   * leather, not black cut-outs. */
+  const PROP_LIFT: Record<string, number> = { '70s-bar': 0x3a2012, '70s-barstool': 0x34190e, '70s-eameslounger': 0x2e1a12, '70s-eggchair': 0x2c140a, '70s-barcart': 0x2a120a, '70s-sideboard': 0x2a140a, '70s-chanedlier': 0x2a1a08, '70s-orbitchandelier': 0x2a1a08 };
   /** Sam's models for the rooms, loaded once each and cloned (keyed by file and tint). */
   const roomProps = new Map<string, Promise<THREE.Group | null>>();
   const roomProp = (file: string, tint: number) => {
     const key = `${file}:${tint}`;
-    if (!roomProps.has(key)) roomProps.set(key, loadProp(`${import.meta.env.BASE_URL}models/props/${file}.glb`, { place: { at: [0, 0], height: 1 }, tint }));
+    if (!roomProps.has(key)) roomProps.set(key, loadProp(`${import.meta.env.BASE_URL}models/props/${file}.glb`, { place: { at: [0, 0], height: 1 }, tint }).then((m) => {
+      const lift = PROP_LIFT[file];
+      if (m && lift) m.traverse((o) => {
+        const mats = (o as THREE.Mesh).material;
+        (Array.isArray(mats) ? mats : mats ? [mats] : []).forEach((x) => (x as THREE.MeshLambertMaterial).emissive?.setHex(lift));
+      });
+      return m;
+    }));
     return roomProps.get(key)!;
   };
   const halfAt = (z: number) => z * Math.tan(Math.PI / 8);
@@ -2229,7 +2240,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // the softer playhouse (Sam, 2026-12-22): pink, butter and mint on cream; its paint is in rooms/mailPaint.ts
     free: { wall: 0xf4c4d0, wains: 0xf0c850, floor: ['#f6ecd4', '#f0b8c4'], floorKind: 'check', ceil: 0xfaf0e0, light: 0xfff6e4, frame: 0x9fb3bf, shelf: 0xdfe8ee, sign: ['#ffe14d', '#c0392b'], back: { wall: 0x5b6b72, floor: 0x3c4448, ceil: 0xcfd5d8 }, fog: 0xf4d8d8 },
     // a 70s mid-century living room (Sam, 2026-12-09): walnut, burnt orange, mustard, avocado, cream
-    mood: { wall: 0x6b3e1e, wains: 0x4a2a14, floor: ['#b07a3e', '#9a6630'], floorKind: 'herringbone', ceil: 0x3a2416, light: 0xffc98a, frame: 0xc4561a, shelf: 0x6b3e1e, sign: ['#c4561a', '#fff3dc'], back: { wall: 0xd9a85a, floor: 0xb07a3e, ceil: 0x3a2416 }, fog: 0x4a2e1c },
+    mood: { wall: 0x6b3e1e, wains: 0x4a2a14, floor: ['#b07a3e', '#9a6630'], floorKind: 'herringbone', ceil: 0x7a4a2c, light: 0xffc98a, frame: 0xc4561a, shelf: 0x6b3e1e, sign: ['#c4561a', '#fff3dc'], back: { wall: 0xd9a85a, floor: 0xb07a3e, ceil: 0x3a2416 }, fog: 0x8a4a30 },
     // a campground at night under a mountain (Sam, 2026-12-09): stars, pines, firelight
     big: { wall: 0x16203a, wains: 0x17301d, floor: ['#2f4a2e', '#3a5a36'], floorKind: 'planks', ceil: 0x16203a, light: 0xffb04a, frame: 0x7a5a32, shelf: 0x8a6a3a, sign: ['#e8742a', '#fff3d0'], back: { wall: 0x16203a, floor: 0x2f4a2e, ceil: 0x16203a }, fog: 0x16203a },
     // Sam: a kids' birthday party. Sky party stripes, a pink wainscot, a confetti terrazzo floor, a pink ceiling.
@@ -4202,7 +4213,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         break;
       }
       case 'mood': {
-        // the 70s living room is built in rooms/moodRoom.ts; the pedestal rises out of the coffee table in the pit
+        // the 70s living room is built in rooms/moodRoom.ts; the game comes up off the record player on the coffee table in the pit
         // (on the pit's floor, not hanging in the air over it)
         // kept to the pit's floor inside the sofa (Sam, 2026-12-14: out under the sofa and the rim it showed through
         // them as a wall of light): the pit's an oval, so the glow's squashed front to back to match
@@ -4210,7 +4221,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         pitGlow.position.y = MOOD_PIT_FLOOR + 0.014;
         pitGlow.scale.y = 0.5;
         ped = B(0, MOOD_PIT[1]);
-        pedY = MOOD_PIT_FLOOR + 0.42 - 0.945;
+        pedY = MOOD_PIT_FLOOR + 0.42 - PLAYER_BASE;
         pedFloor = MOOD_PIT_FLOOR;
         break;
       }
@@ -4295,7 +4306,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         heroBox.visible = false;
         badge.visible = false;
         // the empty pedestal starts the machine too, so nobody is stuck wondering
-        const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Post a letter', friends: 'Pull the piñata rope', mood: 'Press RETURN', bin: 'Spin the wheel', big: 'Ring the triangle' };
+        const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Post a letter', friends: 'Pull the piñata rope', mood: 'Drop the needle', bin: 'Spin the wheel', big: 'Ring the triangle' };
         const pedToy: (typeof heroToys)[number] = { obj: standGroup, hit: { kind: 'note', label: startLabel[def.id] ?? 'Start it', lines: [] }, act: () => pedGate.start?.() };
         let popT = -1;
         /** Where the game starts, down inside what it comes out of. */
