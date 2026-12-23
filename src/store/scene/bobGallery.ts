@@ -34,6 +34,111 @@ const blob = (g: Ctx, color: string, x: number, y: number, rx: number, ry = rx, 
 };
 const EYES = [41, 58];
 
+/** A baseball cap pulled down to just over his brows, its brim coming out at you. */
+function cap(g: Ctx) {
+  // the brim's shade on his forehead first
+  const shade = g.createLinearGradient(0, 47, 0, 57);
+  shade.addColorStop(0, 'rgba(38,12,8,.62)');
+  shade.addColorStop(1, 'rgba(38,12,8,0)');
+  g.fillStyle = shade;
+  g.beginPath();
+  g.moveTo(34, 45);
+  g.lineTo(69, 45);
+  g.lineTo(68, 57);
+  g.lineTo(34.5, 57);
+  g.fill();
+  // the crown sits on the skull: as wide as his head at the band, a little room on top
+  const crown = new Path2D('M32.6 47.5 C31.8 33 38 23.4 51 23.2 C64 23.4 70.8 33 70.2 47.5 C64 45.4 39 45.4 32.6 47.5 Z');
+  const red = g.createRadialGradient(43, 30, 3, 50, 38, 27);
+  red.addColorStop(0, '#ea4a48');
+  red.addColorStop(0.45, '#c8242c');
+  red.addColorStop(1, '#7c1018');
+  g.fillStyle = red;
+  g.fill(crown);
+  g.lineWidth = 0.6;
+  g.strokeStyle = 'rgba(80,8,14,.75)';
+  g.stroke(new Path2D('M51 23.2 C43 27 39.4 35 39.4 46 M51 23.2 C59 27 62.8 35 63 46'));
+  g.strokeStyle = 'rgba(255,190,180,.35)';
+  g.stroke(new Path2D('M50.2 23.8 C42.2 27.6 38.6 35 38.6 46 M58.4 27 C61.4 32 62.2 38 62.2 45.6'));
+  blob(g, '#a01820', 51, 23, 2.2, 1.2);
+  // the badge: a little game pad
+  g.fillStyle = '#fff6e6';
+  g.beginPath();
+  g.roundRect(43.8, 31, 14.6, 9.6, 2.4);
+  g.fill();
+  g.fillStyle = '#c8242c';
+  g.fillRect(46.6, 35, 4.6, 1.5);
+  g.fillRect(48.15, 33.4, 1.5, 4.6);
+  blob(g, '#c8242c', 54, 36.9, 0.95);
+  blob(g, '#c8242c', 56, 34.9, 0.95);
+  // the brim: curved down at both ends, a lit top edge and a dark underside
+  g.fillStyle = '#5e0c14';
+  g.fill(new Path2D('M31.4 49.6 C38 45.6 64 45.6 71.2 49.6 C70.8 51.6 69.8 52.6 68.6 53 C60 50.4 42.6 50.4 34 53 C32.6 52.6 31.6 51.6 31.4 49.6 Z'));
+  const brim = g.createLinearGradient(0, 43.8, 0, 51.4);
+  brim.addColorStop(0, '#dc3a3c');
+  brim.addColorStop(1, '#a01820');
+  g.fillStyle = brim;
+  g.fill(new Path2D('M31.4 49.4 C36 43.4 66 43.4 71.2 49.4 C70.6 50.6 70 51 69 51.2 C60 48.6 42.6 48.6 33.6 51.2 C32.4 51 31.8 50.6 31.4 49.4 Z'));
+  g.strokeStyle = 'rgba(255,190,180,.45)';
+  g.stroke(new Path2D('M35 48.6 C42 46 60 46 67.4 48.6'));
+}
+
+/** One round head of curls, grown out from his own hairline, and sideburns that run down into the beard. */
+function afro(g: Ctx) {
+  const r = seeded(8);
+  const HAIR = '#21140b';
+  const CX = 51;
+  const CY = 35;
+  const RX = 26;
+  const RY = 23.5;
+  // sideburns first, so the curls grow over their tops: in front of the ears, widening, then into the beard
+  const burn = g.createLinearGradient(0, 56, 0, 73);
+  burn.addColorStop(0, HAIR);
+  burn.addColorStop(1, '#3d2f26');
+  g.fillStyle = burn;
+  g.fill(new Path2D('M33.4 48 L37.6 48 C37.4 55 37.8 61 39 66.5 C38.8 71 37.4 73.5 35.8 74 C34.4 68 33.4 60 33.4 48 Z'));
+  g.fill(new Path2D('M69 48 L64.8 48 C65 55 64.4 61 63 66.5 C63.2 71 65 73.5 66.6 74 C68 68 69 60 69 48 Z'));
+  for (let i = 0; i < 70; i++) {
+    const v = r();
+    const left = i % 2;
+    px(g, r() < 0.5 ? 'rgba(96,66,42,.7)' : 'rgba(12,7,4,.7)', (left ? 34.4 : 63.4) + r() * 4.2 + (left ? 1 : -0.6) * v, 50 + v * 21, 0.5, 1.5);
+  }
+  // everything but his face, under an uneven hairline
+  g.save();
+  const away = new Path2D('M-10 -10 H140 V140 H-10 Z M37.4 66 C36.8 58 36.6 52 38.4 47 C40 42.6 44 41.6 47 42.4 C50 41 54 41.2 56 42.4 C60 41.6 63 43.4 64.4 47 C65.8 52 65.6 58 65 66 Z');
+  g.clip(away, 'evenodd');
+  g.fillStyle = HAIR;
+  g.beginPath();
+  g.ellipse(CX, CY, RX, RY, 0, 0, 7);
+  g.fill();
+  for (let i = 0; i < 46; i++) {
+    const a = (i / 46) * Math.PI * 2;
+    blob(g, HAIR, CX + Math.cos(a) * (RX - 0.6), CY + Math.sin(a) * (RY - 0.6), 1.7 + r() * 1.3);
+  }
+  // the curls: small hooks of light, brightest up on the left where the lamp is
+  g.lineWidth = 0.75;
+  g.lineCap = 'round';
+  for (let i = 0; i < 430; i++) {
+    const a = r() * Math.PI * 2;
+    const d = Math.sqrt(r());
+    const x = CX + Math.cos(a) * d * (RX + 0.6);
+    const y = CY + Math.sin(a) * d * (RY + 0.6);
+    const lit = Math.max(0, 0.75 - Math.hypot(x - 43, y - 21) / 34);
+    g.strokeStyle = r() < 0.4 ? 'rgba(8,4,2,.8)' : `rgb(${50 + lit * 96},${31 + lit * 62},${18 + lit * 38})`;
+    const s = r() * 6;
+    g.beginPath();
+    g.arc(x, y, 0.9 + r() * 0.9, s, s + 3.6);
+    g.stroke();
+  }
+  g.restore();
+  // its shade on his forehead
+  const shade = g.createLinearGradient(0, 41, 0, 50);
+  shade.addColorStop(0, 'rgba(38,16,6,.5)');
+  shade.addColorStop(1, 'rgba(38,16,6,0)');
+  g.fillStyle = shade;
+  g.fillRect(38.6, 42.6, 25.6, 8);
+}
+
 const ERAS: Era[] = [
   {
     year: '2026', bg: '#3a4a78', tone: 'none', eyes: true,
@@ -66,14 +171,7 @@ const ERAS: Era[] = [
   },
   {
     year: '1995', bg: '#2f7a78', tone: 'saturate(1.15)', eyes: true, shave: true,
-    dress: (g) => {
-      blob(g, '#c8242c', 51, 40, 19, 17);
-      g.clearRect(28, 43, 46, 0);
-      px(g, '#d39a78', 35, 44, 32, 5);
-      px(g, '#a01820', 26, 41, 34, 5);
-      px(g, '#ffffff', 46, 29, 10, 8);
-      px(g, '#c8242c', 49, 31, 4, 4);
-    },
+    dress: cap,
     says: ['A free hat! With every pre-order!', "I pre-ordered nine. They're all the same hat!"],
   },
   {
@@ -95,13 +193,7 @@ const ERAS: Era[] = [
   },
   {
     year: '1978', bg: '#a8662a', tone: 'sepia(.45) saturate(1.3)', eyes: true, shave: true,
-    dress: (g) => {
-      [[33, 46, 11], [36, 34, 13], [46, 25, 14], [58, 25, 14], [68, 34, 13], [71, 46, 11]].forEach(([x, y, r]) => blob(g, '#2a180c', x, y, r));
-      const s = seeded(8);
-      for (let i = 0; i < 90; i++) px(g, '#48301c', 26 + s() * 50, 14 + s() * 24, 2, 1);
-      px(g, '#2a180c', 34, 60, 4, 16);
-      px(g, '#2a180c', 65, 60, 4, 16);
-    },
+    dress: afro,
     says: ["That's a perm! It's permanent! It wasn't!"],
   },
   {
@@ -181,17 +273,19 @@ export interface BobGallery {
   update(dt: number, x: number, z: number): void;
 }
 
-const W = 128;
-const H = 160;
+const W = 256;
+const H = 320;
+/** The portrait's pixels to the painting's. */
+const FIT = 2.5;
 
 /** Years of varnish and dust, over the finished picture. */
 const age = (c: Ctx, seed: number) => {
   const r = seeded(seed);
-  for (let q = 0; q < 500; q++) px(c, r() < 0.5 ? 'rgba(255,240,200,.06)' : 'rgba(30,16,4,.09)', r() * W, r() * H, 3, 1);
+  for (let q = 0; q < 700; q++) px(c, r() < 0.5 ? 'rgba(255,240,200,.06)' : 'rgba(30,16,4,.09)', r() * W, r() * H, 6, 2);
 };
 const backdrop = (c: Ctx, color: string) => {
   px(c, color, 0, 0, W, H);
-  const glow = c.createRadialGradient(64, 80, 10, 64, 88, 96);
+  const glow = c.createRadialGradient(128, 160, 20, 128, 176, 192);
   glow.addColorStop(0, 'rgba(255,240,210,.4)');
   glow.addColorStop(1, 'rgba(0,0,0,.5)');
   c.fillStyle = glow;
@@ -207,6 +301,8 @@ const sheet = (w = W, h = H) => {
 /** The year Bob was away: a wall speaker, sitting for its portrait. */
 function paintSam(c: Ctx) {
   backdrop(c, '#5a5470');
+  c.save();
+  c.scale(2, 2);
   px(c, 'rgba(0,0,0,.35)', 34, 44, 68, 84);
   px(c, '#cfc6ae', 30, 38, 68, 84);
   px(c, '#e8e0ca', 30, 38, 68, 3);
@@ -221,6 +317,7 @@ function paintSam(c: Ctx) {
   c.textAlign = 'center';
   c.fillText('SAM', 71, 101);
   [[33, 41], [92, 41], [33, 114], [92, 114]].forEach(([x, y]) => px(c, '#7a7464', x, y, 3, 3));
+  c.restore();
 }
 
 /** Next year's: party hat, confetti, already won. */
@@ -304,16 +401,21 @@ export function bobGallery(o: LongHall, at: number[], src: string, reduce = fals
               px(b, '#4a3a24', x - 1 + look * 2, 55, 3, 4);
               px(b, '#14100c', x + look * 2, 56, 1, 2);
             });
-          era.dress(b);
+          // dressed at the finished size, so hats and hair get cleaner edges than the photo's own pixels
+          const dressed = sheet(128 * FIT, 128 * FIT);
+          const dg = dressed.getContext('2d')!;
+          dg.scale(FIT, FIT);
+          dg.drawImage(bob, 0, 0);
+          era.dress(dg);
           const v = sheet();
           const c = v.getContext('2d')!;
           backdrop(c, era.bg);
           if (era === NEXT) {
             const r = seeded(3);
-            for (let q = 0; q < 70; q++) px(c, ['#ff5db0', '#2ed3b7', '#5a6cff', '#fff6dc'][q % 4], r() * W, r() * H, 3, 3);
+            for (let q = 0; q < 70; q++) px(c, ['#ff5db0', '#2ed3b7', '#5a6cff', '#fff6dc'][q % 4], r() * W, r() * H, 6, 6);
           }
           c.filter = era.tone;
-          c.drawImage(bob, 1, 0, 160, 160);
+          c.drawImage(dressed, 2, 0);
           c.filter = 'none';
           age(c, i + 2);
           views.push(v);
