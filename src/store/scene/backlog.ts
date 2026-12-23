@@ -4041,7 +4041,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // the room's own door (Sam: the Rotunda keeps its uniform grand doors). It opens a beat after the
     // grand door, its own way, with its own sound; click it from either side too.
     if (def.id === 'tried') {
-      buildLaundryGate({ L, add, box, group, block, dress, halfAt, room, roomTicks, SHOP_Z }, { archTop, archHalf: GRAND_DOOR_HALF });
+      buildLaundryGate({ L, add, box, group, block, dress, halfAt, heroToys, room, roomTicks, SHOP_Z }, { archTop, archHalf: GRAND_DOOR_HALF });
     } else if (def.id === 'free') {
       // Meow Wolf, mail room: the shop front is a giant letterbox and its flap is a letter (Sam: make the door
       // look like a letter). Addressed and stamped on the Rotunda side, sealed on the room side; it lifts as you
