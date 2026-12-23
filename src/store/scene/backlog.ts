@@ -4661,7 +4661,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     });
   }
 
-  // Toys: Circular Non-Euclidean Inchworm + Madame Poussière in Lobby + North Planetarium Dome!
+  // Toys: the Inchworm + Madame Poussière in Lobby + North Planetarium Dome!
   const toyBox = addBacklogToys({
     inventory: opts.inventory,
     rooms,
@@ -4671,21 +4671,30 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     rnd,
     obstacles,
     zOffset: -BACKLOG_LOBBY_D,
-    lane: { x: 0, z0: CZ + APOTHEM_IN, z1: CZ - APOTHEM_OUT },
-    ring: { cx: 0, cz: CZ, r: R_RING, sectorAngles: YEAR_ANGLES.slice(0, N) },
-    // at a secret door the inchworm shrinks to fit too, and threads through the hole
-    squeeze: (x: number, z: number) => {
-      let k = 0;
-      for (const d of secretDoors)
-        for (const [px, pz] of d.portal ? [] : d.pts) {
-          const dd = Math.hypot(x - px, z - pz);
-          k = Math.max(k, Math.min(1, Math.max(0, (1.3 - dd) / 0.7)));
+    // the inchworm takes the wedges in the order they sit round the Rotunda; the two folds are doors like any other
+    wormWay: {
+      order: rooms.map((_, i) => i).sort((p, q) => YEAR_ANGLES[p] - YEAR_ANGLES[q]),
+      door: (ri, other) => {
+        const d = secretDoors.find((sd) => (sd.a === ri && sd.b === other) || (sd.a === other && sd.b === ri));
+        const face = d?.portal?.find(({ face: f }) => {
+          f.updateWorldMatrix(true, false);
+          f.localToWorld(portalAt.set(0, 0, 0.5));
+          return roomOf(portalAt.x, portalAt.z) === ri;
+        });
+        // a portal: at the mouth of its static, a little short of where you'd come out
+        if (face) {
+          face.face.localToWorld(portalAt.set(face.exit[0], 0, face.exit[1] - 0.45));
+          return [portalAt.x, portalAt.z];
         }
-      return k;
+        // any other: at the seam, on the ring
+        const toward = wrapAngle(YEAR_ANGLES[other] - YEAR_ANGLES[ri]);
+        const s = YEAR_ANGLES[ri] + (Math.PI / 8 - 0.008) * Math.sign(toward);
+        return [Math.sin(s) * R_RING, CZ + Math.cos(s) * R_RING];
+      },
+      blocked: (x, z, r) => blocked(x, z, r),
+      inside: (ri, x, z) => roomOf(x, z) === ri,
+      stray: (x, z) => Math.abs(Math.hypot(x, z - CZ) - R_RING),
     },
-    squeezeY: 0.39,
-    // a portal door has no hole: the inchworm goes in at the wall and comes out on the other side
-    vanish: (x: number, z: number) => secretDoors.some((d) => d.portal && d.pts.some(([px, pz]) => Math.hypot(x - px, z - pz) < 0.4)),
     planetariumAt: { backZ: CZ - APOTHEM_OUT, doorX: 0 },
     noPlanetarium: true,
     reduce: opts.reduce,
@@ -5115,7 +5124,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         paneT = paneTarget > paneT ? Math.min(1, paneT + dt * 1.6) : Math.max(0, paneT - dt * 1.6);
         paneSlider.position.x = paneT * paneT * (3 - 2 * paneT) * PANE_OPEN;
       }
-      toyBox.update(dt, t);
+      toyBox.update(dt, t, { x: playerX, z: playerZ, near: playerZ < -BACKLOG_LOBBY_D });
       library?.update(dt, t);
       clock = t;
       for (const d of secretDoors) {

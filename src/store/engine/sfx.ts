@@ -291,6 +291,11 @@ export const sfx = {
     noise(0.03, { at: 0.24, gain: 0.2, freq: 2300, q: 2 });
     tone(210, 0.06, { type: 'triangle', gain: 0.12, at: 0.24, slide: 1.4 });
   },
+  /** A coil spring let go of. */
+  boing: () => {
+    tone(190, 0.32, { type: 'triangle', gain: 0.16, slide: 2.1 });
+    [0.1, 0.17, 0.24, 0.31, 0.38].forEach((at, i) => tone(i % 2 ? 330 : 400, 0.08, { type: 'triangle', gain: 0.09 - i * 0.014, at }));
+  },
   /** A bass beat through a padded door. */
   thump: () => {
     tone(58, 0.2, { type: 'sine', gain: 0.35, slide: 0.6 });
