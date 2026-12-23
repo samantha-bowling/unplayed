@@ -21,7 +21,7 @@ export type Database = {
           id: string
           metadata: Json | null
           reason: string | null
-          user_id: string
+          user_id: string | null
           username: string | null
         }
         ComputedFields: never
@@ -31,7 +31,7 @@ export type Database = {
           id?: string
           metadata?: Json | null
           reason?: string | null
-          user_id: string
+          user_id?: string | null
           username?: string | null
         }
         Update: {

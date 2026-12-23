@@ -77,7 +77,7 @@ export const FAQ: Array<[id: string, q: string, a: string]> = [
   [
     "delete",
     "How do I delete my account?",
-    "DELETE ACCOUNT, in the footer or your Member file. It removes your library, scores, picks and notes, and it can't be undone. We keep a small record that it happened; the Privacy Policy says exactly what. Your games stay on Steam, still unplayed.",
+    "DELETE ACCOUNT, in the footer or your Member file. It removes your library, scores, picks and notes, and it can't be undone. If you tell us why you left, we keep that, without your name on it. Your games stay on Steam, still unplayed.",
   ],
 ];
 

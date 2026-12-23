@@ -99,9 +99,8 @@ export const PrivacyBody = () => (
       <H>4. Counting visits</H>
       <p>
         Lovable, which hosts the site, counts visits for us: pages viewed, the site you came from, country, browser, device type, time on the page, how fast
-        pages load, errors, and which buttons and links get clicked (including the words on them). It uses no cookies, stores nothing in your browser for
-        this, and doesn't keep your IP address, so it can't recognize you from one visit to the next. Visit details are kept for 90 days, and a summary of
-        each visit for a year. If your browser sends Global Privacy Control, your clicks aren't recorded.
+        pages load, and errors. It doesn't record what you click. It uses no cookies, stores nothing in your browser for this, and doesn't keep your IP
+        address, so it can't recognize you from one visit to the next. Visit details are kept for 90 days, and a summary of each visit for a year.
       </p>
     </div>
 
@@ -131,12 +130,12 @@ export const PrivacyBody = () => (
           Steam library, or you link a different Steam account, we keep the old entries and your notes but stop showing or counting them.
         </li>
         <li>
-          <B>Deleting your account</B> (from the footer or your Member file, any time) removes your account, library, scores, picks, notes, leaderboard entries
-          and preview pictures.
+          <B>Deleting your account</B> (from the footer or your Member file, any time) removes your account, library, scores, picks, notes, leaderboard entries,
+          preview pictures and the log of when you linked Steam.
         </li>
         <li>
-          <B>What we keep after that:</B> a record that the account was deleted (your Steam name, user ID and the date, plus the reason and feedback if you
-          gave any), and the log entry from when you linked Steam (your user ID and SteamID). Only we can see these. Email us and we'll erase them too.
+          <B>What we keep after that:</B> the date an account was deleted, plus the reason and feedback if you gave any. We don't keep your name, user ID or
+          SteamID with it. Supabase, which runs our sign-in, may keep its own security log entries longer.
         </li>
         <li>
           <B>Want a copy or a correction?</B> Email us and we'll send you what we hold about you, or fix what's wrong. Names and libraries come from Steam, so

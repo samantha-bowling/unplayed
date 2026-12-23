@@ -57,19 +57,7 @@ serve(async (req) => {
     // Get request data for feedback
     const requestData: DeleteAccountRequest = await req.json().catch(() => ({}));
 
-    // Fetch username before deletion
-    const { data: userData } = await supabaseAdmin
-      .from('users')
-      .select('steam_name')
-      .eq('id', user.id)
-      .maybeSingle();
-
-    // Fallback to the sign-in profile's name, so a retried deletion (profile row
-    // already gone) still records who it was.
-    const username =
-      userData?.steam_name ?? user.user_metadata?.full_name ?? user.user_metadata?.name ?? null;
-
-    console.log(`Processing account deletion for user ${user.id}`);
+    console.log('Processing an account deletion');
 
     // Delete every per-user row in one database transaction (public.delete_user_data,
     // service-role only). Either all of the user's data is removed or none of it is,
@@ -89,6 +77,20 @@ serve(async (req) => {
     const { error: cardError } = await supabaseAdmin.storage.from('cards').remove([`${user.id.toLowerCase()}.jpg`, `${user.id.toLowerCase()}-store.jpg`]);
     if (cardError) console.warn(`Card image not removed for ${user.id}: ${cardError.message}`);
 
+    // The admin log keeps the SteamID from when they linked Steam, and delete_user_data doesn't cover it.
+    // Not best effort: the Privacy Policy says it goes. It runs before the account closes, so a retry works.
+    const { error: logError } = await supabaseAdmin
+      .from('admin_audit_logs')
+      .delete()
+      .or(`user_id.eq.${user.id},target_user_id.eq.${user.id},metadata->>checked_user_id.eq.${user.id}`);
+    if (logError) {
+      console.error(`Clearing the admin log failed: ${logError.message}`);
+      return new Response(
+        JSON.stringify({ error: 'Your data was deleted, but the account could not be closed. Please try again.' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     // Then close the sign-in account itself.
     const { error: deleteUserError } = await supabaseAdmin.auth.admin.deleteUser(user.id);
 
@@ -100,35 +102,15 @@ serve(async (req) => {
       );
     }
 
-    // Record the completed deletion (with optional feedback) only after it succeeded,
-    // so failed attempts and retries don't add duplicate rows. No email is stored.
-    const record = {
-      username,
-      feedback: requestData.feedback,
-      reason: requestData.reason,
-      metadata: {
-        deleted_at: new Date().toISOString(),
-        deleted_user_id: user.id,
-      }
-    };
-    let { error: recordError } = await supabaseAdmin
+    // Record that a deletion happened, with the optional reason and feedback and nothing that says who it was:
+    // no name, account id or SteamID (Sam, 2026-12-23). Only after it succeeded, so retries don't add rows.
+    // Needs account_deletions.user_id to allow null (docs/runbooks/anonymous-deletions-2026-12.md, step 2).
+    const { error: recordError } = await supabaseAdmin
       .from('account_deletions')
-      .insert({ ...record, user_id: user.id });
+      .insert({ feedback: requestData.feedback, reason: requestData.reason });
+    if (recordError) console.error(`Account deleted, but recording it failed: ${recordError.message}`);
 
-    // If account_deletions.user_id is a foreign key to the (now deleted) user, the
-    // insert above fails. Keep the feedback anyway, with the id in metadata only.
-    if (recordError) {
-      console.error(`Recording deletion with user_id failed (${recordError.message}); retrying without it`);
-      ({ error: recordError } = await supabaseAdmin
-        .from('account_deletions')
-        .insert({ ...record, user_id: null }));
-    }
-
-    if (recordError) {
-      console.error(`Account ${user.id} deleted, but recording it failed: ${recordError.message}`);
-    }
-
-    console.log(`Successfully deleted user ${user.id}`);
+    console.log('Account deleted');
 
     // Return success response
     return new Response(

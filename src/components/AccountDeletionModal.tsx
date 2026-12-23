@@ -93,7 +93,7 @@ export function AccountDeletionModal({ open, onOpenChange }: AccountDeletionModa
             DELETE YOUR ACCOUNT
           </AlertDialogTitle>
           <AlertDialogDescription className="text-gray-300">
-            This deletes your account, your Steam data, scores, picks and notes. It can't be undone.
+            This deletes your account, your Steam data, scores, picks and notes. It can't be undone. If you leave a reason or feedback, we keep it without your name.
           </AlertDialogDescription>
         </AlertDialogHeader>
         
