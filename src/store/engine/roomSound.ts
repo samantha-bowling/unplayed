@@ -35,9 +35,10 @@ interface RoomSound {
 }
 
 export const ROOM_SOUND: Record<WhyRoomId, RoomSound> = {
-  // the laundromat: a washer lulling away. The store's muzak belongs in here
+  // the laundromat, late at night (Sam, 2026-12-22: "late night with neon"): rain on the windows, the signs' buzz, a
+  // washer lulling away. The store's muzak belongs in here
   tried: {
-    bed: { file: 'laundromat', length: 36, gain: 0.8 },
+    bed: { file: 'laundromat', length: 36, gain: 0.4 },
     spots: { washer: { file: 'washer', length: 36, gain: 0.9, reach: 4 } },
     music: 0.45,
   },

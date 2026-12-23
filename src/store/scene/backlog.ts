@@ -3705,10 +3705,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         return l;
       },
       lampLevel: () => lampK,
-      soundAt,
       sharedFlagGeo,
       signStyle,
       signTex,
+      soundAt,
       spinners,
       tmpO,
       toWorld,
