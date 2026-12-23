@@ -3707,6 +3707,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       },
       lampLevel: () => lampK,
       you: () => [playerX, playerZ],
+      wormNear: (x: number, z: number, d: number) => toyBox?.wormNear(x, z, d) ?? false,
       sharedFlagGeo,
       signStyle,
       signTex,

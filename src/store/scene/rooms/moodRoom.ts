@@ -25,9 +25,11 @@ import {
 } from '../moodArt';
 import { createLavaMotion, createLavaWax } from '../lavaWax';
 import { moodOutfit } from './bobGear';
+import { buildDanceFloor } from './danceFloor';
 import { buildMoodComputer, DESK_BLOCK, PAPER_Y, PC_BLOCKS } from './moodComputer';
 import { buildMoodPlayer } from './moodPlayer';
 import { cityView, sunOnFloor } from './cityView';
+import { buildSputnik } from './sputnik';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -1316,16 +1318,6 @@ export function buildMoodRoom(kit: RoomKit) {
     add(new THREE.CircleGeometry(0.18, 20), new THREE.MeshBasicMaterial({ map: clockTex, transparent: true }), cx, cy, EZ + 0.04);
   }
   propEnd();
-  // a round shag rug just inside the door
-  propStart('rug-door', 'shag rug (by the door)');
-  {
-    const rug = shagTex(SEVENTIES.mustard, '#f0b83a', '#c98a1e');
-    rug.repeat.set(1.2, 1.2);
-    const m = add(new THREE.CircleGeometry(1.1, 24), L(0xffffff, { map: rug }), 0, 0.012, SHOP_Z + 1.1);
-    m.rotation.x = -Math.PI / 2;
-    m.scale.set(1.2, 0.7, 1);
-  }
-  propEnd();
 
   // ---- plants everywhere: big ones in pots in the corners, ferns and pothos in macramé at every height
   // big plants in pots: Sam's 70s plants (a monstera in an orange pot, a bird of paradise in glass), a code-built
@@ -1724,6 +1716,10 @@ export function buildMoodRoom(kit: RoomKit) {
   {
     const prop = new THREE.Group();
     moodOutfit(kit, prop);
+    // just inside the door, in place of a round shag rug: the light-up dance floor (danceFloor.ts)
+    kit.prop('dance-floor', 'light-up dance floor', () => buildDanceFloor(kit, { bob: prop, running: () => runT >= 0 }));
+    // and a mini Sputnik flying laps overhead (sputnik.ts)
+    buildSputnik(kit, () => runT >= 0);
     beats[ri] = {
       path: ([[-3.2, 15.4], [0, 14.6], [3.4, 15.4], [5.4, 17.4], [5.0, 23.0], [-4.8, 23.1], [-5.6, 17.6]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,

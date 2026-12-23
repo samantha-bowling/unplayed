@@ -374,6 +374,15 @@ export const sfx = {
     tone(f, 0.55, { type: 'sine', gain: 0.13 });
     tone(f * 4, 0.12, { type: 'sine', gain: 0.03 });
   },
+  /** A dance floor tile underfoot (0 to 10): a soft electric piano, up a scale with no wrong notes in it. */
+  tile: (i: number) => {
+    const f = 262 * 2 ** ([0, 2, 4, 7, 9][i % 5] / 12 + Math.floor(i / 5));
+    tone(f, 0.6, { type: 'sine', gain: 0.1 });
+    tone(f * 2, 0.3, { type: 'triangle', gain: 0.025 });
+    tone(f * 7, 0.05, { type: 'sine', gain: 0.012 });
+  },
+  /** The mini Sputnik: beep, beep. */
+  sputnik: (level = 1) => [0, 0.42].forEach((at) => tone(1046, 0.26, { type: 'sine', gain: 0.09 * level, at })),
   /** A constellation found in the coin-op viewer: a soft rising shimmer. */
   twinkle: () => [1319, 1568, 1976, 2637].forEach((f, i) => tone(f, 0.5, { type: 'sine', gain: 0.07, at: i * 0.09 })),
   /** A gas lantern turned up: the squeak of its wheel, a soft hiss, and the flame taking. */
