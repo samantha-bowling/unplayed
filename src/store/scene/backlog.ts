@@ -1399,7 +1399,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         }
       }
     });
-    const marble = (rw: number, rh: number) => lam(0xffffff, { map: repeatOf(marbleTex, rw / 2.4, rh / 4.8) });
+    // toned down: in here it takes six lamps at once, and at full white its veins and the floor's inlay burn out
+    const MARBLE_TONE = 0xcec7c5;
+    const marble = (rw: number, rh: number) => lam(MARBLE_TONE, { map: repeatOf(marbleTex, rw / 2.4, rh / 4.8) });
     const darkMarble = lam(0x3b3440);
 
     // The floor: marble with a giant inlaid compass star and a gold ring round the sculpture
@@ -1456,7 +1458,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       floorGeo.computeVertexNormals();
     }
     customGeos.push(floorGeo);
-    const rFloor = rAdd(floorGeo, lam(0xffffff, { map: floorTex }), 0, 0.004, 0);
+    const rFloor = rAdd(floorGeo, lam(MARBLE_TONE, { map: floorTex }), 0, 0.004, 0);
     rFloor.rotation.x = -Math.PI / 2;
     rFloor.rotation.z = Math.PI / 8;
 
@@ -2178,14 +2180,27 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
    * Lamp-lit rooms (Sam, the 70s room: lit only by its own lamps). In one, the house lights go down (the ambient,
    * the Rotunda's lamps, the room's ceiling pool, the fog) and its lamps come up; walk out and it reverses. A lamp is
    * a real light at its fitting, its strength `base` times how far the room has come up (and a flicker, for a fire
-   * or a screen). They're always in the scene (at nothing when you're elsewhere), so nothing recompiles.
+   * or a screen). They're always in the scene (at nothing when you're elsewhere), so nothing recompiles: the light
+   * itself hangs on the scene, not in its room (rooms come and go), and follows `at`, its place in the room.
    */
   /** How far down each one's house lights go (1: right down), and what they and the fog turn to on the way. */
   const lampRooms = new Map<number, { depth: number; dark: THREE.Color; house: THREE.Color; wash?: (t: number, c: THREE.Color) => void }>();
   let lampAt = -1;
   const washC = new THREE.Color();
   const wedgeBase = new THREE.Color(0xfff4e0);
-  const lamps: Array<{ ri: number; l: THREE.PointLight; base: number; flicker: number; ph: number }> = [];
+  const lamps: Array<{ ri: number; l: THREE.PointLight; at: THREE.Object3D; base: number; flicker: number; ph: number }> = [];
+  const addLamp = (ri: number, l: THREE.PointLight, parent: THREE.Object3D, base: number, flicker: number, ph: number) => {
+    const at = new THREE.Object3D();
+    at.position.copy(l.position);
+    parent.add(at);
+    scene.add(l);
+    lamps.push({ ri, l, at, base, flicker, ph });
+  };
+  /** Is it drawn (nothing it hangs from is hidden)? */
+  const drawn = (o: THREE.Object3D | null) => {
+    for (; o; o = o.parent) if (!o.visible) return false;
+    return true;
+  };
   let lampK = 0;
   let lampTarget = 0;
   const beats: Array<BobBeat | undefined> = [];
@@ -3299,8 +3314,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           {
             const sl = new THREE.PointLight(0xc8d4ff, 0, 4.5, 1.6);
             sl.position.set(0, 0.33 * S, FZ + 0.3 * S);
-            face.add(sl);
-            lamps.push({ ri, l: sl, base: 1.6, flicker: 0.6, ph: 3 });
+            addLamp(ri, sl, face, 1.6, 0.6, 3);
           }
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const [cx, cz] = onFace(0, FZ);
@@ -3701,8 +3715,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       lamp: (hex: number, base: number, dist: number, x: number, y: number, z: number, parent?: THREE.Object3D, flicker = 0) => {
         const l = new THREE.PointLight(hex, 0, dist, 1.6);
         l.position.set(x, y, z);
-        (parent ?? room).add(l);
-        lamps.push({ ri, l, base, flicker, ph: rnd() * 100 });
+        addLamp(ri, l, parent ?? room, base, flicker, rnd() * 100);
         return l;
       },
       lampLevel: () => lampK,
@@ -4645,6 +4658,19 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   wedgePool.position.set(0, WEDGE_H - 0.3, CZ + APOTHEM_IN + 4);
   scene.add(wedgePool);
 
+  /** Is a room's door onto the Rotunda open, or on its way? (No door to shut: always.) */
+  const doorAjar = (ri: number) => {
+    const door = grandDoors.find((d) => d.yi === ri);
+    return !door || door.target === 1 || door.t > 0;
+  };
+  // The Lobby's and the halls' own lights hang on the scene: those come and go as you walk, and a light going with
+  // them would recompile every material in sight. They only reach a few meters, so left on they cost nothing to see.
+  [lobby, entryWedge, northWedge].forEach((g) => {
+    const own: THREE.Object3D[] = [];
+    g.updateWorldMatrix(true, true);
+    g.traverse((o) => (o as THREE.Light).isLight && own.push(o));
+    own.forEach((l) => scene.attach(l));
+  });
   let shown = -99;
   const focus = (z: number, x = 0) => {
     playerX = x;
@@ -4655,9 +4681,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     entryWedge.visible = z > CZ - 2;
     northWedge.visible = z < CZ + 4;
     rotunda.visible = z < -2;
-    // Keep current wedge + adjacent wedges visible for seamless doorway views
+    // In a room: it and its neighbors, for seamless doorway views. Out of the rooms: only what's behind an open door
+    // (their entrances stand a little proud of the wall, and showed through the closed ones)
     rooms.forEach((r, i) => {
-      r.visible = at < 0 ? true : Math.abs(i - at) <= 1 || (at === 0 && i === N - 1) || (at === N - 1 && i === 0);
+      r.visible = at < 0 ? doorAjar(i) : Math.abs(i - at) <= 1 || (at === 0 && i === N - 1) || (at === N - 1 && i === 0);
     });
     // in the library: its own fog and light; past the anteroom the Rotunda and the rooms are out of sight
     if (library?.focus(x, z, { fog: scene.fog as THREE.Fog, background: scene.background as THREE.Color, pool: wedgePool })) {
@@ -4907,8 +4934,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           (scene.background as THREE.Color).copy(fog.color);
         }
         for (const lp of lamps) {
+          if (lp.ri !== lampAt || !drawn(lp.at)) {
+            lp.l.intensity = 0;
+            continue;
+          }
+          lp.at.getWorldPosition(lp.l.position);
           const fl = lp.flicker ? 1 - lp.flicker * (0.5 + 0.5 * Math.sin(t * 9.1 + lp.ph) * Math.sin(t * 3.7 + lp.ph * 1.3)) : 1;
-          lp.l.intensity = lp.ri !== lampAt ? 0 : lp.base * k * fl * ((lp.l.userData.mult as number | undefined) ?? 1);
+          lp.l.intensity = lp.base * k * fl * ((lp.l.userData.mult as number | undefined) ?? 1);
         }
       }
       for (const rt of roomTicks) if (rt.room.visible) rt.tick(dt, t);
