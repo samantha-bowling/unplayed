@@ -4,7 +4,7 @@ import { WHY_ROOMS } from '../lib/backlogRooms';
 import { doorLeak, ROOM_SOUND, spotMix } from './roomSound';
 
 const DIR = 'public/audio/rooms';
-const loops = Object.values(ROOM_SOUND).flatMap((r) => [r.bed, ...Object.values(r.spots ?? {})]);
+const loops = Object.values(ROOM_SOUND).flatMap((r) => [...(r.bed ? [r.bed] : []), ...Object.values(r.spots ?? {})]);
 const files = [...loops.map((l) => l.file), ...Object.values(ROOM_SOUND).flatMap((r) => r.sometimes?.files ?? [])];
 
 describe('room sound', () => {

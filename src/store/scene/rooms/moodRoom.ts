@@ -466,6 +466,7 @@ export function buildMoodRoom(kit: RoomKit) {
     // the top's eased edge
     add(new THREE.TorusGeometry(0.8, 0.035, 8, 64), stone, PCX, TOP - 0.01, PCZ).rotation.x = Math.PI / 2;
     block(PCX, PCZ, 0.8, 0.8);
+    kit.soundAt('record', PCX, PCZ);
     // things on it, styled: a stack of records, two big art books squared off with a ceramic bowl on top, an
     // avocado-glaze pot
     for (let k = 0; k < 4; k++) add(new THREE.CylinderGeometry(0.15, 0.15, 0.012, 24), L([0x1b1410, C.orange, 0x1b1410, C.mustard][k]), PCX - 0.6, TOP + 0.01 + k * 0.013, PCZ + 0.2);
@@ -564,6 +565,8 @@ export function buildMoodRoom(kit: RoomKit) {
     const gc = grassclothTex();
     gc.repeat.set((2 * PIER) / 1.2, (WEDGE_H - RH) / 1.2);
     add(planeGeo(2 * PIER, WEDGE_H - RH), L(0xffffff, { map: gc }), 0, RH + (WEDGE_H - RH) / 2, APOTHEM_OUT - 0.1, Math.PI);
+    // the pool out past the glass, heard from its near edge (cityView.ts draws it from x -10.5 to 1.5)
+    kit.soundAt('pool', -4.5, APOTHEM_OUT + 1.2);
     // the picture windows (Sam, 2026-12-22): slim bronze steel, a walnut beam across the top
     const GT = 4.5;
     const steel = L(0x4a3226, { emissive: 0x1c100a });
