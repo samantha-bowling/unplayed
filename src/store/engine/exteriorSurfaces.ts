@@ -97,16 +97,23 @@ export function asphaltTexture(rx = 1, ry = 1) {
   );
 }
 
-/** A roll-down security gate: horizontal slats, dented, with a padlock bar at the bottom. */
-export function securityGateTexture() {
-  const rnd = seeded(19);
-  return canvasTexture(64, 32, (g, w, h) => {
-    px(g, '#4a4856', 0, 0, w, h);
-    for (let y = 0; y < h; y += 2) px(g, y % 4 ? '#3c3a48' : '#56546a', 0, y, w, 1);
-    for (let i = 0; i < 40; i++) px(g, '#33313e', Math.floor(rnd() * w), Math.floor(rnd() * h), 2, 1);
-    px(g, '#2a2834', 0, h - 3, w, 3);
-    px(g, '#8a8894', w / 2 - 2, h - 3, 4, 2);
+/** A roll-down grille you can see through: rods and the links between them. Smoothed, or it shimmers at a distance. */
+export function rollGrilleTexture() {
+  const t = canvasTexture(64, 64, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    // rods close together, links in line down the curtain (staggered, it reads as a brick wall)
+    for (let x = 0; x < w; x += 32) px(g, '#6e6c80', x, 0, 4, h);
+    for (let y = 0; y < h; y += 16) {
+      px(g, '#a09eb0', 0, y, w, 3);
+      px(g, '#5e5c6e', 0, y + 3, w, 1);
+    }
   });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 4;
+  return t;
 }
 
 /** How much the glass itself darkens what's behind it: more in daylight, when your eyes are used to the sun. */
@@ -147,66 +154,4 @@ function glassReflection(g: CanvasRenderingContext2D, W: number, H: number, phas
     g.fill();
   });
   g.globalAlpha = 1;
-}
-
-/**
- * The neighbors, open for business (day; the laundromat from dawn): a coin laundry with its rows of
- * washers and dryers, or a pawn shop with guitars on the wall and a glass counter. Same glass treatment.
- */
-export function neighborGlassTexture(phase: Phase, kind: 'laundry' | 'pawn') {
-  const rnd = seeded(kind === 'laundry' ? 41 : 43);
-  const W = 192;
-  const H = 66;
-  return canvasTexture(W, H, (g) => {
-    if (kind === 'laundry') {
-      px(g, '#c8ccc4', 0, 0, W, 12); // ceiling
-      for (let x = 10; x < W; x += 36) px(g, '#f4f8ff', x, 3, 18, 3);
-      px(g, '#d8dcd2', 0, 12, W, 30); // tiled back wall
-      for (let x = 0; x < W; x += 6) px(g, '#c8ccc2', x, 12, 1, 30);
-      // dryers stacked along the back, washers in front
-      for (let x = 4; x < W - 12; x += 15) {
-        px(g, '#eceee8', x, 14, 13, 13);
-        px(g, '#3a4048', x + 3, 17, 7, 7);
-        px(g, '#7ab0c8', x + 4, 18, 5, 5);
-      }
-      px(g, '#9a968c', 0, 42, W, H - 42); // floor
-      for (let x = 2; x < W - 14; x += 17) {
-        px(g, '#f4f4f0', x, 34, 15, 18);
-        px(g, '#2a3038', x + 4, 39, 8, 8);
-        px(g, rnd() > 0.5 ? '#5ac8fa' : '#9ad0e0', x + 5, 40, 6, 6);
-        px(g, '#c8c8c0', x, 34, 15, 2);
-      }
-      px(g, '#ff9f43', W - 20, 20, 14, 30); // soap vending machine
-      px(g, '#f6f3ea', W - 18, 23, 10, 6);
-      px(g, '#d86a2a', 30, 55, 6, 8); // orange plastic chairs
-      px(g, '#d86a2a', 40, 55, 6, 8);
-    } else {
-      px(g, '#3a2a2a', 0, 0, W, 10);
-      for (let x = 14; x < W; x += 44) px(g, '#f4ecd8', x, 3, 16, 3);
-      px(g, '#5a2430', 0, 10, W, 34); // maroon back wall
-      // guitars on hooks
-      for (let x = 8; x < W * 0.55; x += 14) {
-        const c = ['#c87a3a', '#2a2a2a', '#b8263a', '#e8d8b0'][Math.floor(rnd() * 4)];
-        px(g, '#1b1c22', x + 3, 12, 2, 14);
-        px(g, c, x, 25, 8, 10);
-        px(g, c, x + 1, 22, 6, 4);
-      }
-      // stacked TVs and a 'WE BUY GOLD' card
-      for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
-        px(g, '#2a2a30', W * 0.62 + c * 14, 16 + r * 12, 12, 10);
-        px(g, rnd() > 0.5 ? '#6a8aa0' : '#3a4a58', W * 0.62 + c * 14 + 2, 18 + r * 12, 8, 6);
-      }
-      px(g, '#ffd866', W * 0.86, 14, 22, 12);
-      g.fillStyle = '#5a1420';
-      g.font = 'bold 5px monospace';
-      g.fillText('WE BUY', W * 0.86 + 2, 19);
-      g.fillText('GOLD', W * 0.86 + 4, 25);
-      px(g, '#4a3a34', 0, 44, W, H - 44); // floor
-      // the glass counter, gold glinting inside
-      px(g, '#9ab8c0', 10, 40, W - 20, 14);
-      px(g, '#6a8890', 10, 40, W - 20, 2);
-      for (let i = 0; i < 40; i++) px(g, rnd() > 0.4 ? '#ffd866' : '#f6f3ea', 12 + Math.floor(rnd() * (W - 24)), 44 + Math.floor(rnd() * 8), 1, 1);
-    }
-    glassReflection(g, W, H, phase);
-  });
 }

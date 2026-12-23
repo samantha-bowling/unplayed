@@ -14,11 +14,10 @@ import {
   asphaltTexture,
   bulkheadTileTexture,
   concreteTexture,
-  neighborGlassTexture,
-  securityGateTexture,
   stuccoTexture,
 } from '../engine/exteriorSurfaces';
 import { buildHatchback, buildLotLife, buildPuddle, type LotCreature } from './lotLife';
+import { buildNeighbors, SHOP_WINDOW, type NeighborKind } from './neighbors';
 import { buildStoreThroughGlass } from './storeThroughGlass';
 
 const BASE = import.meta.env.BASE_URL;
@@ -52,9 +51,9 @@ export interface ExteriorStage extends Stage {
   setPhase(phase: Phase | 'auto'): void;
   setDustGrade(grade: DustGrade | undefined): void;
   /** Hit-test at normalized device coords. */
-  hit(ndc: THREE.Vector2): 'door' | 'placard' | LotCreature | null;
-  /** Click on the cat, or the birds. */
-  greet(who: LotCreature): void;
+  hit(ndc: THREE.Vector2): 'door' | 'placard' | LotCreature | NeighborKind | null;
+  /** Click on the cat, the birds, or a shop next door. */
+  greet(who: LotCreature | NeighborKind): void;
 }
 
 type PhaseLook = {
@@ -146,7 +145,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     w.rotation.y = Math.abs(x - 4.5) < 0.1 ? 0.12 : Math.abs(x + 10.5) < 0.1 ? -0.08 : 0;
   }
 
-  // strip mall: the neighbors (open by day, gated after dark) and the store
+  // strip mall: the neighbors (neighbors.ts) and the store
   const stucco = lam(0xffffff, { map: stuccoTexture('#6f6c80') });
   const trim = lam(0x3b3848);
   // the front wall, in pieces round the store's two windows and its door (so you can see in); each piece carries on
@@ -162,46 +161,21 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     }
     add(geo, stucco, (x0 + x1) / 2, (y0 + y1) / 2, -WALL / 2);
   };
-  wall(-18, -6.2, 0, 4.6);
-  wall(6.2, 18, 0, 4.6);
   wall(-6.2, 6.2, 2.7, 4.6);
+  const shopfront = SHOP_WINDOW;
   for (const s of [-1, 1]) {
+    // next door: a post, a wide window, and the plain wall past it
+    const next = (a: number, b: number, y0: number, y1: number) => wall(Math.min(s * a, s * b), Math.max(s * a, s * b), y0, y1);
+    next(6.2, shopfront.x0, 0, 4.6);
+    next(shopfront.x0, shopfront.x1, 0, shopfront.y0);
+    next(shopfront.x0, shopfront.x1, shopfront.y1, 4.6);
+    next(shopfront.x1, 18, 0, 4.6);
     wall(s < 0 ? -1.6 : 1, s < 0 ? -1 : 1.6, 0, 2.7);
     wall(s < 0 ? -6.2 : 1.6, s < 0 ? -1.6 : 6.2, 0, 0.3);
   }
   box(36, 0.5, 6.2, trim, 0, 4.85, -3);
-  const neighbors = ([
-    [-10.5, 'laundry', 'COIN LAUNDRY', '#2a6f9a', '#f6f3ea', ['dawn', 'day']],
-    [10.5, 'pawn', 'PAWN & GOLD', '#ffd866', '#5a1420', ['day']],
-  ] as const).map(([x, kind, name, bg, fg, hours]) => {
-    const gate = securityGateTexture();
-    gate.wrapS = gate.wrapT = THREE.RepeatWrapping;
-    gate.repeat.set(3, 3);
-    // (pictures on the front only: squeezed round the edges, they sparkle beside the store's pillars)
-    const faced = (front: THREE.Material) => [trim, trim, trim, trim, front, trim];
-    const gateMesh = box(7, 2.4, 0.1, faced(lam(0xffffff, { map: gate })), x, 1.4, 0.02);
-    const glassM = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const glass = box(7, 2.4, 0.08, faced(glassM), x, 1.4, 0.01);
-    box(7.2, 0.22, 0.3, trim, x, 2.72, 0.1); // the rolled-up gate's drum housing
-    const signOn = label(name, 5, 0.7, bg, fg, 26, x, 3.6, 0.03, false);
-    const signOff = label(name, 5, 0.7, '#2a2834', '#4a4858', 26, x, 3.6, 0.031, false);
-    const closed = label('CLOSED', 1.2, 0.3, '#1c1b26', '#5a2a2a', 18, x + 2.4, 1.9, 0.08, false);
-    const open = label('OPEN', 0.9, 0.3, '#f6f3ea', '#d7392f', 22, x + 2.6, 1.9, 0.06, false);
-    const tex = new Map<Phase, THREE.CanvasTexture>();
-    return {
-      set(phase: Phase) {
-        const isOpen = (hours as readonly Phase[]).includes(phase);
-        gateMesh.visible = closed.visible = signOff.visible = !isOpen;
-        glass.visible = open.visible = signOn.visible = isOpen;
-        if (isOpen) {
-          if (!tex.has(phase)) tex.set(phase, neighborGlassTexture(phase, kind));
-          glassM.map = tex.get(phase)!;
-          glassM.needsUpdate = true;
-        }
-      },
-      dispose: () => tex.forEach((t) => t.dispose()),
-    };
-  });
+  const reduce = prefersReducedMotion();
+  const neighbors = buildNeighbors(scene, trim, reduce);
   const pilaster = lam(0xffffff, { map: stuccoTexture('#7c788e', 0.3, 2.3) });
   [-6.6, 6.6].forEach((x) => box(0.34, 4.6, 0.34, pilaster, x, 2.3, 0.07));
 
@@ -373,7 +347,6 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   scene.add(car);
 
   // the lot's own life: a puddle by the walk with the sign in it, birds, moths, and Miles on the returns box
-  const reduce = prefersReducedMotion();
   const puddle = buildPuddle(neonWordTexture(word, tubeStyle, { w: 512, h: 96 }), { x: 0, y: 3.62, w: 8, h: 1.5, z: 0.44 });
   puddle.mesh.position.set(0.2, 0.02, 6.2);
   scene.add(puddle.mesh);
@@ -418,7 +391,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     life.setPhase(k);
     puddle.look({ sky: skyColor(k, 0.35), wall: new THREE.Color(0x4a4658).multiplyScalar(k === 'day' ? 0.9 : k === 'night' ? 0.12 : 0.4), lot: c.lot, sign: c.sign, glow: new THREE.Color(0xc8b890).multiplyScalar(k === 'day' ? 0.12 : 0.3) });
     lotMat.color.setHex(LOT_TINT[k]);
-    neighbors.forEach((n) => n.set(k));
+    neighbors.setPhase(k);
     on.setScalar(c.sign >= 0.8 ? 1 : c.sign >= 0.5 ? 0.85 : 0.6); // washed out by daylight
     signBoost = c.sign;
     spill.forEach((l) => (l.intensity = c.spill));
@@ -465,6 +438,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
         inside.staff();
       }
       inside.update(dt, t);
+      neighbors.update(dt, t);
       life.update(dt, t);
       puddle.update(reduce ? 0 : t);
       const goal = entering ? 1 : 0;
@@ -492,14 +466,14 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     hit(ndc) {
       raycaster.setFromCamera(ndc, camera);
       if (lettering && raycaster.intersectObject(lettering, false).length) return 'placard';
-      return life.hit(raycaster) ?? (raycaster.intersectObject(door, false).length ? 'door' : null);
+      return life.hit(raycaster) ?? (raycaster.intersectObject(door, false).length ? 'door' : neighbors.hit(raycaster));
     },
-    greet: (who) => life.greet(who, camera.position),
+    greet: (who) => (who === 'pizza' || who === 'pawn' ? neighbors.poke(who) : life.greet(who, camera.position)),
     dispose() {
       alive = false;
       window.clearInterval(clock);
       inside.dispose();
-      neighbors.forEach((n) => n.dispose());
+      neighbors.dispose();
       disposeScene(scene);
     },
   };
