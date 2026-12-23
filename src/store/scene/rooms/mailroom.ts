@@ -14,7 +14,7 @@ import { seeded } from '../campArt';
 import type { RoomKit } from './kit';
 
 /** The mail room (The freebie): built into its wedge by backlog.ts's buildWhyRoom. */
-export function buildMailRoom(kit: RoomKit) {
+export function* buildMailRoom(kit: RoomKit): Generator<void> {
   const { APOTHEM_OUT, DOOR_SIZE, L, SHOP_Z, T8, WEDGE_H, add, aisleColorByGenre, beats, block, box, boxGeo, def, dress, f, fc, flapBoard, gameBox, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, pool, purposeRows, real, ri, rnd, roman, room, roomTicks, tmpO, toWorld } = kit;
   // MAIL ROOM: pigeonholes down both walls, and THE SORTING MACHINE (Sam: big, obnoxious, Rube
   // Goldberg). Every freebie is a piece of mail. It drops from the pneumatic tubes into a hopper,
@@ -224,6 +224,7 @@ export function buildMailRoom(kit: RoomKit) {
     kit.propEnd();
   });
 
+  yield;
   // ---- everyone's numbers (Sam, 2026-12-09: the store front is yours, the library everyone's, the rooms in
   // between: your games, measured against every member's). Looked up once; until the library has counted
   // (or offline) the scale says so.
@@ -254,6 +255,7 @@ export function buildMailRoom(kit: RoomKit) {
     };
   };
 
+  yield;
   // ---- the postal scale, on the first sorting table: weigh a parcel and a postage label prints
   {
     // turned to face the way in, so the dial and the label read as you walk up
@@ -361,6 +363,7 @@ export function buildMailRoom(kit: RoomKit) {
     });
   }
 
+  yield;
   // ---- the rubber stamps, on the other sorting table: stamp the envelope; every fifth stamp it takes off
   {
     // turned so the rack is at the far side and the envelope reads the right way up from the way in
@@ -472,11 +475,13 @@ export function buildMailRoom(kit: RoomKit) {
     });
   }
 
+  yield;
   // ---- the face the tubes drop into
   const HX = FACE.x;
   const HZ = FACE.z;
   const steel = L(MAIL.steel);
   const machine = buildMailMachine(kit);
+  yield;
   // ---- the belt, as one smooth line that never crosses itself (Sam: no overlaps, no sharp zigzags):
   // out of the face's cheek, round-ended switchbacks at waist height over one cabinet, a climb, a long arc over
   // the front of the room, down into matching switchbacks over the other, and up a lift into the top of the chute
@@ -646,6 +651,7 @@ export function buildMailRoom(kit: RoomKit) {
     tmpO.updateMatrix();
     filed.push(new THREE.Matrix4().copy(binSign.matrix).multiply(tmpO.matrix));
   }
+  yield;
   // ---- the back wall: floor to ceiling post-office boxes, every door shut until you post a letter. Then
   // they burst open in a wave from the chute outwards, flap while the machine runs, and fling their post
   // across the room into the hopper and the bin; they slam shut in a wave as it winds down.
@@ -745,6 +751,7 @@ export function buildMailRoom(kit: RoomKit) {
   const envInst = new THREE.InstancedMesh(envGeo, envM, filed.length);
   filed.forEach((m, i) => envInst.setMatrixAt(i, m));
   room.add(envInst);
+  yield;
   // ---- the pneumatic tubes: from the bin, up, the long way round the ceiling, down into the hopper
   const tubeM = new THREE.MeshLambertMaterial({ color: MAIL.foam, transparent: true, opacity: 0.4, depthWrite: false });
   const capM = L(MAIL.pink);
@@ -764,6 +771,7 @@ export function buildMailRoom(kit: RoomKit) {
     for (let i = 0; i < 5; i++) caps.push({ m: add(new THREE.CylinderGeometry(0.08, 0.08, 0.3, 8), capM, 0, 0, 0), c, u: i / 5 + k * 0.1, v: 3.4 / c.getLength() });
   });
 
+  yield;
   // ---- the ceiling joins in (Sam: option C): paper planes hang on wires wherever the belt and the tubes
   // leave room, round a ceiling fan whose blades are giant airmail envelopes. They drift between runs;
   // when the machine runs the fan winds up and the planes spin and swing on their wires.
@@ -864,6 +872,7 @@ export function buildMailRoom(kit: RoomKit) {
     };
   }
 
+  yield;
   // ---- the post: every game a piece of mail standing on edge; plain envelopes between
   const SAMPLES = 1400;
   const pathPts = [...beltPath.getSpacedPoints(SAMPLES), ...helix.getSpacedPoints(Math.round((SAMPLES * helix.getLength()) / beltLen))];
@@ -942,7 +951,7 @@ export function buildMailRoom(kit: RoomKit) {
   // narrower than the others, so the belt's last bend past its end (x −2.3 here) clears it
   const mailRows = purposeRows();
   const mailBoard = flapBoard(mailRows, [0, 4.1, 22.6], { width: 3.2 });
-  libraryCounts(items.map((i) => i.appId)).then((counts) => {
+  void Promise.all([libraryCounts(items.map((i) => i.appId)), kit.built]).then(([counts]) => {
     if (!counts.size) return;
     crowd = counts;
     poBoxes.forEach((b) => {

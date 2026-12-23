@@ -58,7 +58,7 @@ const smooth = (k: number) => {
  * console TV by the door, an egg chair on a chain, a starburst chandelier, globes, an arc lamp, plants everywhere,
  * and the mirror ball (from the party) over the pit. The way in (a beaded curtain) is in backlog.ts's shop front.
  */
-export function buildMoodRoom(kit: RoomKit) {
+export function* buildMoodRoom(kit: RoomKit): Generator<void> {
   const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, alongWall, beats, block, box, def, dress, gameBox, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, pool, propEnd, propStart, ri, rnd, room, roomTicks, toWorld } = kit;
   // lit only by its own lamps (Sam): the house lights go down while you're in here. The warm lamps take a little of
   // the mood's color when the dial turns (the ones with a color of their own, lava lamps and the TV, don't)
@@ -130,6 +130,7 @@ export function buildMoodRoom(kit: RoomKit) {
   roomTicks.push({ room, tick: () => halos.forEach((h) => (h.m.opacity = h.base * kit.lampLevel())) });
   let lastY = EYE;
 
+  yield;
   // ---- the pit's outline (an oval), inside / distance to the edge
   const pitPts: THREE.Vector2[] = Array.from({ length: 96 }, (_, i) => {
     const a = (i / 96) * Math.PI * 2;
@@ -169,6 +170,7 @@ export function buildMoodRoom(kit: RoomKit) {
   const BAYS = 4;
   const POSTS = [-1, 1].flatMap((s) => Array.from({ length: BAYS + 1 }, (_, i) => s * (GLASS_W - (i * (GLASS_W - PIER)) / BAYS)));
 
+  yield;
   // ---- the floor: herringbone parquet, the pit cut out of it
   {
     const shape = new THREE.Shape();
@@ -204,6 +206,7 @@ export function buildMoodRoom(kit: RoomKit) {
     slab(RZ, APOTHEM_OUT, RH);
   }
 
+  yield;
   // ---- the pit: its wall going down, burnt-orange shag on its floor, a walnut rim, the steps in, and the sofa all
   // the way round it
   {
@@ -483,6 +486,7 @@ export function buildMoodRoom(kit: RoomKit) {
     add(new THREE.SphereGeometry(0.16, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(C.avocado, { side: THREE.DoubleSide, flatShading: false }), PCX + 0.6, TOP + 0.16, PCZ - 0.18);
   }
 
+  yield;
   // ---- the walls: the supergraphic's three bands come round the corner from the entry wall at the same height and
   // run straight along the lava-lamp wall, then break into one big wave at the far end, which breathes slowly (Sam:
   // on the paneling only, none on the far wall; one side only; connected to the entry wall, one dramatic wave at
@@ -586,6 +590,7 @@ export function buildMoodRoom(kit: RoomKit) {
     for (let z = SHOP_Z + 1.2; z < APOTHEM_OUT - 0.5; z += 2.6) box(2 * halfAt(z) - 0.1, 0.16, 0.22, walnut, 0, WEDGE_H - 0.08, z);
   }
 
+  yield;
   // ---- the raised back: the XL PC (Sam: it's a PC games library; built in moodComputer.ts), a lounge chair either
   // side, and nothing on the wall over it but the split-flap board (Sam, 2026-12-23)
   const HZ = 26.3;
@@ -702,6 +707,7 @@ export function buildMoodRoom(kit: RoomKit) {
     }
   }
 
+  yield;
   // ---- the lighting: a starburst chandelier by the way in, globe pendants at every height, an arc lamp over the
   // sofa, and the mirror ball parked up over the pit. The room's wash (the floor pools) takes the mood's color.
   const washes: THREE.Mesh[] = [pool(PCX, PCZ, 3.4, C.mustard, 0.15), pool(-4.5, 17.5, 2.4, C.mustard, 0.1), pool(4.5, 17.5, 2.4, C.mustard, 0.1), pool(0, 25.2, 2.8, C.mustard, 0.1)];
@@ -824,6 +830,7 @@ export function buildMoodRoom(kit: RoomKit) {
   dress('discoball', ball, [0.9, 0.9, 0.9], [0, -0.45, 0], 0, [ballMesh], { uniform: true, tint: 0xffffff });
   propEnd();
 
+  yield;
   // ---- giant lava lamps down the other wall (Sam: real slow-moving lava, after the one on her site, and wax that
   // merges): a pool of wax in the bottom, blobs coming off it and sinking back, joining up and pulling apart. Tap
   // one to switch it off (the wax cools and sinks into the pool, its glow goes) and on again (it warms back up).
@@ -914,6 +921,7 @@ export function buildMoodRoom(kit: RoomKit) {
     });
   }
 
+  yield;
   // ---- the record wall: walnut cubes of LPs down the side wall, a sleeve per game facing out at eye level nearest
   // the way in, plain spines everywhere else. Pull one: it slides out, its game in front; its back has the liner
   // notes (everyone's numbers).
@@ -1053,6 +1061,7 @@ export function buildMoodRoom(kit: RoomKit) {
   }
   propEnd();
 
+  yield;
   // ---- by the way in (canvas "Inside: the entry wall"): the phone bench, the coat stand, the console TV, the clock
   const EZ = SHOP_Z + 0.14;
   // the last of the sun reaches right across the room to this wall, round the way out
@@ -1321,6 +1330,7 @@ export function buildMoodRoom(kit: RoomKit) {
   }
   propEnd();
 
+  yield;
   // ---- plants everywhere: big ones in pots in the corners, ferns and pothos in macramé at every height
   // big plants in pots: Sam's 70s plants (a monstera in an orange pot, a bird of paradise in glass), a code-built
   // pot plant standing in till they load
@@ -1465,6 +1475,7 @@ export function buildMoodRoom(kit: RoomKit) {
   ).forEach(([x, z, d], k) => kit.prop(`macrame-${k + 1}`, `hanging plant ${k + 1}`, () => macrame(x, z, d, k % 3 === 1)));
   roomTicks.push({ room, tick: (_d, t) => swayers.forEach((sw) => (sw.g.rotation.z = Math.sin(t * 0.6 + sw.ph) * 0.03)) });
 
+  yield;
   // ---- little lava lamps (the den's own, plain code, no wax shader: blobs bobbing in tinted glass) on the
   // sideboard and the XL PC; Sam can move them
   {
@@ -1500,6 +1511,7 @@ export function buildMoodRoom(kit: RoomKit) {
     });
   }
 
+  yield;
   // ---- the egg chair (Sam's, on its own foot; a hanging one stands in): click to sit in it; it turns slowly round;
   // any step gets you out. Sam can move it in arrange mode; the ride goes wherever it is and faces the way it faces.
   // Where the bird of paradise by the lamps stood, brought out from the corner (Sam, 2026-12-14: the chair there,
@@ -1606,6 +1618,7 @@ export function buildMoodRoom(kit: RoomKit) {
     return frame(eggAt.x + (out.x - eggAt.x) * e, SEAT_EYE + (EYE - SEAT_EYE) * e, eggAt.z + (out.y - eggAt.z) * e, faceTh, 0);
   };
 
+  yield;
   // ---- walking: down into the pit (steps at the front), up onto the raised back; the room takes your step near them
   kit.walk.step = (x, z, mx, mz, r) => {
     const [px, pz] = kit.toLocal(x, z);
@@ -1629,6 +1642,7 @@ export function buildMoodRoom(kit: RoomKit) {
     return { x: tx, z: tz, y: lastY, turn: 0 };
   };
 
+  yield;
   // ---- the run (the machine): push in the 8-track, drop the needle or press RETURN. The lamps bubble, the mirror ball comes down and
   // spins, the light slides through every mood faster and faster, settles on the room's, and the
   // game rises off the record player on the coffee table.
@@ -1692,7 +1706,7 @@ export function buildMoodRoom(kit: RoomKit) {
   const rows = kit.purposeRows();
   const board = kit.flapBoard(rows, [0, 3.95, APOTHEM_OUT - 0.12], { width: 3.0, hang: false });
   const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
-  libraryCounts(items.map((i) => i.appId)).then((counts) => {
+  void Promise.all([libraryCounts(items.map((i) => i.appId)), kit.built]).then(([counts]) => {
     if (!counts.size) return;
     crowd = counts;
     let opened = 0;

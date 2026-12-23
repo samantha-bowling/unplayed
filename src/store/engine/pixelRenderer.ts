@@ -164,6 +164,40 @@ export class PixelRenderer {
     hiRes.forEach((o) => this.renderer.compile(o, camera, scene));
   }
 
+  /**
+   * warm() for a few things at a time, spread over as many frames as it takes: each step is one thing's shaders or one
+   * texture. For what's built or arrives while you're already walking about; it can all be hidden still.
+   */
+  *prepare(roots: THREE.Object3D[], scene: THREE.Scene, camera: THREE.Camera): Generator<void> {
+    const textures = new Set<THREE.Texture>();
+    for (const root of roots) {
+      let hiRes = false;
+      root.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        if (m && o.layers.isEnabled(HI_RES_LAYER)) hiRes = true;
+        (Array.isArray(m) ? m : m ? [m] : []).forEach((mat) => {
+          for (const v of Object.values(mat)) if ((v as THREE.Texture)?.isTexture) textures.add(v as THREE.Texture);
+        });
+      });
+      this.renderer.setRenderTarget(this.target);
+      this.renderer.compile(root, camera, scene);
+      this.renderer.setRenderTarget(null);
+      yield;
+      if (hiRes) {
+        const own: THREE.Object3D[] = [];
+        root.traverse((o) => (o as THREE.Mesh).material && o.layers.isEnabled(HI_RES_LAYER) && own.push(o));
+        for (const o of own) {
+          this.renderer.compile(o, camera, scene);
+          yield;
+        }
+      }
+    }
+    for (const t of textures) {
+      this.renderer.initTexture(t);
+      yield;
+    }
+  }
+
   start() {
     if (this.raf) return;
     this.last = performance.now();

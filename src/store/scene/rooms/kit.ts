@@ -123,4 +123,9 @@ export interface RoomKit {
   /** prop() for a stretch of straight-line code: everything built between propStart and propEnd is the thing. */
   propStart: (id: string, label: string) => void;
   propEnd: () => void;
+  /**
+   * The room's finished, all of it. A room is built a step at a time between frames (each `yield` in its file ends a
+   * step), so something that answers later (a download, a count) waits for this before it touches the room.
+   */
+  built: Promise<void>;
 }

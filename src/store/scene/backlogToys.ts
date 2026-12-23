@@ -71,6 +71,8 @@ export interface ToyOptions {
     order: number[];
     /** Where on the floor room `ri`'s door to room `other` is. */
     door: (ri: number, other: number) => [number, number];
+    /** Are the rooms all up? It waits for them. */
+    ready: () => boolean;
     blocked: (x: number, z: number, r: number) => boolean;
     inside: (ri: number, x: number, z: number) => boolean;
     stray: (x: number, z: number) => number;
@@ -158,7 +160,7 @@ export function addBacklogToys(o: ToyOptions) {
       o.obstacles.push(foot);
 
       // its way: a leg a room, worked out as it gets to the door, and forgotten once its tail's through
-      const { order, door, blocked, inside, stray } = o.wormWay;
+      const { order, door, ready, blocked, inside, stray } = o.wormWay;
       type Leg = { from: number; to: number; pts: Array<[number, number]> };
       let legs: Leg[] = [];
       let next = Math.floor(rnd() * order.length);
@@ -201,10 +203,16 @@ export function addBacklogToys(o: ToyOptions) {
         w.place((legs[0].to - w.length) / 2);
       };
       let settled = false;
+      let since = Infinity;
+      w.group.visible = false;
       ticks.push((dt, t, you) => {
-        if (!legs.length) begin();
+        if (!legs.length) {
+          if (!ready()) return;
+          since = t;
+          begin();
+        }
         // the furniture's models land a moment after the rooms do: look again once, before you're in to see it
-        if (!settled && (t > 6 || you.near)) {
+        if (!settled && (t > since + 6 || you.near)) {
           settled = true;
           if (!you.near) {
             next += order.length - 1;

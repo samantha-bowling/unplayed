@@ -343,7 +343,7 @@ export function drawInvite(g: CanvasRenderingContext2D, w: number, h: number, p:
  * a tower and a slide down into the pit, the giant piñata in the middle (the room's machine) and the kids' table
  * with a cake much too big for it. The way in (a slice of cake) is in backlog.ts's shop front.
  */
-export function buildFriendsRoom(kit: RoomKit) {
+export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
   const { APOTHEM_OUT, L, SHOP_Z, WEDGE_H, add, alongWall, beats, block, box, def, gameBox, glow, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, ri, rnd, room, roomTicks, toWorld } = kit;
   const ribbonM = PARTY_TRIO_HEX.map((h) => L(h));
 
@@ -369,6 +369,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     return Math.abs(mx) < HM.halfW + 0.02 && mz > -0.97 && mz < 0.4;
   };
 
+  yield;
   // ---- the pit's outline, smoothed; inside / distance to the edge for wading, placing and keeping clear
   const pitCurve = new THREE.CatmullRomCurve3(
     PIT_OUTLINE.map(([x, z]) => new THREE.Vector3(x, 0, z)),
@@ -403,6 +404,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   const inset = (x: number, z: number) => (inPit(x, z) ? edgeDist(x, z) : -edgeDist(x, z));
   const eyeAt = (x: number, z: number) => EYE - PIT_DEEP * smooth(inset(x, z) / 1.0);
 
+  yield;
   // ---- the floor: confetti terrazzo with the pit cut out of it
   {
     const shape = new THREE.Shape();
@@ -439,6 +441,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     add(new THREE.TubeGeometry(coping, 180, 0.09, 6, true), L(0xffffff), 0, 0, 0);
   }
 
+  yield;
   // ---- the balls: a top layer level with the floor (the rest painted under them); wade in and they part round
   // you, and pile up a bit. A few have been thrown out onto the floor.
   const BALL_R = 0.12;
@@ -568,11 +571,13 @@ export function buildFriendsRoom(kit: RoomKit) {
     block(best.x - n.x * 0.5, best.z - n.y * 0.5, 0.35, 0.08, Math.atan2(s.x, s.y));
   }
 
+  yield;
   // ---- the lights: the house lights halfway down, a party light turning under the streamers, the screens' glow
   kit.lampLit({ depth: PARTY_DIM, dark: 0x0c0a24, house: 0xc4c0ff, wash: partyWash });
   buildPartyLight(kit, [0, WEDGE_H - 0.42, 20.0]);
   buildPartyWalls(kit);
 
+  yield;
   // ---- the back wall: a sunburst in the room's paint, and LET'S PARTY UP in big bold neon (Sam, 2026-12-11), a word
   // per player color. Stacked in two lines in the clear stretch of wall left of the bounce house, under the train's
   // track, with the rays coming out from behind it (Sam, 2026-12-22: the one long line up high sat oddly)
@@ -581,6 +586,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   add(planeGeo(outW, WEDGE_H), L(0xffffff, { map: sunburstTex(0.5 - SIGN_X / outW) }), 0, WEDGE_H / 2, APOTHEM_OUT - 0.02, Math.PI);
   buildPartyNeon(kit, SIGN_X, APOTHEM_OUT - 0.4, () => runT >= BURST);
 
+  yield;
   // ---- the presents (Sam, 2026-12-11: organic piles, not walls): heaps of them against the walls with the room's
   // navy showing between, every size, every which way, a few tumbled off onto the floor. A game in every one of the
   // room's, in the presents round the front of the heaps you can reach, nearest the way in first. Each heap is a
@@ -813,6 +819,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     },
   });
 
+  yield;
   // ---- one present far too big for anyone, stacked four high on the left: give it a shake
   kit.propStart('giant-present', "the giant present");
   {
@@ -870,6 +877,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   }
   kit.propEnd();
 
+  yield;
   // ---- the bounce house (Sam's party-bouncehouse; Sam, 2026-12-11: twice the size, as big as the room's height
   // allows), in the back corner on the right as you face the back wall (room-local +x), its own little slide out
   // toward the ball pit. Its baked-in window panels are swapped for real netting. It's the ride now: climb up its
@@ -1066,6 +1074,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     block(bl.x, bl.z, 0.38, 0.28, HOUSE_RY);
   }
 
+  yield;
   // ---- the bounce house: click it and you climb up its slide, and then it's yours (Sam, 2026-12-23: go in and
   // bounce): look about, walk about, the space bar as you land to go higher. Out by the front, or a click, and you
   // slide down and fly off the end into the ball pit
@@ -1231,6 +1240,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   rideObjs.forEach((obj) => heroToys.push({ obj, hit: houseHit, active: () => (!ride.on || inHouse()) && !trainRiding(), act: () => (inHouse() ? leaveHouse() : startRide()) }));
   roomTicks.push({ room, tick: () => (houseHit.label = inHouse() ? 'Slide out into the balls' : 'Bounce in the bounce house') });
 
+  yield;
   // ---- wading: the pit takes over your step anywhere near it, sinking you to the chest in the middle
   kit.walk.step = (x, z, mx, mz, r) => {
     const [px, pz] = kit.toLocal(x, z);
@@ -1251,6 +1261,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     return { x: tx, z: tz, y: eyeAt(lx, lz), turn: 0 };
   };
 
+  yield;
   // ---- the LAN table (Sam, 2026-12-11: a kids' party meets a LAN party, and PC gaming at that): out in the room
   // right of the pedestal, four chunky old PCs in party hats, one per player color, their chairs empty (it's waiting
   // for friends), the screens waiting for players to join; cables everywhere, a hub blinking at the end, a pizza
@@ -1343,6 +1354,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   }
   kit.propEnd();
 
+  yield;
   // ---- the cake table (the kids' party half): a round kids' table left of the pedestal, four little chairs, plates
   // and party hats, and Sam's cake in the middle with candles you can blow out
   kit.propStart('cake-table', 'the cake table');
@@ -1432,6 +1444,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   // the room's counts (everyone's copies of your games): the invitation and the board's last line use them
   let crowd: CrowdCounts | null = null;
 
+  yield;
   // ---- the invitations: a stack on a little table by the way in. Take one and it's for one of the room's games:
   // how many other members own it and whether most of them have played it. Counts only, never names.
   kit.propStart('invitations', "the invitations table");
@@ -1514,6 +1527,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   }
   kit.propEnd();
 
+  yield;
   // ---- pin the tail on the inchworm: a poster on the wall by the way in, a blindfold and a hook of paper tails.
   // You're blindfolded: every click pins a tail near where it should go, usually not that near. Nothing's saved.
   {
@@ -1561,6 +1575,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     heroToys.push({ obj: poster, hit, act: pin });
   }
 
+  yield;
   // ---- the toy train: round the room up under the balloons, presents on its cars. Still till the first party;
   // after that it never quite stops, and it races while the piñata goes.
   // (Sam, 2026-12-11: not just round the edges) it winds: down the left wall, round behind the castle, down
@@ -1705,6 +1720,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   };
   placeTrain();
 
+  yield;
   // ---- ride the train (Sam, 2026-12-11): a bunch of balloons by the way in lifts you up to the track, shrinking you
   // to toy size on the way; you ride a lap in the empty last car, up among the streamers, and any step gets you off
   // and floats you back down.
@@ -1857,6 +1873,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     },
   });
 
+  yield;
   // ---- the ceiling: streamers put up by hand (partyStreamers.ts) and a few balloons left in bunches, kept in off the
   // train's track
   {
@@ -1916,6 +1933,7 @@ export function buildFriendsRoom(kit: RoomKit) {
     roomTicks.push({ room, tick: (_d, t) => place(t) });
   }
 
+  yield;
   // ---- the machine: the piñata hangs from the ceiling over the jack-in-the-box (Sam, 2026-12-11: no frame, no pillars), a
   // bat on a spring arm off a rod from the ceiling, and a rope to pull hanging down beside it. A run: the rope lowers
   // it, the bat bonks it four times and it swings back for more, it bursts (candy everywhere, the train races), the game springs
@@ -2109,7 +2127,7 @@ export function buildFriendsRoom(kit: RoomKit) {
   // the board: what the room is; while the piñata goes, and then what came out of it. Its last line says how
   // your presents compare with everyone's copies.
   const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
-  libraryCounts(items.map((i) => i.appId)).then((counts) => {
+  void Promise.all([libraryCounts(items.map((i) => i.appId)), kit.built]).then(([counts]) => {
     if (!counts.size) return;
     crowd = counts;
     let opened = 0;

@@ -139,6 +139,8 @@ export interface InteriorOptions {
   /** Get a freshly built scene ready to draw (shaders compiled, textures uploaded) before it's shown, so walking
    * into the Backlog doesn't stutter as it all happens on the first frames. */
   warm?: (scene: THREE.Scene, camera: THREE.Camera) => void;
+  /** The same for a few things, a step at a time (PixelRenderer.prepare). */
+  prepare?: (roots: THREE.Object3D[], scene: THREE.Scene, camera: THREE.Camera) => Generator<void>;
   /** Moved between the sales floor, the back hall and the Backlog (the jump bar follows). */
   onArea?: (area: 'floor' | BackArea) => void;
   /** A new member's Steam library, still on the pallet: the shipping label's name. */
@@ -2989,6 +2991,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     onLeave: () => leaveBacklog(),
     onExitFront: () => exitToFront(),
     warm: (sc, cam) => opts.warm?.(sc, cam),
+    prepare: opts.prepare,
     blink: (then) => {
       opts.onBlink?.();
       window.setTimeout(() => {

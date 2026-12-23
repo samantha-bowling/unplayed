@@ -47,6 +47,8 @@ export interface BackroomDeps {
   blink: (then: () => void) => void;
   /** Compile a new scene's shaders and upload its textures now, while the screen's black. */
   warm?: (scene: THREE.Scene, camera: THREE.Camera) => void;
+  /** The same for a few things, a step at a time (PixelRenderer.prepare). */
+  prepare?: (roots: THREE.Object3D[], scene: THREE.Scene, camera: THREE.Camera) => Generator<void>;
   /** Walked out of the planetarium's EXIT: the store lets you in at the front door. */
   onExitFront: () => void;
   /** SAM's done visiting: put her back behind the counter. */
@@ -889,9 +891,10 @@ export function createBackroom(deps: BackroomDeps) {
     const n = visits();
     countVisit(n + 1);
     // the whole chain of years, newest first; it looks the same at any hour
-    stage = buildBacklog({ inventory, seed: Date.now(), controlled: true, reduce: deps.reduce, owns: deps.owns });
+    stage = buildBacklog({ inventory, seed: Date.now(), controlled: true, reduce: deps.reduce, owns: deps.owns, prepare: deps.prepare && ((roots, sc) => deps.prepare!(roots, sc, camera)) });
     stage.scene.traverse((o) => {
-      if ((o as THREE.Light).isLight) o.layers.enable(HI_RES_LAYER);
+      // (one on no layer at all only lends its settings to the real ones, engine/lightPool)
+      if ((o as THREE.Light).isLight && o.layers.mask) o.layers.enable(HI_RES_LAYER);
     });
     place = 'backlog';
     deps.onArea?.('backlog');
