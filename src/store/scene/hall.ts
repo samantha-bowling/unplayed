@@ -116,6 +116,8 @@ const shortDate = (iso: string) => {
 
 export function buildHall(opts: HallOptions): HallStage {
   const { inventory } = opts;
+  // a visit to a member who keeps playtime private: no hours, no dates, and no saying nobody's played
+  const secret = inventory.playtimeHidden;
   const rnd = seeded(inventory.owned * 7 + 3);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x07090a);
@@ -637,7 +639,7 @@ export function buildHall(opts: HallOptions): HallStage {
   const cards = [
     ['SAM', ['IN', 'IN', 'IN', 'IN', 'IN'], '#f2eedd'],
     ['BOB', ['?'], '#f2eedd'],
-    ['YOU', plays.length ? plays : ['-'], '#a3f7bf'],
+    ['YOU', secret ? ['PRIVATE'] : plays.length ? plays : ['-'], '#a3f7bf'],
   ].map(([name, rows, bg], i) => {
     const c = plane(0.1, 0.2, lam(0xffffff, { map: cardTex(name as string, rows as string[], bg as string) }), hw - 0.045, 1.1, -1.39 + i * 0.13, -Math.PI / 2);
     c.rotation.z = (rnd() - 0.5) * 0.06;
@@ -661,15 +663,15 @@ export function buildHall(opts: HallOptions): HallStage {
             punches.push(punchRow(turn, new Date()));
             const mat = yours.material as THREE.MeshLambertMaterial;
             mat.map?.dispose();
-            mat.map = cardTex('YOU', cardRows(punches, plays), '#a3f7bf');
+            mat.map = cardTex('YOU', cardRows(punches, secret ? ['PRIVATE'] : plays), '#a3f7bf');
           },
           opts.reduce,
           () => (busy = false),
         ),
       );
-      if (turn % 2) return ['(intercom) Clocked out. Good shift.', recentDays ? `(intercom) ${recentDays} game${recentDays === 1 ? '' : 's'} this month. Bob's says "?".` : '(intercom) Bob’s card says "?". Yours says less.'];
+      if (turn % 2) return ['(intercom) Clocked out. Good shift.', secret ? '(intercom) The rest of that card is private.' : recentDays ? `(intercom) ${recentDays} game${recentDays === 1 ? '' : 's'} this month. Bob's says "?".` : '(intercom) Bob’s card says "?". Yours says less.'];
       if (turn) return ["(intercom) Back in. That still isn't playing."];
-      return ['(intercom) Clocked in. That counts as standing here.', plays.length ? `(intercom) Last time you played was ${plays[0].slice(0, 3)} ${Number(plays[0].slice(3))}.` : '(intercom) Your card was blank before that.'];
+      return ['(intercom) Clocked in. That counts as standing here.', secret ? '(intercom) The rest of that card is private.' : plays.length ? `(intercom) Last time you played was ${plays[0].slice(0, 3)} ${Number(plays[0].slice(3))}.` : '(intercom) Your card was blank before that.'];
     });
     [rack, ...cards].forEach((o) => click(o, punch));
   }
@@ -1199,7 +1201,8 @@ export function buildHall(opts: HallOptions): HallStage {
   }
   // ---- the safety board over the spare shelf: days since you last played anything (your real library)
   {
-    const played = Math.max(0, ...inventory.shelved.map((i) => (i.lastPlayed ? Date.parse(i.lastPlayed) || 0 : 0)));
+    // games only: a demo or a soundtrack doesn't reset it (the time clock and the schedule skip those too)
+    const played = Math.max(0, ...inventory.counted.map((i) => (i.lastPlayed ? Date.parse(i.lastPlayed) || 0 : 0)));
     const since = played ? Math.max(0, Math.floor((Date.now() - played) / 864e5)) : null;
     const safety = safetyBoard(since);
     safety.group.position.set(-4.3, 1.92, STOCK.z1 - 0.03);
@@ -1210,6 +1213,7 @@ export function buildHall(opts: HallOptions): HallStage {
       ['(intercom) Wait. Did you play something?', "(intercom) No. Didn't think so."],
       [since === null ? '(intercom) Nobody has ever played anything. Very safe.' : since < 14 ? '(intercom) We had a good streak going.' : "(intercom) That's a record. Nobody's proud of it.", '(intercom) Bob does the numbers. He takes it seriously.'],
     ];
+    if (secret) lines.splice(0, 2, ["(intercom) That number's private.", "(intercom) Bob knows. Bob won't say."]);
     if (since === 0) lines[0] = ['(intercom) You played today. It keeps trying to forget.'];
     let busy = false;
     let n = 0;
@@ -1425,7 +1429,8 @@ export function buildHall(opts: HallOptions): HallStage {
           g.fillText(r.label === 'PROPER SESSIONS' ? 'SESSIONS' : r.label, 5, yy);
           g.fillStyle = '#1f2a7a';
           g.font = 'bold 8px monospace';
-          g.fillText(`${r.score}/${r.max}`, 56, yy);
+          // private playtime: only OPENED (played or sealed) is known
+          g.fillText(`${secret && r.label !== 'OPENED' ? '--' : r.score}/${r.max}`, 56, yy);
           g.fillText(r.label === 'OPENED' ? 'B?' : 'B', 84, yy);
         });
         g.save();
@@ -1436,11 +1441,11 @@ export function buildHall(opts: HallOptions): HallStage {
         g.strokeRect(0, -9, 82, 13);
         g.fillStyle = '#3a7a3a';
         g.font = 'bold 7px monospace';
-        g.fillText(log.tier, 4, 1);
+        g.fillText(secret ? 'PRIVATE' : log.tier, 4, 1);
         g.restore();
         g.fillStyle = '#6a6878';
         g.font = '6px monospace';
-        g.fillText(`CLEAN SCORE ${log.total}${log.real ? '' : ' (EST.)'}`, 5, 122);
+        g.fillText(secret ? 'CLEAN SCORE --' : `CLEAN SCORE ${log.total}${log.real ? '' : ' (EST.)'}`, 5, 122);
       };
       const paper = canvasTexture(96, 128, drawLog);
       const cb = new THREE.Group();
@@ -1460,7 +1465,7 @@ export function buildHall(opts: HallOptions): HallStage {
       click(cb, {
         kind: 'note',
         label: 'Cleaning log',
-        lines: [`(intercom) Lowest box: ${[...log.rows].sort((x, y) => x.score / x.max - y.score / y.max)[0].label.toLowerCase()}. Bob initialed it anyway.`],
+        lines: [secret ? '(intercom) Half of that is private. Bob initialed it anyway.' : `(intercom) Lowest box: ${[...log.rows].sort((x, y) => x.score / x.max - y.score / y.max)[0].label.toLowerCase()}. Bob initialed it anyway.`],
         read: cbRead,
       });
     }
@@ -1545,7 +1550,7 @@ export function buildHall(opts: HallOptions): HallStage {
     const tags: Array<[string, string, number, number, number]> = [
       ['B WAS HERE', '#1b1c22', 10, 16, -0.08],
       [`${sealedCount} SEALED. 0 REGRETS`, '#c2321e', 22, 36, 0.04],
-      ...(top ? ([[`${top.title.toUpperCase().slice(0, 16)} ${Math.round(top.playtimeMinutes / 60)}H 4EVA`, '#2b3e7a', 8, 58, -0.03]] as Array<[string, string, number, number, number]>) : []),
+      ...(top && !secret ? ([[`${top.title.toUpperCase().slice(0, 16)} ${Math.round(top.playtimeMinutes / 60)}H 4EVA`, '#2b3e7a', 8, 58, -0.03]] as Array<[string, string, number, number, number]>) : []),
       [`DUST GRADE: ${grade}`, '#3a7a3a', 40, 80, 0.06],
       ...(dustiest ? ([[`${dustiest.title.split(':')[0].toUpperCase().slice(0, 14)} MISSES U`, '#7a3a6a', 14, 100, -0.05]] as Array<[string, string, number, number, number]>) : []),
       ['who reads this', '#1b1c22', 70, 118, 0.1],
@@ -1872,7 +1877,7 @@ export function buildHall(opts: HallOptions): HallStage {
       st(4, 6, '#ef5dff', ['DO NOT EAT', 'MY YOGURT.', '-SAM'], -0.06);
       st(36, 10, '#f2eedd', ['define', '"your"', '-B'], 0.08);
       st(6, 70, '#ffd866', oldestSealed ? ['STILL IN THE', 'WRAP SINCE', oldestSealed.releaseDate!.slice(0, 4) + ':', oldestSealed.title.split(':')[0].toUpperCase().slice(0, 11)] : ['NOTHING', 'SEALED.', 'WEIRD.'], 0.05);
-      st(38, 78, '#a3f7bf', recent[0] ? ['LAST PLAYED', recent[0].title.split(':')[0].toUpperCase().slice(0, 11), shortDate(recent[0].lastPlayed!)] : ['NOBODY', 'PLAYS', 'ANYTHING'], -0.07);
+      st(38, 78, '#a3f7bf', recent[0] ? ['LAST PLAYED', recent[0].title.split(':')[0].toUpperCase().slice(0, 11), shortDate(recent[0].lastPlayed!)] : secret ? ['LAST PLAYED:', 'NONE OF', 'YOUR', 'BUSINESS'] : ['NOBODY', 'PLAYS', 'ANYTHING'], -0.07);
       st(20, 120, '#f2eedd', ['LABEL YOUR', 'FOOD.', '-MGMT'], 0.03);
     });
     const stickies = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 1.28), new THREE.MeshLambertMaterial({ map: stickyTex, transparent: true, alphaTest: 0.3 }));
@@ -1929,8 +1934,8 @@ export function buildHall(opts: HallOptions): HallStage {
         hm,
         note(
           'Height marks',
-          top ? `(intercom) ${top.item.title}: ${Math.round(top.hours)} hours. Tallest one on the wall.` : '(intercom) No marks. You never grew.',
-          marks.length ? `(intercom) ${marks.filter((m) => m.hours < 1).length} of these are under an hour. They're the ones on the floor.` : "(intercom) Play something and we'll measure you.",
+          top ? `(intercom) ${top.item.title}: ${Math.round(top.hours)} hours. Tallest one on the wall.` : secret ? '(intercom) Somebody painted over the marks.' : '(intercom) No marks. You never grew.',
+          marks.length ? `(intercom) ${marks.filter((m) => m.hours < 1).length} of these are under an hour. They're the ones on the floor.` : secret ? '(intercom) They keep their hours to themselves.' : "(intercom) Play something and we'll measure you.",
           "(intercom) The one at the top is Bob's. He measured himself. It's not a game.",
         ),
       );
@@ -2096,7 +2101,7 @@ export function buildHall(opts: HallOptions): HallStage {
     block(tx, tz, 0.8, 0.8);
 
     // Employee of the Month: your most-played game, framed. Click it to pick the game up.
-    const best = [...inventory.shelved].filter((i) => !i.extra).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
+    const best = secret ? undefined : [...inventory.shelved].filter((i) => !i.extra).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
     const eotm = new THREE.Group();
     eotm.position.set(4.3, 1.5, BREAK.z1 - 0.02);
     eotm.rotation.y = Math.PI;
@@ -2111,9 +2116,9 @@ export function buildHall(opts: HallOptions): HallStage {
       g.fillText('THE MONTH', w / 2, 13);
       g.fillStyle = '#f2eedd';
       g.font = 'bold 5px monospace';
-      g.fillText(best ? best.title.split(':')[0].toUpperCase().slice(0, 14) : 'NOBODY', w / 2, 56);
+      g.fillText(best ? best.title.split(':')[0].toUpperCase().slice(0, 14) : secret ? 'NAME WITHHELD' : 'NOBODY', w / 2, 56);
       g.fillStyle = '#ffd866';
-      g.fillText(best ? `${Math.round(best.playtimeMinutes / 60)} HOURS` : 'VACANT', w / 2, 62);
+      g.fillText(best ? `${Math.round(best.playtimeMinutes / 60)} HOURS` : secret ? 'PRIVATE' : 'VACANT', w / 2, 62);
     });
     const eotmFace = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.6), lam(0xffffff, { map: eotmTex }));
     eotmFace.position.z = 0.016;
@@ -2141,7 +2146,7 @@ export function buildHall(opts: HallOptions): HallStage {
       g.fillText('(WHO PLAYED WHAT)', 62, 13);
       g.font = 'bold 7px monospace';
       const rows = recent.slice(0, 5);
-      if (!rows.length) g.fillText('NOBODY. EVER.', 6, 32);
+      if (!rows.length) g.fillText(secret ? 'PRIVATE.' : 'NOBODY. EVER.', 6, 32);
       rows.forEach((it, i) => g.fillText(`${shortDate(it.lastPlayed!)}  ${it.title.split(':')[0].toUpperCase().slice(0, 22)}`, 6, 28 + i * 12));
       g.fillStyle = '#8a8f86';
       g.fillText('...', 6, 28 + rows.length * 12);
@@ -2154,8 +2159,8 @@ export function buildHall(opts: HallOptions): HallStage {
       board,
       note(
         'Schedule',
-        recent[0] ? `(intercom) Last shift: ${recent[0].title}, ${shortDate(recent[0].lastPlayed!).slice(0, 3)} ${Number(shortDate(recent[0].lastPlayed!).slice(3))}.` : '(intercom) The schedule is blank. Like your calendar.',
-        "(intercom) That's the whole staff schedule. It's just you.",
+        recent[0] ? `(intercom) Last shift: ${recent[0].title}, ${shortDate(recent[0].lastPlayed!).slice(0, 3)} ${Number(shortDate(recent[0].lastPlayed!).slice(3))}.` : secret ? '(intercom) The schedule is private this month.' : '(intercom) The schedule is blank. Like your calendar.',
+        secret ? "(intercom) Don't ask." : "(intercom) That's the whole staff schedule. It's just you.",
       ),
     );
   }

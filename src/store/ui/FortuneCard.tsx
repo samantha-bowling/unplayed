@@ -109,7 +109,7 @@ export function FortuneCard({ inventory, draw = 0, onPick, onAgain, onClose }: P
       {
         kind: 'dna',
         number: '001',
-        body: `The mists part and reveal you as ${dna.archetype}. ${dna.archetypeDescription} Across ${all.length} titles and ${hours.toLocaleString()} hours logged, your strongest sign in the dust is ${topDim?.label ?? 'Mystery'} (${topDim?.score ?? 0}%). Remember: he who foresees a Steam sale three days in advance still buys four more games anyway.`,
+        body: `The mists part and reveal you as ${dna.archetype}. ${dna.archetypeDescription} Across ${all.length} titles${inventory.playtimeHidden ? '' : ` and ${hours.toLocaleString()} hours logged`}, your strongest sign in the dust is ${topDim?.label ?? 'Mystery'} (${topDim?.score ?? 0}%). Remember: he who foresees a Steam sale three days in advance still buys four more games anyway.`,
       },
       destiny
         ? {

@@ -21,6 +21,11 @@ export interface StoreItem {
   tags: string[];
   played: boolean;
   playtimeMinutes: number;
+  /**
+   * A visit to a member who keeps playtime private: `playtimeMinutes` is only a stand-in (30 = played,
+   * 0 = sealed; get_visitor_store), so never show it as hours or minutes. Say PLAYED instead.
+   */
+  playtimeHidden?: boolean;
   /** 0..1, this game's dust relative to the rest of the player's library (percentile). */
   dust: number;
   dustScore: number | null;
@@ -78,6 +83,8 @@ export interface Inventory {
    * seeds (so a store's layout doesn't move when a game is hidden). Never shown as a number.
    */
   owned: number;
+  /** The owner keeps playtime private (a visit): no hours, no last-played dates, nothing "most played". */
+  playtimeHidden: boolean;
 }
 
 /** Status tags rather than genres: they never get an aisle of their own. (Steam's casing varies: "Free To Play".) */
@@ -147,7 +154,7 @@ const sectionFor = (tags: string[]) => {
   return null;
 };
 
-export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
+export function buildInventory(rows: UserGame[] | undefined | null, { playtimeHidden = false }: { playtimeHidden?: boolean } = {}): Inventory {
   const usable = (rows ?? []).filter((r) => r.games && r.games.id);
   const dust = dustPercentiles(usable);
 
@@ -190,6 +197,7 @@ export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
       tags: cleanGenres((g as { tags?: string[] | null }).tags),
       played: isPlayed(r),
       playtimeMinutes: r.playtime_minutes ?? 0,
+      ...(playtimeHidden ? { playtimeHidden } : {}),
       dust: dust.get(r.id) ?? 0,
       dustScore: r.dust_score ?? null,
       hidden: Boolean(r.hidden),
@@ -248,6 +256,7 @@ export function buildInventory(rows: UserGame[] | undefined | null): Inventory {
     total: counted.length,
     playedCount: counted.filter((i) => i.played).length,
     owned: items.length,
+    playtimeHidden,
   };
 }
 
@@ -279,8 +288,9 @@ export function overdue(inv: Inventory, now = Date.now(), minDays = 182): StoreI
     .sort((a, b) => Date.parse(a.lastPlayed!) - Date.parse(b.lastPlayed!));
 }
 
-/** Open Box: opened, then put down within the hour. "Played 4 min. Like new." */
+/** Open Box: opened, then put down within the hour. "Played 4 min. Like new." Empty when playtime is private. */
 export function openBox(inv: Inventory, maxMinutes = 60): StoreItem[] {
+  if (inv.playtimeHidden) return [];
   return inv.shelved
     .filter((i) => !i.extra && i.playtimeMinutes > 0 && i.playtimeMinutes <= maxMinutes)
     .sort((a, b) => a.playtimeMinutes - b.playtimeMinutes);

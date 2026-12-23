@@ -12,6 +12,7 @@ import { deck, factorBars, pileGames, readPile, savePile, shortlist, swipe, year
 import SteamLoader from '@/components/SteamLoader';
 import { hours, steamPage } from '../parts';
 import { TONE_COLOR, ratingView } from '@/lib/steam-rating';
+import { releaseYear } from '@/utils/date-only';
 import { useClaimMusicKeys } from '@/context/AudioPlayerContext';
 
 /**
@@ -272,7 +273,7 @@ export default function ClassicPile() {
 }
 
 function Back({ card, bars, onIgnore }: { card: StoreItem; bars: ReturnType<typeof factorBars>; onIgnore: () => void }) {
-  const year = card.releaseDate ? new Date(card.releaseDate).getFullYear() : null;
+  const year = releaseYear(card.releaseDate);
   return (
     <div className="flex h-full flex-col gap-3 bg-[#0F110F] p-4">
       <span className="font-pixel text-[9px] text-[#A8B2A8]">WHY IT'S DUSTY</span>

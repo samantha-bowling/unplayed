@@ -36,7 +36,7 @@ const mix = (c: number, w: number, f: number) => {
 };
 const starLine = (st: SkyStar) => {
   const hrs = Math.round(st.item.playtimeMinutes / 60);
-  return `${st.item.title.toUpperCase()} · ${st.item.played ? (hrs > 0 ? `${hrs} H` : 'UNDER AN HOUR') : 'SEALED'}`;
+  return `${st.item.title.toUpperCase()} · ${st.item.played ? (st.item.playtimeHidden ? 'PLAYED' : hrs > 0 ? `${hrs} H` : 'UNDER AN HOUR') : 'SEALED'}`;
 };
 
 // glow sprites, one per color, drawn once

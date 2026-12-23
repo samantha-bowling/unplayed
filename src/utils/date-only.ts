@@ -40,6 +40,9 @@ export function parseDateOnly(value: string | null | undefined): Date | null {
   return isNaN(date.getTime()) ? null : date;
 }
 
+/** The release year as Steam lists it (no time-zone shift for Jan 1 releases), or null with no date. */
+export const releaseYear = (value: string | null | undefined): number | null => parseDateOnly(value)?.getFullYear() ?? null;
+
 /**
  * Formats a release date for display, or 'Unknown' when missing or invalid.
  */
