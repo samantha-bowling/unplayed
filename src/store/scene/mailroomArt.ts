@@ -11,7 +11,7 @@ const SH = 120;
 /** A tile of the sheet in meters (so a stamp is 0.6 x 0.75 m). */
 export const STAMP_TILE: [number, number] = [2.4, 1.5];
 
-const INK = '#1f3f8a';
+const INK = '#5c3a6e'; // plum, not navy: it's what the man in the wall wears, and it sits with the pinks
 const RED = '#e0453a';
 const PAPER = '#fbf6ea';
 
@@ -364,12 +364,12 @@ export function envelopeFrontTex(name: string, numeral: string): THREE.CanvasTex
  * worm's hole and right across, round postmarks on them, and painted envelopes flying off. `w` x `h` meters,
  * x from -w/2; the worm's hole is at (wx, wy); the door (half width `door`, height `doorH`) stays clear.
  */
-export function postmarkWallTex(w: number, h: number, wx: number, wy: number, door: number, doorH: number): THREE.CanvasTexture {
+export function postmarkWallTex(w: number, h: number, wx: number, wy: number, door: number, doorH: number, ground = '#ffd9a0'): THREE.CanvasTexture {
   const S = 48; // pixels a meter
   return canvasTexture(Math.round(w * S), Math.round(h * S), (g, cw, ch) => {
     const X = (x: number) => (x + w / 2) * S;
     const Y = (y: number) => ch - y * S;
-    px(g, '#ffd9a0', 0, 0, cw, ch);
+    px(g, ground, 0, 0, cw, ch);
     // the cancellation: five wavy lines out of the hole, rising over the door and off the right edge
     g.strokeStyle = INK;
     g.lineWidth = 5;
@@ -388,7 +388,7 @@ export function postmarkWallTex(w: number, h: number, wx: number, wy: number, do
     }
     // round postmarks on the lines, double ring, the date in the middle
     const mark = (x: number, y: number, r: number, top: string, mid: string) => {
-      g.fillStyle = '#ffd9a0';
+      g.fillStyle = ground;
       g.beginPath();
       g.arc(X(x), Y(y), r * S, 0, Math.PI * 2);
       g.fill();
@@ -651,7 +651,7 @@ export function drawBlankEnvelope(g: CanvasRenderingContext2D, w: number, h: num
 /** The stamps on the rack: what each one says, its ink and its lettering. */
 export const STAMPS: Array<{ text: string; ink: string; font: string }> = [
   { text: 'FREE', ink: '#e0306f', font: 'bold 22px monospace' },
-  { text: 'FIRST CLASS', ink: '#1f3f8a', font: 'bold 15px monospace' },
+  { text: 'FIRST CLASS', ink: '#5c3a6e', font: 'bold 15px monospace' },
   { text: 'FRAGILE', ink: '#c2410c', font: 'bold 18px monospace' },
   { text: 'Return to Sender', ink: '#7c3aed', font: 'italic bold 16px serif' },
 ];
