@@ -139,6 +139,164 @@ function afro(g: Ctx) {
   g.fillRect(38.6, 42.6, 25.6, 8);
 }
 
+/** A headset from the year of the headset: padded band, big cups with a lit ring, a boom mic he never muted. */
+function headset(g: Ctx) {
+  const line = (path: string, w: number, color: string | CanvasGradient) => {
+    g.lineWidth = w;
+    g.strokeStyle = color;
+    g.stroke(new Path2D(path));
+  };
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  // its shade on his scalp, then the band: a dark shell, the cushion under it, a sheen along the top
+  line('M35 48 C35.6 37 41 32.6 51 32.4 C61 32.6 67.6 37 69 48', 2.4, 'rgba(20,10,6,.35)');
+  const shell = g.createLinearGradient(30, 24, 74, 50);
+  shell.addColorStop(0, '#5a6270');
+  shell.addColorStop(0.35, '#2a2e38');
+  shell.addColorStop(1, '#0e1016');
+  line('M31.6 51 C30.4 36 38 27.6 51 27.4 C64.4 27.6 73.2 36 72.6 51', 5, '#0a0b10');
+  line('M31.6 51 C30.4 36 38 27.6 51 27.4 C64.4 27.6 73.2 36 72.6 51', 4, shell);
+  line('M37 37.6 C40.4 32.8 45 30.8 51 30.7 C57.4 30.8 62.6 32.8 66.6 37.6', 2.6, '#1a1c24');
+  for (let i = 0; i < 9; i++) {
+    const u = (i / 8) * 2 - 1;
+    line(`M${51.5 + u * 13.4} ${30.2 + u * u * 5.2} l${u * -0.8} 1.9`, 0.35, 'rgba(140,150,170,.45)');
+  }
+  line('M34 38.4 C37.4 30.4 43.6 26.6 51 26.4 C56 26.5 60.4 27.8 64 30.2', 0.7, 'rgba(214,226,244,.75)');
+  // the sliders the cups hang from
+  [[31.8, 45], [72.6, 45]].forEach(([x, y]) => {
+    g.fillStyle = '#9aa2b0';
+    g.beginPath();
+    g.roundRect(x - 1.3, y, 2.6, 7, 0.8);
+    g.fill();
+    px(g, '#3a3f4a', x - 1.3, y + 2, 2.6, 0.5);
+    px(g, '#3a3f4a', x - 1.3, y + 3.6, 2.6, 0.5);
+  });
+  // a cup: the cushion against his head, the shell outside it, the ring that glows
+  const cup = (x: number, y: number, rx: number, ry: number, inward: number, tilt: number) => {
+    g.save();
+    g.translate(x, y);
+    g.rotate(tilt);
+    blob(g, 'rgba(10,6,6,.4)', inward * 3.4, 0.8, rx, ry + 0.4);
+    blob(g, '#14151b', inward * 2.6, 0, rx * 0.86, ry);
+    blob(g, '#2d3039', inward * 2.2, -0.6, rx * 0.72, ry - 1.4);
+    const body = g.createRadialGradient(-rx * 0.4, -ry * 0.5, 0.6, 0, 0, ry * 1.15);
+    body.addColorStop(0, '#717a8a');
+    body.addColorStop(0.4, '#30343f');
+    body.addColorStop(1, '#0c0d12');
+    g.fillStyle = body;
+    g.beginPath();
+    g.ellipse(0, 0, rx, ry, 0, 0, 7);
+    g.fill();
+    g.save();
+    g.shadowColor = '#5dff7a';
+    g.shadowBlur = 9;
+    g.lineWidth = 1.15;
+    g.strokeStyle = '#7dff8e';
+    g.beginPath();
+    g.ellipse(0, 0, rx * 0.64, ry * 0.68, 0, 0, 7);
+    g.stroke();
+    g.stroke();
+    g.restore();
+    blob(g, '#15171d', 0, 0, rx * 0.44, ry * 0.5);
+    // a lightning bolt, the logo of nobody in particular
+    g.fillStyle = '#b6ffc0';
+    g.beginPath();
+    g.moveTo(rx * 0.22, -ry * 0.3);
+    g.lineTo(-rx * 0.26, ry * 0.08);
+    g.lineTo(0, ry * 0.06);
+    g.lineTo(-rx * 0.2, ry * 0.32);
+    g.lineTo(rx * 0.28, -ry * 0.06);
+    g.lineTo(rx * 0.02, -ry * 0.05);
+    g.fill();
+    g.restore();
+  };
+  // green on his cheek from the near one
+  const spill = g.createRadialGradient(36, 60, 0.5, 36, 60, 9);
+  spill.addColorStop(0, 'rgba(120,255,140,.34)');
+  spill.addColorStop(1, 'rgba(120,255,140,0)');
+  g.fillStyle = spill;
+  g.fillRect(35, 50, 12, 20);
+  cup(31, 59, 5.2, 9.6, 1, 0.05);
+  cup(73.4, 60, 6, 10, -1, -0.05);
+  // the boom, round to the corner of his mouth, with a foam ball on it
+  line('M30.6 67 C31 73.6 34.4 77 41 77', 1.9, '#0a0b10');
+  line('M30.6 67 C31 73.6 34.4 77 41 77', 1.1, '#464c58');
+  blob(g, '#0c0d11', 42.6, 76.7, 3.5, 2.5, -0.12);
+  blob(g, '#2b2e36', 42, 75.9, 2.3, 1.3, -0.12);
+  blob(g, '#ff4a4a', 36, 75.7, 0.7);
+  // and the cord, down into his vest
+  line('M31.6 68.6 C29 78 33.6 84 30.4 92 C29 96 30 100 32 104', 1.1, '#101116');
+}
+
+/** The pompadour: combed up off the forehead, rolled over itself and shellacked, the sides slicked back flat. */
+function pompadour(g: Ctx) {
+  const r = seeded(57);
+  const DARK = '#160c07';
+  // the sides, combed back over the ears, and a sideburn each
+  g.fillStyle = DARK;
+  g.fill(new Path2D('M36.6 36 C33.4 40 33 48 33.6 57 C34 62 34.8 66 36.4 68 C37.2 65 36.8 60 36.4 55 C36.4 50 38 45 41 40 Z'));
+  g.fill(new Path2D('M61 38 C64 43 65 49 64.8 55 C65.4 61 65.4 66 66.4 69 C68.6 66 69 60 69.2 56 C71.4 52 71.8 42 69 34 Z'));
+  g.lineCap = 'round';
+  g.lineWidth = 0.45;
+  for (let i = 0; i < 11; i++) {
+    g.strokeStyle = i % 3 ? 'rgba(120,78,46,.5)' : 'rgba(210,160,110,.5)';
+    g.stroke(new Path2D(`M${63.6 + i * 0.14} ${41 + i * 1.7} C${66 + i * 0.1} ${39 + i * 1.5} ${68.6} ${37 + i * 1.45} ${70} ${35.4 + i * 1.5}`));
+    if (i < 8) g.stroke(new Path2D(`M${39 - i * 0.2} ${42 + i * 1.8} C${37} ${40 + i * 1.7} ${35.4} ${39.4 + i * 1.7} ${34.2} ${39.6 + i * 1.8}`));
+  }
+  // the roll itself: fuller than his head is wide, higher on the side it's swept to
+  const roll = new Path2D('M36.4 47 C32 42.6 28 36 28.8 28 C30 17.4 41 11.4 54 11 C68 10.8 78.4 16.6 78 26 C77.6 33.6 72 39.4 67.4 46.6 C65.6 43.6 61.6 42.4 57 43 C53.6 43.8 50.6 44 47.4 43 C42.6 42.2 38.6 43.8 36.4 47 Z');
+  const sheen = g.createLinearGradient(40, 4, 54, 46);
+  sheen.addColorStop(0, '#2b190e');
+  sheen.addColorStop(0.22, '#5a3820');
+  sheen.addColorStop(0.42, '#2c1a0f');
+  sheen.addColorStop(1, '#0d0704');
+  g.fillStyle = sheen;
+  g.fill(roll);
+  g.save();
+  g.clip(roll);
+  // every strand leaves the hairline, goes straight up, and folds back over to the far side
+  for (let i = 0; i < 150; i++) {
+    const u = i / 149;
+    const x = 36.5 + u * 31;
+    const y = 45 - Math.sin(u * Math.PI) * 1.4;
+    const top = 13 + (r() - 0.5) * 7 + Math.abs(u - 0.5) * 8;
+    const lean = -11 * (1 - u) + 1;
+    const over = 12 + (1 - u) * 16;
+    const lit = r();
+    g.lineWidth = 0.4 + r() * 0.7;
+    g.strokeStyle = lit > 0.84 ? 'rgba(170,116,72,.4)' : lit > 0.45 ? 'rgba(96,58,32,.45)' : 'rgba(10,5,2,.5)';
+    g.stroke(new Path2D(`M${x} ${y} C${x + lean} ${y - 9} ${x + lean * 0.7} ${top + 3} ${x + over * 0.4} ${top} C${x + over * 0.8} ${top - 2} ${x + over + 4} ${top + 5} ${x + over + 6} ${top + 14}`));
+  }
+  // the hollow under the fold, dark, so the front stands off his forehead
+  const under = g.createLinearGradient(0, 29, 0, 43);
+  under.addColorStop(0, 'rgba(6,3,1,0)');
+  under.addColorStop(1, 'rgba(6,3,1,.9)');
+  g.fillStyle = under;
+  g.fillRect(26, 27, 54, 20);
+  // pomade: one long wet shine across the roll, and a second under it
+  g.filter = 'blur(1px)';
+  g.lineWidth = 2.7;
+  g.strokeStyle = 'rgba(255,226,186,.62)';
+  g.stroke(new Path2D('M33.6 28 C36.6 20.6 45 16.6 55 16.4 C62 16.4 68 18 71 21.4'));
+  g.lineWidth = 1.2;
+  g.strokeStyle = 'rgba(255,214,166,.36)';
+  g.stroke(new Path2D('M37 32 C41 26 49 23 57.6 23 C63 23.2 68 25 70.6 28'));
+  g.filter = 'none';
+  g.restore();
+  // its shade on his forehead, and the one curl that got away
+  const shade = g.createLinearGradient(0, 43, 0, 52);
+  shade.addColorStop(0, 'rgba(38,16,6,.55)');
+  shade.addColorStop(1, 'rgba(38,16,6,0)');
+  g.fillStyle = shade;
+  g.fillRect(38.4, 43.6, 25.4, 8);
+  g.lineWidth = 1.5;
+  g.strokeStyle = DARK;
+  g.stroke(new Path2D('M50 42 C45.6 43.4 44 47 46.6 49 C49 50.4 51 48 49.4 46.4'));
+  g.lineWidth = 0.4;
+  g.strokeStyle = 'rgba(214,160,110,.8)';
+  g.stroke(new Path2D('M48.6 42.8 C45.8 44 44.8 46.6 46.6 48.2'));
+}
+
 const ERAS: Era[] = [
   {
     year: '2026', bg: '#3a4a78', tone: 'none', eyes: true,
@@ -146,18 +304,8 @@ const ERAS: Era[] = [
     says: ["That's me! That's this year!", 'I won! Again!'],
   },
   {
-    year: '2007', bg: '#8a8f98', tone: 'none', eyes: true,
-    dress: (g) => {
-      g.lineWidth = 3;
-      g.strokeStyle = '#16161c';
-      g.beginPath();
-      g.arc(51, 52, 22, Math.PI * 1.05, Math.PI * 1.95);
-      g.stroke();
-      [29, 69].forEach((x) => (px(g, '#e8e8ec', x, 48, 7, 17), px(g, '#8ce86a', x + 2, 55, 3, 3)));
-      px(g, '#16161c', 31, 65, 2, 9);
-      px(g, '#16161c', 31, 73, 12, 2);
-      px(g, '#16161c', 41, 72, 4, 4);
-    },
+    year: '2007', bg: '#34505e', tone: 'none', eyes: true,
+    dress: headset,
     says: ['I talked to so many people that year!', 'None of them were nice! I had a great time!'],
   },
   {
@@ -218,13 +366,7 @@ const ERAS: Era[] = [
   },
   {
     year: '1957', bg: '#6b9a90', tone: 'saturate(.7) sepia(.35) contrast(1.1)', eyes: true, shave: true,
-    dress: (g) => {
-      blob(g, '#1c120c', 50, 34, 19, 9);
-      blob(g, '#1c120c', 57, 25, 15, 10, 0.25);
-      blob(g, '#1c120c', 36, 40, 5, 8);
-      blob(g, '#4a3626', 56, 21, 9, 2, 0.2);
-      blob(g, '#1c120c', 45, 40, 3, 4, 0.5);
-    },
+    dress: pompadour,
     says: ['One whole jar of pomade! One!', 'My comb is still in there!'],
   },
   {

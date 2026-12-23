@@ -328,6 +328,12 @@ export const sfx = {
     noise(1.0, { gain: 0.12, freq: 160, q: 0.7 });
     tone(70, 1.0, { type: 'sawtooth', gain: 0.025 });
   },
+  /** Marble turning on marble: grit all the way round, and a knock as it settles. */
+  grind: (dur: number) => {
+    for (let at = 0; at < dur; at += 0.11) noise(0.16, { at, gain: 0.1 + Math.random() * 0.07, freq: 240 + Math.random() * 190, q: 1.4 });
+    tone(46, dur, { type: 'sawtooth', gain: 0.03 });
+    noise(0.09, { at: dur, gain: 0.26, freq: 210, q: 1.2 });
+  },
   /** An old flash camera: the shutter, the bulb's pop, and the whine as it charges again. */
   photo: () => {
     noise(0.03, { gain: 0.22, freq: 3200, q: 1.2 });

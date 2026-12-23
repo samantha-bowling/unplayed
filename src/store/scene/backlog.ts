@@ -20,6 +20,7 @@ import { bays, hallTrim } from './longHall';
 import { bobGallery } from './bobGallery';
 import { roomShade } from './backOfHouse';
 import { beadMaze, fishTank, lobbyFloor, lobbyLights, lobbyMoldings, loungeRug, magazines, tankNotice, wallClock } from './lobbyDetail';
+import { libraryStatue, STATUE_R } from './libraryStatue';
 import { bannerCloth, bannerHardware, bannerTexture, faceBrass, plaqueFrame, type BannerCloth } from './rotundaBrass';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { playClip, type Place, type Surface } from '../engine/placeSound';
@@ -1416,6 +1417,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   /** The moving ocean overhead, and the sky, orrery and jellyfish in the middle. */
   let oceanDome: OceanDome | null = null;
   let center: RotundaCenter | null = null;
+  let statue: ReturnType<typeof libraryStatue> | null = null;
   /** The banners' cloth stirring (null with reduced motion). */
   let stirBanners: ((t: number) => void) | null = null;
   {
@@ -2050,6 +2052,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     rotunda.add(center.group);
     heroToys.push(...center.toys);
     center.onStairs = (down) => stageRef.onStairs?.(down);
+
+    // Sam's statue, right of the library's door (north, so your right is +x), midway to the column
+    const thinker = libraryStatue({ x: 2.66, z: -(APOTHEM_IN - 0.85), sealed: all.filter((i) => !i.played), gold });
+    rotunda.add(thinker.group);
+    heroToys.push(thinker.toy);
+    addOBB(2.66, CZ - (APOTHEM_IN - 0.85), STATUE_R, STATUE_R, 0);
+    statue = thinker;
   }
 
   // ============================================================================
@@ -4964,6 +4973,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         shafts.forEach((sh) => (sh.mat.opacity = sh.base * (0.75 + 0.25 * Math.sin(t * 0.7 + sh.phase))));
         oceanDome?.update(t);
         center?.update(dt, t);
+        statue?.update(dt, playerX, playerZ - CZ);
         stirBanners?.(t);
       }
       if (bobDoorPivot && bobDoorT !== bobDoorTarget) {
@@ -5072,6 +5082,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       customGeos.forEach((g) => g.dispose());
       oceanDome?.dispose();
       center?.dispose();
+      statue?.dispose();
       library?.dispose();
       disposeScene(scene);
     },

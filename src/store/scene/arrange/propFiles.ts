@@ -107,6 +107,7 @@ export const PROP_FILES: string[] = [
   'kiosk',
   'laundrybasket',
   'laundrycart',
+  'library-statue',
   'lobbybar',
   'lobbybench',
   'lobbychair',
