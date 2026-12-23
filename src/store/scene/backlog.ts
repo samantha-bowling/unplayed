@@ -20,8 +20,10 @@ import { bays, hallTrim } from './longHall';
 import { bobGallery } from './bobGallery';
 import { roomShade } from './backOfHouse';
 import { beadMaze, fishTank, lobbyFloor, lobbyLights, lobbyMoldings, loungeRug, magazines, tankNotice, wallClock } from './lobbyDetail';
+import type { Membership } from '../lib/membership';
+import { memberPortrait } from './memberPortrait';
 import { libraryStatue, STATUE_R } from './libraryStatue';
-import { bannerCloth, bannerHardware, bannerTexture, faceBrass, plaqueFrame, type BannerCloth } from './rotundaBrass';
+import { bannerCloth, bannerHardware, bannerTexture, faceBrass, type BannerCloth } from './rotundaBrass';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { playClip, type Place, type Surface } from '../engine/placeSound';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
@@ -124,6 +126,22 @@ const archTop = (u: number) => {
   const i = Math.min(9, Math.floor(f));
   return GRAND_DOOR_H * (ARCH_PROFILE[i] + (ARCH_PROFILE[i + 1] - ARCH_PROFILE[i]) * (f - i)) + 0.025;
 };
+/** Gilt letters for the Rotunda's marble: each line's words, size and middle. */
+const giltSign = (lines: Array<[text: string, size: number, y: number]>, cw: number, ch: number) =>
+  canvasTexture(cw, ch, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    lines.forEach(([t, size, y]) => {
+      g.font = `bold ${size}px Georgia, serif`;
+      g.lineWidth = 6;
+      g.strokeStyle = '#5a3c0e';
+      g.strokeText(t, w / 2, y, w - 12);
+      g.fillStyle = '#e2b04a';
+      g.fillText(t, w / 2, y, w - 12);
+    });
+  });
 const CZ = -BACKLOG_LOBBY_D - VESTIBULE_D - APOTHEM_OUT; // -35.4m (South Entry Wedge meets vestibule at z = -8.2!)
 
 /** Where you enter the Backlog: inside the Liminal Lobby, centered on the emergency exit door. */
@@ -245,6 +263,8 @@ export interface BacklogStage extends Stage {
   moonwalk(): Moonwalk | null;
   /** The constellations found through the viewer: they're hung on the planetarium's wall. */
   setFound(found: FoundFigure[], total: number): void;
+  /** Whose library this is, for the portrait over the Lobby's door. */
+  setMember(m: Membership | null): void;
   /** Where the stairs put you, in world space, and the floor height there. */
   stairsTo(down: boolean): { x: number; z: number; yaw: number; floor: number };
   /** The Great Unplayed Library past the north door (null when it's off). */
@@ -1418,6 +1438,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   let oceanDome: OceanDome | null = null;
   let center: RotundaCenter | null = null;
   let statue: ReturnType<typeof libraryStatue> | null = null;
+  let portrait: ReturnType<typeof memberPortrait> | null = null;
   /** The banners' cloth stirring (null with reduced motion). */
   let stirBanners: ((t: number) => void) | null = null;
   {
@@ -1740,13 +1761,20 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         });
         const num = fAdd(planeGeo(2.6, 1.06), new THREE.MeshBasicMaterial({ map: numTex, transparent: true, fog: false }), 0, archTop(0) + 1.3, APOTHEM_IN - 0.04, Math.PI);
         num.renderOrder = 1;
+      } else if (info.yi === -2) {
+        // the way back to the Lobby: gilt letters on the marble, like the library's across the room, and over them
+        // the portrait of whoever's library this is
+        const lm = fAdd(planeGeo(3.4, 0.68), new THREE.MeshBasicMaterial({ map: giltSign([['THE LOBBY', 72, 50]], 480, 96), transparent: true, fog: false }), 0, oH + 0.56, APOTHEM_IN - 0.04, Math.PI);
+        lm.renderOrder = 1;
+        portrait = memberPortrait({ y: oH + 1.25, sealed: all.filter((i) => !i.played).length, reduce: !!opts.reduce });
+        const wall = new THREE.Group();
+        wall.position.z = APOTHEM_IN;
+        wall.rotation.y = Math.PI;
+        wall.add(portrait.group);
+        faceG.add(wall);
+        heroToys.push(portrait.toy);
       } else if (info.kind !== 'exit' && info.yi !== -3) {
-        fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + (small ? 0.55 : 1.2), APOTHEM_IN - 0.06, Math.PI);
-        if (small) {
-          const frame = plaqueFrame(2.6, 0.52);
-          customGeos.push(frame);
-          fAdd(frame, gold, 0, oH + 0.55, APOTHEM_IN - 0.04);
-        }
+        fAdd(planeGeo(2.6, 0.52), new THREE.MeshBasicMaterial({ map: plqTex, fog: false }), 0, oH + 1.2, APOTHEM_IN - 0.06, Math.PI);
       }
       // heraldic banners either side of each room's grand door (Sam asked for them back, without the counts or a
       // numeral): velvet in the room's color, its arms and its name, hung on turned brass (rotundaBrass.ts)
@@ -1766,20 +1794,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       }
       // the library's door: its name in gilt over the arch, like the rooms' banners' gilt
       if (info.kind === 'door' && info.yi === -3) {
-        const nameTex = canvasTexture(512, 128, (g, w, h) => {
-          g.clearRect(0, 0, w, h);
-          g.textAlign = 'center';
-          g.textBaseline = 'middle';
-          g.lineJoin = 'round';
-          [['THE GREAT UNPLAYED', 36, 34], ['LIBRARY', 66, 88]].forEach(([t, size, y]) => {
-            g.font = `bold ${size}px Georgia, serif`;
-            g.lineWidth = 6;
-            g.strokeStyle = '#5a3c0e';
-            g.strokeText(t as string, w / 2, y as number, w - 12);
-            g.fillStyle = '#e2b04a';
-            g.fillText(t as string, w / 2, y as number, w - 12);
-          });
-        });
+        const nameTex = giltSign([['THE GREAT UNPLAYED', 36, 34], ['LIBRARY', 66, 88]], 512, 128);
         const nm = fAdd(planeGeo(4.9, 1.225), new THREE.MeshBasicMaterial({ map: nameTex, transparent: true, fog: false }), 0, archTop(0) + 1.5, APOTHEM_IN - 0.04, Math.PI);
         nm.renderOrder = 1;
       }
@@ -2242,6 +2257,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     ? buildGreatLibrary({
         origin: new THREE.Vector3(0, 0, CZ - (APOTHEM_IN + 0.3) - LIBRARY_ANTEROOM_D - 0.75),
         doorOpen: () => grandDoors.find((d) => d.yi === -3)?.t ?? 0,
+        doorTop: archTop,
         owned: opts.owns ?? ((id) => owned.has(id)),
         sample: opts.library === 'sample',
         reduce: opts.reduce,
@@ -4933,6 +4949,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       };
     },
     setFound: (found, total) => center?.moon.setFound(found, total),
+    setMember: (m) => portrait?.setMember(m),
     stairsTo(down: boolean) {
       const at = center?.stairsTo(down) ?? { x: 0, z: 0, yaw: 0, floor: 0 };
       return { ...at, z: at.z + CZ };
@@ -4974,6 +4991,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         oceanDome?.update(t);
         center?.update(dt, t);
         statue?.update(dt, playerX, playerZ - CZ);
+        portrait?.update(dt);
         stirBanners?.(t);
       }
       if (bobDoorPivot && bobDoorT !== bobDoorTarget) {
@@ -5083,6 +5101,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       oceanDome?.dispose();
       center?.dispose();
       statue?.dispose();
+      portrait?.dispose();
       library?.dispose();
       disposeScene(scene);
     },

@@ -3254,7 +3254,10 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     react: (clip: ClerkClip) => clerk.react(clip),
     setBargains,
     setWishlist,
-    setMembership,
+    setMembership: (m) => {
+      setMembership(m);
+      backroom.setMember(m);
+    },
     setCarrying(on: boolean) {
       carrying = on;
     },

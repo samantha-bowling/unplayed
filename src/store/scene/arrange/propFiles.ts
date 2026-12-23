@@ -79,6 +79,7 @@ export const PROP_FILES: string[] = [
   'dropbox',
   'eastower',
   'exitsign',
+  'fancyframe',
   'ficus',
   'filingcabinet',
   'floormat',

@@ -204,6 +204,8 @@ export interface GreatLibraryOptions {
   origin: THREE.Vector3;
   /** The Rotunda door's state, 0 shut .. 1 open. */
   doorOpen: () => number;
+  /** The top of that door's arch at u (-1..1 across it). */
+  doorTop: (u: number) => number;
   /** Your Steam app ids (SAM only recommends what you don't have). */
   owned: (id: number) => boolean;
   /** Skip the database (previews): the made-up catalog. */
@@ -495,8 +497,25 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     for (let k = 1; k < 4; k++) box(ante, ANTE_HW * 2, 0.18, 0.14, gold, 0, ANTE_H - 0.05, 0.75 + (k * LIBRARY_ANTEROOM_D) / 4);
     box(ante, 0.14, 0.18, LIBRARY_ANTEROOM_D, gold, 0, ANTE_H - 0.05, zc);
     // the Rotunda side: the wall around its door is the Rotunda's own; this side gets a plain marble face
-    [-1, 1].forEach((s) => box(ante, ANTE_HW - DOOR_HALF - 0.05, ANTE_H, 0.12, marbleWall, s * (DOOR_HALF + 0.05 + (ANTE_HW - DOOR_HALF - 0.05) / 2), ANTE_H / 2, ANTE_Z1 - 0.06));
-    box(ante, DOOR_HALF * 2 + 0.1, ANTE_H - 4.9, 0.12, marbleWall, 0, 4.9 + (ANTE_H - 4.9) / 2, ANTE_Z1 - 0.06);
+    // in one piece, cut to the door's own arch and run in behind its gold trim, so none of the Rotunda's stone shows
+    const LAP = 0.07;
+    const face = new THREE.Shape();
+    face.moveTo(-ANTE_HW, 0);
+    face.lineTo(-DOOR_HALF - LAP, 0);
+    for (let k = 0; k <= 48; k++) {
+      const u = (k / 48) * 2 - 1;
+      face.lineTo(u * (DOOR_HALF + LAP), o.doorTop(u) + LAP);
+    }
+    face.lineTo(DOOR_HALF + LAP, 0);
+    face.lineTo(ANTE_HW, 0);
+    face.lineTo(ANTE_HW, ANTE_H);
+    face.lineTo(-ANTE_HW, ANTE_H);
+    face.closePath();
+    const faceGeo = new THREE.ExtrudeGeometry(face, { depth: 0.05, bevelEnabled: false });
+    disposables.push(faceGeo);
+    const faceMesh = new THREE.Mesh(faceGeo, marbleWall);
+    faceMesh.position.z = ANTE_Z1 - 0.05;
+    ante.add(faceMesh);
     // the name over the arch, in gilt on a dark band
     const nameTex = tex(1024, 96, (g, w, h) => {
       g.fillStyle = '#26150a';
