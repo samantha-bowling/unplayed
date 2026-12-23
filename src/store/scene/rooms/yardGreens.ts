@@ -135,7 +135,7 @@ export function leafy(parent: THREE.Object3D, shapes: THREE.Mesh[], o: { greens:
   im.frustumCulled = false;
   im.room = o.room;
   im.tag = o.seed;
-  im.grown = im.instanceMatrix.array.slice() as Float32Array;
+  im.grown = im.instanceMatrix.array.slice() as typeof im.grown;
   shapes.forEach((m) => {
     // each inside gets its own geometry, with where it started kept beside where it's been flattened to
     m.geometry = m.geometry.clone();
