@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { canvasTexture, px } from '../engine/textures';
 import { seeded } from '../lib/picker';
 import type { Phase } from '../engine/timeOfDay';
+import { SKY, skyColor } from '../engine/sky';
 
 /**
  * What grounds the front store: shade where furniture meets the carpet, printed spines on the filler
@@ -110,12 +111,15 @@ export const STORE_MOOD: Record<Phase, StoreMood> = {
   night: { amb: [0xa8a0c4, 0.5], hemi: 0.3, top: [0xc8b8e8, 0.36], lights: [0xffdca8, 5.4], ceiling: 0x80766c, spill: [0x5a78d8, 0.2], reach: 2.6 },
 };
 
-const LOT: Record<Phase, { sky: string[]; dark: boolean; far: string; lot: string; line: string; walk: string }> = {
-  dawn: { sky: ['#7f94d0', '#d8b4c0', '#ffd8b0'], dark: false, far: '#8a7f96', lot: '#4c4858', line: '#c8c0d0', walk: '#a098a4' },
-  day: { sky: ['#4fa8e0', '#8fd0f0', '#d0ecf4'], dark: false, far: '#8f8a92', lot: '#5a5864', line: '#e8e4d8', walk: '#b8b4ae' },
-  dusk: { sky: ['#3a2a6a', '#a04a78', '#ff9a5a'], dark: true, far: '#2e2238', lot: '#383242', line: '#8a7a88', walk: '#6e5c6c' },
-  night: { sky: ['#07061a', '#141233', '#2a2450'], dark: true, far: '#16131f', lot: '#201e2a', line: '#5a586a', walk: '#3e3a4c' },
+/** The street in each light, kept to the same brightness as the lot out front (exterior.ts). */
+const LOT: Record<Phase, { dark: boolean; far: string; lot: string; line: string; walk: string; trees: string[] }> = {
+  dawn: { dark: false, far: '#7c7290', lot: '#403c4c', line: '#b4a8bc', walk: '#8a8292', trees: ['#46605a', '#526c5c', '#3c5650'] },
+  day: { dark: false, far: '#8f8a92', lot: '#5a5864', line: '#e8e4d8', walk: '#b8b4ae', trees: ['#4a7a4a', '#5a8a50', '#3f6a48'] },
+  dusk: { dark: true, far: '#2e2238', lot: '#2c2634', line: '#806c7c', walk: '#5a4a5a', trees: ['#1e1428'] },
+  night: { dark: true, far: '#12101a', lot: '#16141e', line: '#4c4a5c', walk: '#2c2a38', trees: ['#0c0a14'] },
 };
+/** What the store's own window glass adds to the view: a cool shine by day, next to nothing after dark. */
+export const GLASS_SHINE: Record<Phase, number> = { dawn: 0xa898b8, day: 0x9fc8d8, dusk: 0x6a4860, night: 0x1c1a34 };
 
 /** The parking lot outside: the walk, the painted bays, parked cars, a lamp, and the strip mall across the road. */
 export function buildLot() {
@@ -131,6 +135,7 @@ export function buildLot() {
     return o;
   };
   const mat = (clear = false) => new THREE.MeshBasicMaterial({ fog: false, transparent: clear, alphaTest: clear ? 0.02 : 0, depthWrite: !clear });
+  const SKY_AT = { y: 11, z: 34, h: 26 };
   const skyM = mat();
   const mallM = mat(true);
   const groundM = mat();
@@ -138,14 +143,14 @@ export function buildLot() {
   const lampM = mat(true);
   const roadM = mat(true);
   // the wide ones repeat past the edges of what's painted, so there's no end to them from the far corner
-  flat(180, 26, skyM, 0, 11, 34);
+  flat(180, SKY_AT.h, skyM, 0, SKY_AT.y, SKY_AT.z);
   const mall = flat(128, 8, mallM, 0, 3.9, 27);
   mall.renderOrder = -5;
   flat(128, 27, groundM, 0, -0.16, 0.2 + 13.5, true);
-  // nose-in to the walk across the first bays; painted from the back, three quarters
-  const cars = [flat(4.6, 1.75, carMs[0], -5.6, 0.68, 8.4), flat(4.6, 1.75, carMs[1], 3.4, 0.68, 9.2), flat(4.6, 1.75, carMs[2], 8.6, 0.68, 14)];
+  // the hatchback where it's parked out front (exterior.ts), the rest behind where you'd stand to look at the store
+  const cars = [flat(4.6, 1.75, carMs[0], 7.5, 0.68, 6.8), flat(4.6, 1.75, carMs[1], 3.4, 0.68, 12.6), flat(4.6, 1.75, carMs[2], -5.6, 0.68, 13.6)];
   cars.forEach((c, i) => (c.renderOrder = -3 + (2 - i) * 0.1));
-  flat(3, 6, lampM, -1.9, 2.85, 6.4).renderOrder = -2;
+  flat(3, 6, lampM, -5.8, 2.85, 4.2).renderOrder = -2;
   // now and then somebody drives by, on the road past the lot
   const passing = flat(4.6, 1.75, roadM, -40, 0.75, 21);
   passing.renderOrder = -4;
@@ -214,17 +219,17 @@ export function buildLot() {
     };
     const rnd = seeded(2002);
     set(skyM, canvasTexture(512, 128, (g, w, h) => {
-      const top = L.sky.map((c) => new THREE.Color(c));
-      for (let y = 0; y < h; y += 4) {
-        const k = Math.min(1.999, (y / 84) * 2);
-        px(g, '#' + top[Math.floor(k)].clone().lerp(top[Math.floor(k) + 1], k % 1).getHexString(), 0, y, w, 4);
+      for (let y = 0; y < h; y += 2) {
+        // each row at the height it hangs, as an angle up from where you stand inside
+        const up = SKY_AT.y + SKY_AT.h * (0.5 - (y + 1) / h) - 1.6;
+        px(g, '#' + skyColor(phase, up / Math.hypot(up, SKY_AT.z + 2)).getHexString(), 0, y, w, 2);
       }
       if (phase === 'night') for (let i = 0; i < 130; i++) px(g, rnd() < 0.2 ? '#ffffff' : '#8a90c8', Math.floor(rnd() * w), Math.floor(rnd() * 80), 1, 1);
       else
         for (let i = 0; i < 9; i++) {
           const x = rnd() * w;
           const y = 26 + rnd() * 46;
-          g.fillStyle = phase === 'day' ? 'rgba(255,255,255,.8)' : phase === 'dusk' ? 'rgba(255,170,130,.5)' : 'rgba(255,235,225,.6)';
+          g.fillStyle = `#${new THREE.Color(SKY[phase].cloud).getHexString()}${phase === 'day' ? 'cc' : '99'}`;
           for (let j = 0; j < 5; j++) g.fillRect(x + j * 6 - rnd() * 4, y - rnd() * 4, 12, 3);
         }
     }));
@@ -232,7 +237,7 @@ export function buildLot() {
       g.clearRect(0, 0, w, h);
       // trees behind, then the shops, each with an awning, a window and a sign
       for (let i = 0; i < 46; i++) {
-        g.fillStyle = L.dark ? '#120f1c' : ['#4a7a4a', '#5a8a50', '#3f6a48'][i % 3];
+        g.fillStyle = L.trees[i % L.trees.length];
         g.beginPath(); g.arc(i * 11.4, 27 - rnd() * 8, 6 + rnd() * 5, 0, 7); g.fill();
         g.fillRect(i * 11.4 - 7, 26, 14, 38);
       }
@@ -279,7 +284,7 @@ export function buildLot() {
           g.fillStyle = gr;
           g.fillRect(x - r, y - r, r * 2, r * 2);
         };
-        pool(256 + 1.9 * 8, h - 50, 46, 'rgba(255,170,80,.62)');
+        pool(256 + 5.8 * 8, h - 34, 46, 'rgba(255,170,80,.62)');
         pool(256, h, 70, 'rgba(190,120,230,.35)');
         for (let x = 30; x < w; x += 70) pool(x, 4, 30, 'rgba(255,200,120,.3)');
       }
@@ -288,7 +293,7 @@ export function buildLot() {
     set(roadM, canvasTexture(144, 56, (g, w, h) => car(g, w, h, '#d8c070', L.dark, false, true)));
     set(lampM, canvasTexture(72, 144, (g, w, h) => {
       g.clearRect(0, 0, w, h);
-      if (L.dark) {
+      if (SKY[phase].lamp) {
         const gr = g.createRadialGradient(48, 14, 1, 48, 14, 17);
         gr.addColorStop(0, 'rgba(255,190,100,.95)'); gr.addColorStop(1, 'rgba(255,160,70,0)');
         g.fillStyle = gr;
@@ -299,7 +304,7 @@ export function buildLot() {
       px(g, post, 30, 8, 18, 2);
       px(g, post, 26, h - 10, 11, 8);
       px(g, post, 42, 9, 13, 3);
-      px(g, L.dark ? '#fff0c0' : '#d8d6e0', 43, 12, 11, 2);
+      px(g, SKY[phase].lamp ? '#fff0c0' : '#d8d6e0', 43, 12, 11, 2);
     }));
   };
 

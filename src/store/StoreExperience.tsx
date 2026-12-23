@@ -1922,7 +1922,7 @@ function GameCanvas({
       label = hitLabel(h, visitName);
     } else if (place === 'outside') {
       const h = exteriorRef.current?.hit(ndc(e));
-      label = h === 'placard' && visitName ? `${possessive(visitName)} card` : h === 'cat' ? 'The lot cat' : h === 'birds' ? 'Birds' : h ? 'Go inside' : null;
+      label = h === 'placard' && visitName ? `${possessive(visitName)} card` : h === 'cat' ? 'Miles' : h === 'birds' ? 'Birds' : h ? 'Go inside' : null;
     }
     setHover(label);
   };

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, labelTexture, px } from '../engine/textures';
 import { phaseFor, prefersReducedMotion, type Phase } from '../engine/timeOfDay';
+import { SKY, skyColor } from '../engine/sky';
 import { neonOpenTexture, neonWordTexture } from '../engine/neon';
 import { neonFlicker } from '../engine/sfx';
 import { loadProp } from '../engine/props';
@@ -29,7 +30,7 @@ const PROPS = {
 /** Sam's window posters (AI-made), shrunk and sun-faded offline so the detail smears out. */
 const WINDOW_POSTERS = [1, 2, 4, 3].map((n) => `${BASE}textures/posters/poster${n}.png`);
 /** The lot under each light: a multiplier on the asphalt texture. */
-const LOT_TINT: Record<Phase, number> = { night: 0x7a7898, dawn: 0xc8c0cc, day: 0xffffff, dusk: 0x948aa4 };
+const LOT_TINT: Record<Phase, number> = { night: 0x7a7898, dawn: 0xe4dade, day: 0xffffff, dusk: 0xb4a4b8 };
 
 /**
  * The strip-mall storefront. Two letters of the UNPLAYED sign flicker; the sky, lamps and window
@@ -57,22 +58,22 @@ export interface ExteriorStage extends Stage {
 }
 
 type PhaseLook = {
-  sky: number; fog: number; amb: [number, number]; dir: [number, number, number, number, number];
+  fog: number; amb: [number, number]; dir: [number, number, number, number, number];
   stars: boolean; clouds: boolean; orb: [number, number, number, number]; lamp: number; bulb: number;
   win: number; door: number; lot: number; sign: number; spill: number;
 };
 
 const LOOKS: Record<Phase, PhaseLook> = {
-  night: { sky: 0x0d0b1e, fog: 0x0d0b1e, amb: [0x5a5a9a, 0.9], dir: [0x9fb0ff, 0.5, -6, 10, 8], stars: true, clouds: false, orb: [0xf2ecc8, -12, 15, -30], lamp: 18, bulb: 0xffb35a, win: 0x86b4c6, door: 0xb8e0e8, lot: 0x24222c, sign: 1, spill: 6 },
-  dawn: { sky: 0x9fb4e0, fog: 0xd8b4c0, amb: [0xb8b0d0, 1.05], dir: [0xffc8a0, 1.1, 12, 3, 6], stars: false, clouds: true, orb: [0xffd0a0, 16, 4, -30], lamp: 4, bulb: 0xffc070, win: 0x9ab8c8, door: 0xa8c8d4, lot: 0x34323c, sign: 0.5, spill: 2 },
-  day: { sky: 0x7ec8f0, fog: 0xa8d8f0, amb: [0xe8eef6, 1.7], dir: [0xfff4dc, 2.4, 6, 12, 10], stars: false, clouds: true, orb: [0xfff6d0, 9, 16, -30], lamp: 0, bulb: 0x6a604c, win: 0x4f7282, door: 0x5f8494, lot: 0x403e48, sign: 0.15, spill: 0.4 },
-  dusk: { sky: 0x4a2f62, fog: 0x8a5070, amb: [0x9a7aa8, 1.0], dir: [0xff9a6a, 1.0, -12, 3, 6], stars: false, clouds: true, orb: [0xff8a50, -16, 3.5, -30], lamp: 12, bulb: 0xffb35a, win: 0x92b6c6, door: 0xb0d4dc, lot: 0x2e2a36, sign: 0.8, spill: 4 },
+  night: { fog: 0x0d0b1e, amb: [0x5a5a9a, 0.9], dir: [0x9fb0ff, 0.5, -6, 10, 8], stars: true, clouds: false, orb: [0xf2ecc8, -12, 15, -30], lamp: 18, bulb: 0xffb35a, win: 0x86b4c6, door: 0xb8e0e8, lot: 0x24222c, sign: 1, spill: 6 },
+  dawn: { fog: 0xd8b4c0, amb: [0xc8bcd4, 1.45], dir: [0xffc8a0, 1.6, 12, 3, 6], stars: false, clouds: true, orb: [0xffd0a0, 16, 4, -30], lamp: 4, bulb: 0xffc070, win: 0x9ab8c8, door: 0xa8c8d4, lot: 0x34323c, sign: 0.5, spill: 2 },
+  day: { fog: 0xa8d8f0, amb: [0xe8eef6, 1.7], dir: [0xfff4dc, 2.4, 6, 12, 10], stars: false, clouds: true, orb: [0xfff6d0, 9, 16, -30], lamp: 0, bulb: 0x6a604c, win: 0x4f7282, door: 0x5f8494, lot: 0x403e48, sign: 0.15, spill: 0.4 },
+  dusk: { fog: 0x8a5070, amb: [0xb08aac, 1.3], dir: [0xff9a6a, 1.5, -12, 3, 6], stars: false, clouds: true, orb: [0xff8a50, -16, 3.5, -30], lamp: 12, bulb: 0xffb35a, win: 0x92b6c6, door: 0xb0d4dc, lot: 0x2e2a36, sign: 0.8, spill: 4 },
 };
 
 
 export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(LOOKS.night.sky);
+  scene.background = skyColor('night', 0.5);
   scene.fog = new THREE.Fog(LOOKS.night.fog, 16, 40);
   const lam = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
   const add = <T extends THREE.Material | THREE.Material[]>(geo: THREE.BufferGeometry, mat: T, x: number, y: number, z: number) => {
@@ -81,27 +82,24 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     scene.add(m);
     return m;
   };
-  const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => add(new THREE.BoxGeometry(w, h, d), mat, x, y, z);
+  const box = (w: number, h: number, d: number, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number) => add(new THREE.BoxGeometry(w, h, d), mat, x, y, z);
   const label = (text: string, w: number, h: number, bg: string, fg: string, size: number, x: number, y: number, z: number, lit = true) => {
     const t = labelTexture(text, size, bg, fg);
     return add(new THREE.PlaneGeometry(w, h), lit ? new THREE.MeshBasicMaterial({ map: t }) : lam(0xffffff, { map: t }), x, y, z);
   };
 
   let alive = true;
-  // a sky dome: horizon (the fog color) up to the zenith, so the sky isn't one flat color
-  const skyGeo = new THREE.SphereGeometry(70, 16, 12);
+  // a sky dome, horizon to overhead: the same sky you see from inside (engine/sky.ts)
+  const skyGeo = new THREE.SphereGeometry(70, 16, 36);
   const skyCols = new Float32Array(skyGeo.attributes.position.count * 3);
   skyGeo.setAttribute('color', new THREE.BufferAttribute(skyCols, 3));
   const skyDome = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
   scene.add(skyDome);
-  const paintSky = (zenith: number, horizon: number) => {
-    const top = new THREE.Color(zenith);
-    const low = new THREE.Color(horizon);
+  const paintSky = (phase: Phase) => {
     const c = new THREE.Color();
     const pos = skyGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
-      const k = Math.max(0, Math.min(1, pos.getY(i) / 70 / 0.45));
-      c.copy(low).lerp(top, Math.pow(k, 0.7));
+      skyColor(phase, pos.getY(i) / 70, c);
       skyCols.set([c.r, c.g, c.b], i * 3);
     }
     skyGeo.attributes.color.needsUpdate = true;
@@ -115,8 +113,9 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   scene.add(orb);
   const clouds = new THREE.Group();
   scene.add(clouds);
+  const cloudM = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
   [[-14, 11, -24, 6], [4, 13, -28, 8], [16, 10, -22, 5]].forEach(([x, y, z, w]) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, 1), cloudM);
     m.position.set(x, y, z);
     clouds.add(m);
     const m2 = m.clone();
@@ -178,9 +177,11 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     const gate = securityGateTexture();
     gate.wrapS = gate.wrapT = THREE.RepeatWrapping;
     gate.repeat.set(3, 3);
-    const gateMesh = box(7, 2.4, 0.1, lam(0xffffff, { map: gate }), x, 1.4, 0.02);
+    // (pictures on the front only: squeezed round the edges, they sparkle beside the store's pillars)
+    const faced = (front: THREE.Material) => [trim, trim, trim, trim, front, trim];
+    const gateMesh = box(7, 2.4, 0.1, faced(lam(0xffffff, { map: gate })), x, 1.4, 0.02);
     const glassM = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const glass = box(7, 2.4, 0.08, glassM, x, 1.4, 0.01);
+    const glass = box(7, 2.4, 0.08, faced(glassM), x, 1.4, 0.01);
     box(7.2, 0.22, 0.3, trim, x, 2.72, 0.1); // the rolled-up gate's drum housing
     const signOn = label(name, 5, 0.7, bg, fg, 26, x, 3.6, 0.03, false);
     const signOff = label(name, 5, 0.7, '#2a2834', '#4a4858', 26, x, 3.6, 0.031, false);
@@ -371,7 +372,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   car.rotation.y = -0.05;
   scene.add(car);
 
-  // the lot's own life: a puddle by the walk with the sign in it, birds, moths, and a cat on the newspaper boxes
+  // the lot's own life: a puddle by the walk with the sign in it, birds, moths, and Miles on the returns box
   const reduce = prefersReducedMotion();
   const puddle = buildPuddle(neonWordTexture(word, tubeStyle, { w: 512, h: 96 }), { x: 0, y: 3.62, w: 8, h: 1.5, z: 0.44 });
   puddle.mesh.position.set(0.2, 0.02, 6.2);
@@ -381,7 +382,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     return 11.5 - Math.sin(((x - poles[i]) / (poles[i + 1] - poles[i])) * Math.PI) * 0.9;
   };
   const life = buildLotLife(
-    { cat: [-5.1, 1.2, 2.5], birds: [-5.4, -4.9, -3.7, -2.2, -1.8].map((x) => [x, wireY(x) - 0.02, -11]), lamp: [-5.8, 5.05, 4.2] },
+    { cat: [DROP.x, 1.363, 0.7], birds: [-5.4, -4.9, -3.7, -2.2, -1.8].map((x) => [x, wireY(x) - 0.02, -11]), lamp: [-5.8, 5.05, 4.2] },
     reduce,
   );
   scene.add(life.group);
@@ -398,8 +399,9 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     if (k === current) return;
     current = k;
     const c = LOOKS[k];
-    (scene.background as THREE.Color).setHex(c.sky);
-    paintSky(c.sky, c.fog);
+    skyColor(k, 0.5, scene.background as THREE.Color);
+    paintSky(k);
+    cloudM.color.set(SKY[k].cloud);
     (scene.fog as THREE.Fog).color.setHex(c.fog);
     amb.color.setHex(c.amb[0]);
     amb.intensity = c.amb[1];
@@ -414,7 +416,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     bulbMat.color.setHex(c.bulb);
     inside.setPhase(k);
     life.setPhase(k);
-    puddle.look({ sky: c.fog, wall: new THREE.Color(0x4a4658).multiplyScalar(k === 'day' ? 0.9 : k === 'night' ? 0.12 : 0.4), lot: c.lot, sign: c.sign, glow: new THREE.Color(0xc8b890).multiplyScalar(k === 'day' ? 0.12 : 0.3) });
+    puddle.look({ sky: skyColor(k, 0.35), wall: new THREE.Color(0x4a4658).multiplyScalar(k === 'day' ? 0.9 : k === 'night' ? 0.12 : 0.4), lot: c.lot, sign: c.sign, glow: new THREE.Color(0xc8b890).multiplyScalar(k === 'day' ? 0.12 : 0.3) });
     lotMat.color.setHex(LOT_TINT[k]);
     neighbors.forEach((n) => n.set(k));
     on.setScalar(c.sign >= 0.8 ? 1 : c.sign >= 0.5 ? 0.85 : 0.6); // washed out by daylight
@@ -474,7 +476,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
       const sway = reduce ? 0 : Math.sin((t - t0) * 0.25) * 0.35;
       // up to the doors, which swing in ahead of you, and over the sill
       const swing = Math.min(1, Math.max(0, (walk - 0.55) / 0.3));
-      inside.setDoors(swing * swing * (3 - 2 * swing));
+      inside.setDoors(swing * swing * (3 - 2 * swing), life.door);
       camera.position.set((0.4 + sway) * (1 - walk), 1.7, 11.5 - walk * 11.4);
       camera.lookAt(0, 2.15 - walk * 0.6, -walk * 5);
     },
@@ -492,7 +494,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
       if (lettering && raycaster.intersectObject(lettering, false).length) return 'placard';
       return life.hit(raycaster) ?? (raycaster.intersectObject(door, false).length ? 'door' : null);
     },
-    greet: (who) => life.greet(who),
+    greet: (who) => life.greet(who, camera.position),
     dispose() {
       alive = false;
       window.clearInterval(clock);
