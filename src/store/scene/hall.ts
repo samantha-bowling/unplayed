@@ -1629,9 +1629,28 @@ export function buildHall(opts: HallOptions): HallStage {
 
     // ---- easter eggs: the counter's tap, and the microwave (it runs, it dings, it remembers the fish)
     tap(counter, 0.67, -0.09, 1.1, 0.72, 'Sink', [["(intercom) Bob's mug is in there. Don't wash it.", "(intercom) It's a science project."], [], ['(intercom) Off. Off. Turn it off.'], []]);
-    const glowM = new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0, depthWrite: false });
-    const mwGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.27, 0.17), glowM);
-    mwGlow.position.set(-0.07, 0.135, 0.173);
+    // lit from the top right through the door's mesh, on an empty turntable (fitted to microwave.glb's own window)
+    const glowTex = canvasTexture(96, 64, (g, w, h) => {
+      const lamp = g.createRadialGradient(w * 0.7, h * 0.2, 2, w * 0.5, h * 0.5, w * 0.62);
+      lamp.addColorStop(0, '#ffe7a8');
+      lamp.addColorStop(0.45, '#c98a35');
+      lamp.addColorStop(1, '#2c1708');
+      g.fillStyle = lamp;
+      g.fillRect(0, 0, w, h);
+      const plate = (ry: number, y: number, c: string) => {
+        g.fillStyle = c;
+        g.beginPath();
+        g.ellipse(w / 2, y, w * 0.36, ry, 0, 0, Math.PI * 2);
+        g.fill();
+      };
+      plate(8, h * 0.8, '#5a3512');
+      plate(7, h * 0.77, '#e0b468');
+      plate(4.5, h * 0.775, '#c4944a');
+      for (let y = 0; y < h; y += 3) for (let x = (y / 3) % 2 ? 1 : 0; x < w; x += 3) px(g, 'rgba(20,10,4,.4)', x, y, 1, 1);
+    });
+    const glowM = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0, depthWrite: false });
+    const mwGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.246, 0.162), glowM);
+    mwGlow.position.set(-0.075, 0.139, 0.173);
     mwGlow.visible = false;
     microwave.add(mwGlow);
     let mwClock: HTMLCanvasElement | null = null;
@@ -1639,8 +1658,8 @@ export function buildHall(opts: HallOptions): HallStage {
       mwClock = g.canvas as HTMLCanvasElement;
       px(g, '#0c140e', 0, 0, w, h);
     });
-    const mwDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.028), new THREE.MeshBasicMaterial({ map: mwTex }));
-    mwDisplay.position.set(0.17, 0.2, 0.173);
+    const mwDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.043, 0.02), new THREE.MeshBasicMaterial({ map: mwTex }));
+    mwDisplay.position.set(0.131, 0.222, 0.173); // over the model's own clock
     microwave.add(mwDisplay);
     const showTime = (sec: number | null) => {
       const g = mwClock?.getContext('2d');
@@ -1690,7 +1709,7 @@ export function buildHall(opts: HallOptions): HallStage {
       anims.push((dt) => {
         if (mwRun !== me) return false;
         t += dt;
-        glowM.opacity = 0.42 + (opts.reduce ? 0 : Math.sin(t * 9) * 0.06);
+        glowM.opacity = 0.9 + (opts.reduce ? 0 : Math.sin(t * 9) * 0.06);
         const left = Math.max(0, Math.ceil(RUN - t));
         if (left !== shown) showTime((shown = left));
         if (t < RUN) return true;
