@@ -7,7 +7,7 @@ import { createMiles, whereabouts, type Step } from './miles';
 
 /**
  * What goes on in the parking lot while nobody is going in: a puddle with the sign in it, birds on the wires by day,
- * moths round the lamp after dark, a parked hatchback, and Miles (miles.ts), who sits on the newspaper boxes until he'd rather be inside.
+ * moths round the lamp after dark, a parked hatchback, and Miles (miles.ts), who sits on the returns box until he'd rather be inside.
  */
 
 /** Who's out: birds keep daylight hours, moths don't. */
@@ -175,46 +175,50 @@ function buildBirds(spots: Array<[number, number, number]>, reduce: boolean) {
 
 // ---- Miles's rounds
 
-/** Where he stands to nose the left-hand door open, going in and coming out: beside where the leaf meets its twin. */
-const DOOR_X = -0.13;
+/** His way through the left-hand door once it's open: there's a lot of him, so it opens nearly all the way. */
+const DOOR_X = -0.36;
 const WALK_Y = 0.18;
+/** The returns box's lid tips up toward the lot. */
+const BOX_SLOPE = 0.145;
+/** Where he lands beside it. */
+const OFF_THE_BOX: [number, number, number] = [0.95, WALK_Y, 1.75];
 /** The step in the left window, between the demo machine and the big boxes, looking out. */
-const WINDOW_SEAT: [number, number, number] = [-3.93, 0.49, -0.74];
+const WINDOW_SEAT: [number, number, number] = [-4.08, 0.49, -0.76];
 /** The floor behind the window, clear of the step in front of it. */
-const BEHIND: [number, number] = [-3.93, -1.45];
+const BEHIND: [number, number] = [-4.08, -1.6];
 
-/** Down off the newspaper boxes, along the walk, in by the front door and up into the window. */
-export function milesGoesIn(box: [number, number, number], nudge: (open: boolean) => void, crossed: () => void): Step[] {
+/** Down off the returns box, over to the door, in by the front door and up into the window. */
+export function milesGoesIn(nudge: (open: boolean) => void, crossed: () => void): Step[] {
   return [
-    { hop: [box[0] + 0.15, WALK_Y, 1.55] },
-    { go: [-0.55, 1.2] },
-    { go: [DOOR_X, 0.5] },
+    { hop: OFF_THE_BOX },
+    { go: [0.1, 1.25] },
+    { go: [DOOR_X, 0.6] },
     // he sits and looks at the door until it's his idea
     { rest: 'sit', secs: 2.6, face: Math.PI },
     { then: () => nudge(true) },
-    { go: [DOOR_X, -1.3] },
+    { go: [DOOR_X, -1.4] },
     { then: () => (nudge(false), crossed()) },
     { go: BEHIND },
     { hop: WINDOW_SEAT },
     { rest: 'sit', secs: 26, face: 0.15 },
-    { rest: 'lie', secs: 24, face: 1.2 },
+    { rest: 'lie', secs: 24, face: 1.4 },
   ];
 }
-/** ...and the same way back, to the newspaper boxes. */
+/** ...and the same way back, up onto the box again. */
 export function milesComesOut(box: [number, number, number], nudge: (open: boolean) => void, crossed: () => void): Step[] {
   return [
     { hop: [BEHIND[0], WALK_Y + 0.01, BEHIND[1]] },
-    { go: [DOOR_X, -1.45] },
+    { go: [DOOR_X, -1.6] },
     { rest: 'sit', secs: 2.2, face: 0 },
     { then: () => nudge(true) },
     { go: [DOOR_X, 0.75] },
     { then: () => (nudge(false), crossed()) },
     // out in the middle of the walk for a bit, in everyone's way
-    { go: [-0.75, 1.5] },
+    { go: [-0.3, 1.7] },
     { rest: 'lie', secs: 14, face: 0.35 },
-    { go: [box[0] + 0.15, 1.5] },
+    { go: [OFF_THE_BOX[0], OFF_THE_BOX[2]] },
     { hop: box },
-    { rest: 'sit', secs: 30, face: 0.3 },
+    { rest: 'sit', secs: 30, face: -0.2 },
   ];
 }
 
@@ -300,10 +304,10 @@ export type LotCreature = 'cat' | 'birds';
 
 export function buildLotLife(at: { cat: [number, number, number]; birds: Array<[number, number, number]>; lamp: [number, number, number] }, reduce: boolean) {
   const group = new THREE.Group();
-  const miles = createMiles(reduce);
+  const miles = createMiles(reduce, (p) => (p.y > 1 ? BOX_SLOPE : 0));
   // wherever you left him: up in the window if he was in the store, out on his box if he wasn't
   if (whereabouts.inside) miles.place(...WINDOW_SEAT, 0.15, 'sit', WALK_Y);
-  else miles.place(...at.cat, 0.3, 'sit', WALK_Y);
+  else miles.place(...at.cat, -0.2, 'sit', WALK_Y);
   let shopLight = 1;
   let indoors = whereabouts.inside ? 1 : 0;
   let door = 0;
@@ -327,13 +331,13 @@ export function buildLotLife(at: { cat: [number, number, number]; birds: Array<[
     return o;
   };
   const xs = at.birds.map((b) => b[0]);
-  const catHit = target(0.55, 0.52, 0.55, 0, 0, 0);
+  const catHit = target(0.75, 0.68, 0.75, 0, 0, 0);
   const birdHit = target(Math.max(...xs) - Math.min(...xs) + 1, 1.3, 0.5, (Math.max(...xs) + Math.min(...xs)) / 2, at.birds[0][1] + 0.2, at.birds[0][2]);
   return {
     group,
     /** How far Miles has the left-hand door open (0..1 of all the way). */
     get door() {
-      return door * 0.52;
+      return door * 0.92;
     },
     setPhase(phase: Phase) {
       shopLight = SHOP_LIGHT[phase];
@@ -354,12 +358,12 @@ export function buildLotLife(at: { cat: [number, number, number]; birds: Array<[
       // in or out? he can never decide for long
       if (miles.idle && !reduce && (lounge -= dt) <= 0) {
         lounge = 6;
-        miles.plan(whereabouts.inside ? milesComesOut(at.cat, nudge, () => (whereabouts.inside = false)) : milesGoesIn(at.cat, nudge, () => (whereabouts.inside = true)));
+        miles.plan(whereabouts.inside ? milesComesOut(at.cat, nudge, () => (whereabouts.inside = false)) : milesGoesIn(nudge, () => (whereabouts.inside = true)));
       }
       miles.update(dt, t);
       indoors += ((miles.at.z < 0 ? 1 : 0) - indoors) * Math.min(1, dt * 3);
       miles.lift(1 + (shopLight - 1) * indoors);
-      catHit.position.copy(miles.at).y += 0.22;
+      catHit.position.copy(miles.at).y += 0.3;
       door += ((nudged ? 1 : 0) - door) * Math.min(1, dt * (nudged ? 4 : 2.2));
       birds.update(dt, t);
       if (!moths.visible) return;

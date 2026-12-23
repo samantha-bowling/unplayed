@@ -27,7 +27,7 @@ describe("Miles's walk", () => {
 });
 
 describe('his rounds at the storefront', () => {
-  const BOX: [number, number, number] = [-5.13, 1.2, 2.5];
+  const BOX: [number, number, number] = [2, 1.36, 0.7];
   const noop = () => {};
   /** The wall, less the doorway; the window step; the doors' other leaf. */
   const solid = (x: number, z: number) => (z < 0.05 && z > -0.35 && (x < -0.9 || x > 0)) || (x > -6.05 && x < -1.75 && z < -0.4 && z > -1.05) || (z < -3.2);
@@ -43,7 +43,7 @@ describe('his rounds at the storefront', () => {
     return { pts, end: [x, z] };
   };
   it('go through the doorway and round the window display, not through the wall', () => {
-    const into = walked([BOX[0], BOX[2]], milesGoesIn(BOX, noop, noop));
+    const into = walked([BOX[0], BOX[2]], milesGoesIn(noop, noop));
     const out = walked(into.end as [number, number], milesComesOut(BOX, noop, noop));
     [...into.pts, ...out.pts].forEach(([x, z]) => expect(solid(x, z), `${x.toFixed(2)}, ${z.toFixed(2)}`).toBe(false));
     expect(out.end).toEqual([BOX[0], BOX[2]]);

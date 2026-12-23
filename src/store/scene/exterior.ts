@@ -373,7 +373,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   car.rotation.y = -0.05;
   scene.add(car);
 
-  // the lot's own life: a puddle by the walk with the sign in it, birds, moths, and Miles on the newspaper boxes
+  // the lot's own life: a puddle by the walk with the sign in it, birds, moths, and Miles on the returns box
   const reduce = prefersReducedMotion();
   const puddle = buildPuddle(neonWordTexture(word, tubeStyle, { w: 512, h: 96 }), { x: 0, y: 3.62, w: 8, h: 1.5, z: 0.44 });
   puddle.mesh.position.set(0.2, 0.02, 6.2);
@@ -383,7 +383,7 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
     return 11.5 - Math.sin(((x - poles[i]) / (poles[i + 1] - poles[i])) * Math.PI) * 0.9;
   };
   const life = buildLotLife(
-    { cat: [-5.13, 1.2, 2.5], birds: [-5.4, -4.9, -3.7, -2.2, -1.8].map((x) => [x, wireY(x) - 0.02, -11]), lamp: [-5.8, 5.05, 4.2] },
+    { cat: [DROP.x, 1.363, 0.7], birds: [-5.4, -4.9, -3.7, -2.2, -1.8].map((x) => [x, wireY(x) - 0.02, -11]), lamp: [-5.8, 5.05, 4.2] },
     reduce,
   );
   scene.add(life.group);

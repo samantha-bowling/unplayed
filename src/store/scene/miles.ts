@@ -4,8 +4,8 @@ import { canvasTexture, px } from '../engine/textures';
 import { seeded } from '../lib/picker';
 
 /**
- * Miles, the store cat. He's a real one: big, long-haired and gray, white down the nose, with a white bib, four white
- * paws, green eyes and far too much tail. He sits on the newspaper boxes, lets himself in and out by the front door,
+ * Miles, the store cat. He's a real one: seventeen pounds, long-haired and gray, white down the nose, with a white bib, four white
+ * paws, green eyes and far too much tail. He sits on the returns box, lets himself in and out by the front door,
  * and goes over on his side when you make a fuss of him.
  *
  * He's built from furry pieces posed by a handful of numbers (where his hips, chest, head and paws are), so he can
@@ -28,6 +28,8 @@ const POSE_KEYS = [
   'foreX', 'foreY', 'foreZ', 'foreReach', 'hindX', 'hindY', 'hindZ', 'hock',
   // over on his side, about his own long axis
   'roll',
+  // how far his back end spreads when there's weight on it
+  'spread',
   // the tail: its root's lift and swing, a second bend, then so much more at every joint
   'tailUp', 'tailSide', 'tailBend', 'tailCurl', 'tailWrap',
 ] as const;
@@ -36,27 +38,30 @@ type Pose = Record<PoseKey, number>;
 export type PoseName = 'stand' | 'sit' | 'lie' | 'flop' | 'leap';
 
 const STAND: Pose = {
-  hipY: 0.24, hipZ: -0.15, hipPitch: 0, chestY: 0.235, chestZ: 0.12, chestPitch: 0, headY: 0.35, headZ: 0.245, headPitch: 0.05,
-  foreX: 0.045, foreY: 0, foreZ: 0.14, foreReach: 0, hindX: 0.055, hindY: 0, hindZ: -0.17, hock: 1.1,
-  roll: 0, tailUp: 0.75, tailSide: 0, tailBend: 0.35, tailCurl: 0.02, tailWrap: 0,
+  hipY: 0.262, hipZ: -0.165, hipPitch: 0, chestY: 0.268, chestZ: 0.13, chestPitch: 0, headY: 0.385, headZ: 0.275, headPitch: 0.05,
+  foreX: 0.06, foreY: 0, foreZ: 0.15, foreReach: 0, hindX: 0.078, hindY: 0, hindZ: -0.18, hock: 1.1,
+  roll: 0, spread: 1, tailUp: 0.75, tailSide: 0, tailBend: 0.35, tailCurl: 0.02, tailWrap: 0,
 };
 const POSES: Record<PoseName, Pose> = {
   stand: STAND,
+  // a pear: everything settles to the bottom, with two small paws out in front of it
   sit: {
-    ...STAND, hipY: 0.105, hipZ: -0.09, hipPitch: -0.55, chestY: 0.215, chestZ: 0.03, chestPitch: -0.95, headY: 0.365, headZ: 0.075, headPitch: 0,
-    foreX: 0.036, foreZ: 0.095, hindX: 0.08, hindZ: 0.045, hock: 0.1, tailUp: -0.75, tailBend: 0.75, tailSide: 0.5, tailCurl: 0, tailWrap: 0.36,
+    ...STAND, hipY: 0.13, hipZ: -0.05, hipPitch: -0.2, chestY: 0.27, chestZ: 0.01, chestPitch: -1.2, headY: 0.4, headZ: 0.055, headPitch: 0,
+    foreX: 0.038, foreZ: 0.15, hindX: 0.118, hindZ: 0.105, hock: 0.1, spread: 1.45, tailUp: -0.75, tailBend: 0.75, tailSide: 0.5, tailWrap: 0.33, tailCurl: 0,
   },
   lie: {
-    ...STAND, hipY: 0.1, hipZ: -0.15, chestY: 0.115, chestZ: 0.09, chestPitch: -0.2, headY: 0.25, headZ: 0.17, headPitch: -0.04,
-    foreX: 0.055, foreZ: 0.235, foreReach: 0.055, hindX: 0.1, hindZ: -0.02, hock: 0.1, tailUp: -0.6, tailBend: 0.6, tailSide: 0.6, tailCurl: 0, tailWrap: 0.3,
+    ...STAND, hipY: 0.125, hipZ: -0.16, chestY: 0.135, chestZ: 0.09, chestPitch: -0.2, headY: 0.285, headZ: 0.185, headPitch: -0.04,
+    foreX: 0.07, foreZ: 0.27, foreReach: 0.055, hindX: 0.15, hindZ: -0.02, hock: 0.1, spread: 1.25, tailUp: -0.6, tailBend: 0.6, tailSide: 0.6, tailCurl: 0, tailWrap: 0.28,
   },
   flop: {
-    ...STAND, hipY: 0.105, chestY: 0.105, chestZ: 0.12, headY: 0.12, headZ: 0.3, headPitch: 0.95,
-    foreX: 0.05, foreY: -0.075, foreZ: 0.08, foreReach: 0.05, hindX: 0.05, hindY: -0.07, hindZ: -0.17, hock: 1.0,
-    roll: 2.1, tailUp: 0.1, tailSide: 0.75, tailBend: 0, tailCurl: -0.06, tailWrap: -0.13,
+    ...STAND, hipY: 0.14, chestY: 0.14, chestZ: 0.13, headY: 0.15, headZ: 0.32, headPitch: 0.95,
+    foreX: 0.06, foreY: -0.085, foreZ: 0.09, foreReach: 0.05, hindX: 0.07, hindY: -0.08, hindZ: -0.18, hock: 1.0,
+    roll: 2.1, spread: 1.18, tailUp: 0.1, tailSide: 0.75, tailBend: 0, tailCurl: -0.06, tailWrap: -0.13,
   },
-  leap: { ...STAND, hipY: 0.22, chestY: 0.25, headY: 0.35, headZ: 0.27, foreZ: 0.25, foreY: 0.08, hindZ: -0.3, hindY: 0.04, hock: 0.5, tailUp: 0.2, tailBend: 0.1 },
+  leap: { ...STAND, hipY: 0.24, chestY: 0.28, headY: 0.385, headZ: 0.3, foreZ: 0.27, foreY: 0.08, hindZ: -0.32, hindY: 0.04, hock: 0.5, tailUp: 0.2, tailBend: 0.1 },
 };
+/** All of him, a size up from the numbers above. */
+const SIZE = 1.15;
 
 // ---- the walk: each paw is planted for most of the cycle, sliding back under him, then swings through
 const STRIDE = 0.27;
@@ -151,7 +156,9 @@ const furry = ({ r, paint, locks, len, wide = 0.017, fall, bare }: Coat) => {
     if (bare?.(n)) continue;
     const at = n.clone().multiply(new THREE.Vector3(...r)).multiplyScalar(0.95);
     const nn = n.clone().divide(new THREE.Vector3(...r)).normalize();
-    const dir = fall(n).addScaledVector(nn, 0.35).add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(0.35)).normalize();
+    const dir = fall(n);
+    // combed over the body, never into it
+    dir.addScaledVector(nn, 0.3 - Math.min(0, dir.dot(nn))).add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(0.35)).normalize();
     const c = paint(nn, at);
     const root = tmpColor.set(c).multiplyScalar(0.8 + rnd() * 0.12).getHex();
     const tip = tmpColor.set(c).lerp(new THREE.Color(WHITE), rnd() * 0.3).getHex();
@@ -167,7 +174,7 @@ const coatPaint =
   (stripe: number): Paint =>
   (n, p) => {
     const flank = mix(GRAY, TAUPE, (0.55 - n.y) * 1.3);
-    const c = n.y > 0.72 ? mix(GRAY, DARK, (n.y - 0.6) * 2.4) : n.y < -0.55 ? mix(TAUPE, 0xe0d2c6, (-n.y - 0.4) * 1.6) : flank;
+    const c = n.y > 0.72 ? mix(GRAY, DARK, (n.y - 0.6) * 2.4) : n.y < -0.55 ? mix(TAUPE, 0xc9bcb3, (-n.y - 0.4) * 1.6) : flank;
     return Math.sin(p.z * stripe + n.y * 2.5) > 0.7 && n.y > -0.3 ? mix(c, DARK, 0.32) : c;
   };
 
@@ -251,10 +258,10 @@ export function buildMiles() {
   };
   const back = (n: THREE.Vector3) => new THREE.Vector3(n.x * 0.2, -0.45, -1);
 
-  const hips = add(furry({ r: [0.1, 0.098, 0.12], paint: coatPaint(75), locks: 330, len: 0.068, fall: back }), fur, body);
-  const middle = add(furry({ r: [0.098, 0.096, 0.135], paint: coatPaint(70), locks: 330, len: 0.075, fall: back }), fur, body);
+  const hips = add(furry({ r: [0.146, 0.134, 0.142], paint: coatPaint(62), locks: 520, len: 0.07, fall: back }), fur, body);
+  const middle = add(furry({ r: [0.146, 0.138, 0.16], paint: (n, p) => (n.y < -0.55 && n.z > 0.05 && Math.abs(n.x) < 0.38 ? 0xeee6de : coatPaint(58)(n, p)), locks: 540, len: 0.078, fall: back }), fur, body);
   const chest = add(
-    furry({ r: [0.087, 0.092, 0.1], paint: (n, p) => (n.z > 0.45 && Math.abs(n.x) < 0.42 && n.y < 0.5 ? WHITE : coatPaint(75)(n, p)), locks: 260, len: 0.066, fall: back }),
+    furry({ r: [0.112, 0.114, 0.115], paint: (n, p) => (Math.abs(n.x) < 0.45 && n.y < 0.5 && (n.z > 0.45 || n.y < -0.3) ? WHITE : coatPaint(75)(n, p)), locks: 360, len: 0.07, fall: back }),
     fur,
     body,
   );
@@ -264,12 +271,12 @@ export function buildMiles() {
     return a < 0.55 ? WHITE : a < 1.05 ? mix(0xe6d3c0, BUFF, (a - 0.55) * 2.4) : a < 1.7 ? mix(BUFF, TAUPE, (a - 1.05) * 1.6) : GRAY;
   };
   const neck = add(
-    furry({ r: [0.066, 0.07, 0.066], paint: bib, locks: 330, len: 0.1, wide: 0.018, fall: (n) => new THREE.Vector3(n.x * 0.75, -1, n.z * 0.75), bare: (n) => n.y > 0.75 }),
+    furry({ r: [0.08, 0.078, 0.078], paint: bib, locks: 380, len: 0.105, wide: 0.018, fall: (n) => new THREE.Vector3(n.x * 0.75, -1, n.z * 0.75), bare: (n) => n.y > 0.75 }),
     fur,
     body,
   );
   // his collar's down in there somewhere: you mostly see the tag
-  const tag = add(new THREE.CylinderGeometry(0.0125, 0.0125, 0.004, 10).rotateX(Math.PI / 2), lam(0xe8c62a), neck, 0.012, 0.004, 0.084);
+  const tag = add(new THREE.CylinderGeometry(0.0125, 0.0125, 0.004, 10).rotateX(Math.PI / 2), lam(0xe8c62a), neck, 0.012, 0.004, 0.098);
   tag.rotation.x = -0.25;
   add(new THREE.CylinderGeometry(0.006, 0.006, 0.005, 6).rotateX(Math.PI / 2), lam(0x2a2420), tag);
 
@@ -359,14 +366,14 @@ export function buildMiles() {
   const pawGeo = mergeGeometries([
     paintGeo(new THREE.SphereGeometry(1, 10, 7).scale(0.026, 0.019, 0.033).translate(0, 0.019, 0.01), () => WHITE),
     ...[-1, 0, 1].map((i) => paintGeo(new THREE.SphereGeometry(1, 6, 5).scale(0.0095, 0.011, 0.011).translate(i * 0.0145, 0.013, 0.036 - Math.abs(i) * 0.004), () => WHITE)),
-  ])!;
-  const FORE = { l1: 0.105, l2: 0.115 };
-  const HIND = { l1: 0.105, l2: 0.105, sock: 0.085 };
-  const thighGeo = furry({ r: [0.043, 0.072, 0.056], paint: coatPaint(90), locks: 110, len: 0.05, fall: down }).translate(0, -0.045, 0);
-  const shoulderGeo = furry({ r: [0.033, 0.064, 0.04], paint: coatPaint(90), locks: 70, len: 0.04, fall: down }).translate(0, -0.05, 0);
-  const shinGeo = limb(HIND.l2, 0.03, 0.02, barred);
-  const armGeo = mergeGeometries([limb(FORE.l2, 0.026, 0.021, barred), paintGeo(new THREE.CylinderGeometry(0.0225, 0.0235, 0.026, 9).translate(0, -FORE.l2 + 0.008, 0), () => WHITE)])!;
-  const sockGeo = limb(HIND.sock, 0.021, 0.022, () => WHITE);
+  ])!.scale(1.2, 1.1, 1.15);
+  const FORE = { l1: 0.12, l2: 0.125 };
+  const HIND = { l1: 0.115, l2: 0.115, sock: 0.085 };
+  const thighGeo = furry({ r: [0.062, 0.085, 0.078], paint: coatPaint(90), locks: 110, len: 0.05, fall: down }).translate(0, -0.045, 0);
+  const shoulderGeo = furry({ r: [0.044, 0.07, 0.05], paint: coatPaint(90), locks: 70, len: 0.04, fall: down }).translate(0, -0.05, 0);
+  const shinGeo = limb(HIND.l2, 0.042, 0.026, barred);
+  const armGeo = mergeGeometries([limb(FORE.l2, 0.034, 0.026, barred), paintGeo(new THREE.CylinderGeometry(0.0275, 0.0285, 0.026, 9).translate(0, -FORE.l2 + 0.008, 0), () => WHITE)])!;
+  const sockGeo = limb(HIND.sock, 0.026, 0.027, () => WHITE);
   const legs = (['foreL', 'foreR', 'hindL', 'hindR'] as const).map((name) => {
     const front = name.startsWith('fore');
     return {
@@ -415,7 +422,7 @@ export function buildMiles() {
     }),
   });
   shadeM.userData.seeThrough = true;
-  const shade = add(new THREE.PlaneGeometry(0.34, 0.6).rotateX(-Math.PI / 2), shadeM, group, 0, 0.006, 0);
+  const shade = add(new THREE.PlaneGeometry(0.46, 0.68).rotateX(-Math.PI / 2), shadeM, group, 0, 0.006, 0);
 
   // ---- putting him in a pose
   const DOWN = new THREE.Vector3(0, -1, 0);
@@ -430,31 +437,32 @@ export function buildMiles() {
   /** `step` is where he is in his walk and `going` how much of it to show; `sway` swings the tail. */
   const hold = (p: Pose, step: number, going: number, sway: (i: number) => number, breath: number) => {
     const bob = going * Math.sin(step * Math.PI * 4) * 0.004;
-    const pivot = 0.105 * Math.min(1, p.roll);
+    const pivot = 0.14 * Math.min(1, p.roll);
     // over on his side he turns about his own middle
     body.rotation.z = p.roll;
     body.position.set(Math.sin(p.roll) * pivot, pivot - Math.cos(p.roll) * pivot, 0);
     hips.position.set(0, p.hipY + bob, p.hipZ);
     hips.rotation.x = p.hipPitch;
+    hips.scale.set(p.spread, 1, 1 + (p.spread - 1) * 0.5);
     chest.position.set(0, p.chestY - bob, p.chestZ);
     chest.rotation.x = p.chestPitch;
     middle.position.lerpVectors(hips.position, chest.position, 0.5);
     middle.rotation.x = -Math.atan2(chest.position.y - hips.position.y, chest.position.z - hips.position.z);
-    middle.scale.setScalar(1 + breath);
+    middle.scale.set(1 + (p.spread - 1) * 0.7 + breath, 1 + (p.spread - 1) * 0.25 + breath, 1);
     head.position.set(0, p.headY + bob * 0.5, p.headZ);
     neck.position.lerpVectors(chest.position, head.position, 0.56);
     neck.rotation.x = Math.atan2(head.position.z - chest.position.z, head.position.y - chest.position.y) * 0.7;
     legs.forEach(({ name, front, s, upper, lower, sock, paw }) => {
       const [ahead, up] = gait(step + FOOTFALL[name]);
       if (front) {
-        joint.set(s * 0.05, -0.015, 0.025).applyAxisAngle(X, p.chestPitch * 0.4).add(chest.position);
+        joint.set(s * 0.066, -0.03, 0.03).applyAxisAngle(X, p.chestPitch * 0.4).add(chest.position);
         foot.set(s * p.foreX, p.foreY + 0.028 + up * going, p.foreZ + s * p.foreReach + ahead * going);
         bendLeg(joint, foot, FORE.l1, FORE.l2, -1, knee);
         aim(upper, joint, knee);
         aim(lower, knee, foot);
         paw.position.copy(foot).y -= 0.028;
       } else {
-        joint.set(s * 0.058, -0.005, -0.02).applyAxisAngle(X, p.hipPitch * 0.5).add(hips.position);
+        joint.set(s * 0.084 * (1 + (p.spread - 1) * 0.7), -0.01, -0.02).applyAxisAngle(X, p.hipPitch * 0.5).add(hips.position);
         const lift = p.hock + (up / 0.045) * going * 0.25;
         const z = p.hindZ + ahead * going;
         foot.set(s * p.hindX, p.hindY + 0.022 + up * going + Math.sin(lift) * HIND.sock, z - Math.cos(lift) * HIND.sock);
@@ -469,7 +477,7 @@ export function buildMiles() {
       // paws lie flat on the ground, but point along the leg when he's on his side
       paw.rotation.x = Math.min(1, Math.abs(p.roll)) * 0.5 + (up / 0.045) * going * 0.5;
     });
-    tail[0].position.set(0, 0.03, -0.095).applyAxisAngle(X, p.hipPitch).add(hips.position);
+    tail[0].position.set(0, 0.03, -0.12).applyAxisAngle(X, p.hipPitch).add(hips.position);
     tail.forEach((j, i) => {
       j.rotation.x = i === 0 ? p.tailUp : i === 1 ? p.tailBend : p.tailCurl;
       j.rotation.y = (i === 0 ? p.tailSide : p.tailWrap) + sway(i);
@@ -500,9 +508,10 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export type Miles = ReturnType<typeof createMiles>;
 
-/** Miles, and a list of things he means to do next. */
-export function createMiles(reduce: boolean) {
+/** Miles, and a list of things he means to do next. `slope` is how far what's under him tips up toward +z (radians). */
+export function createMiles(reduce: boolean, slope: (at: THREE.Vector3) => number = () => 0) {
   const cat = buildMiles();
+  cat.group.scale.setScalar(SIZE);
   const at = cat.group.position;
   const pose = { ...POSES.sit };
   let want: PoseName = 'sit';
@@ -589,7 +598,6 @@ export function createMiles(reduce: boolean) {
         cat.group.rotation.x = u > 0 && u < 1 ? (hop.to.y > hop.from.y ? -0.5 : 0.45) * Math.sin(Math.PI * u) : 0;
         if (k >= 1) {
           at.copy(hop.to);
-          cat.group.rotation.x = 0;
           hop = null;
         }
       } else if (fuss >= 0) {
@@ -613,12 +621,12 @@ export function createMiles(reduce: boolean) {
             faceTo = Math.atan2(dx, dz);
             // gets up first, and turns before he sets off
             const off = Math.abs(wrap(faceTo - yaw));
-            const up = pose.hipY > 0.19 && pose.roll < 0.2 ? 1 : 0;
+            const up = pose.hipY > 0.22 && pose.roll < 0.2 ? 1 : 0;
             speed = PACE * up * Math.max(0, 1 - off / 0.9) * Math.min(1, 0.35 + d * 3);
             const m = Math.min(d, speed * dt);
             at.x += (dx / d) * m;
             at.z += (dz / d) * m;
-            step += cycles(m);
+            step += cycles(m / SIZE);
           }
         } else if ('hop' in s) {
           const to = new THREE.Vector3(...s.hop);
@@ -639,6 +647,8 @@ export function createMiles(reduce: boolean) {
         }
         want = goal === 'stand' ? 'sit' : goal;
       }
+
+      if (!hop) cat.group.rotation.x += (-slope(at) - cat.group.rotation.x) * (reduce ? 1 : Math.min(1, dt * 10));
 
       // ease into it
       const k = reduce ? 1 : 1 - Math.exp(-dt * (goal === 'leap' ? 14 : goal === 'stand' ? 8 : 5));

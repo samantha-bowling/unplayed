@@ -2735,7 +2735,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   // ---- Miles, in off the street: he keeps you company for a while, lets himself out, and turns up again later
   const miles = createMiles(reduce);
   scene.add(miles.group);
-  const milesHit = add(new THREE.BoxGeometry(0.55, 0.5, 0.55), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, -5, 0);
+  const milesHit = add(new THREE.BoxGeometry(0.75, 0.66, 0.75), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, -5, 0);
   const MILES_LINES = [
     ["That's Miles.", 'He works here about as much as I do.'],
     ['He has seniority.', "And better hair. I've made my peace with it."],
@@ -2769,7 +2769,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     { at: [2.4, -5.4], how: 'lie', face: -0.5 },
     { at: [0.95, -1.75], how: 'sit', face: Math.PI + 0.6 },
   ];
-  const DOOR_X = -0.13; // his way through, between the open leaf and the shut one
+  const DOOR_X = -0.36; // his way through, between the open leaf and the shut one
   let milesNav: NavGrid | null = null;
   let milesSpot = -1;
   let milesVisits = 0; // spots he's tried since he came in
@@ -2777,7 +2777,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   let catDoor = 0;
   let catDoorTo = 0;
   const milesPath = (from: Pt, to: Pt): Step[] | null => {
-    milesNav ??= createNavGrid([-W / 2, W / 2, -D, 0], blocks.filter((b) => b !== staffOnly), 0.17);
+    milesNav ??= createNavGrid([-W / 2, W / 2, -D, 0], blocks.filter((b) => b !== staffOnly), 0.25);
     return milesNav.path(from, to)?.slice(1).map((p) => ({ go: p })) ?? null;
   };
   const milesTo = (i: number, from: Pt): Step[] => {
@@ -2804,7 +2804,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   } else miles.group.visible = false;
   const updateMiles = (dt: number, t: number) => {
     catDoor += (catDoorTo - catDoor) * Math.min(1, dt * (catDoorTo ? 4 : 2.2));
-    catLeaf.rotation.y = catDoor * 0.76;
+    catLeaf.rotation.y = catDoor * 1.33;
     if (!miles.group.visible) {
       if (reduce || (milesAway -= dt) > 0) return;
       // up the walk, a word with the door, and in
@@ -2812,15 +2812,15 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       miles.group.visible = true;
       milesVisits = 0;
       whereabouts.inside = true;
-      miles.plan([{ go: [-0.5, 1.0] }, { go: [DOOR_X, 0.55] }, { rest: 'sit', secs: 1.6, face: Math.PI }, { then: () => catFlap(true) }, { go: [DOOR_X, -1.15] }, { then: () => catFlap(false) }]);
+      miles.plan([{ go: [-0.5, 1.0] }, { go: [DOOR_X, 0.55] }, { rest: 'sit', secs: 1.6, face: Math.PI }, { then: () => catFlap(true) }, { go: [DOOR_X, -1.45] }, { then: () => catFlap(false) }]);
     }
     if (miles.idle && !reduce) {
       const here: Pt = [miles.at.x, miles.at.z];
-      const home = milesVisits > 5 ? milesPath(here, [DOOR_X, -1.3]) : null;
+      const home = milesVisits > 5 ? milesPath(here, [DOOR_X, -1.5]) : null;
       if (home)
         miles.plan([
           ...home,
-          { go: [DOOR_X, -1.3] },
+          { go: [DOOR_X, -1.5] },
           { rest: 'sit', secs: 2.4, face: 0 },
           { then: () => catFlap(true) },
           { go: [DOOR_X, 0.7] },
@@ -2836,12 +2836,12 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       else miles.plan(milesTo(milesElsewhere(), here));
     }
     // SAM's coming through: he gives way, she wouldn't
-    if (sam.visible && miles.resting && !miles.idle && (wander || trip) && Math.hypot(sam.position.x - miles.at.x, sam.position.z - miles.at.z) < 0.9) miles.moveAlong();
+    if (sam.visible && miles.resting && !miles.idle && (wander || trip) && Math.hypot(sam.position.x - miles.at.x, sam.position.z - miles.at.z) < 1.1) miles.moveAlong();
     // the sidewalk's a step down from the carpet
     if (miles.resting || miles.at.z > -0.3) miles.at.y += ((miles.at.z > 0.12 ? OUT_Y : 0) - miles.at.y) * Math.min(1, dt * 10);
     miles.setGround(miles.at.z > 0.12 ? OUT_Y : 0);
     miles.update(dt, t);
-    milesHit.position.set(miles.at.x, miles.at.y + 0.22, miles.at.z);
+    milesHit.position.set(miles.at.x, miles.at.y + 0.3, miles.at.z);
   };
 
   scene.add(floorShade(W, D, blocks));
