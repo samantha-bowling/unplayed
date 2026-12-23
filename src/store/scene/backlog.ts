@@ -4685,6 +4685,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const to = d.portal[(k + 1) % d.portal.length];
         portalDir.set(0, 0, 1).transformDirection(pf.face.matrixWorld);
         const inYaw = yawOf(-portalDir.x, -portalDir.z);
+        to.face.updateWorldMatrix(true, false); // (its room may never have been in view)
         portalDir.set(0, 0, 1).transformDirection(to.face.matrixWorld);
         const outYaw = yawOf(portalDir.x, portalDir.z);
         to.face.localToWorld(portalAt.set(to.exit[0], 0, to.exit[1]));
@@ -4764,6 +4765,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const door = grandDoors.find((d) => d.yi === ri);
     return !door || door.target === 1 || door.t > 0;
   };
+  /** Is there an open hole in the wall between two rooms (a side door that isn't a portal)? */
+  const seeThrough = (a: number, b: number) => {
+    if (Math.abs(a - b) !== 1 && Math.abs(a - b) !== N - 1) return false;
+    const d = secretDoors.find((sd) => (sd.a === a && sd.b === b) || (sd.a === b && sd.b === a));
+    return !d || (!d.portal && d.t > 0);
+  };
   // The Lobby's and the halls' own lights hang on the scene: those come and go as you walk, and a light going with
   // them would recompile every material in sight. They only reach a few meters, so left on they cost nothing to see.
   [lobby, entryWedge, northWedge].forEach((g) => {
@@ -4782,10 +4789,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     entryWedge.visible = z > CZ - 2;
     northWedge.visible = z < CZ + 4;
     rotunda.visible = z < -2;
-    // In a room: it and its neighbors, for seamless doorway views. Out of the rooms: only what's behind an open door
-    // (their entrances stand a little proud of the wall, and showed through the closed ones)
+    // Out of the rooms: only what's behind an open door (their entrances stand a little proud of the wall, and showed
+    // through the closed ones). In a room: it, and across the Rotunda, while its own door's open, the same. Never the
+    // room next door for its own sake: every side door is filled with static now, so there's no seeing through one.
+    const out = at < 0 || doorAjar(at);
     rooms.forEach((r, i) => {
-      r.visible = at < 0 ? doorAjar(i) : Math.abs(i - at) <= 1 || (at === 0 && i === N - 1) || (at === N - 1 && i === 0);
+      r.visible = i === at || (out && doorAjar(i)) || (at >= 0 && seeThrough(at, i));
     });
     // in the library: its own fog and light; past the anteroom the Rotunda and the rooms are out of sight
     if (library?.focus(x, z, { fog: scene.fog as THREE.Fog, background: scene.background as THREE.Color, pool: wedgePool })) {

@@ -20,6 +20,32 @@ export const hiResUniforms = {
 export function setHiResLayer(root: THREE.Object3D) {
   root.traverse((o) => o.layers.set(HI_RES_LAYER));
 }
+
+const plainUpdate = THREE.Object3D.prototype.updateMatrixWorld;
+/**
+ * Place everything that's in view: three's own scene.updateMatrixWorld(), minus the branches that are hidden. The
+ * Backlog holds some 13,000 objects and hides most of them, and placing those was three quarters of a frame.
+ * A hidden thing is placed again on the frame it's shown. Code that needs one's place while it's hidden asks for it
+ * (getWorldPosition, worldToLocal and updateWorldMatrix all work it out on the spot).
+ */
+export function placeVisible(o: THREE.Object3D, moved = false) {
+  if (o.updateMatrixWorld !== plainUpdate) return o.updateMatrixWorld(moved); // a skinned mesh or a camera has more to do
+  if (o.matrixAutoUpdate) o.updateMatrix();
+  if (o.matrixWorldNeedsUpdate || moved) {
+    if (o.matrixWorldAutoUpdate) {
+      if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+      else o.matrixWorld.copy(o.matrix);
+    }
+    o.matrixWorldNeedsUpdate = false;
+    moved = true;
+  }
+  const { children } = o;
+  for (let i = 0; i < children.length; i++) {
+    if (children[i].visible) placeVisible(children[i], moved);
+    else if (moved) children[i].matrixWorldNeedsUpdate = true;
+  }
+}
+
 export interface Stage {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -159,6 +185,9 @@ export class PixelRenderer {
         camera.aspect = this.aspect;
         camera.updateProjectionMatrix();
       }
+      // placed once here, for both passes below (each would place the whole scene again)
+      placeVisible(scene);
+      scene.matrixWorldAutoUpdate = false;
       camera.layers.set(0);
       this.renderer.setRenderTarget(this.target);
       this.renderer.render(scene, camera);
@@ -173,6 +202,7 @@ export class PixelRenderer {
       this.renderer.clearDepth();
       this.renderer.render(scene, camera);
       this.renderer.autoClear = true;
+      scene.matrixWorldAutoUpdate = true;
       camera.layers.set(0);
       scene.background = bg;
     };
