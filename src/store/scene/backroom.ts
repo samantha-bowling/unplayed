@@ -16,7 +16,7 @@ import { buildMembership } from '../lib/membership';
 import { BOB_WELCOME_BACK, bobRoomLines } from '../lib/bobLines';
 import { WHY_ROOMS } from '../lib/backlogRooms';
 import { memberFile } from './memberFile';
-import { BREAK, buildHall, LOO, STOCK, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, HALL_STOPS, type HallHit, type HallStage } from './hall';
+import { BREAK, buildHall, LOO, STOCK, HALL_BOB, HALL_ENTRY, HALL_FROM_EXIT, HALL_STOPS, type HallHit, type HallStage } from './hall';
 
 /**
  * Behind EMPLOYEES ONLY: first a perfectly normal back of house (the hall and the stockroom, see
@@ -40,7 +40,7 @@ export interface BackroomDeps {
   /** SAM's gone home: no visits. */
   closed: () => boolean;
   reduce: boolean;
-  /** Walked out of the hall (or clicked the door): the store swaps you back to the sales floor. */
+  /** Clicked the hall's door to the sales floor: the store swaps you back to the sales floor. */
   onLeave: () => void;
   /** Black out for a beat, then run this (the cut between the hall and the Backlog). */
   blink: (then: () => void) => void;
@@ -1244,12 +1244,7 @@ export function createBackroom(deps: BackroomDeps) {
           if (stuck || !hallBlocked(nx, pos.z)) pos.x = nx;
           if (stuck || !hallBlocked(pos.x, nz)) pos.z = nz;
           hall.sense(pos.x, pos.z);
-          if (pos.z > -0.32 && Math.abs(pos.x) < 0.6) {
-            // walked back into the door to the sales floor; step back so it can't fire twice
-            pos.z = -0.4;
-            return deps.onLeave();
-          }
-          if (pos.z < HALL_EXIT_Z + 0.06 && Math.abs(pos.x) < 0.5) toBacklog();
+          // the doors at both ends are clicks (Sam: hallway doors never open by themselves)
         }
         standLook.set(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch));
         // opening: the first ~40% is the lid going up while you stay put
@@ -1356,11 +1351,6 @@ export function createBackroom(deps: BackroomDeps) {
         }
         lastRoom = nowRoom;
         if (Math.hypot(pos.x - stage.exitPoint.x, pos.z - stage.exitPoint.y) < 1.0) deps.onExitFront();
-        if (pos.z > -0.05) {
-          // back out through the door you came in by: the emergency exit, into the hall
-          pos.z = -0.1;
-          return fromBacklog();
-        }
       }
       standLook.set(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch));
       camera.position.copy(pos);

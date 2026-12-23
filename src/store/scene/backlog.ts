@@ -4487,7 +4487,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // 3. Liminal Lobby bounds (z >= -BACKLOG_LOBBY_D)
     if (z > -BACKLOG_LOBBY_D - 0.08) {
       if (Math.abs(x) > LOBBY_W / 2 - r) return true;
-      if (z > -r && Math.abs(x - BACKLOG_ENTRY[0]) > 0.5) return true;
+      if (z > -r) return true; // the emergency exit's in that wall: you click it to go through
       if (z < -BACKLOG_LOBBY_D + r) {
         // Must check in with Bob before the Archives Hall door unlocks!
         if (!checkedIn || Math.abs(x - HALL_DOOR_X) > 0.56) return true;
