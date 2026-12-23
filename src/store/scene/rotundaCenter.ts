@@ -5,6 +5,9 @@ import { HI_RES_LAYER } from '../engine/pixelRenderer';
 import { loadProp } from '../engine/props';
 import type { StoreItem } from '../data/inventory';
 import type { Toy } from './backlogToys';
+import { buildOrrery } from './orrery';
+import { pitRail } from './rotundaBrass';
+import { buildMoonSet, MOON_H, type MoonSet } from './moonSet';
 
 /** 66 -> LXVI; 0 -> NONE (there's no Roman zero). */
 const roman = (n: number) => {
@@ -21,8 +24,8 @@ const roman = (n: number) => {
  * - The dome is a pebble mosaic of moving water: a sun at the crown, ripples of light, and patches of blue
  *   that drift on slow currents while the whole dome cycles through shallows, open sea and lagoon.
  * - The floor has a round hole cut in it, and under the floor is open space: stars all the way down.
- * - Over the hole floats an orrery made of the library: one brass ring per year room (oldest at the core),
- *   one orb per game. Played games glow in their genre's color (bigger = more hours), sealed ones are pale glass.
+ * - Over the hole floats the orrery, made of the library (orrery.ts): one brass hoop per stretch of years,
+ *   one stone per game. Played games are their genre's color (bigger = more hours), sealed ones are pale.
  * - Three jellyfish swim under the dome: your three most-played games, colored by genre, sized by hours.
  *   Click one and it tells you which game it is.
  */
@@ -256,6 +259,9 @@ export interface RotundaCenter {
   /** Down the hatch: the planetarium under the floor is shown and the endless sky hidden (and back). */
   setBelow(below: boolean): void;
   isBelow(): boolean;
+  /** The moon set down there, and how high its floor is. */
+  moon: MoonSet;
+  moonFloor: number;
   /** Set by the stage: the hatch (down) or the stairs' foot (up) was used. */
   onStairs?: (down: boolean) => void;
   /** Where you arrive (Rotunda-local x, z; yaw; floor height). */
@@ -507,20 +513,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
     0,
   );
   glowRing.rotation.x = Math.PI / 2;
-  [
-    [1.05, 0.055],
-    [0.55, 0.03],
-  ].forEach(([y, th]) => {
-    const r = add(new THREE.TorusGeometry(o.railR, th, 6, 96), o.gold, 0, y, 0);
-    r.rotation.x = Math.PI / 2;
-  });
-  const postGeo = keep(new THREE.CylinderGeometry(0.035, 0.035, 1.05, 5));
-  for (let i = 0; i < 32; i++) {
-    const a = (i / 32) * Math.PI * 2;
-    const p = new THREE.Mesh(postGeo, o.gold);
-    p.position.set(Math.cos(a) * o.railR, 0.525, Math.sin(a) * o.railR);
-    group.add(p);
-  }
+  add(pitRail(o.railR), o.gold, 0, 0, 0);
   // the count, inlaid round the floor just outside the rail (where you stand and look down)
   {
     const r0 = o.railR + 0.2;
@@ -560,91 +553,16 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
     group.add(band);
   }
 
-  // ---- the orrery: a sun, an axis, one tilted brass ring per year room, one orb per game
-  const orrery = new THREE.Group();
+  // ---- the orrery: the library in brass and stone (orrery.ts)
   const OY = 1.6;
+  const machine = buildOrrery({ items: o.items, buckets: o.buckets, colorOf: o.colorOf, gold: o.gold });
+  const orrery = machine.group;
   orrery.position.y = OY;
   group.add(orrery);
-  const sunMat = keepM(new THREE.MeshBasicMaterial({ color: 0xffe7a0, fog: false }));
-  orrery.add(new THREE.Mesh(keep(new THREE.IcosahedronGeometry(0.55, 1)), sunMat));
-  const corona = new THREE.Mesh(keep(new THREE.SphereGeometry(0.85, 16, 12)), keepM(new THREE.MeshBasicMaterial({ color: 0xffb84a, transparent: true, opacity: 0.2, depthWrite: false, fog: false })));
-  orrery.add(corona);
-  const axis = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.035, 0.035, 9, 6)), o.gold);
-  orrery.add(axis);
-  [1, -1].forEach((s) => {
-    const kb = new THREE.Mesh(keep(new THREE.SphereGeometry(0.13, 8, 6)), o.gold);
-    kb.position.y = 4.5 * s;
-    orrery.add(kb);
-  });
+  toys.push(...machine.toys);
   const sunLight = new THREE.PointLight(0xffe7a0, 4, 6, 1.5);
-  orrery.add(sunLight);
-  // which ring a game sits on: its year's room, or the nearest one (years with nothing sealed have no room)
-  const ranges = o.buckets.map((b) => {
-    const ys = b.items.map((i) => Number(i.releaseDate?.slice(0, 4))).filter((y) => y > 0);
-    return ys.length ? [Math.min(...ys), Math.max(...ys)] : [0, 0];
-  });
-  const NB = Math.max(1, o.buckets.length);
-  const ringItems: StoreItem[][] = Array.from({ length: NB }, () => []);
-  o.items.forEach((item) => {
-    const y = Number(item.releaseDate?.slice(0, 4));
-    let best = NB - 1; // undated: with the oldest
-    if (y > 0) {
-      let bd = Infinity;
-      ranges.forEach(([a, b], i) => {
-        const d = y < a ? a - y : y > b ? y - b : 0;
-        if (d < bd) {
-          bd = d;
-          best = i;
-        }
-      });
-    }
-    ringItems[best].push(item);
-  });
-  const orbGeos = new Map<number, THREE.SphereGeometry>();
-  const orbGeo = (r: number) => {
-    const key = Math.round(r * 100);
-    let g = orbGeos.get(key);
-    if (!g) {
-      g = keep(new THREE.SphereGeometry(key / 100, 10, 8));
-      orbGeos.set(key, g);
-    }
-    return g;
-  };
-  const orbMats = new Map<string, THREE.Material>();
-  const orbMat = (col: number, played: boolean) => {
-    const key = `${col}:${played}`;
-    let m = orbMats.get(key);
-    if (!m) {
-      m = played
-        ? keepM(new THREE.MeshLambertMaterial({ color: col, emissive: new THREE.Color(col).multiplyScalar(0.55) }))
-        : keepM(new THREE.MeshLambertMaterial({ color: new THREE.Color(col).lerp(new THREE.Color(0xe8e2ec), 0.7), emissive: new THREE.Color(col).multiplyScalar(0.08), transparent: true, opacity: 0.6 }));
-      orbMats.set(key, m);
-    }
-    return m;
-  };
-  const rings: Array<{ spin: THREE.Group; pivot: THREE.Group; speed: number }> = [];
-  for (let bi = 0; bi < NB; bi++) {
-    // oldest at the core, newest on the outside
-    const ri = NB - 1 - bi;
-    const R = NB > 1 ? 1.35 + (ri * 2.3) / (NB - 1) : 2.4;
-    const pivot = new THREE.Group();
-    pivot.rotation.set(0.35 + ((ri * 0.71) % 1), (ri * 1.13) % Math.PI, 0);
-    orrery.add(pivot);
-    const spin = new THREE.Group();
-    pivot.add(spin);
-    spin.add(new THREE.Mesh(keep(new THREE.TorusGeometry(R, 0.05, 6, 96)), o.gold));
-    const list = [...ringItems[bi]].sort((a, b) => a.title.localeCompare(b.title));
-    list.forEach((item, i) => {
-      const th = (i / list.length) * Math.PI * 2;
-      const hours = item.playtimeMinutes / 60;
-      const r = item.played ? 0.12 + Math.min(0.17, Math.sqrt(hours) * 0.025) : 0.09;
-      const orb = new THREE.Mesh(orbGeo(r), orbMat(o.colorOf(item), item.played));
-      orb.position.set(Math.cos(th) * R, Math.sin(th) * R, 0);
-      spin.add(orb);
-      toys.push({ obj: orb, hit: { kind: 'item', item } });
-    });
-    rings.push({ spin, pivot, speed: (ri % 2 ? -1 : 1) * (0.05 + ri * 0.012) });
-  }
+  sunLight.position.y = OY;
+  group.add(sunLight); // (not in the orrery: while you're downstairs it lights the viewer instead, setBelow)
 
   // ---- the jellyfish: your three most-played games
   const bellGeo = keep(new THREE.LatheGeometry(BELL_PROFILE.map(([x, y]) => new THREE.Vector2(x, y)), 48));
@@ -1016,171 +934,28 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
     },
   });
 
-  // ---- the planetarium: a round room under the Rotunda, its walls and ceiling painted with the night sky, a hole
-  // in the middle of its ceiling (the pit, from below) with the orrery hanging down through it, the stairs
-  // circling down the wall from the hatch, and a coin-op viewer aimed straight up the hole. It only exists while
-  // you're down here: from the Rotunda, the pit is open sky all the way down.
-  const CH_R = 9.5;
-  const CH_FLOOR = -9;
+  // ---- the planetarium: a round room under the Rotunda with a moon landing being faked in it (moonSet), a hole in
+  // the middle of its ceiling (the pit, from below) with the orrery hanging down through it, the stairs circling down
+  // the wall from the hatch, and the coin-op viewer. It only exists while you're down here: from the Rotunda, the
+  // pit is open sky all the way down.
   const CEIL = -0.3;
+  const CH_FLOOR = CEIL - MOON_H;
   const chamber = new THREE.Group();
   chamber.visible = false;
   group.add(chamber);
-  const chAdd = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) => {
-    const m = new THREE.Mesh(keep(geo), mat);
-    m.position.set(x, y, z);
-    chamber.add(m);
-    return m;
-  };
-  const starPaint = (w: number, h: number, lines: boolean) =>
-    canvasTexture(w, h, (g) => {
-      for (let y = 0; y < h; y++) {
-        const k = y / h;
-        px(g, `rgb(${Math.round(20 - 14 * k)},${Math.round(26 - 18 * k)},${Math.round(58 - 42 * k)})`, 0, y, w, 1);
-      }
-      let rs = 99;
-      const r = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
-      for (let i = 0; i < (w * h) / 60; i++) {
-        const a = 0.3 + r() * 0.7;
-        px(g, `rgba(${230 + r() * 25},${230 + r() * 25},255,${a})`, Math.floor(r() * w), Math.floor(r() * h), r() < 0.05 ? 2 : 1, r() < 0.05 ? 2 : 1);
-      }
-      if (lines) {
-        // no constellations drawn on the walls (finding them is the viewer's job, Sam): a scatter of bright stars
-        // with a soft halo each, and a faint grid like a projection dome's
-        const SQUEEZE = ((CEIL - CH_FLOOR) / h) / ((2 * Math.PI * CH_R) / w);
-        for (let k = 0; k < 46; k++) {
-          const x = r() * w;
-          const y = 4 + r() * (h - 8);
-          const big = r() < 0.25;
-          const rad = big ? 5 : 3;
-          const tint = [`255, 246, 216`, `214, 230, 255`, `255, 226, 200`][k % 3];
-          // the wall stretches this texture ~1.7x wider than tall, so the stars are drawn narrow to land round
-          g.save();
-          g.translate(x, y);
-          g.scale(SQUEEZE, 1);
-          const halo = g.createRadialGradient(0, 0, 0, 0, 0, rad);
-          halo.addColorStop(0, `rgba(${tint}, 0.95)`);
-          halo.addColorStop(0.35, `rgba(${tint}, 0.35)`);
-          halo.addColorStop(1, `rgba(${tint}, 0)`);
-          g.fillStyle = halo;
-          g.fillRect(-rad, -rad, rad * 2, rad * 2);
-          if (big) {
-            g.fillStyle = `rgba(${tint}, 0.6)`;
-            g.fillRect(-4, -0.5, 8, 1);
-            g.fillRect(-0.5, -4, 1, 8);
-          }
-          g.restore();
-          px(g, '#ffffff', Math.floor(x), Math.floor(y), 1, 1);
-        }
-        for (let k = 1; k < 4; k++) px(g, 'rgba(127, 216, 255, 0.12)', 0, Math.floor((h * k) / 4), w, 1);
-      }
-    });
-  const wallTex = starPaint(512, 128, true);
-  wallTex.wrapS = THREE.RepeatWrapping;
-  texs.push(wallTex);
-  chAdd(new THREE.CylinderGeometry(CH_R, CH_R, CEIL - CH_FLOOR, 48, 1, true), keepM(new THREE.MeshBasicMaterial({ map: wallTex, side: THREE.BackSide, fog: false })), 0, (CEIL + CH_FLOOR) / 2, 0);
-  // a faint glow off the painted walls (Sam): one see-through band just inside them, brightest along the floor
-  // like a cove light, fading up the wall, with a thin line under the ceiling. Unlit and additive, no lights,
-  // so it costs one draw and breathes slowly (update)
-  const glowTex = canvasTexture(4, 128, (g, w, h) => {
-    for (let y = 0; y < h; y++) {
-      const up = 1 - y / (h - 1); // 1 at the ceiling, 0 at the floor
-      const a = 0.85 * Math.pow(1 - up, 3) + 0.25 * Math.pow(up, 14) + 0.06;
-      px(g, `rgba(120, 140, 255, ${a.toFixed(3)})`, 0, y, w, 1);
-    }
-  });
-  texs.push(glowTex);
-  const wallGlowM = keepM(new THREE.MeshBasicMaterial({ map: glowTex, side: THREE.BackSide, transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-  chAdd(new THREE.CylinderGeometry(CH_R - 0.04, CH_R - 0.04, CEIL - CH_FLOOR, 48, 1, true), wallGlowM, 0, (CEIL + CH_FLOOR) / 2, 0).renderOrder = 1;
-  const ceilTex = starPaint(256, 256, false);
-  texs.push(ceilTex);
-  const ceil = chAdd(new THREE.RingGeometry(o.pitR, CH_R, 64, 1), keepM(new THREE.MeshBasicMaterial({ map: ceilTex, fog: false })), 0, CEIL, 0);
-  ceil.rotation.x = Math.PI / 2;
-  const floorTex = canvasTexture(256, 256, (g, w, h) => {
-    px(g, '#191529', 0, 0, w, h);
-    g.strokeStyle = '#8a6d2f';
-    g.lineWidth = 3;
-    [118, 92, 30].forEach((rr) => {
-      g.beginPath();
-      g.arc(w / 2, h / 2, rr, 0, Math.PI * 2);
-      g.stroke();
-    });
-    for (let i = 0; i < 16; i++) {
-      const a = (i * Math.PI) / 8;
-      g.beginPath();
-      g.moveTo(w / 2 + Math.cos(a) * 30, h / 2 + Math.sin(a) * 30);
-      g.lineTo(w / 2 + Math.cos(a) * (i % 2 ? 92 : 118), h / 2 + Math.sin(a) * (i % 2 ? 92 : 118));
-      g.stroke();
-    }
-  });
-  texs.push(floorTex);
-  const chFloor = chAdd(new THREE.CircleGeometry(CH_R, 48), keepM(new THREE.MeshBasicMaterial({ map: floorTex, fog: false })), 0, CH_FLOOR + 0.005, 0);
-  chFloor.rotation.x = -Math.PI / 2;
-  // the stairs: from under the hatch, round the wall, to the floor
-  const stepM = keepM(new THREE.MeshBasicMaterial({ color: 0x2c2840, fog: false }));
-  const noseM = keepM(new THREE.MeshBasicMaterial({ color: 0x8a6d2f, fog: false }));
-  const railM = keepM(new THREE.MeshBasicMaterial({ color: 0xb8913e, fog: false }));
+  // the stairs (moonStairs): from under the hatch, round the wall, to the floor
   const STAIR_R = 8.6;
   const TURN = Math.PI * 1.35;
   const a0 = Math.atan2(HZ, 0); // the hatch's bearing (x = cos, z = sin)
-  const nSteps = 42;
-  const stepGeo = keep(new THREE.BoxGeometry(1.4, 0.12, 0.62));
-  const noseGeo = keep(new THREE.BoxGeometry(1.4, 0.03, 0.04));
-  const postGeo2 = keep(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 4));
-  const stepTop = (f: number) => CEIL - 0.3 - f * (CEIL - 0.3 - CH_FLOOR);
-  for (let i = 0; i < nSteps; i++) {
-    const f = i / (nSteps - 1);
-    const a = a0 - f * TURN;
-    const y = stepTop(f);
-    const st = new THREE.Mesh(stepGeo, stepM);
-    st.position.set(Math.cos(a) * STAIR_R, y - 0.06, Math.sin(a) * STAIR_R);
-    st.rotation.y = -a;
-    chamber.add(st);
-    const nose = new THREE.Mesh(noseGeo, noseM);
-    nose.position.set(Math.cos(a) * STAIR_R, y + 0.001, Math.sin(a) * STAIR_R);
-    nose.rotation.y = -a;
-    chamber.add(nose);
-    const post = new THREE.Mesh(postGeo2, railM);
-    post.position.set(Math.cos(a) * (STAIR_R - 0.68), y + 0.45, Math.sin(a) * (STAIR_R - 0.68));
-    chamber.add(post);
-  }
-  {
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 80; i++) {
-      const f = i / 80;
-      const a = a0 - f * TURN;
-      pts.push(new THREE.Vector3(Math.cos(a) * (STAIR_R - 0.68), stepTop(f) + 0.9, Math.sin(a) * (STAIR_R - 0.68)));
-    }
-    chamber.add(new THREE.Mesh(keep(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, 0.035, 4)), railM));
-  }
-  // the way back up: a sign at the foot of the stairs
   const aFoot = a0 - TURN;
-  const upSign = new THREE.Group();
-  upSign.position.set(Math.cos(aFoot) * (STAIR_R - 1.0), CH_FLOOR, Math.sin(aFoot) * (STAIR_R - 1.0));
-  upSign.rotation.y = -aFoot - Math.PI / 2;
-  chamber.add(upSign);
-  const upTex = canvasTexture(96, 40, (g, w, h) => {
-    px(g, '#16171f', 0, 0, w, h);
-    px(g, '#ffd866', 2, 2, w - 4, 2);
-    px(g, '#ffd866', 2, h - 4, w - 4, 2);
-    g.fillStyle = '#ffd866';
-    g.font = 'bold 12px monospace';
-    g.textAlign = 'center';
-    g.fillText('UP TO THE', w / 2, 17);
-    g.fillText('ROTUNDA', w / 2, 32);
-  });
-  texs.push(upTex);
-  const upPole = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 4)), railM);
-  upPole.position.y = 0.6;
-  upSign.add(upPole);
-  const upBoard = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.72, 0.3)), keepM(new THREE.MeshBasicMaterial({ map: upTex, side: THREE.DoubleSide, fog: false })));
-  upBoard.position.y = 1.32;
-  upSign.add(upBoard);
-  toys.push({ obj: upSign, hit: { kind: 'note', label: 'Up to the Rotunda', lines: [] }, active: () => below, act: () => center.onStairs?.(false) });
-  // the coin-op viewer, aimed up the hole at the orrery
-  const VIEW: [number, number] = [1.9, 0.6];
+  const moon = buildMoonSet({ foot: aFoot, turn: TURN, sealed: o.items.filter((i) => !i.played), pitR: o.pitR, active: () => below, onUp: () => center.onStairs?.(false) });
+  moon.group.position.y = CH_FLOOR;
+  chamber.add(moon.group);
+  toys.push(...moon.toys);
+  // the coin-op viewer, aimed up the hole at the orrery: the first thing on your right as you come off the stairs
+  const VIEW = moon.at(-3.3, 2.15);
   const viewer = new THREE.Group();
-  viewer.position.set(VIEW[0], CH_FLOOR, VIEW[1]);
+  viewer.position.set(VIEW[0], CH_FLOOR + moon.ground(...VIEW), VIEW[1]);
   viewer.rotation.y = Math.atan2(-VIEW[0], -VIEW[1]);
   chamber.add(viewer);
   const vStand = new THREE.Group();
@@ -1203,9 +978,6 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
     vStand.visible = false;
     viewer.add(m);
   });
-  const vGlow = new THREE.PointLight(0x9fd8ff, 2.4, 3.6);
-  vGlow.position.set(VIEW[0], CH_FLOOR + 2.2, VIEW[1]);
-  chamber.add(vGlow);
   // look through it and the Genre Galaxy opens (the store draws the view, like the old viewer did)
   toys.push({ obj: viewer, hit: { kind: 'telescope' }, active: () => below });
   let disposed = false;
@@ -1215,9 +987,16 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
       below = b;
       chamber.visible = b;
       sky.visible = !b;
+      // the orrery's lamp comes down with you, to the film light's side of the viewer: one more light would mean
+      // compiling every material in the building again
+      const [lampX, lampZ] = moon.at(-4.1, 3.4);
+      sunLight.position.set(b ? lampX : 0, b ? CH_FLOOR + 2.6 : OY, b ? lampZ : 0);
+      sunLight.intensity = b ? 14 : 4;
       lidTarget = b ? 1 : lidT > 0 ? 1 : 0;
     },
     isBelow: () => below,
+    moon,
+    moonFloor: CH_FLOOR,
     stairsTo(down: boolean) {
       if (down) {
         // at the foot of the stairs, a step into the room, facing the middle
@@ -1232,8 +1011,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
       if (below) {
         const d = Math.hypot(x, z);
         if (d > STAIR_R - 0.75 - r) return true;
-        if (Math.hypot(x - VIEW[0], z - VIEW[1]) < 0.35 + r) return true;
-        return false;
+        return Math.hypot(x - VIEW[0], z - VIEW[1]) < 0.35 + r || moon.blocked(x, z, r);
       }
       // an open hatch: you can't walk onto it
       return lidT > 0.05 && Math.abs(x) < HS / 2 + 0.08 + r && Math.abs(z - HZ) < HS / 2 + 0.08 + r;
@@ -1256,7 +1034,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
         lidPivot.rotation.x = -lidT * lidT * (3 - 2 * lidT) * 1.95;
       }
       starUni.uT.value = t;
-      if (below) wallGlowM.opacity = 0.24 + Math.sin(t * 0.5) * 0.05;
+      if (below) moon.update(dt, t);
       skies.forEach((s) => (s.obj.rotation.y = t * s.spin));
       if (t - shoot.t0 > shoot.next) {
         shoot.t0 = t;
@@ -1272,18 +1050,15 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
         shooting.quaternion.setFromUnitVectors(UP, V1.copy(shoot.dir).negate());
         shootMat.opacity = Math.sin((st / 1.4) * Math.PI) * 0.9;
       } else shooting.visible = false;
-      rings.forEach((r, i) => {
-        r.spin.rotation.z = t * r.speed;
-        r.pivot.rotation.y += 0.0006 * (i % 2 ? 1 : -1);
-      });
-      orrery.rotation.y = t * 0.02;
+      machine.update(t);
       orrery.position.y = OY + Math.sin(t * 0.3) * 0.08;
-      corona.scale.setScalar(1 + Math.sin(t * 0.6) * 0.06);
       const step = Math.min(dt, 1 / 30);
       for (const J of jellies) stepJelly(J, t, step);
     },
     dispose() {
       disposed = true;
+      moon.dispose();
+      machine.dispose();
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
       texs.forEach((t) => t.dispose());
