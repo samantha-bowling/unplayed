@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BacklogStage } from './backlog';
 import type { FortuneStep } from './backlogToys';
+import { stopPlaceSound, updatePlaceSound, walkedOn } from '../engine/placeSound';
 import { walkStep, type WalkInput } from '../engine/walk';
 import type { FoundFigure } from './moonSet';
 import { disposeScene, HI_RES_LAYER, hiResUniforms, type Stage } from '../engine/pixelRenderer';
@@ -3310,7 +3311,10 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
         tLook.z += tPos.z - oz;
       }
       const k = moved ? 1 : 1 - Math.pow(0.01, dt);
+      const [wasX, wasZ] = [pos.x, pos.z];
       pos.lerp(tPos, k);
+      updatePlaceSound('floor', dt);
+      walkedOn(moved ? Math.hypot(pos.x - wasX, pos.z - wasZ) : 0, 'carpet', dt);
       // the security towers: carrying a box across the line between them
       if (alarmT > 0) alarmT -= dt;
       if (carrying && !closed && alarmT <= 0 && Math.abs(pos.x) < 1.05 && (gateZ - GATE_Z) * (pos.z - GATE_Z) < 0) soundAlarm();
@@ -3334,6 +3338,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     dispose() {
       trailer.dispose();
       window.clearInterval(skyClock);
+      stopPlaceSound();
       shelfArt.dispose();
       guideRack?.dispose();
       receiptPaperTex.dispose();

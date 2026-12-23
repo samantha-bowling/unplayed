@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loadProp } from '../engine/props';
 import { canvasTexture } from '../engine/textures';
 import { sfx } from '../engine/sfx';
+import { playClip } from '../engine/placeSound';
 import { createClerk, SAM_MODEL_URL, type ClerkController } from './clerkRig';
 import type { Toy, ToyHit } from './backlogToys';
 import { loadLibrary, type LibBook, type LibraryPlan, type LibrarySource, type PickKind } from '../data/library';
@@ -1986,7 +1987,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
           then,
           ride: { lad, z0: lad.position.z, z1: p.z + 1.6, s, y: Math.max(GTOP + 1.4, p.y + 0.2), book: p.clone() },
         };
-        sfx.whirr();
+        playClip('ladder');
       });
       return true;
     },

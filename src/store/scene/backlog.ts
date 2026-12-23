@@ -18,6 +18,7 @@ import { buildYardGate } from './rooms/yardGate';
 import { buildStarter } from './rooms/starters';
 import { bannerCloth, bannerHardware, bannerTexture, faceBrass, plaqueFrame, type BannerCloth } from './rotundaBrass';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
+import { playClip, type Place, type Surface } from '../engine/placeSound';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
 import { sheetFor, STAMP_TILE } from './mailroomArt';
 import { PARTY, PARTY_HEX, PARTY_PAINT } from './partyArt';
@@ -124,6 +125,14 @@ const CZ = -BACKLOG_LOBBY_D - VESTIBULE_D - APOTHEM_OUT; // -35.4m (South Entry 
 /** Where you enter the Backlog: inside the Liminal Lobby, centered on the emergency exit door. */
 export const BACKLOG_ENTRY: [number, number] = [0, -0.95];
 /** The jump bar's Rotunda stop: just inside its south wall (where the hallway from the Lobby comes in), facing across the pit. */
+/** What the floor's made of out here, and which space it is: the Lobby, the long carpeted hall, the Rotunda, the library. */
+export const backlogSpace = (z: number): { place: Place; surface: Surface } => {
+  if (z > -BACKLOG_LOBBY_D) return { place: 'lobby', surface: 'vinyl' };
+  if (z > CZ + APOTHEM_IN) return { place: 'lobby', surface: 'carpet' };
+  if (z > CZ - APOTHEM_IN) return { place: 'rotunda', surface: 'marble' };
+  const past = CZ - APOTHEM_IN - 0.3 - LIBRARY_ANTEROOM_D;
+  return { place: 'library', surface: z > past ? 'marble' : 'wood' };
+};
 export const BACKLOG_ROTUNDA: [number, number] = [0, CZ + APOTHEM_IN - 1.2];
 /** The jump bar's Library stop: in its anteroom, facing the arch. */
 export const BACKLOG_LIBRARY: [number, number] = [0, CZ - APOTHEM_IN - 0.3 - LIBRARY_ANTEROOM_D + 2.0];
@@ -1010,7 +1019,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const dispHit = new THREE.Mesh(boxGeo(0.2, 0.26, 0.2), new THREE.MeshBasicMaterial({ visible: false }));
       dispHit.position.y = 0.11;
       disp.add(dispHit);
-      heroToys.push({ obj: dispHit, hit: { kind: 'note', label: 'Take a number', lines: [] }, act: () => reception.on?.({ type: 'ticket' }) });
+      heroToys.push({ obj: dispHit, hit: { kind: 'note', label: 'Take a number', lines: [] }, act: () => (playClip('paper', 0.7), reception.on?.({ type: 'ticket' })) });
 
       // the bell and the rest of the ledge: ring for Bob
       // (stops short of the right end, where your paperwork sits once Bob's handed it over)

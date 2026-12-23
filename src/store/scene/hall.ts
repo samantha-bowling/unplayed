@@ -5,6 +5,7 @@ import { assetUrl } from '../engine/assets';
 import { canvasTexture, coverTexture, fittedLabelTexture, px } from '../engine/textures';
 import { ceilingTexture, repeatOf, trofferTexture } from '../engine/surfaces';
 import { sfx, type SoundLoop } from '../engine/sfx';
+import { playClip } from '../engine/placeSound';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
@@ -44,11 +45,11 @@ export type HallHit =
   | null;
 
 export const HALL = { half: 0.9, len: 10, h: 2.6 };
-const STOCK = { x0: -6.4, x1: -HALL.half, z0: -6.6, z1: -0.6 };
+export const STOCK = { x0: -6.4, x1: -HALL.half, z0: -6.6, z1: -0.6 };
 /** The break room, off the right of the hall by the way in; its door swings in when you come close. */
-const BREAK = { x0: HALL.half, x1: 5.3, z0: -5.25, z1: -0.6, door0: -4.05, door1: -3.15 };
+export const BREAK = { x0: HALL.half, x1: 5.3, z0: -5.25, z1: -0.6, door0: -4.05, door1: -3.15 };
 /** The restroom, off the right of the hall; its door swings in when you come close. */
-const LOO = { x0: HALL.half, x1: 4.4, z0: -8.7, z1: -5.4, door0: -7.45, door1: -6.55 };
+export const LOO = { x0: HALL.half, x1: 4.4, z0: -8.7, z1: -5.4, door0: -7.45, door1: -6.55 };
 /** The stockroom doorway: an opening in the hall's left wall. */
 const DOOR = { z0: -2.95, z1: -1.75, top: 2.1 };
 /** Just inside the door from the sales floor, facing down the hall (yaw 0 = facing -z). */
@@ -2036,7 +2037,9 @@ export function buildHall(opts: HallOptions): HallStage {
       if (blackout > 0) return; // the breaker's just been flipped: everything stays off a beat
       // the side doors swing in when you come up to one (and stay open)
       swings.forEach((sw) => {
-        if (Math.hypot(x - sw.x, z - sw.z) < 1.1) sw.target = 1;
+        if (sw.target === 1 || Math.hypot(x - sw.x, z - sw.z) >= 1.1) return;
+        sw.target = 1;
+        playClip('door', 0.8);
       });
       zones.forEach((zn) => {
         const [a, b, c, d] = zn.rect;

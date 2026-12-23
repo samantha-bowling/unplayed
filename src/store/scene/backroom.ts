@@ -6,8 +6,9 @@ import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
 import type { FortuneStep, ToyHit } from './backlogToys';
 import { sfx } from '../engine/sfx';
+import { ROOM_SURFACE, updatePlaceSound, walkedOn, type Place, type Surface } from '../engine/placeSound';
 import { stopRoomSound, updateRoomSound } from '../engine/roomSound';
-import { BACKLOG_BOB, BACKLOG_ENTRY, BACKLOG_LOBBY_D, BACKLOG_LIBRARY, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
+import { BACKLOG_BOB, BACKLOG_ENTRY, backlogSpace, BACKLOG_LOBBY_D, BACKLOG_LIBRARY, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
 import type { LibraryStats } from '../lib/libraryStats';
 import { speak } from '../engine/speech';
 import { handOver, readingHandout } from '../engine/readable';
@@ -16,7 +17,7 @@ import { BOB_WELCOME_BACK, bobRoomLines } from '../lib/bobLines';
 import { WHY_ROOMS } from '../lib/backlogRooms';
 import { HOP_SECONDS, hopHeight, type FoundFigure } from './moonSet';
 import { memberFile } from './memberFile';
-import { buildHall, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, HALL_STOPS, type HallHit, type HallStage } from './hall';
+import { BREAK, buildHall, LOO, STOCK, HALL_BOB, HALL_ENTRY, HALL_EXIT_Z, HALL_FROM_EXIT, HALL_STOPS, type HallHit, type HallStage } from './hall';
 
 /**
  * Behind EMPLOYEES ONLY: first a perfectly normal back of house (the hall and the stockroom, see
@@ -950,6 +951,30 @@ export function createBackroom(deps: BackroomDeps) {
       dt,
     );
   };
+  /** Your footsteps and the room tone, wherever back here you are. */
+  let steppedX = pos.x;
+  let steppedZ = pos.z;
+  const hearPlace = (dt: number) => {
+    const [x, y, z] = pos;
+    const gone = Math.hypot(x - steppedX, z - steppedZ);
+    steppedX = x;
+    steppedZ = z;
+    let place: Place | null = null;
+    let surface: Surface = 'vinyl';
+    if (stage) {
+      const ri = stage.roomOf(x, z);
+      if (y < 0) [place, surface] = ['planetarium', 'carpet'];
+      else if (ri >= 0) surface = ROOM_SURFACE[WHY_ROOMS[ri].id];
+      else ({ place, surface } = backlogSpace(z));
+    } else {
+      const within = (r: { x0: number; x1: number; z0: number; z1: number }) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
+      place = within(STOCK) ? 'stockroom' : within(BREAK) ? 'break' : within(LOO) ? 'restroom' : 'hall';
+      if (place === 'stockroom') surface = 'concrete';
+    }
+    updatePlaceSound(place, dt);
+    // up a ladder or on the stairs, something's carrying you
+    walkedOn(riding || editing ? 0 : gone, surface, dt);
+  };
   /** Through the EMERGENCY EXIT: the alarm doesn't sound. */
   const toBacklog = () => {
     if (place !== 'hall' || swapping || deps.backlogOpen === false) return;
@@ -1070,6 +1095,7 @@ export function createBackroom(deps: BackroomDeps) {
 
   /** Arrange mode has the camera: the Backlog keeps going, you don't walk. */
   let editing = false;
+  let riding = false; // something's carrying you up or down
   /** Where arrange mode is working (the room it shows), and the fog it lifted. */
   const editAt = new THREE.Vector2();
   let editFog: [number, number] | null = null;
@@ -1236,6 +1262,7 @@ export function createBackroom(deps: BackroomDeps) {
       pitch = Math.max(-0.7, Math.min(0.6, pitch - dy * 0.003));
     },
     update(dt: number, t: number) {
+      if (place) hearPlace(dt);
       if (place === 'hall' && hall) {
         hall.update(dt, t);
         // the lid takes about half a second; you lean over as it finishes
@@ -1325,6 +1352,7 @@ export function createBackroom(deps: BackroomDeps) {
       // a scripted move (the library walking you to a shelf, up its stairs, up a ladder) has the controls until
       // it's done; a step breaks off a walk (not a climb)
       const driven = stage.drive(dt, move.lengthSq() > 0);
+      riding = !!driven && Math.abs(driven.y - pos.y) > 1e-4;
       if (driven) {
         pos.set(driven.x, driven.y, driven.z);
         yaw = driven.yaw;
