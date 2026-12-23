@@ -5,6 +5,7 @@ import { sfx } from '../engine/sfx';
 import { prefersReducedMotion } from '../engine/timeOfDay';
 import { CoverArt } from './BoxBack';
 import { ratingView } from '@/lib/steam-rating';
+import { releaseYear } from '@/utils/date-only';
 
 /**
  * The customer kiosk, full screen: you lean in and the store falls away. A 1994 library catalog,
@@ -273,7 +274,7 @@ export function Catalog({
                   <dt className="opacity-60">SHELVED</dt>
                   <dd>{screen.item.hidden ? 'STOCKROOM (STAFF ONLY)' : `AISLE ${(aisleIndex.get(screen.item.genre) ?? 0) + 1} · ${screen.item.genre.toUpperCase()}`}</dd>
                   <dt className="opacity-60">RELEASED</dt>
-                  <dd>{screen.item.releaseDate ? new Date(screen.item.releaseDate).getFullYear() : 'UNKNOWN'}</dd>
+                  <dd>{releaseYear(screen.item.releaseDate) ?? 'UNKNOWN'}</dd>
                   <dt className="opacity-60">PLAYED</dt>
                   <dd>{screen.item.played ? hrs(screen.item.playtimeMinutes) : 'NEVER CHECKED OUT'}</dd>
                   <dt className="opacity-60">LAST OUT</dt>

@@ -97,9 +97,17 @@ describe('high score tables', () => {
     expect(b.you).toEqual({ rank: 25, name: 'YOU', score: 40, move: -3 });
   });
 
-  it('the clean board ranks by clean_ranking and has no history', () => {
-    const b = toBoard([entry({ clean_ranking: 3, clean_score: 61, ranking: 1, previous_ranking: 5 })], null, 'clean');
-    expect(b.rows[0]).toMatchObject({ rank: 3, score: 61, move: null });
+  it('the clean board ranks and moves by clean rank', () => {
+    const b = toBoard(
+      [
+        entry({ clean_ranking: 3, previous_clean_ranking: 5, clean_score: 61, ranking: 1, previous_ranking: 9 }),
+        entry({ clean_ranking: 4, previous_clean_ranking: null, clean_score: 60, ranking: 2, previous_ranking: 1 }),
+      ],
+      null,
+      'clean',
+    );
+    expect(b.rows[0]).toMatchObject({ rank: 3, score: 61, move: 2 });
+    expect(b.rows[1]).toMatchObject({ rank: 4, move: null });
   });
 });
 

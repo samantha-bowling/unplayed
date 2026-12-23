@@ -724,7 +724,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const POSTER_SPOTS: PosterSpot[] = [
     ...LEFT_POSTERS.map((z, i) => ({ at: [-W / 2 + 0.12, 1.95, z, Math.PI / 2] as [number, number, number, number], item: newest[i], plate: (it: StoreItem) => `NEW · ${yearOf(it)}`, tint: '#a3f7bf' })),
     ...BACK_POSTERS.map((x, i) => ({ at: [x, 2.3, -D + 0.12, 0] as [number, number, number, number], item: oldest[i], plate: (it: StoreItem) => `CLASSIC · ${yearOf(it)}`, tint: '#ffd866' })),
-    ...RIGHT_POSTERS.map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`, tint: '#ef5dff' })),
+    ...RIGHT_POSTERS.map((z, i) => ({ at: [W / 2 - 0.12, 1.95, z, -Math.PI / 2] as [number, number, number, number], item: mostPlayed[i], plate: (it: StoreItem) => (it.playtimeHidden ? 'PLAYED' : `${Math.round(it.playtimeMinutes / 60)} HRS LOGGED`), tint: '#ef5dff' })),
   ];
   const fallbackPosters = inventedPosters();
   POSTER_SPOTS.forEach(({ at: [x, y, z, ry], item, plate, tint }, i) => {
@@ -1340,7 +1340,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     tvScreen.needsUpdate = true;
   };
   const sealedLabel = (item: StoreItem) =>
-    item.played ? `${Math.max(1, Math.round(item.playtimeMinutes / 60))} HRS LOGGED` : item.releaseDate ? `SEALED SINCE ${item.releaseDate.slice(0, 4)}` : 'STILL SEALED';
+    item.played ? (item.playtimeHidden ? 'PLAYED' : `${Math.max(1, Math.round(item.playtimeMinutes / 60))} HRS LOGGED`) : item.releaseDate ? `SEALED SINCE ${item.releaseDate.slice(0, 4)}` : 'STILL SEALED';
   // the trailer's frame, letterboxed into the 4:3 tube, with the title along the bottom
   const drawFrame = (v: HTMLVideoElement, item: StoreItem) => {
     const vw = v.videoWidth || 16;
@@ -1616,7 +1616,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       if (name === 'DUST REPORT' && dustiest) {
         line('DUSTIEST ON THE SHELF:', 32, '#9fc8d8');
         line(dustiest.title.toUpperCase(), 46);
-        line(dustiest.lastPlayed ? `LAST PLAYED ${dustiest.lastPlayed.slice(0, 4)}` : 'NEVER PLAYED', 60, '#ff9f43');
+        line(dustiest.lastPlayed ? `LAST PLAYED ${dustiest.lastPlayed.slice(0, 4)}` : dustiest.played ? 'PLAYED' : 'STILL SEALED', 60, '#ff9f43');
         px(g, '#f6f3ea', 24, 70, 80, 8);
         px(g, '#ff3c38', 25, 71, Math.round(78 * Math.max(0.15, dustiest.dust)), 6);
       } else if (name === 'SPORTS') {
@@ -1629,7 +1629,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         line('LOCAL FORECAST', 30, '#9fc8d8');
         line(`${outsidePhase.toUpperCase()} · DUSTY`, 46);
         line('100% CHANCE OF', 62);
-        line(`${hoursLogged} MORE HRS`, 74, '#ffd866');
+        line(opts.inventory.playtimeHidden ? 'MORE DUST' : `${hoursLogged} MORE HRS`, 74, '#ffd866');
       }
     }
     if (osd > 0) {

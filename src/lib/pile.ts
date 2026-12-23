@@ -1,4 +1,5 @@
 import type { Inventory, StoreItem } from '@/store/data/inventory';
+import { releaseYear } from '@/utils/date-only';
 import { safeStorage } from './safe-storage';
 
 /**
@@ -103,9 +104,8 @@ export function shortlist(inv: Inventory, p: PileDay): StoreItem[] {
 
 /** Whole years on the shelf since release (0 for this year's games, null with no date). */
 export function yearsOld(i: StoreItem, now: Date = new Date()): number | null {
-  const t = released(i);
-  if (Number.isNaN(t)) return null;
-  return Math.max(0, now.getFullYear() - new Date(t).getFullYear());
+  const y = releaseYear(i.releaseDate);
+  return y === null ? null : Math.max(0, now.getFullYear() - y);
 }
 
 /** One game's four dust factors as bar widths (0-1), scaled to its biggest factor, like the Dust Report. */
