@@ -1,10 +1,12 @@
 import { assetUrl } from './assets';
+import { onStoreVolume, storeVolume, volumeGain } from './storeVolume';
 
 /**
  * The store's PA: a night track and a day track on the player's clock, played through a "ceiling
  * speaker" filter (thin, a bit boxy). Outside, it's muffled through the glass; inside, it opens up.
  * Browsers only allow sound after a click, so start() is called from the first pointer down / Go
- * inside. Muting persists. Music by Kevin MacLeod, CC BY 4.0: the store shows the credit while a
+ * inside. Muting persists, and so does
+ * its slider in Options (storeVolume). Music by Kevin MacLeod, CC BY 4.0: the store shows the credit while a
  * track plays, and public/audio/CREDITS.txt has the full notice.
  */
 
@@ -36,15 +38,6 @@ export function radioStartsMuted(): boolean {
   }
 }
 
-/** How much of the music is left where you are (a Backlog room turns it down; 1: all of it). */
-let duck = 1;
-let onDuck: (() => void) | null = null;
-export function duckStoreRadio(k: number) {
-  if (k === duck) return;
-  duck = k;
-  onDuck?.();
-}
-
 export interface StoreRadio {
   start(): void;
   setInside(inside: boolean): void;
@@ -64,7 +57,7 @@ export function createStoreRadio(tracks: RadioTrack[], onTrack: (t: RadioTrack) 
   let muted = radioStartsMuted();
   let last: RadioTrack | null = null;
 
-  const level = () => (muted ? 0 : inside ? 0.42 * duck : 0.18);
+  const level = () => (muted ? 0 : (inside ? 0.42 : 0.18) * volumeGain(storeVolume('music')));
   const cutoff = () => (inside ? 4200 : 650);
 
   // each time a track ends, pick again by the clock: 8 PM swaps Deuces for Night in Venice
@@ -87,7 +80,9 @@ export function createStoreRadio(tracks: RadioTrack[], onTrack: (t: RadioTrack) 
     lowpass.frequency.setTargetAtTime(cutoff(), now, 0.5);
   };
 
-  onDuck = ramp;
+  /** Without Web Audio: the player's own volume (it can't go past 1). */
+  const plain = () => (audio.volume = muted ? 0 : Math.min(1, 0.35 * volumeGain(storeVolume('music'))));
+  const offVolume = onStoreVolume(() => (ctx ? ramp() : started && plain()));
 
   return {
     start() {
@@ -111,7 +106,7 @@ export function createStoreRadio(tracks: RadioTrack[], onTrack: (t: RadioTrack) 
         src.connect(highpass).connect(box).connect(lowpass).connect(gain).connect(ctx.destination);
         ramp();
       } catch {
-        audio.volume = muted ? 0 : 0.35; // no Web Audio: plain playback
+        plain(); // no Web Audio: plain playback
       }
       next();
     },
@@ -128,11 +123,11 @@ export function createStoreRadio(tracks: RadioTrack[], onTrack: (t: RadioTrack) 
       }
       if (!started) return;
       if (!v && audio.paused) audio.play().catch(() => {});
-      if (!ctx) audio.volume = v ? 0 : 0.35;
+      if (!ctx) plain();
       ramp();
     },
     dispose() {
-      if (onDuck === ramp) onDuck = null;
+      offVolume();
       audio.pause();
       audio.removeAttribute('src');
       audio.removeEventListener('ended', next);

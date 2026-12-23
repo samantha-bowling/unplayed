@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { getHomeView, setHomeView } from '../index';
 import { sfx } from '../engine/sfx';
+import { setStoreVolume, storeVolume, type VolumeKind } from '../engine/storeVolume';
 import type { ArcadeData } from './ArcadeCabinet';
 import { paperSecondary } from './buttons';
 
@@ -11,6 +12,8 @@ interface Props {
   onClassic?: () => void;
   muted: boolean;
   onMuted: (m: boolean) => void;
+  /** Whether the Backlog's rooms are open: they're what the ambience slider is for. */
+  ambience: boolean;
   arcade: ArcadeData;
   signedIn: boolean;
   onSignIn: () => void;
@@ -32,11 +35,41 @@ function ago(iso: string | null) {
 const BOARD_LABEL = { public: 'ON THE BOARD', anonymous: 'ANONYMOUS ???', off: 'OFF THE BOARD' } as const;
 const NEXT_BOARD = { public: 'anonymous', anonymous: 'off', off: 'public' } as const;
 
+/** A volume slider. Moving it with the sound off turns the sound back on. */
+function VolumeRow({ kind, label, note, muted, onMuted }: { kind: VolumeKind; label: string; note?: string; muted: boolean; onMuted: (m: boolean) => void }) {
+  const [v, setV] = useState(() => storeVolume(kind));
+  return (
+    <label className="flex w-full items-center justify-between gap-4 border-2 border-transparent py-1 pl-6 pr-2 focus-within:border-black focus-within:bg-white/60 hover:border-black hover:bg-white/60">
+      <span>
+        {label} {note && <span className="hidden text-xs text-[#5b5a55] sm:inline">· {note}</span>}
+      </span>
+      <span className={`flex shrink-0 items-center gap-3 ${muted ? 'opacity-50' : ''}`}>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={v}
+          aria-label={`${label} volume`}
+          className="h-5 w-28 cursor-pointer accent-[#1b1c22] sm:w-40"
+          onChange={(e) => {
+            const next = Number(e.target.value);
+            setV(next);
+            setStoreVolume(kind, next);
+            if (muted) onMuted(false);
+          }}
+        />
+        <span className="w-9 text-right font-vt text-[1.35em] leading-none">{v}</span>
+      </span>
+    </label>
+  );
+}
+
 /**
  * The store's Options, like a game's pause menu (top bar, Esc, or Start on a controller): the classic
  * site first, then what was scattered around (sound, the arcade name), controls, and signing in or out.
  */
-export function OptionsMenu({ onClose, onClassic, muted, onMuted, arcade, signedIn, onSignIn, steam }: Props) {
+export function OptionsMenu({ onClose, onClassic, muted, onMuted, ambience, arcade, signedIn, onSignIn, steam }: Props) {
   const { signOut } = useAuth();
   const [storeHome, setStoreHome] = useState(() => getHomeView() === 'store');
   const [controls, setControls] = useState(false);
@@ -81,6 +114,8 @@ export function OptionsMenu({ onClose, onClassic, muted, onMuted, arcade, signed
             <span>Store sound</span>
             <span className={value}>[{muted ? 'OFF' : 'ON'}]</span>
           </button>
+          <VolumeRow kind="music" label="Music" muted={muted} onMuted={onMuted} />
+          {ambience && <VolumeRow kind="ambience" label="Ambience" note="in the Backlog's rooms" muted={muted} onMuted={onMuted} />}
           {arcade.join !== 'none' && arcade.join !== 'ask' && (
             <button
               className={row}

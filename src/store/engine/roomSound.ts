@@ -1,13 +1,14 @@
 import type { WhyRoomId } from '../lib/backlogRooms';
 import { assetUrl } from './assets';
 import { storeAudio } from './sfx';
-import { duckStoreRadio } from './storeRadio';
+import { onStoreVolume, storeVolume, volumeGain } from './storeVolume';
 
 /**
  * What each Backlog room sounds like when nothing's happening (Sam, 2026-12-22: "outdoor nature sounds, crickets,
  * and a crackling fire for the adventure room"). A room has a quiet bed that fades in at its door, sounds that come
  * from things in it (louder as you walk up, and from their side of you), and now and then a one-off. Out in the
- * Rotunda, an open door lets a little of it out, muffled. The store's music steps back while you're in a room.
+ * Rotunda, an open door lets a little of it out, muffled. It's a quiet layer under the store's music, with its own
+ * slider in Options (storeVolume).
  *
  * The recordings are under public/audio/rooms (public/audio/CREDITS.txt says where each came from). They follow the
  * store's sound toggle, load as you get near a room, and are let go a little while after you leave.
@@ -30,24 +31,20 @@ interface RoomSound {
   spots?: Record<string, Loop & { reach: number }>;
   /** One of these every so often (seconds, at random between the two), from somewhere off to one side. */
   sometimes?: { files: string[]; gain: number; every: [number, number] };
-  /** How much of the store's music is left in here (1: all of it). */
-  music: number;
 }
 
 export const ROOM_SOUND: Record<WhyRoomId, RoomSound> = {
   // the laundromat, late at night (Sam, 2026-12-22: "late night with neon"): rain on the windows, the signs' buzz, a
-  // washer lulling away. The store's muzak belongs in here
+  // washer lulling away
   tried: {
     bed: { file: 'laundromat', length: 36, gain: 0.4 },
     spots: { washer: { file: 'washer', length: 36, gain: 0.9, reach: 4 } },
-    music: 0.45,
   },
   // the mail room: belts running somewhere behind the wall, the machine stamping, paper
   free: {
     bed: { file: 'mailroom', length: 36, gain: 0.35 },
     spots: { press: { file: 'press', length: 33.2335, gain: 0.6, reach: 3.5 } },
     sometimes: { files: ['paper-1', 'paper-2'], gain: 0.4, every: [14, 32] },
-    music: 0.25,
   },
   // the 70s room: a record's crackle over whatever the store is playing, the fireplace, the starburst clock
   mood: {
@@ -56,14 +53,12 @@ export const ROOM_SOUND: Record<WhyRoomId, RoomSound> = {
       fireplace: { file: 'fireplace', length: 40, gain: 0.75, reach: 3 },
       clock: { file: 'clock', length: 3.6868, gain: 0.3, reach: 2 },
     },
-    music: 0.55,
   },
-  // the campground: crickets, wind in the trees, the fire; an owl. No ceiling speakers out here
+  // the campground: crickets, wind in the trees, the fire; an owl
   big: {
     bed: { file: 'campground', length: 40, gain: 0.45 },
     spots: { campfire: { file: 'campfire', length: 42, gain: 0.8, reach: 3 } },
     sometimes: { files: ['owl-1', 'owl-2'], gain: 0.22, every: [22, 55] },
-    music: 0,
   },
   // the party: four PCs idling and the bounce house's blower. No voices: it's waiting for friends
   friends: {
@@ -73,13 +68,11 @@ export const ROOM_SOUND: Record<WhyRoomId, RoomSound> = {
       blower: { file: 'blower', length: 34, gain: 0.55, reach: 3.5 },
     },
     sometimes: { files: ['balloon-1', 'balloon-2', 'balloon-3'], gain: 0.2, every: [18, 45] },
-    music: 0.3,
   },
   // the garage sale: early, one bird up, a mower a few yards over; wind chimes
   bin: {
     bed: { file: 'garage', length: 78, gain: 0.6 },
     sometimes: { files: ['chimes'], gain: 0.25, every: [25, 60] },
-    music: 0,
   },
 };
 
@@ -127,6 +120,18 @@ interface Voice {
 const between = ([a, b]: [number, number]) => a + Math.random() * (b - a);
 const voices = new Map<WhyRoomId, Voice>();
 
+/** Every room's sound goes through here: the ambience slider. */
+let master: GainNode | null = null;
+function output(ctx: AudioContext): GainNode {
+  if (!master) {
+    const g = (master = ctx.createGain());
+    g.gain.value = volumeGain(storeVolume('ambience'));
+    g.connect(ctx.destination);
+    onStoreVolume(() => g.gain.setTargetAtTime(volumeGain(storeVolume('ambience')), ctx.currentTime, 0.05));
+  }
+  return master;
+}
+
 async function load(ctx: AudioContext, file: string): Promise<AudioBuffer> {
   const res = await fetch(assetUrl(`${import.meta.env.BASE_URL}audio/rooms/${file}.mp3`));
   if (!res.ok) throw new Error(`${file}: ${res.status}`);
@@ -140,7 +145,7 @@ function openVoice(ctx: AudioContext, id: WhyRoomId): Voice {
   const muffle = ctx.createBiquadFilter();
   muffle.type = 'lowpass';
   muffle.frequency.value = OUTSIDE;
-  muffle.connect(bus).connect(ctx.destination);
+  muffle.connect(bus).connect(output(ctx));
   const v: Voice = { def, bus, muffle, spots: [], once: [], nextOnce: def.sometimes ? between(def.sometimes.every) * 0.5 : 0, idle: 0, sources: [], gone: false };
   const loop = (l: Loop, into: AudioNode) =>
     load(ctx, l.file)
@@ -208,7 +213,6 @@ export function updateRoomSound(you: Listener, frame: number) {
   if (since < STEP) return;
   const dt = since;
   since = 0;
-  duckStoreRadio(you.room ? ROOM_SOUND[you.room].music : 1);
   // muted, or no click yet: nothing starts, and what's playing fades
   const a = storeAudio();
   const want = new Map<WhyRoomId, number>();
@@ -247,7 +251,6 @@ export function updateRoomSound(you: Listener, frame: number) {
 
 /** Out of the Backlog altogether (or the store's closing): stop now, no frames are coming to fade it. */
 export function stopRoomSound() {
-  duckStoreRadio(1);
   for (const [id, v] of [...voices]) {
     const ctx = v.bus.context as AudioContext;
     v.gone = true;
