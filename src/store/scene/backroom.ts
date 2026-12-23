@@ -903,7 +903,10 @@ export function createBackroom(deps: BackroomDeps) {
     // Bob's desk is behind the sliding-glass window; first visit of the session, he isn't at it yet
     stage.scene.add(bob!.holder);
     // everything's built while the screen's black: get it ready to draw now too, not on the first frames in view
+    // (from the Rotunda's floor: its lamps are lit from there on, and how many are lit is part of every shader)
+    stage.focus(BACKLOG_ROTUNDA[1], BACKLOG_ROTUNDA[0]);
     deps.warm?.(stage.scene, camera);
+    stage.focus(pos.z, pos.x);
     placeBob(BACKLOG_BOB[0], BACKLOG_BOB[1], 0, true);
     deskEnter();
     setBobRoom(-1);
