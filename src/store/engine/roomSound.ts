@@ -15,7 +15,8 @@ import { onStoreVolume, storeVolume, volumeGain } from './storeVolume';
  */
 
 /** Seconds of wrap-around stored at each end of a loop, so the MP3 encoder's own padding is never in it. */
-const PAD = 0.25;
+export const LOOP_PAD = 0.25;
+const PAD = LOOP_PAD;
 /** Hz: through a doorway you lose the top (but the crickets, at 4.6 kHz, still get out). */
 const OUTSIDE = 3500;
 
@@ -120,9 +121,9 @@ interface Voice {
 const between = ([a, b]: [number, number]) => a + Math.random() * (b - a);
 const voices = new Map<WhyRoomId, Voice>();
 
-/** Every room's sound goes through here: the ambience slider. */
+/** Every room's sound goes through here (and the rest of the building's, placeSound): the ambience slider. */
 let master: GainNode | null = null;
-function output(ctx: AudioContext): GainNode {
+export function ambienceOut(ctx: AudioContext): GainNode {
   if (!master) {
     const g = (master = ctx.createGain());
     g.gain.value = volumeGain(storeVolume('ambience'));
@@ -132,8 +133,9 @@ function output(ctx: AudioContext): GainNode {
   return master;
 }
 
-async function load(ctx: AudioContext, file: string): Promise<AudioBuffer> {
-  const res = await fetch(assetUrl(`${import.meta.env.BASE_URL}audio/rooms/${file}.mp3`));
+/** A recording under public/audio, without its extension. */
+export async function loadSound(ctx: AudioContext, file: string): Promise<AudioBuffer> {
+  const res = await fetch(assetUrl(`${import.meta.env.BASE_URL}audio/${file}.mp3`));
   if (!res.ok) throw new Error(`${file}: ${res.status}`);
   return ctx.decodeAudioData(await res.arrayBuffer());
 }
@@ -145,10 +147,10 @@ function openVoice(ctx: AudioContext, id: WhyRoomId): Voice {
   const muffle = ctx.createBiquadFilter();
   muffle.type = 'lowpass';
   muffle.frequency.value = OUTSIDE;
-  muffle.connect(bus).connect(output(ctx));
+  muffle.connect(bus).connect(ambienceOut(ctx));
   const v: Voice = { def, bus, muffle, spots: [], once: [], nextOnce: def.sometimes ? between(def.sometimes.every) * 0.5 : 0, idle: 0, sources: [], gone: false };
   const loop = (l: Loop, into: AudioNode) =>
-    load(ctx, l.file)
+    loadSound(ctx, `rooms/${l.file}`)
       .then((buffer) => {
         if (v.gone) return;
         const src = ctx.createBufferSource();
@@ -180,7 +182,7 @@ function openVoice(ctx: AudioContext, id: WhyRoomId): Voice {
     v.spots.push({ name, reach: s.reach, gain: s.gain, level, pan });
     void loop(s, level);
   }
-  def.sometimes?.files.forEach((f) => void load(ctx, f).then((b) => v.once.push(b)).catch(() => undefined));
+  def.sometimes?.files.forEach((f) => void loadSound(ctx, `rooms/${f}`).then((b) => v.once.push(b)).catch(() => undefined));
   return v;
 }
 

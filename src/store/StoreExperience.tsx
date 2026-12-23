@@ -5,6 +5,7 @@ import { useStoreInventory } from './data/useStoreInventory';
 import { useStoreSales, type GetSalesResponse, type StoreSales } from './data/useStoreSales';
 import type { UserGame } from '@/hooks/use-user-games';
 import { newArrivals, openBox, overdue, overdueFor, posterPicks, type Inventory, type StoreItem } from './data/inventory';
+import { clickSound, playClip } from './engine/placeSound';
 import { PixelRenderer, webglAvailable } from './engine/pixelRenderer';
 import type { Phase } from './engine/timeOfDay';
 import { buildExterior, type ExteriorStage } from './scene/exterior';
@@ -841,6 +842,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setHeld(null);
         if (hit.kind === 'lib-sam') talkToLibrarian();
         else if (hit.kind === 'lib-book') {
+          playClip('book', 1.4);
           lib.glow(hit.pos);
           setLibCard({ pos: hit.pos, here: false });
           setPanel('libcard');
@@ -851,6 +853,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setPanel('galaxy');
       } else if (hit.kind === 'note') {
         hit.act?.();
+        const heard = clickSound(hit.label);
+        if (heard) playClip(heard);
         if ('read' in hit && hit.read) {
           setHeld(null);
           setReading(hit.read);

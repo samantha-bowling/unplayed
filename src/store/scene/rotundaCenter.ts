@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { canvasTexture, px } from '../engine/textures';
 import { sfx } from '../engine/sfx';
+import { playClip } from '../engine/placeSound';
 import { HI_RES_LAYER } from '../engine/pixelRenderer';
 import { loadProp } from '../engine/props';
 import type { StoreItem } from '../data/inventory';
@@ -1011,7 +1012,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
     act: () => {
       if (lidT < 0.95) {
         lidTarget = 1;
-        sfx.knock();
+        playClip('hatch', 0.8);
       } else center.onStairs?.(true);
     },
   });

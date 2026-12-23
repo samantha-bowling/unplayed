@@ -34,3 +34,41 @@ come, or used to train AI. Credited here anyway:
 - garage.mp3: "AMB SUBURB Solo Bird Call, Early Morning", Articulated Sounds (2020);
   "AMB_BackyardActiveSuburbs", allmedia sound (2018); "LawnMowing01", InMotionAudio (2024)
 - chimes.mp3: "TextureWindChimeKeys_003", MatiasMacSD (2016)
+
+The rest of the building (places/ is each space's room tone, fx/ is footsteps and things you click), from the same
+Sonniss #GameAudioGDC bundles under the same license:
+
+- hall.mp3: "Roomtone,Hvac,Drone,Hum,Low Mids,Loop", Hzandbits, Hvac Elements (2017)
+- break.mp3: "Water Cooler, Fridge, Electrical Appliance", Jake Fielding, Fridge Hums (2024)
+- restroom.mp3: "09_Barcelona_RoomTone_Fan_02", GainWalkers (2017); "Shower start, stop, and dripping", Game Audio
+  Factory (2016)
+- stockroom.mp3: "roomtone_overhead_fan_002", 3maze (2016)
+- lobby.mp3: "ROOM TONE Hotel Floor Lobby near Elevator, 5am", Articulated Sounds (2020)
+- rotunda.mp3: "SFXW001_indoor_roomtone_entrance hall", Giorgio Riolo, SILENTSCAPES (2015)
+- planetarium.mp3: "Drone, Meditative, Metallic_02", Raconteur Sound (2017)
+- library.mp3: "AMBRoom_Groundfloor, Downstairs, Windows Closed", 344 Audio (2023); "CLOCKTick_InsJ_Clock-03",
+  InspectorJ (2023)
+- step-carpet.mp3: "1806 - Footsteps - Sneakers on Carpet - 90 fpm - Loop", The Sound Pack Tree (2018)
+- step-vinyl.mp3: "SNEAKER PLASTIC FLOOR MAT FOOTSTEP WALKING", Filmnoise (2016)
+- step-concrete.mp3, step-marble.mp3: "BOOT_CONC CLEAN_WALK", Joshua Reinhardt (2018)
+- step-wood.mp3: "wooden floor 1 loop", RYK-Sounds (2023); "FS Wood Civilian Crouch N03" and "N05", Levan
+  Nadashvili (2016)
+- step-grass.mp3: "PM_SDGS" 14, 113 and 186, PMSFX, STEPS Dry Grass & Shrubs (2020); "grass 3 single step 3",
+  RYK-Sounds (2023)
+- door.mp3: "door_open_004" and "squeaky_closet_door_open_001", 3maze (2016)
+- fridge.mp3: "small_fridge_open_001", 3maze (2019); "Refrigerator - Closing the Door 03", Sound Ex Machina (2015)
+- locker.mp3: "squeaky_closet_door_open_001", 3maze (2016); "Setting Down Metal Tackle Box From Metal Bucket, 03",
+  Badlands Sound (2020)
+- bucket.mp3: "Setting Down Metal Tackle Box From Metal Bucket, 03", Badlands Sound (2020)
+- cage.mp3: "Chain Link Fence 04", Robert Cordova (2015)
+- jar.mp3: "0006_Glass_Jar_Medium_Size_Metal_Lid_Screw_On_Off_1", Wav Junction (2020)
+- paper.mp3: "NOTEPAD_Page_Turn_4", Touchdown Audio (2019)
+- page.mp3: "PM_BA_BOOK_2_6 Book, Paper, Page Turn", PMSFX, Books Alive (2019)
+- carton.mp3: "Card_Cardboard_Box_2_Creak_Small", Effectsworks (2018)
+- cooler.mp3: "water_bubble_19", Soundrangers (2018)
+- ladder.mp3: "Wooden cart rolling on concrete 04", Sound Ex Machina (2019); "LADDER Metal Small Rattle",
+  SmartSoundFX (2023)
+- hatch.mp3: "DOORMetl_Big Metal Gate Open Close 03", Justsoundeffects (2023)
+- toaster.mp3: "Latchlocker,steel,lever,small", Eiravaein Sound (2017); "LADDER Metal Small Rattle", SmartSoundFX (2023)
+- knob.mp3: "Coffee, Grinder, Knob, Turn, Click X3", UberDuo (2018)
+- book.mp3: "put_book_on_shelf_013", 3maze (2018)
