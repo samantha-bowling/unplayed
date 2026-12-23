@@ -13,6 +13,7 @@ import { cleanLog, dustJars, heightMarks, pizzaSliceLines, pizzaSlices, type Lib
 import type { Readable, ReadableDraw } from '../engine/readable';
 import { speak } from '../engine/speech';
 import { blockWall, checkerFloor, concreteFloor, partsKit, roomShade } from './backOfHouse';
+import { ceilingVent, drain, fridgeSide, handDryer, rollDoor, safetyBoard, stallDoorHardware, stallHardware, vanityLight, wallCupboards } from './backRooms';
 import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
@@ -1114,6 +1115,55 @@ export function buildHall(opts: HallOptions): HallStage {
     obstacles.push([STOCK.x0, STOCK.x0 + 0.5, RZ - 0.55, RZ + 0.55]);
   }
 
+  // ---- the receiving door, on the wall to your right as you come in. It hasn't had a delivery in years. It rolls
+  // up as far as it sticks, somebody back there looks at you, and it comes back down
+  {
+    const roll = rollDoor(1.7, 2.0);
+    roll.group.position.set(-2.55, 0, STOCK.z1 - 0.002);
+    roll.group.rotation.y = Math.PI;
+    scene.add(roll.group);
+    [-1, 1].forEach((sd) => block(-2.55 + sd * 1.05, STOCK.z1 - 0.16, 0.16, 0.18));
+    let busy = false;
+    let visits = 0;
+    egg(roll.group, 'Receiving door', () => {
+      if (busy) return ["(intercom) It's thinking about it."];
+      busy = true;
+      sfx.garage();
+      let t = 0;
+      let down = false;
+      anims.push((dt) => {
+        t += dt;
+        const up = Math.min(1, t / 1.1);
+        const shut = Math.max(0, Math.min(1, (t - 4.6) / 0.8));
+        // it judders on the way up and drops the last bit
+        const k = Math.max(0, up - shut * shut);
+        roll.open(opts.reduce ? k : Math.max(0, k + (up < 1 ? Math.sin(t * 38) * 0.012 : 0)));
+        const awake = t > 1.5 && t < 4.5;
+        const blink = Math.abs(t - 2.4) < 0.07 || Math.abs(t - 3.7) < 0.07;
+        roll.eyes(awake && !blink ? 1 : 0, t < 2.4 ? 0 : t < 3.2 ? -1 : 1);
+        if (shut > 0 && !down) {
+          down = true;
+          sfx.rumble();
+        }
+        if (shut < 1) return true;
+        sfx.thump();
+        busy = false;
+        return false;
+      });
+      return [["(intercom) That's Receiving. We don't open it.", '(intercom) They know why.'], ['(intercom) They live there now.'], ["(intercom) Don't feed them."]][Math.min(2, visits++)];
+    });
+  }
+  // ---- the safety board over the spare shelf: days since you last played anything (your real library)
+  {
+    const played = Math.max(0, ...inventory.shelved.map((i) => (i.lastPlayed ? Date.parse(i.lastPlayed) || 0 : 0)));
+    const since = played ? Math.max(0, Math.floor((Date.now() - played) / 864e5)) : null;
+    const safety = safetyBoard(since);
+    safety.position.set(-4.3, 1.92, STOCK.z1 - 0.03);
+    safety.rotation.y = Math.PI;
+    scene.add(safety);
+    click(safety, note('Safety board', since === null ? '(intercom) Nobody has ever played anything. Very safe.' : since < 14 ? '(intercom) We had a good streak going.' : "(intercom) That's a record. Nobody's proud of it.", '(intercom) Bob does the numbers. He takes it seriously.'));
+  }
+
   // ---- Sam's mop and bucket, parked against the wall between the doorway and the cage
   const mop = prop('mop', STOCK.x1 - 0.42, 0, -3.95, 0.74, 1.5, 0.77, -Math.PI / 2, box(0.5, 0.4, 0.4, lam(0xe8c440), 0, 0.2, 0));
   block(STOCK.x1 - 0.42, -3.95, 0.8, 0.78);
@@ -1341,6 +1391,38 @@ export function buildHall(opts: HallOptions): HallStage {
       });
     }
 
+    // three globes over the mirror, a hand dryer past the towels, a drain and a vent that's never been cleaned
+    const vanity = vanityLight();
+    vanity.group.position.set(1.75, 2.08, LOO.z1 - 0.004);
+    vanity.group.rotation.y = Math.PI;
+    scene.add(vanity.group);
+    const dryer = handDryer();
+    dryer.position.set(2.95, 1.3, LOO.z1 - 0.004);
+    dryer.rotation.y = Math.PI;
+    scene.add(dryer);
+    let drying = 0;
+    egg(dryer, 'Hand dryer', () => {
+      if (drying > 0) return [];
+      drying = 2.6;
+      const snd = sfx.hum();
+      const x0 = dryer.position.x;
+      anims.push((dt) => {
+        drying -= dt;
+        if (!opts.reduce) dryer.position.x = x0 + Math.sin(drying * 90) * 0.0016;
+        if (drying > 0) return true;
+        dryer.position.x = x0;
+        snd.stop();
+        return false;
+      });
+      return ['(intercom) Cold air. Just like management.'];
+    });
+    const dr = drain();
+    dr.position.set(2.35, 0.004, -7.1);
+    scene.add(dr);
+    const vent = ceilingVent();
+    vent.position.set(3.3, H - 0.006, -6.2);
+    scene.add(vent);
+
     // paper towels next to it
     const towels = prop('papertowel', 2.35, 1.1, LOO.z1 - 0.1, 0.32, 0.27, 0.2, Math.PI, box(0.3, 0.3, 0.18, lam(0xd8d2c0), 0, 0.15, 0));
     // a little bin under the towels: Sam's trash can (the break room's), smaller; the cylinder stands in until it loads
@@ -1356,7 +1438,13 @@ export function buildHall(opts: HallOptions): HallStage {
 
     // the stall, in the back corner: partitions up off the floor, the door hanging open
     const stall = { x0: LOO.x1 - 1.15, x1: LOO.x1, z0: LOO.z0, z1: -7.35 };
-    const partM = lam(0xc8b48a);
+    // speckled laminate, scratched where people have waited
+    const partTex = canvasTexture(96, 96, (g, w, h) => {
+      px(g, '#c8b48a', 0, 0, w, h);
+      for (let i = 0; i < 1100; i++) px(g, ['#b8a276', '#d8c69e', '#a89468', '#cfbb92'][Math.floor(rnd() * 4)], Math.floor(rnd() * w), Math.floor(rnd() * h), 1 + Math.floor(rnd() * 2), 1);
+      for (let i = 0; i < 9; i++) px(g, 'rgba(90,72,44,.4)', rnd() * w, rnd() * h, 3 + rnd() * 9, 1);
+    });
+    const partM = lam(0xffffff, { map: partTex });
     const sw = stall.x1 - stall.x0;
     const sd = stall.z1 - stall.z0;
     box(sw, 1.75, 0.03, partM, (stall.x0 + stall.x1) / 2, 0.3 + 1.75 / 2, stall.z1); // side panel
@@ -1367,6 +1455,8 @@ export function buildHall(opts: HallOptions): HallStage {
     stallDoor.rotation.y = 1.9; // hanging open, out into the room
     scene.add(stallDoor);
     box(0.03, 1.7, sd - 0.55, partM, 0, 0.3 + 0.85, -(sd - 0.55) / 2, 0, stallDoor);
+    stallDoor.add(stallDoorHardware(sd - 0.55));
+    scene.add(stallHardware(stall));
     obstacles.push([stall.x0 - 0.03, stall.x1, stall.z1 - 0.03, stall.z1 + 0.03]);
     obstacles.push([stall.x0 - 0.03, stall.x0 + 0.03, stall.z0, stall.z0 + 0.5]);
     obstacles.push([stall.x0 - 0.78, stall.x0 + 0.02, stall.z1 - 0.05, stall.z1 + 0.3]); // the open door
@@ -1606,6 +1696,27 @@ export function buildHall(opts: HallOptions): HallStage {
       return [];
     });
 
+    // wall cupboards over the counter. One won't shut; push it and it comes back
+    const cup = wallCupboards(1.9, 4);
+    cup.group.position.set(CX, 1.5, BREAK.z0 + 0.004);
+    scene.add(cup.group);
+    let swinging = false;
+    egg(cup.door, 'Cupboard', () => {
+      if (swinging) return [];
+      swinging = true;
+      sfx.tick(0.5);
+      let t = 0;
+      anims.push((dt) => {
+        t += dt;
+        // shut, a beat, and it swings back open
+        const k = t < 0.22 ? 1 - t / 0.22 : t < 1.5 ? 0 : ease(Math.min(1, (t - 1.5) / 1.1));
+        cup.door.rotation.y = cup.hinge * 0.5 * k;
+        swinging = t < 2.6;
+        return swinging;
+      });
+      return ["(intercom) That one doesn't close.", '(intercom) Yes, those are all ketchup.'];
+    });
+
     // the fridge: built here (Sam's models are static, and it's never opening anyway)
     // Sam's fridge (it came untextured, so it's painted appliance off-white here), never opening
     // 30% bigger than it came: a proper break-room fridge
@@ -1644,6 +1755,10 @@ export function buildHall(opts: HallOptions): HallStage {
     const stickies = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 1.28), new THREE.MeshLambertMaterial({ map: stickyTex, transparent: true, alphaTest: 0.3 }));
     stickies.position.set(0.02, FH / 2 + 0.02, FD / 2 + 0.008);
     fridge.add(stickies);
+    const side = fridgeSide(FD * 0.92, FH * 0.8);
+    side.position.set(-FW / 2 - 0.012, FH * 0.56, 0);
+    side.rotation.y = -Math.PI / 2;
+    fridge.add(side);
     click(fridge, note('Fridge', "(intercom) Don't open the fridge.", "(intercom) It's been unplugged for years. Bob files things in it."));
 
     // height marks on the wall by the door, like a kid growing up: one marker line per played game,
