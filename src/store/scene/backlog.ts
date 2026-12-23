@@ -17,7 +17,7 @@ import { buildYardGate } from './rooms/yardGate';
 import { bigButton } from './rooms/bigButton';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
-import { envelopeBackTex, envelopeFrontTex, sheetFor, STAMP_TILE } from './mailroomArt';
+import { sheetFor, STAMP_TILE } from './mailroomArt';
 import { PARTY, PARTY_HEX, PARTY_PAINT } from './partyArt';
 import { beadStrandTex, entryWallTex, MOOD_BAND_Y, MOOD_PIT, MOOD_PIT_FLOOR, SEVENTIES, WALNUT_TILE, walnutSlatsTex } from './moodArt';
 import { CAMP, CAMPSITE, STARS_TILE, starsTex } from './campArt';
@@ -3962,37 +3962,21 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     if (def.id === 'tried') {
       buildLaundryGate({ L, add, box, group, block, dress, halfAt, heroToys, room, roomTicks, SHOP_Z }, { archTop, archHalf: GRAND_DOOR_HALF });
     } else if (def.id === 'free') {
-      // Meow Wolf, mail room: the shop front is a giant letterbox and its flap is a letter (Sam: make the door
-      // look like a letter). Addressed and stamped on the Rotunda side, sealed on the room side; it lifts as you
-      // come up to it and you walk in through the slot like a letter. The rest of the arch is the collection box
-      // it's coming out of (rooms/mailGate.ts).
+      // one giant overstuffed collection box (rooms/mailGate.ts); its doors open as you come up to it
       const jamb = L(BOX_MINT);
       const T = 0.16;
       box(OPEN_W + 2 * T, T, 0.34, jamb, 0, OPEN_H + T / 2, SHOP_Z);
-      box(OPEN_W + 2 * T, 0.06, 0.34, jamb, 0, 0.03, SHOP_Z);
+      box(OPEN_W + 2 * T, 0.06, 0.34, jamb, 0, 0.0, SHOP_Z);
       [-1, 1].forEach((sd) => box(T, OPEN_H + T, 0.34, jamb, sd * (OPEN_W / 2 + T / 2), (OPEN_H + T) / 2, SHOP_Z));
-      buildMailGate({ L, add, box, group, heroToys, room, roomTicks, SHOP_Z }, { archTop, archHalf: GRAND_DOOR_HALF, openW: OPEN_W, openH: OPEN_H });
-      const flapPivot = group(0, OPEN_H, SHOP_Z + 0.16, 0);
-      {
-        const paper = L(0xfbf6ea);
-        const front = envelopeFrontTex(def.name.toUpperCase(), roman(ri + 1));
-        box(OPEN_W - 0.04, OPEN_H - 0.04, 0.05, [paper, paper, paper, paper, L(0xffffff, { map: envelopeBackTex() }), L(0xffffff, { map: front })], 0, -(OPEN_H - 0.04) / 2, 0, 0, flapPivot);
-      }
-      let flapT = 0;
       const ca = Math.cos(ang);
       const sa = Math.sin(ang);
-      roomTicks.push({
-        room,
-        tick: (dt, t) => {
-          const dz = playerZ - CZ;
-          const lx = playerX * ca - dz * sa;
-          const lz = playerX * sa + dz * ca;
-          const near = Math.hypot(lx, lz - SHOP_Z) < 2.8 && Math.abs(lx) < 2.4 ? 1 : 0;
-          flapT += (near - flapT) * Math.min(1, dt * (near ? 3.5 : 1.8));
-          // it folds right up against the wall over the slot, out of your way
-          flapPivot.rotation.x = -flapT * 2.95 - Math.sin(t * 2.2) * 0.04 * (1 - flapT);
-        },
-      });
+      const near = () => {
+        const dz = playerZ - CZ;
+        const lx = playerX * ca - dz * sa;
+        const lz = playerX * sa + dz * ca;
+        return Math.hypot(lx, lz - SHOP_Z - 0.4) < 3.4 && Math.abs(lx) < 2.4;
+      };
+      buildMailGate({ L, add, block, box, dress, group, heroToys, room, roomTicks, SHOP_Z }, { archTop, archHalf: GRAND_DOOR_HALF, openW: OPEN_W, openH: OPEN_H, near });
     } else {
       const group = new THREE.Group();
       group.position.set(0, 0, SHOP_Z);

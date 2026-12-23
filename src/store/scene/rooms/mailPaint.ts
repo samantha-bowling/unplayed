@@ -125,3 +125,40 @@ export const addressTex = () =>
     px(g, '#fff0d8', 71, 13, 14, 16);
     for (let i = 0; i < 18; i++) px(g, css(MAIL.plum), 8 + i * 3, 46, 1 + (i % 3 === 0 ? 1 : 0), 10);
   });
+
+/** Sam's drop box comes in dark navy: each one's texture is repainted in its color, keeping the shading. */
+export const repaint = (wrap: THREE.Object3D, hex: number) =>
+  wrap.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    const src = mesh.isMesh ? (mesh.material as THREE.MeshLambertMaterial) : null;
+    const img = src?.map?.image as CanvasImageSource & { width: number; height: number } | undefined;
+    if (!src || !img) return;
+    const cv = document.createElement('canvas');
+    cv.width = img.width;
+    cv.height = img.height;
+    const g = cv.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, cv.width, cv.height);
+    let mean = 0;
+    for (let i = 0; i < d.data.length; i += 4) mean += d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11;
+    mean = Math.max(1, mean / (d.data.length / 4));
+    // the swatch in sRGB, as the texture is (THREE.Color would hand back linear values)
+    const c = { r: ((hex >> 16) & 255) / 255, g: ((hex >> 8) & 255) / 255, b: (hex & 255) / 255 };
+    for (let i = 0; i < d.data.length; i += 4) {
+      const lum = (d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11) / mean;
+      const k = Math.min(1.2, Math.max(0.45, 0.95 + 0.3 * (lum - 1)));
+      d.data[i] = Math.min(255, c.r * 255 * k);
+      d.data[i + 1] = Math.min(255, c.g * 255 * k);
+      d.data[i + 2] = Math.min(255, c.b * 255 * k);
+    }
+    g.putImageData(d, 0, 0);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.flipY = src.map!.flipY;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = src.map!.magFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    const m = src.clone();
+    m.map = tex;
+    mesh.material = m;
+  });

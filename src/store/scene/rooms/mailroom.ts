@@ -8,7 +8,7 @@ import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import { drawBlankEnvelope, drawPostageLabel, inkMark, neonTex, poDoorTex, type PostageInfo, postmarkWallTex, scaleDialTex, STAMPS } from '../mailroomArt';
 import { mailOutfit } from './bobGear';
 import { buildHamper, buildMailMachine, buildSack, CABINET, FACE, machineRoute } from './mailMachine';
-import { beltTex, css, MAIL, poWallTex, TRIO } from './mailPaint';
+import { beltTex, css, MAIL, poWallTex, repaint, TRIO } from './mailPaint';
 import { buildMailParcel } from './mailParcel';
 import { seeded } from '../campArt';
 import type { RoomKit } from './kit';
@@ -119,45 +119,10 @@ export function buildMailRoom(kit: RoomKit) {
   const dropBoxes = group(0, 0, 0, 0);
   {
     const DZ = SHOP_Z + 0.12 + 0.31;
-    const paint = (wrap: THREE.Object3D, hex: number) =>
-      wrap.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        const src = mesh.isMesh ? (mesh.material as THREE.MeshLambertMaterial) : null;
-        const img = src?.map?.image as CanvasImageSource & { width: number; height: number } | undefined;
-        if (!src || !img) return;
-        const cv = document.createElement('canvas');
-        cv.width = img.width;
-        cv.height = img.height;
-        const g = cv.getContext('2d')!;
-        g.drawImage(img, 0, 0);
-        const d = g.getImageData(0, 0, cv.width, cv.height);
-        let mean = 0;
-        for (let i = 0; i < d.data.length; i += 4) mean += d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11;
-        mean = Math.max(1, mean / (d.data.length / 4));
-        // the swatch in sRGB, as the texture is (THREE.Color would hand back linear values)
-        const c = { r: ((hex >> 16) & 255) / 255, g: ((hex >> 8) & 255) / 255, b: (hex & 255) / 255 };
-        for (let i = 0; i < d.data.length; i += 4) {
-          const lum = (d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11) / mean;
-          const k = Math.min(1.2, Math.max(0.45, 0.95 + 0.3 * (lum - 1)));
-          d.data[i] = Math.min(255, c.r * 255 * k);
-          d.data[i + 1] = Math.min(255, c.g * 255 * k);
-          d.data[i + 2] = Math.min(255, c.b * 255 * k);
-        }
-        g.putImageData(d, 0, 0);
-        const tex = new THREE.CanvasTexture(cv);
-        tex.flipY = src.map!.flipY;
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.magFilter = src.map!.magFilter;
-        tex.minFilter = THREE.NearestFilter;
-        tex.generateMipmaps = false;
-        const m = src.clone();
-        m.map = tex;
-        mesh.material = m;
-      });
     const colors = Array.from({ length: 8 }, (_, k) => TRIO[k % 3]);
     [-3.9, -3.25, -2.6, -1.95, 1.95, 2.6, 3.25, 3.9].forEach((x, k) => {
       const stand = box(0.5, 1.15, 0.58, L(colors[k]), x, 0.575, DZ, 0, dropBoxes);
-      dress('dropbox', dropBoxes, [0.58, 1.15, 0.5], [x, 0, DZ], -Math.PI / 2, [stand], { uniform: true, onModel: (w) => paint(w, colors[k]) });
+      dress('dropbox', dropBoxes, [0.58, 1.15, 0.5], [x, 0, DZ], -Math.PI / 2, [stand], { uniform: true, onModel: (w) => repaint(w, colors[k]) });
       add(boxGeo(0.56, 1.25, 0.64), new THREE.MeshBasicMaterial({ visible: false }), x, 0.62, DZ, 0, dropBoxes);
     });
     [-1, 1].forEach((sd) => block(sd * 2.925, DZ, 1.25, 0.3));
