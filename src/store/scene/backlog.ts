@@ -19,7 +19,7 @@ import { buildStarter } from './rooms/starters';
 import { bays, hallTrim } from './longHall';
 import { bobGallery } from './bobGallery';
 import { roomShade } from './backOfHouse';
-import { beadMaze, fishTank, lobbyFloor, lobbyLights, lobbyMoldings, loungeRug, magazines, wallClock } from './lobbyDetail';
+import { beadMaze, fishTank, lobbyFloor, lobbyLights, lobbyMoldings, loungeRug, magazines, tankNotice, wallClock } from './lobbyDetail';
 import { bannerCloth, bannerHardware, bannerTexture, faceBrass, plaqueFrame, type BannerCloth } from './rotundaBrass';
 import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { playClip, type Place, type Surface } from '../engine/placeSound';
@@ -54,7 +54,6 @@ import { parseLayout, type RoomLayout } from './arrange/layout';
 
 /** Sam's layouts for the rooms (arrange mode), committed: rooms/layouts/<roomId>.json. */
 const LAYOUTS = import.meta.glob('./rooms/layouts/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
-import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
  * The Backlog (Phase 2 Architecture):
@@ -620,7 +619,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         paths: [
           [[0, 0], [0.1, -2.6], [0.6, -4.9], [2.1, -5.9]],
           [[0, 0], [-0.3, -1.4], [-0.35, -4.3], [HALL_DOOR_X, -BACKLOG_LOBBY_D]],
-          [[-0.3, -1.2], [-2.2, -2.2], [-2.9, -4.3]],
+          [[-0.2, -0.9], [-2.4, -1.9], [-3.0, -4.3]],
         ],
       }),
     );
@@ -1099,7 +1098,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       );
     }
 
-    // ---- LEFT WALL (x = -4.2): Vending + Madame Poussière (front-left) | Directory HIGH UP over Coffee Bar (back-left) | Hanging CRT TV!
+    // ---- LEFT WALL (x = -4.2): Madame Poussière (front) | fish tank | Coffee Bar (back) | Hanging CRT TV!
     // Directory moved HIGH UP (y = 1.90, height = 0.96 -> bottom at 1.42m, well clear of the 0.95m wood wainscot trim!)
     const dirTex = canvasTexture(180, 200, (g, w, h) => {
       px(g, '#523b26', 0, 0, w, h);
@@ -1215,109 +1214,22 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
 
     const placeLobbyProp = (file: string, x: number, z: number, height: number, rotateY = 0, y = 0, rect?: Rect) => {
       if (rect) obstacles.push(rect);
-      // the vending machine's big flat dark sides dent and checker under the PS1 snap and dither: turned down on it
-      const smooth = file === 'vending' ? { dither: false, snapRes: 640 } : {};
-      loadProp(`${import.meta.env.BASE_URL}models/props/${file}.glb`, { place: { at: [x, z], height, rotateY, y }, tint: 0xeee8dc, ...smooth }).then((m) => {
+      loadProp(`${import.meta.env.BASE_URL}models/props/${file}.glb`, { place: { at: [x, z], height, rotateY, y }, tint: 0xeee8dc }).then((m) => {
         if (!m || !alive) return;
-        if (file === 'vending') {
-          // the machine is lit from inside: its own picture glows
-          m.traverse((o) => {
-            const mat = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
-            if (!mat?.isMeshLambertMaterial) return;
-            mat.emissive = new THREE.Color(0x8a8a8a);
-            mat.emissiveMap = mat.map;
-            mat.needsUpdate = true;
-          });
-        }
         lobby.add(m);
       });
     };
 
-    // LEFT WALL: Vending Machine next to Madame Poussière (front-left) + Coffee Bar directly under the Directory (back-left)!
-    placeLobbyProp('vending', -3.78, -0.92, 2.0, Math.PI / 2, 0, [-4.2, -3.36, -1.62, -0.2]);
-    // and it throws a cool glow on the floor and wall in front of it
-    const vendGlow = new THREE.PointLight(0xdff2ff, 2.6, 3.6);
-    vendGlow.position.set(-3.05, 1.35, -0.92);
-    lobby.add(vendGlow);
+    // LEFT WALL, from the front door: Madame Poussière, the fish tank (further down), the Coffee Bar
     // Coffee Bar directly underneath the Directory board (x = -3.72, z = -4.35)
     placeLobbyProp('lobbybar', -3.72, -4.35, 0.92, Math.PI / 2, 0, [-4.18, -3.26, -5.22, -3.48]);
     placeLobbyProp('coffeemaker', -3.68, -3.95, 0.36, Math.PI / 2 + 0.12, 0.92);
     placeLobbyProp('mug1', -3.6, -4.45, 0.11, 0.4, 0.92);
     placeLobbyProp('mug2', -3.7, -4.72, 0.11, -0.5, 0.92);
 
-    // ---- easter eggs: the vending machine takes your quarter (mostly), the coffee bar pours, Bob approves
+    // ---- easter egg: the coffee bar pours, Bob approves
     {
-      // the click handler copies a toy's hit, so its lines are swapped in place
-      const say = (lines: string[], next: string[]) => {
-        lines.length = 0;
-        lines.push(...next);
-      };
       const ghost = () => new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
-      const vendHit = new THREE.Mesh(new THREE.BoxGeometry(0.84, 2.0, 1.4), ghost());
-      vendHit.position.set(-3.78, 1.0, -0.92);
-      lobby.add(vendHit);
-      let coins = 0;
-      const SNACK_COLORS = [0x2ed3b7, 0xff9f43, 0xef5dff];
-      const SNACK_LINES = [['Ooh! Good pick!'], ["That one's been in there since we opened! Vintage!"], ['Share? No? Fair!']];
-      // three slots in the push flap at the bottom of its front (it faces into the lobby, +x), empty until something drops
-      // (made up front: the Backlog's list of things to click is fixed once it's built). Each slot is a pivot on the
-      // flap's lip; what drops is the next of Sam's snack models, stuck halfway out and drooping, or a colored box
-      // if the models haven't loaded
-      let snackModels: (THREE.Group | null)[] = [];
-      void loadSnackModels().then((m) => (snackModels = m));
-      let dropped = 0;
-      const tray = SNACK_COLORS.map((color, i) => {
-        const snack = new THREE.Group();
-        snack.position.set(-3.425, 0.34, -0.7 - i * 0.15);
-        snack.rotation.z = -0.32;
-        snack.visible = false;
-        snack.userData.color = color;
-        lobby.add(snack);
-        heroToys.push({
-          obj: snack,
-          hit: { kind: 'note', label: 'Snack', lines: [] },
-          active: () => snack.visible,
-          act: () => {
-            sfx.crinkle();
-            snack.visible = false;
-            speak(SNACK_LINES[i], 'bob');
-          },
-        });
-        return snack;
-      });
-      const fillSlot = (slot: THREE.Group) => {
-        slot.clear();
-        const model = snackModels[dropped % SNACK_FILES.length];
-        if (model) {
-          const m = cloneSnack(model);
-          m.rotation.y = Math.PI / 2;
-          m.position.x = 0.05;
-          slot.add(m);
-        } else {
-          const box = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.035, 0.05), new THREE.MeshLambertMaterial({ color: slot.userData.color as number }));
-          box.position.set(0.06, 0.018, 0);
-          slot.add(box);
-        }
-        dropped++;
-      };
-      const vendLines: string[] = [];
-      heroToys.push({
-        obj: vendHit,
-        hit: { kind: 'note', label: 'Vending machine', lines: vendLines },
-        act: () => {
-          sfx.coin();
-          const slot = tray.find((m) => !m.visible);
-          if (++coins % 3 !== 0 || !slot) return say(vendLines, coins === 1 ? ["(intercom) That one's worse than ours."] : []);
-          say(vendLines, []);
-          window.setTimeout(() => {
-            if (!alive) return;
-            sfx.vend();
-            fillSlot(slot);
-            slot.visible = true;
-            speak(['It worked! It never works for me!'], 'bob');
-          }, 300);
-        },
-      });
       // the coffee bar: the nearer mug fills, it steams, and Bob is thrilled
       const potHit = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.95), ghost());
       potHit.position.set(-3.66, 0.92 + 0.25, -4.25);
@@ -1403,9 +1315,27 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       put(loungeRug(2.75, 3.1), 2.1, 0.008, -2.3);
 
       const tank = fishTank();
-      put(tank.group, -1.8, 0, -2.85);
+      // against the left wall (Sam: in the middle of the room it was in the way)
+      const TX = -LOBBY_W / 2 + 0.32;
+      const TZ = -2.45;
+      put(tank.group, TX, 0, TZ);
       const [a, b, c, d] = tank.foot;
-      obstacles.push([a - 1.8, b - 1.8, c - 2.85, d - 2.85]);
+      obstacles.push([a + TX, b + TX, c + TZ, d + TZ]);
+      // its hood light on the wall and the floor in front
+      const tankGlow = new THREE.PointLight(0xa8e8ff, 2.4, 3.6);
+      tankGlow.position.set(TX + 0.75, 1.5, TZ);
+      lobby.add(tankGlow);
+      const notice = put(tankNotice(), -LOBBY_W / 2 + 0.002, 1.93, TZ, Math.PI / 2);
+      const noticeLines: string[] = [];
+      heroToys.push({
+        obj: notice,
+        hit: { kind: 'note', label: 'Notice', lines: noticeLines },
+        act: () => {
+          sfx.knock();
+          noticeLines.length = 0;
+          noticeLines.push('(intercom) You tapped the sign.', '(intercom) Nobody ever taps the sign.');
+        },
+      });
       const named = all.filter((i) => !i.played && !i.extra && i.title.length < 26).slice(0, 6);
       let meals = 0;
       heroToys.push({
@@ -4587,9 +4517,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     fortunePlacement: {
       parent: lobby,
       x: -3.62,
-      z: -2.18,
+      z: -0.87,
       ry: Math.PI / 2,
-      blockRect: [-4.15, -3.12, -2.72, -1.64],
+      blockRect: [-4.15, -3.12, -1.41, -0.33],
     },
   });
 

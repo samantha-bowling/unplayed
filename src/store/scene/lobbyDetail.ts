@@ -338,7 +338,37 @@ export function magazines() {
   return g;
 }
 
-/** An island tank on a wood cabinet, 1.7 long down z: gravel, weed, a castle, and fish who come when they're fed. */
+/** The framed notice over the tank. Flat to a wall, facing +z. */
+export function tankNotice() {
+  const g = new THREE.Group();
+  const k = partsKit();
+  k.box(0.86, 0.5, 0.03, 0x5a3a20, 0, 0, 0.015);
+  k.box(0.8, 0.44, 0.012, 0xd2a23c, 0, 0, 0.032);
+  g.add(k.done());
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.76, 0.4),
+    new THREE.MeshLambertMaterial({
+      emissive: 0x24221a,
+      map: canvasTexture(190, 100, (c, w, h) => {
+        px(c, '#f6f1e0', 0, 0, w, h);
+        c.fillStyle = '#1f5558';
+        c.textAlign = 'center';
+        c.font = 'bold 19px Georgia, serif';
+        c.fillText('PLEASE DO NOT', w / 2, 27);
+        c.fillText('TAP THE GLASS', w / 2, 50);
+        px(c, '#d2a23c', 30, 60, w - 60, 2);
+        c.fillStyle = '#7a2a3a';
+        c.font = 'italic bold 13px Georgia, serif';
+        c.fillText('They are also waiting.', w / 2, 82);
+      }),
+    }),
+  );
+  sign.position.z = 0.04;
+  g.add(sign);
+  return g;
+}
+
+/** A tank on a wood cabinet, 1.7 long down z: gravel, weed, a castle, and fish who come when they're fed. */
 export function fishTank() {
   const group = new THREE.Group();
   const L = 1.6;
