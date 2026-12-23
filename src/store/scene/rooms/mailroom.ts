@@ -7,17 +7,24 @@ import { canvasTexture, px } from '../../engine/textures';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import { drawBlankEnvelope, drawPostageLabel, inkMark, neonTex, poDoorTex, type PostageInfo, postmarkWallTex, scaleDialTex, STAMPS } from '../mailroomArt';
 import { mailOutfit } from './bobGear';
+import { buildHamper, buildMailMachine, buildSack, CABINET, FACE, machineRoute } from './mailMachine';
+import { beltTex, css, MAIL, poWallTex, repaint, TRIO } from './mailPaint';
+import { buildMailParcel } from './mailParcel';
+import { seeded } from '../campArt';
 import type { RoomKit } from './kit';
 
 /** The mail room (The freebie): built into its wedge by backlog.ts's buildWhyRoom. */
 export function buildMailRoom(kit: RoomKit) {
-  const { APOTHEM_OUT, DOOR_SIZE, L, PALETTE_HEX, SHOP_Z, T8, WEDGE_H, add, aisleColorByGenre, beats, block, box, boxGeo, def, dress, f, fc, flapBoard, gameBox, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, pool, purposeRows, real, ri, rnd, roman, room, roomTicks, tmpO, toWorld } = kit;
+  const { APOTHEM_OUT, DOOR_SIZE, L, SHOP_Z, T8, WEDGE_H, add, aisleColorByGenre, beats, block, box, boxGeo, def, dress, f, fc, flapBoard, gameBox, group, halfAt, heroToys, inward, items, mood, pedGate, planeGeo, pool, purposeRows, real, ri, rnd, roman, room, roomTicks, tmpO, toWorld } = kit;
   // MAIL ROOM: pigeonholes down both walls, and THE SORTING MACHINE (Sam: big, obnoxious, Rube
   // Goldberg). Every freebie is a piece of mail. It drops from the pneumatic tubes into a hopper,
   // switchbacks along a belt at waist height, climbs to the ceiling, crosses the whole room over your
   // head, gets franked by a stamp press, and spirals down a chute three stories tall into RETURN TO
   // SENDER, where the tubes suck it back up to the start.
-  const wood = L(0x8a6a4a);
+  // 2026-12-22 (Sam): the softer playhouse, in pink, butter and mint only (mailPaint.ts), and the machine rebuilt as a
+  // hungry face with the belts winding either side of the way in (mailMachine.ts).
+  kit.lampLit({ depth: 0.12, dark: 0xf4d8d0, house: 0xfff0e0 });
+  const wood = L(0xe8dcc0);
   const CAB = 1.92;
   const PITCH = (CAB - 0.08) / 6;
   const envM = L(0xf3ead2);
@@ -36,14 +43,14 @@ export function buildMailRoom(kit: RoomKit) {
   const boxed = [...items].sort((a, b) => a.title.localeCompare(b.title)).slice(0, slotsInOrder.length);
   const doorAt = new Map<number, number>(); // cabinet * 100 + cubby -> index in boxed
   boxed.forEach((_, i) => doorAt.set(slotsInOrder[i][0] * 100 + slotsInOrder[i][1], i));
-  const DOOR_HEX = ['#ff9ad0', '#7af0d8', '#ffd23f', '#b48cff', '#9ae8ff'];
+  const DOOR_HEX = TRIO.map(css);
   const poBoxes: Array<{ pivot: THREE.Object3D; game: THREE.Object3D; z0: number; t: number; open: boolean; since: number; label: (no: string) => void; hit: { label: string }; item: StoreItem }> = [];
   const cab = (x: number, z: number, ry: number, ci: number) => {
     const g = group(x, 0, z, ry);
     const stand: THREE.Object3D[] = [box(CAB + 0.02, CAB, 0.04, L(0x5a4430), 0, CAB / 2, -0.19, 0, g)];
     for (let c = 0; c <= 6; c++) stand.push(box(0.03, CAB, 0.4, wood, -CAB / 2 + 0.04 + c * PITCH, CAB / 2, 0, 0, g));
     for (let r = 0; r <= 6; r++) stand.push(box(CAB, 0.03, 0.4, wood, 0, 0.04 + r * PITCH, 0, 0, g));
-    dress('pigeonholecabinet', g, [CAB, CAB, 0.4], [0, 0, 0], 0, stand);
+    dress('pigeonholecabinet', g, [CAB, CAB, 0.4], [0, 0, 0], 0, stand, { tint: 0xf4e8d0 });
     block(x, z, CAB / 2 + 0.02, 0.22, ry);
     // undelivered post in the cubbies
     room.updateMatrixWorld(true);
@@ -112,56 +119,22 @@ export function buildMailRoom(kit: RoomKit) {
   const dropBoxes = group(0, 0, 0, 0);
   {
     const DZ = SHOP_Z + 0.12 + 0.31;
-    const paint = (wrap: THREE.Object3D, hex: number) =>
-      wrap.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        const src = mesh.isMesh ? (mesh.material as THREE.MeshLambertMaterial) : null;
-        const img = src?.map?.image as CanvasImageSource & { width: number; height: number } | undefined;
-        if (!src || !img) return;
-        const cv = document.createElement('canvas');
-        cv.width = img.width;
-        cv.height = img.height;
-        const g = cv.getContext('2d')!;
-        g.drawImage(img, 0, 0);
-        const d = g.getImageData(0, 0, cv.width, cv.height);
-        let mean = 0;
-        for (let i = 0; i < d.data.length; i += 4) mean += d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11;
-        mean = Math.max(1, mean / (d.data.length / 4));
-        // the swatch in sRGB, as the texture is (THREE.Color would hand back linear values)
-        const c = { r: ((hex >> 16) & 255) / 255, g: ((hex >> 8) & 255) / 255, b: (hex & 255) / 255 };
-        for (let i = 0; i < d.data.length; i += 4) {
-          const lum = (d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11) / mean;
-          const k = Math.min(1.2, Math.max(0.45, 0.95 + 0.3 * (lum - 1)));
-          d.data[i] = Math.min(255, c.r * 255 * k);
-          d.data[i + 1] = Math.min(255, c.g * 255 * k);
-          d.data[i + 2] = Math.min(255, c.b * 255 * k);
-        }
-        g.putImageData(d, 0, 0);
-        const tex = new THREE.CanvasTexture(cv);
-        tex.flipY = src.map!.flipY;
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.magFilter = src.map!.magFilter;
-        tex.minFilter = THREE.NearestFilter;
-        tex.generateMipmaps = false;
-        const m = src.clone();
-        m.map = tex;
-        mesh.material = m;
-      });
-    const colors = [0xff8ac6, 0xffd23f, 0x6fe0c4, 0xb48cff, 0xff7a5a, 0x5ab8f0, 0xa8e05a, 0xffa040];
+    const colors = Array.from({ length: 8 }, (_, k) => TRIO[k % 3]);
     [-3.9, -3.25, -2.6, -1.95, 1.95, 2.6, 3.25, 3.9].forEach((x, k) => {
       const stand = box(0.5, 1.15, 0.58, L(colors[k]), x, 0.575, DZ, 0, dropBoxes);
-      dress('dropbox', dropBoxes, [0.58, 1.15, 0.5], [x, 0, DZ], -Math.PI / 2, [stand], { uniform: true, onModel: (w) => paint(w, colors[k]) });
+      dress('dropbox', dropBoxes, [0.58, 1.15, 0.5], [x, 0, DZ], -Math.PI / 2, [stand], { uniform: true, onModel: (w) => repaint(w, colors[k]) });
       add(boxGeo(0.56, 1.25, 0.64), new THREE.MeshBasicMaterial({ visible: false }), x, 0.62, DZ, 0, dropBoxes);
     });
     [-1, 1].forEach((sd) => block(sd * 2.925, DZ, 1.25, 0.3));
   }
   pedGate.on = true;
-  // the mail worm (Sam's) has burst through the front wall over the drop boxes, and the postmark's
+  // somebody who works here (Sam's model: a distraught man with a bunch of letters) has burst through the front wall
+  // over the drop boxes, post pouring out after him, and the postmark's
   // cancellation lines sweep out of its hole right across the wall over the door (Sam: front wall mural C,
   // the stamps stay on the sides)
   {
-    const WX = -3.75;
-    // the worm and its hole sit 0.4 m lower than the mural's lines start (Sam), still clear of the drop boxes
+    const WX = -3.55;
+    // he and his hole sit 0.4 m lower than the mural's lines start (Sam), still clear of the drop boxes
     const WY = 1.95;
     const WZ = SHOP_Z + 0.12;
     const ragged = (cx: number, cy: number, rx: number, ry: number, n: number, jag: number) => {
@@ -177,12 +150,15 @@ export function buildMailRoom(kit: RoomKit) {
       return new THREE.ShapeGeometry(sh);
     };
     // broken plaster round the hole, then the dark inside
-    add(ragged(WX, WY + 0.8, 1.15, 0.95, 26, 0.14), L(0xfff0d8), 0, 0, WZ + 0.004);
-    add(ragged(WX, WY + 0.8, 1.0, 0.82, 22, 0.1), L(0x2a1e14), 0, 0, WZ + 0.008);
-    const stand = box(1.6, 1.4, 0.6, L(0xff7ac8), WX, WY + 0.7, WZ + 0.32, 0);
+    add(ragged(WX, WY + 0.8, 1.6, 1.3, 26, 0.14), L(0xfff0d8), 0, 0, WZ + 0.004);
+    add(ragged(WX, WY + 0.8, 1.4, 1.12, 22, 0.1), L(0x2a1e14), 0, 0, WZ + 0.008);
+    const stand = box(2.2, 2.0, 0.8, L(MAIL.pink), WX, WY + 0.7, WZ + 0.32, 0);
     // pushed into the wall and its foot tipped back so it sits flush, bursting out rather than hanging off it
     // (Sam: its bottom was floating; clipping into the wall is fine)
-    dress('mailworm', room, [1.79, 1.6, 0.67], [WX, WY, WZ + 0.14], 0, [stand], { uniform: true, onModel: (w) => (w.rotation.x = 0.14) });
+    const him = group(WX, 1.6, WZ + 0.2, 0);
+    him.attach(stand);
+    dress('mailworm', him, [2.6, 2.32, 0.97], [0, 0, 0], 0, [stand], { uniform: true, onModel: (w) => (w.rotation.x = 0.14) });
+    buildSpill(kit, him, [WX, WY + 0.5, WZ + 0.55]);
     // the front wall's mural (Sam: C, postmark swoosh), one canvas over the whole wall with the door cut out
     const fw = halfAt(SHOP_Z) * 2;
     const T = 0.16;
@@ -201,29 +177,27 @@ export function buildMailRoom(kit: RoomKit) {
     doorHole.lineTo(dw, 0);
     doorHole.closePath();
     wallShape.holes.push(doorHole);
-    const mural = postmarkWallTex(fw, WEDGE_H, WX, WY + 1.2, dw, dh);
+    const mural = postmarkWallTex(fw, WEDGE_H, WX, WY + 1.2, dw, dh, '#f8ccd6');
     // ShapeGeometry's UVs are its x, y in meters: map x -fw/2..fw/2 and y 0..H onto the canvas
     mural.repeat.set(1 / fw, 1 / WEDGE_H);
     mural.offset.set(0.5, 0);
-    add(new THREE.ShapeGeometry(wallShape), L(0xffffff, { map: mural }), 0, 0, WZ + 0.002);
+    add(new THREE.ShapeGeometry(wallShape), L(0xfff2ea, { map: mural }), 0, 0, WZ + 0.002);
   }
-  // rolling mail carts (the return cart, painted for the post), loaded
+  // canvas hampers of parcels, pushed out of the way of the belts, and a couple of sacks
   ([
-    [5.2, 18.6, -1.4, 0xffb0d8],
-    [1.1, 17.9, 0.2, 0x9ae8ff],
-  ] as Array<[number, number, number, number]>).forEach(([x, z, ry, tint], i) => {
-    kit.propStart(`mail-cart-${i + 1}`, `mail cart ${i + 1}`);
-    const stand = box(0.8, 1.0, 0.43, L(tint), x, 0.5, z, ry);
-    dress('returncart', room, [0.8, 1.0, 0.43], [x, 0, z], ry, [stand], { uniform: true, tint });
-    block(x, z, 0.42, 0.24, ry);
-    kit.propEnd();
+    [7.2, 20.6, -1.2],
+    [-6.7, 21.4, 1.15],
+  ] as Array<[number, number, number]>).forEach(([x, z, ry], i) => kit.prop(`mail-cart-${i + 1}`, `parcel hamper ${i + 1}`, () => buildHamper(kit, x, z, ry, 20 + i)));
+  kit.prop('mail-sacks', 'mail sacks', () => {
+    buildSack(kit, -7.4, 22.6, 1.1);
+    buildSack(kit, -8.1, 23.3, 0.9);
   });
   // sorting tables, piled with bundles of letters (Sam's models); the left end of one holds the postal
   // scale, the other the rubber stamps (below)
   const tables: THREE.Group[] = [];
   ([
-    [-4.9, 17.6, 0.15],
-    [4.9, 19.7, -0.1],
+    [-4.4, 23.2, 0.3],
+    [2.9, 23.3, -0.2],
   ] as Array<[number, number, number]>).forEach(([x, z, ry]) => {
     const g = group(x, 0, z, ry);
     const stand = [box(1.5, 0.04, 0.7, L(0xdcd8cc), 0, 0.76, 0, 0, g)];
@@ -233,16 +207,16 @@ export function buildMailRoom(kit: RoomKit) {
     block(x, z, 0.78, 0.37, ry);
     tables.push(g);
   });
-  // parcels and mail sacks heaped in the back corners, in Pee-wee colors (no gray boxes)
+  // parcels and mail sacks heaped in the back corners, in brown paper
   ([
-    [-8.9, 25.9, 0xff9ad0],
-    [8.9, 25.9, 0x9ae8ff],
+    [-8.9, 25.9, 0xf0e0c8],
+    [4.2, 25.8, 0xf0e0c8],
   ] as Array<[number, number, number]>).forEach(([x, z, tint], k) => {
     kit.propStart(`parcels-${k + 1}`, `parcels and sacks ${x < 0 ? '(right corner)' : '(left corner)'}`);
-    dress('box-stack', room, [1.44, 1.1, 1.44], [x, 0, z], k * 0.6, [], { uniform: true, tint });
-    dress('box', room, [0.69, 0.5, 0.67], [x + (x < 0 ? 1.2 : -1.2), 0, z + 0.4], 0.4, [], { uniform: true, tint: k ? 0xffe14d : 0xb48cff });
+    dress('box-stack', room, [1.44, 1.1, 1.44], [x, 0, z], k * 0.6, [], { uniform: true, tint: tint });
+    dress('box', room, [0.69, 0.5, 0.67], [x + (x < 0 ? 1.2 : -1.2), 0, z + 0.4], 0.4, [], { uniform: true, tint: tint });
     [0, 1, 2].forEach((j) => {
-      const sack = add(new THREE.SphereGeometry(0.3, 8, 6), L(0xb08a5a), x + (x < 0 ? 0.9 : -0.9) + j * 0.25, 0.26, z - 0.9 + j * 0.15);
+      const sack = add(new THREE.SphereGeometry(0.3, 8, 6), L(0xd8c090), x + (x < 0 ? 0.9 : -0.9) + j * 0.25, 0.26, z - 0.9 + j * 0.15);
       sack.scale.set(1, 0.85, 0.8);
     });
     block(x, z, 0.8, 0.8);
@@ -307,7 +281,7 @@ export function buildMailRoom(kit: RoomKit) {
     needle.rotation.z = Math.PI / 2;
     // the label printer beside it, and the label it prints (lying on the table, sliding out the front)
     const PX = 0.04;
-    box(0.12, 0.08, 0.12, L(0x1f3f8a), PX, Y + 0.04, -0.06, 0, t);
+    box(0.12, 0.08, 0.12, L(MAIL.plum), PX, Y + 0.04, -0.06, 0, t);
     const labelCv = document.createElement('canvas');
     labelCv.width = 100;
     labelCv.height = 115;
@@ -498,60 +472,19 @@ export function buildMailRoom(kit: RoomKit) {
     });
   }
 
-  // ---- the hopper the tubes drop into
-  const HX = -4.4;
-  const HZ = 20.0;
-  const steel = L(0x5f6a72);
-  // the hungry hopper: a red funnel with googly eyes, mouth open for the post
-  const hopper = group(0, 0, 0, 0);
-  box(1.2, 1.1, 1.2, L(0xe8453c), HX, 0.55, HZ, 0, hopper);
-  add(new THREE.CylinderGeometry(0.85, 0.35, 0.7, 12, 1, true), L(0xffc93c, { side: THREE.DoubleSide }), HX, 1.45, HZ, 0, hopper);
-  block(HX, HZ, 0.62, 0.62);
-  const googly = (x: number, y: number, z: number, r: number, ry: number) => {
-    const eye = group(x, y, z, ry);
-    hopper.add(eye);
-    add(new THREE.SphereGeometry(r, 12, 8), L(0xffffff), 0, 0, 0, 0, eye);
-    const pupil = add(new THREE.SphereGeometry(r * 0.45, 10, 6), L(0x111111), 0, -r * 0.2, r * 0.7, 0, eye);
-    return pupil;
-  };
-  const pupils = [googly(HX - 0.25, 0.78, HZ - 0.62, 0.17, Math.PI), googly(HX + 0.25, 0.78, HZ - 0.62, 0.17, Math.PI)];
-  box(0.6, 0.12, 0.02, L(0x2a0a0a), HX, 0.42, HZ - 0.61, 0, hopper);
+  // ---- the face the tubes drop into
+  const HX = FACE.x;
+  const HZ = FACE.z;
+  const steel = L(MAIL.steel);
+  const machine = buildMailMachine(kit);
   // ---- the belt, as one smooth line that never crosses itself (Sam: no overlaps, no sharp zigzags):
-  // round-ended switchbacks at waist height on the left, a climb along the left wall, a long arc over
-  // the front of the room, down the right wall into matching switchbacks, up a lift, and one wide
-  // swoop over the middle into the top of the chute
+  // out of the face's cheek, round-ended switchbacks at waist height over one cabinet, a climb, a long arc over
+  // the front of the room, down into matching switchbacks over the other, and up a lift into the top of the chute
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const serp = (sd: number, rev: boolean) => {
-    // four runs between |x| 2.8 and 5.3, joined by half-round turns (2.8 leaves a way past the chute)
-    const pts: THREE.Vector3[] = [];
-    const zs = [20.75, 21.6, 22.45, 23.3];
-    zs.forEach((z, k) => {
-      const inner = 2.8;
-      const outer = k === 0 ? 3.8 : 5.3;
-      const out = k % 2 === 0;
-      const [a, b] = out ? [outer, inner] : [inner, outer];
-      pts.push(V(sd * a, 1.0, z), V(sd * b, 1.0, z));
-      if (k < zs.length - 1) {
-        const tx = out ? inner : outer;
-        const r = (zs[k + 1] - z) / 2;
-        pts.push(V(sd * (tx + (out ? -r * 0.9 : r * 0.9)), 1.0, z + r));
-      }
-    });
-    return rev ? pts.reverse() : pts;
-  };
-  const route = [
-    ...serp(-1, false),
-    V(-6.0, 1.15, 23.5), V(-6.6, 1.9, 22.4), V(-6.8, 3.1, 20.8), V(-6.7, 4.1, 19.0), V(-6.3, 4.3, 17.0), V(-5.3, 4.32, 15.2),
-    V(-3.0, 4.36, 14.2), V(0, 4.4, 13.9), V(3.0, 4.36, 14.2),
-    V(5.3, 4.32, 15.2), V(6.3, 4.3, 17.0), V(6.7, 4.1, 19.0), V(6.8, 3.1, 20.8), V(6.6, 1.9, 22.4), V(6.0, 1.15, 23.5),
-    ...serp(1, true),
-    V(4.1, 1.05, 20.75), V(4.45, 1.6, 20.75), V(4.5, 3.4, 20.75), V(4.25, 4.2, 20.5),
-    V(2.6, 4.15, 18.4), V(-0.5, 4.0, 17.1), V(-2.9, 4.05, 18.6), V(-2.6, 4.25, 21.0), V(-1.2, 4.35, 22.9), V(0.6, 4.4, 23.9),
-  ];
-  const beltPts = route;
   // the chute: a helix three stories tall, back of the room
-  const CX = 0.7;
-  const CZ0 = 23.8;
+  const CX = 7.75;
+  const CZ0 = 23.6;
+  const beltPts = machineRoute([CX, CZ0]);
   const CR = 1.3;
   const TURNS = 3.2;
   const helixPts: THREE.Vector3[] = [];
@@ -602,10 +535,12 @@ export function buildMailRoom(kit: RoomKit) {
   const sweep = (a: number, b: number, prof: Array<[number, number]>) => {
     const n = prof.length;
     const pos: number[] = [];
+    const uv: number[] = [];
     const idx: number[] = [];
     for (let k = a; k <= b; k++)
       prof.forEach(([x, y]) => {
         const p = sP[k];
+        uv.push(k * 0.05, x > 0 ? 1 : 0);
         pos.push(p.x + sR[k].x * x + sU[k].x * y, p.y + sR[k].y * x + sU[k].y * y, p.z + sR[k].z * x + sU[k].z * y);
       });
     for (let k = 0; k < b - a; k++)
@@ -616,6 +551,7 @@ export function buildMailRoom(kit: RoomKit) {
       }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
     return g;
@@ -634,8 +570,8 @@ export function buildMailRoom(kit: RoomKit) {
     if (last && last.high === high) last.b = k;
     else runs.push({ high, a: Math.max(0, k - 1), b: k });
   }
-  const beltM = L(0xffd23f, { side: THREE.DoubleSide });
-  const railM = L(0xe8453c, { side: THREE.DoubleSide });
+  const beltM = L(0xffffff, { side: THREE.DoubleSide, map: beltTex() });
+  const railM = L(MAIL.pink, { side: THREE.DoubleSide });
   runs.forEach(({ high, a, b }) => {
     if (b - a < 1) return;
     if (high) add(sweep(a, b, rect(0, 0.05, 0.12, 0.14)), railM, 0, 0, 0);
@@ -653,6 +589,8 @@ export function buildMailRoom(kit: RoomKit) {
       const u = s0 / beltLen;
       const p = beltPath.getPointAt(u);
       beltPath.getTangentAt(u, tv0);
+      // (the cabinets hold up the belts over them, and stop you walking into them)
+      if (p.y < 2.2 && Math.abs(Math.abs(p.x) - CABINET.x) < CABINET.w / 2 + 0.4 && Math.abs(p.z - CABINET.z) < CABINET.d / 2 + 0.3) continue;
       if (s0 - lastSupport > 1.2) {
         lastSupport = s0;
         if (p.y < 2.2) box(0.06, p.y - 0.03, 0.06, steel, p.x, (p.y - 0.03) / 2, p.z);
@@ -665,13 +603,13 @@ export function buildMailRoom(kit: RoomKit) {
     }
   }
   // the stamp press over the middle of the front arc, hammering
-  const press = group(0, 4.4, 13.9, Math.PI / 2);
-  [-0.45, 0.45].forEach((x) => box(0.12, 0.7, 0.12, L(0x7a4ad8), x, 0.35, 0, 0, press));
-  box(1.1, 0.14, 0.5, L(0x7a4ad8), 0, 0.72, 0, 0, press);
-  const ram = box(0.6, 0.28, 0.4, L(0xff7aa8), 0, 0.45, 0, 0, press);
+  const press = group(0, 4.4, 14.6, Math.PI / 2);
+  [-0.45, 0.45].forEach((x) => box(0.12, 0.7, 0.12, L(MAIL.mint), x, 0.35, 0, 0, press));
+  box(1.1, 0.14, 0.5, L(MAIL.mint), 0, 0.72, 0, 0, press);
+  const ram = box(0.6, 0.28, 0.4, L(MAIL.butter), 0, 0.45, 0, 0, press);
   // the chute itself, see-through, on a mast
   const helix = new THREE.CatmullRomCurve3(helixPts);
-  add(new THREE.TubeGeometry(helix, 320, 0.32, 10, false), new THREE.MeshLambertMaterial({ color: 0xff9ad0, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0);
+  add(new THREE.TubeGeometry(helix, 320, 0.32, 10, false), new THREE.MeshLambertMaterial({ color: MAIL.rose, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0);
   box(0.14, WEDGE_H, 0.14, steel, CX, WEDGE_H / 2, CZ0);
   // round, near enough: four crossed bars, so there's a way past it on the left
   [0, 1, 2, 3].forEach((k) => block(CX, CZ0, CR + 0.32, 0.67, (k * Math.PI) / 4));
@@ -681,7 +619,7 @@ export function buildMailRoom(kit: RoomKit) {
   const BX = end.x + out.x * 0.9;
   const BZ = end.z + out.z * 0.9;
   const binRy = Math.atan2(out.x, out.z);
-  box(1.8, 0.8, 1.2, L(0x2e7ad8), BX, 0.4, BZ, binRy);
+  box(1.8, 0.8, 1.2, L(MAIL.mint), BX, 0.4, BZ, binRy);
   block(BX, BZ, 0.95, 0.65, binRy);
   const binSign = group(BX, 0, BZ, binRy);
   // two big neons floating in front of the P.O. boxes either side of the chute (Sam: really big):
@@ -698,9 +636,9 @@ export function buildMailRoom(kit: RoomKit) {
     };
     const rts = neonTex('Return to Sender', "'Cedarville Cursive', 'Brush Script MT', 'Segoe Script', cursive", { glow: '#ff3fa4', tube: '#ff9ad0', core: '#fff0f8' }, 1024, 346);
     // nearer the middle and a size up (Sam), its inner end just behind the chute
-    neon(rts, -5.6, 2.95, 9.0, 3.04, 0xff7ac8);
+    neon(rts, -6.0, 2.95, 8.0, 2.7, 0xff7ac8);
     const fc0 = neonTex('FIRST CLASS', "'Space Grotesk', 'Arial Black', sans-serif", { glow: '#1fb8ff', tube: '#7ae0ff', core: '#effcff' }, 1024, 260);
-    neon(fc0, 6.4, 3.05, 8.0, 2.03, 0x5ac8fa);
+    neon(fc0, 5.1, 3.05, 6.4, 1.62, 0x5ac8fa);
   }
   for (let i = 0; i < 30; i++) {
     tmpO.position.set((rnd() - 0.5) * 1.5, 0.82 + rnd() * 0.15, (rnd() - 0.5) * 0.9);
@@ -732,7 +670,7 @@ export function buildMailRoom(kit: RoomKit) {
           filed.push(tmpO.matrix.clone());
         }
       }
-    const doorInst = new THREE.InstancedMesh(boxGeo(1, 1, 1), L(0xd8b050), boxes.length);
+    const doorInst = new THREE.InstancedMesh(boxGeo(1, 1, 1), L(0xffffff, { map: poWallTex() }), boxes.length);
     doorInst.frustumCulled = false;
     room.add(doorInst);
     const setDoor = (i: number, ang: number) => {
@@ -747,13 +685,13 @@ export function buildMailRoom(kit: RoomKit) {
     boxes.forEach((_, i) => setDoor(i, 0));
     tmpO.scale.set(1, 1, 1);
     // the dark wall behind them shows in the gaps, like the boxes' insides
-    add(planeGeo(half * 2 + 0.4, WEDGE_H - 0.5), L(0x2a1e14), 0, (WEDGE_H - 0.5) / 2 + 0.2, BWZ + 0.03, Math.PI);
+    add(planeGeo(half * 2 + 0.4, WEDGE_H - 0.5), L(0x6a4a30), 0, (WEDGE_H - 0.5) / 2 + 0.2, BWZ + 0.03, Math.PI);
 
     // the post that flies: pastel envelopes thrown out of open boxes on looping arcs into the hopper or the bin
     const FLY = 200;
     const flyInst = new THREE.InstancedMesh(envGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), FLY);
-    const pastel = [0xf3ead2, 0xffc0dc, 0xb8f5e6, 0xfff09a, 0xd8c8ff].map((c) => new THREE.Color(fc(c, f)));
-    const hopperMouth = new THREE.Vector3(HX, 1.85, HZ);
+    const pastel = ([MAIL.cream, 0xf8d0dc, 0xc8f0e4]).map((c) => new THREE.Color(fc(c, f)));
+    const hopperMouth = new THREE.Vector3(HX, 3.6, HZ);
     const flights = Array.from({ length: FLY }, (_, k) => {
       const from = boxes[Math.floor(rnd() * boxes.length)];
       const toBin = rnd() < 0.35;
@@ -808,11 +746,11 @@ export function buildMailRoom(kit: RoomKit) {
   filed.forEach((m, i) => envInst.setMatrixAt(i, m));
   room.add(envInst);
   // ---- the pneumatic tubes: from the bin, up, the long way round the ceiling, down into the hopper
-  const tubeM = new THREE.MeshLambertMaterial({ color: 0x7af0d8, transparent: true, opacity: 0.4, depthWrite: false });
-  const capM = L(0xff9a3c);
+  const tubeM = new THREE.MeshLambertMaterial({ color: MAIL.foam, transparent: true, opacity: 0.4, depthWrite: false });
+  const capM = L(MAIL.pink);
   // tubes keep to the ceiling (above the belt's highest run) and the walls, so nothing passes through anything
   const tubes = [
-    [V(BX - 0.4, 0.8, BZ), V(BX - 0.4, 4.6, BZ + 0.3), V(-1.5, 4.85, 26.0), V(-4.6, 4.85, 24.6), V(HX, 4.85, 21.6), V(HX, 4.6, HZ), V(HX, 1.75, HZ)],
+    [V(BX - 0.4, 0.8, BZ), V(BX - 0.4, 4.6, BZ + 0.3), V(-1.5, 4.85, 26.0), V(-4.6, 4.85, 24.6), V(HX, 4.85, HZ + 1.6), V(HX, 4.6, HZ), V(HX, 1.75, HZ)],
     [V(BX + 0.4, 0.8, BZ), V(BX + 0.4, 4.6, BZ + 0.3), V(5.0, 4.85, 25.8), V(7.6, 4.85, 21.0), V(7.0, 4.85, 15.8), V(3.6, 4.9, 13.2), V(-3.6, 4.9, 13.2), V(-6.0, 4.85, 15.4), V(-5.4, 4.85, 18.4), V(HX + 0.25, 4.6, HZ), V(HX + 0.25, 1.75, HZ)],
   ].map((pts) => {
     // kept inside the side walls: on its bends one swung out through the wall and showed in the laundromat
@@ -850,7 +788,7 @@ export function buildMailRoom(kit: RoomKit) {
     }
     const planeInst = new THREE.InstancedMesh(planeGeo3, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6a6a6a, side: THREE.DoubleSide }), planes.length);
     const wireInst = new THREE.InstancedMesh(boxGeo(1, 1, 1), L(0x3a3a3a), planes.length + 1);
-    const tints = [0xffffff, 0xffb0d0, 0xa8f0dc, 0xfff08a, 0xd0c0ff, 0xffc898].map((c) => new THREE.Color(c));
+    const tints = ([0xffffff, 0xf8b8cc, 0xa8e8d8]).map((c) => new THREE.Color(c));
     planes.forEach((pl, i) => {
       planeInst.setColorAt(i, tints[i % tints.length]);
       tmpO.position.set(pl.x, (WEDGE_H + pl.y) / 2, pl.z);
@@ -893,7 +831,7 @@ export function buildMailRoom(kit: RoomKit) {
       px(g, '#8a8494', 10, 30, 18, 2);
     });
     const fan = group(FAN.x, FAN.y, FAN.z, 0);
-    add(new THREE.CylinderGeometry(0.26, 0.2, 0.3, 12), L(0x7a4ad8), 0, 0, 0, 0, fan);
+    add(new THREE.CylinderGeometry(0.26, 0.2, 0.3, 12), L(MAIL.mint), 0, 0, 0, 0, fan);
     const bladeM = new THREE.MeshLambertMaterial({ map: airmail, side: THREE.DoubleSide });
     for (let k = 0; k < 5; k++) {
       const arm = new THREE.Group();
@@ -937,7 +875,7 @@ export function buildMailRoom(kit: RoomKit) {
   const onBelt = Math.min(items.length, slots);
   const every = onBelt ? slots / onBelt : Infinity;
   const mail: Array<{ m: THREE.Object3D; pouch: THREE.Object3D; s: number }> = [];
-  const pouchMs = [0xff9ad0, 0x7af0d8, 0xffd23f, 0xb48cff].map((c) => new THREE.MeshLambertMaterial({ color: c, transparent: true, opacity: 0.7 }));
+  const pouchMs = ([MAIL.rose, 0xf0d880, MAIL.foam]).map((c) => new THREE.MeshLambertMaterial({ color: c, transparent: true, opacity: 0.7 }));
   const hookM = L(0x333333);
   let gi = 0;
   for (let k = 0; k < slots; k++) {
@@ -960,7 +898,7 @@ export function buildMailRoom(kit: RoomKit) {
       heroToys.push({ obj: m, hit: { kind: 'item', item } });
     } else {
       box(0.3, 0.2, 0.012, envM, 0, 0.13, 0, 0, g);
-      box(0.06, 0.06, 0.014, L(PALETTE_HEX[k % PALETTE_HEX.length]), 0.1, 0.18, 0, 0, g);
+      box(0.06, 0.06, 0.014, L(TRIO[k % 3]), 0.1, 0.18, 0, 0, g);
     }
     mail.push({ m: g, pouch, s: (k / slots) * total });
   }
@@ -1003,7 +941,7 @@ export function buildMailRoom(kit: RoomKit) {
   const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
   // narrower than the others, so the belt's last bend past its end (x −2.3 here) clears it
   const mailRows = purposeRows();
-  const mailBoard = flapBoard(mailRows, [0, 3.6, 21.6], { width: 3.2 });
+  const mailBoard = flapBoard(mailRows, [0, 4.1, 22.6], { width: 3.2 });
   libraryCounts(items.map((i) => i.appId)).then((counts) => {
     if (!counts.size) return;
     crowd = counts;
@@ -1048,13 +986,14 @@ export function buildMailRoom(kit: RoomKit) {
   };
   heroToys.push({ obj: dropBoxes, hit: { kind: 'note', label: 'Post a letter', lines: [] }, act: startRun });
   pedGate.start = startRun;
-  // Bob's beat: round the front of the room with a sack of post over his shoulder
+  pedGate.stand = buildMailParcel(kit, () => (runT < 0 || runT >= 9 ? 0 : Math.min(1, runT / 2)));
+  // Bob's beat: across the front of the room and up between the belts with a sack of post over his shoulder
   {
     const prop = new THREE.Group();
     mailOutfit(kit, prop);
     kit.soundAt('press', HX, HZ);
     beats[ri] = {
-      path: ([[-3.4, 15.2], [0, 14.6], [3.4, 15.2], [3.6, 18.4], [0.8, 19.0], [-2.0, 18.8], [-3.2, 17.4]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
+      path: ([[-3.4, 15.3], [0, 14.6], [3.4, 15.3], [1.0, 16.6], [0.9, 19.0], [-1.0, 19.2], [-1.1, 16.6]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,
       machine: toWorld(HX, HZ),
       run: () => runT,
@@ -1094,17 +1033,10 @@ export function buildMailRoom(kit: RoomKit) {
       if (v > 0) pressT += d0 * (1 + v);
       ram.position.y = 0.45 - Math.max(0, Math.sin(pressT * 4)) * 0.3;
       tickFlaps(r);
-      // the hopper shakes as the post lands in it; the eyes roll while the machine runs
-      hopper.position.x = r >= 1.4 && r < 2.4 ? Math.sin((r - 1.4) * 40) * 0.05 * (2.4 - r) : 0;
+      machine.tick(r, v, d0, t);
       binSign.position.y = binBase + (r >= 8.6 && r < 9.0 ? Math.sin(((r - 8.6) / 0.4) * Math.PI) * 0.08 : 0);
       poTick(r, t);
       ceilTick(r, v, t, d0);
-      pupils.forEach((pp, i) => {
-        if (r >= 1.4 && r < 8.6) {
-          const a = t * (9 + i * 2);
-          pp.position.set(Math.cos(a) * 0.06, Math.sin(a) * 0.06, 0.12);
-        } else pp.position.set(Math.sin(t * 1.3 + i) * 0.05, -0.03 + Math.cos(t * 0.9) * 0.03, 0.12);
-      });
       caps.forEach((c) => {
         const u = (((c.u + capShift * c.v) % 1) + 1) % 1;
         c.m.position.copy(c.c.getPointAt(u));
@@ -1122,4 +1054,76 @@ export function buildMailRoom(kit: RoomKit) {
     },
   });
   roomTicks[roomTicks.length - 1].tick(0, 0);
+}
+
+/**
+ * The post pouring out of the wall round the man who burst through it: a drift of it on the floor by the drop boxes,
+ * a trickle still coming, and a rush of it (and a wobble from him) when you ask how he's doing.
+ */
+function buildSpill(kit: RoomKit, him: THREE.Group, [x, y, z]: [number, number, number]) {
+  const { L, add, box, heroToys, room, roomTicks } = kit;
+  const r = seeded(1997);
+  const colors = [MAIL.cream, 0xfffaf0, 0xf8d0dc, 0xc8f0e4];
+  const letter = (k: number) => {
+    const m = box(0.27, 0.18, 0.01, L(colors[k % 4]), 0, 0, 0);
+    box(0.05, 0.055, 0.013, L(TRIO[k % 3]), 0.085, 0.04, 0, 0, m);
+    return m;
+  };
+  // (what's landed lies in front of the drop boxes)
+  for (let k = 0; k < 44; k++) {
+    const m = letter(k);
+    m.scale.setScalar(1.25);
+    const q = r() * r();
+    const a = r() * Math.PI;
+    m.position.set(x + 0.5 + Math.cos(a) * q * 2.3, 0.012 + (1 - q) * 0.1 * r(), z + 0.25 + 0.35 + Math.sin(a) * q * 1.7);
+    m.rotation.set(-Math.PI / 2 + (r() - 0.5) * 0.25, 0, r() * 6);
+  }
+  const falling = Array.from({ length: 18 }, (_, k) => ({ m: letter(k), t: 9, dx: (r() - 0.5) * 2.2, dz: 0.5 + r() * 1.1, spin: (r() - 0.5) * 9, up: 0.4 + r() * 1.3 }));
+  falling.forEach((o) => (o.m.visible = false));
+  const SAYS = ['He says he is fine', 'He is not fine', 'He has been sorting since 1997', 'He just needs a minute', 'He asks if any of these are yours'];
+  let says = 0;
+  let upset = 9;
+  let drip = 3;
+  let next = 0;
+  const drop = (wait: number) => (falling[next++ % falling.length].t = -wait);
+  const hit = { kind: 'note' as const, label: 'Are you okay?', lines: [] as string[] };
+  heroToys.push({
+    obj: add(new THREE.BoxGeometry(2.4, 2.1, 0.9), new THREE.MeshBasicMaterial({ visible: false }), x, y + 0.2, z - 0.1),
+    hit,
+    act: () => {
+      if (upset < 1.6) return;
+      upset = 0;
+      for (let k = 0; k < 12; k++) drop(k * 0.06);
+      hit.label = SAYS[says++ % SAYS.length];
+      sfx.rustle();
+    },
+  });
+  roomTicks.push({
+    room,
+    tick: (dt, t) => {
+      const s = Math.min(dt, 0.1);
+      upset += s;
+      const k = Math.max(0, 1 - upset / 1.6);
+      him.rotation.z = Math.sin(t * 1.1) * 0.012 + Math.sin(t * 22) * 0.035 * k;
+      him.rotation.y = Math.sin(t * 0.7) * 0.02;
+      if ((drip -= s) < 0) {
+        drip = 2.5 + Math.random() * 3;
+        drop(0);
+      }
+      falling.forEach((o) => {
+        if (o.t > 3.4) {
+          o.m.visible = false;
+          return;
+        }
+        o.t += s;
+        if (o.t < 0) return;
+        // up and out, then down like paper, rocking; it lies there a moment
+        const q = Math.min(1, o.t / 1.7);
+        o.m.visible = true;
+        o.m.position.set(x + o.dx * q + Math.sin(q * 9) * 0.12 * (1 - q), Math.max(0.02, y + 0.3 + o.up * Math.sin(q * Math.PI) * 0.7 - (y + 0.3) * q * q), z + 0.15 + o.dz * q);
+        o.m.rotation.set(-Math.PI / 2 + Math.sin(q * 10) * 0.7 * (1 - q), o.spin * (1 - q), o.spin * q);
+        o.m.scale.setScalar(Math.max(0.001, Math.min(1, (3.4 - o.t) * 3)));
+      });
+    },
+  });
 }

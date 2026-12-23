@@ -11,7 +11,7 @@ const SH = 120;
 /** A tile of the sheet in meters (so a stamp is 0.6 x 0.75 m). */
 export const STAMP_TILE: [number, number] = [2.4, 1.5];
 
-const INK = '#1f3f8a';
+const INK = '#5c3a6e'; // plum, not navy: it's what the man in the wall wears, and it sits with the pinks
 const RED = '#e0453a';
 const PAPER = '#fbf6ea';
 
@@ -230,9 +230,6 @@ export function sheetFor(sheet: THREE.Texture, w: number, h: number, tile: [numb
   return t;
 }
 
-/** The mail worm's stamp picture, its ground and its value, for drawing it big (over the mail room's door). */
-export const WORM_STAMP = (): { bg: string; value: string; draw: Art } => ({ bg: ARTS[2].bg, value: ARTS[2].value, draw: ARTS[2].art });
-
 /** One loose stamp (for the ones peeling off round the worm's hole). */
 export function oneStampTex(k: number): THREE.CanvasTexture {
   return canvasTexture(SW + 6, SH + 6, (g) => {
@@ -266,110 +263,17 @@ export function airmailTex(): THREE.CanvasTexture {
   return t;
 }
 
-/** Paper with the airmail border round it: slanted red and blue dashes, 7 px deep. */
-const envelopeBase = (g: CanvasRenderingContext2D, w: number, h: number) => {
-  px(g, PAPER, 0, 0, w, h);
-  const b = 7;
-  let k = 0;
-  for (let x = -6; x < w; x += 12, k++) {
-    const c = k % 2 ? INK : RED;
-    poly(g, c, [x, 0, x + 7, 0, x + 10, b, x + 3, b]);
-    poly(g, c, [x + 3, h - b, x + 10, h - b, x + 7, h, x, h]);
-  }
-  k = 0;
-  for (let y = -6; y < h; y += 12, k++) {
-    const c = k % 2 ? RED : INK;
-    poly(g, c, [0, y, b, y + 3, b, y + 10, 0, y + 7]);
-    poly(g, c, [w - b, y + 3, w, y, w, y + 7, w - b, y + 10]);
-  }
-};
-
-/** The room side of the door: the back of a giant envelope, flap seams and a wax seal. */
-export function envelopeBackTex(): THREE.CanvasTexture {
-  return canvasTexture(128, 112, (g, w, h) => {
-    envelopeBase(g, w, h);
-    g.strokeStyle = '#c9b98f';
-    g.lineWidth = 2;
-    g.beginPath();
-    // bottom pocket
-    g.moveTo(8, h - 8);
-    g.lineTo(w / 2, h * 0.5);
-    g.lineTo(w - 8, h - 8);
-    // the flap, folded down to just past the middle
-    g.moveTo(8, 8);
-    g.lineTo(w / 2, h * 0.6);
-    g.lineTo(w - 8, 8);
-    g.stroke();
-    // the shadow under the flap
-    g.strokeStyle = 'rgba(120,100,60,0.25)';
-    g.beginPath();
-    g.moveTo(10, 11);
-    g.lineTo(w / 2, h * 0.6 + 3);
-    g.lineTo(w - 10, 11);
-    g.stroke();
-    // a wax seal on the flap's tip
-    circle(g, '#b8283a', w / 2, h * 0.6, 10);
-    circle(g, '#d84050', w / 2 - 1, h * 0.6 - 1, 7);
-    g.fillStyle = '#8a1828';
-    g.font = 'bold 10px monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('U', w / 2, h * 0.6);
-  });
-}
-
-/** The Rotunda side of the door: the front of the envelope, stamp, postmark and address. */
-export function envelopeFrontTex(name: string, numeral: string): THREE.CanvasTexture {
-  return canvasTexture(128, 112, (g, w, h) => {
-    envelopeBase(g, w, h);
-    // the stamp, top right
-    px(g, '#ffffff', w - 34, 12, 22, 27);
-    px(g, '#ff9ad0', w - 31, 15, 16, 18);
-    circle(g, '#ff6fb8', w - 23, 23, 5);
-    circle(g, '#ffffff', w - 21, 22, 2);
-    // the postmark over its corner
-    g.strokeStyle = INK;
-    g.lineWidth = 1;
-    g.beginPath();
-    g.arc(w - 44, 28, 11, 0, Math.PI * 2);
-    g.stroke();
-    for (let k = 0; k < 3; k++) {
-      g.beginPath();
-      for (let i = 0; i <= 26; i += 2) {
-        const yy = 22 + k * 5 + Math.sin(i * 0.5) * 1.5;
-        if (i === 0) g.moveTo(w - 40 + i, yy);
-        else g.lineTo(w - 40 + i, yy);
-      }
-      g.stroke();
-    }
-    // the address
-    g.fillStyle = INK;
-    g.textAlign = 'left';
-    g.textBaseline = 'alphabetic';
-    // shrink each line until it fits inside the airmail border
-    const fit = (text: string, size: number, y: number) => {
-      let sz = size;
-      g.font = `bold ${sz}px monospace`;
-      while (g.measureText(text).width > w - 34 && sz > 6) g.font = `bold ${(sz -= 1)}px monospace`;
-      g.fillText(text, 16, y);
-    };
-    fit(name, 11, h * 0.56);
-    fit(`ROOM ${numeral}, THE BACKLOG`, 8, h * 0.56 + 13);
-    px(g, INK, 16, h * 0.56 + 20, 60, 1);
-  });
-}
-
 /**
  * The front wall, mural C ("postmark swoosh"): a warm wall with wavy cancellation lines sweeping out of the
  * worm's hole and right across, round postmarks on them, and painted envelopes flying off. `w` x `h` meters,
  * x from -w/2; the worm's hole is at (wx, wy); the door (half width `door`, height `doorH`) stays clear.
  */
-export function postmarkWallTex(w: number, h: number, wx: number, wy: number, door: number, doorH: number): THREE.CanvasTexture {
+export function postmarkWallTex(w: number, h: number, wx: number, wy: number, door: number, doorH: number, ground = '#ffd9a0'): THREE.CanvasTexture {
   const S = 48; // pixels a meter
   return canvasTexture(Math.round(w * S), Math.round(h * S), (g, cw, ch) => {
     const X = (x: number) => (x + w / 2) * S;
     const Y = (y: number) => ch - y * S;
-    px(g, '#ffd9a0', 0, 0, cw, ch);
+    px(g, ground, 0, 0, cw, ch);
     // the cancellation: five wavy lines out of the hole, rising over the door and off the right edge
     g.strokeStyle = INK;
     g.lineWidth = 5;
@@ -388,7 +292,7 @@ export function postmarkWallTex(w: number, h: number, wx: number, wy: number, do
     }
     // round postmarks on the lines, double ring, the date in the middle
     const mark = (x: number, y: number, r: number, top: string, mid: string) => {
-      g.fillStyle = '#ffd9a0';
+      g.fillStyle = ground;
       g.beginPath();
       g.arc(X(x), Y(y), r * S, 0, Math.PI * 2);
       g.fill();
@@ -651,7 +555,7 @@ export function drawBlankEnvelope(g: CanvasRenderingContext2D, w: number, h: num
 /** The stamps on the rack: what each one says, its ink and its lettering. */
 export const STAMPS: Array<{ text: string; ink: string; font: string }> = [
   { text: 'FREE', ink: '#e0306f', font: 'bold 22px monospace' },
-  { text: 'FIRST CLASS', ink: '#1f3f8a', font: 'bold 15px monospace' },
+  { text: 'FIRST CLASS', ink: '#5c3a6e', font: 'bold 15px monospace' },
   { text: 'FRAGILE', ink: '#c2410c', font: 'bold 18px monospace' },
   { text: 'Return to Sender', ink: '#7c3aed', font: 'italic bold 16px serif' },
 ];
