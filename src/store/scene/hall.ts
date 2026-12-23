@@ -46,9 +46,9 @@ export type HallHit =
 
 export const HALL = { half: 0.9, len: 10, h: 2.6 };
 export const STOCK = { x0: -6.4, x1: -HALL.half, z0: -6.6, z1: -0.6 };
-/** The break room, off the right of the hall by the way in; its door swings in when you come close. */
+/** The break room, off the right of the hall by the way in; click its door to open it. */
 export const BREAK = { x0: HALL.half, x1: 5.3, z0: -5.25, z1: -0.6, door0: -4.05, door1: -3.15 };
-/** The restroom, off the right of the hall; its door swings in when you come close. */
+/** The restroom, off the right of the hall; click its door to open it. */
 export const LOO = { x0: HALL.half, x1: 4.4, z0: -8.7, z1: -5.4, door0: -7.45, door1: -6.55 };
 /** The stockroom doorway: an opening in the hall's left wall. */
 const DOOR = { z0: -2.95, z1: -1.75, top: 2.1 };
@@ -59,15 +59,13 @@ export const HALL_FROM_EXIT = { x: 0, z: -9.2, yaw: Math.PI };
 /** Where Bob spends his break: by the vending machine, on his phone (x, z, facing). */
 /** Bob on his break: sitting at the table, in the chair on the near side, facing the pizza box (x, z, facing). */
 export const HALL_BOB: [number, number, number] = [3.1, -2.35 + 0.68, Math.PI];
-/** The jump bar's stops back here: just inside each doorway (so its door swings open and its lights catch you), facing in. */
+/** The jump bar's stops back here: just inside each doorway (so its lights catch you), facing in. */
 export const HALL_STOPS = {
   hall: HALL_ENTRY,
   break: { x: BREAK.x0 + 0.6, z: (BREAK.door0 + BREAK.door1) / 2, yaw: Math.PI / 2 },
   restroom: { x: LOO.x0 + 0.6, z: (LOO.door0 + LOO.door1) / 2, yaw: Math.PI / 2 },
   stockroom: { x: STOCK.x1 - 0.6, z: (DOOR.z0 + DOOR.z1) / 2, yaw: -Math.PI / 2 },
 };
-/** Walk this close to the end wall and you're through the emergency exit. */
-export const HALL_EXIT_Z = -HALL.len + 0.45;
 
 export interface HallStage extends Stage {
   /** Would a body of radius r standing at (x, z) be inside a wall or a prop? */
@@ -432,10 +430,24 @@ export function buildHall(opts: HallOptions): HallStage {
   signOn(floorDoor, 'SALES FLOOR', 1.62, '#a3f7bf');
   signOn(floorDoor, 'SMILE. YOU WORK HERE.', 1.46, '#f2eedd', '#1b1c22', 0.62);
   click(floorDoor, { kind: 'hall-door' });
-  // the break room, restroom, and stockroom: doors that swing inward when you walk up,
-  // on a hinge at the far edge, inside a hollow-metal frame that stays put
-  type Swing = { hinge: THREE.Group; open: number; target: number; x: number; z: number; strip: Rect };
+  // the break room, restroom, and stockroom: doors that swing inward when you
+  // click them (Sam: never by themselves) and shut on another click, on a hinge at the far edge, inside a hollow-metal frame that stays put
+  type Swing = { hinge: THREE.Group; open: number; target: number; strip: Rect };
   const swings: Swing[] = [];
+  /** Click to open, click to shut. SAM's line, if there is one, is only for the first time you open it. */
+  const clickSwing = (obj: THREE.Object3D, sw: Swing, label: string, ...lines: string[]) => {
+    egg(obj, label, () => {
+      // not on your own toes: it stays open while you're standing in the doorway
+      const [a, b, c, d] = sw.strip;
+      if (sw.target && lastSeen && lastSeen[0] > a - 0.3 && lastSeen[0] < b + 0.3 && lastSeen[1] > c && lastSeen[1] < d) return;
+      sw.target = sw.target ? 0 : 1;
+      playClip('door', 0.8);
+      const say = lines;
+      lines = [];
+      if (say.length) talking = Math.max(talking, 1.2 + 1.3 * say.length);
+      return say;
+    });
+  };
   const rightDoor = (z0: number, z1: number) => {
     const w = z1 - z0;
     // the door model's handle is on its right, which faces +z here, so it hinges on the z0 edge
@@ -451,8 +463,9 @@ export function buildHall(opts: HallOptions): HallStage {
     fr.rotation.y = -Math.PI / 2; // faces into the hall
     scene.add(fr);
     doorFrame(fr, w, 2.08);
-    swings.push({ hinge, open: 0, target: 0, x: hw, z: (z0 + z1) / 2, strip: [hw - 0.3, hw + 0.3, z0, z1] });
-    return door;
+    const sw: Swing = { hinge, open: 0, target: 0, strip: [hw - 0.3, hw + 0.3, z0, z1] };
+    swings.push(sw);
+    return { door, sw };
   };
   // Stockroom door on the left wall (inside stockFrame): handle faces -z (DOOR.z0), hinges on DOOR.z1, swings into -x (stockroom)
   {
@@ -465,16 +478,18 @@ export function buildHall(opts: HallOptions): HallStage {
     stockSlab.position.set(0, 0, -doorW / 2);
     signOn(stockSlab, 'STOCKROOM', 1.62);
     signOn(stockSlab, 'KEEP CLOSED', 1.46, '#ffd866', '#1b1c22', 0.44);
-    swings.push({ hinge, open: 0, target: 0, x: -hw, z: (DOOR.z0 + DOOR.z1) / 2, strip: [STOCK.x1 - 0.3, -hw + 0.3, DOOR.z0, DOOR.z1] });
+    const sw: Swing = { hinge, open: 0, target: 0, strip: [STOCK.x1 - 0.3, -hw + 0.3, DOOR.z0, DOOR.z1] };
+    swings.push(sw);
+    clickSwing(stockSlab, sw, 'Stockroom');
   }
-  const breakDoor = rightDoor(BREAK.door0, BREAK.door1);
+  const { door: breakDoor, sw: breakSwing } = rightDoor(BREAK.door0, BREAK.door1);
   signOn(breakDoor, 'BREAK ROOM', 1.62);
   const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), new THREE.MeshLambertMaterial({ map: fittedLabelTexture('BACK IN 15', 64, 40, '#ffd866', '#1b1c22', 12) }));
   tag.position.set(-0.3, 1.18, 0.06);
   tag.rotation.z = 0.06;
   breakDoor.add(tag);
-  click(breakDoor, note('Break room', '(intercom) It says back in 15.', "(intercom) It's said that since 2019."));
-  const loo = rightDoor(LOO.door0, LOO.door1);
+  clickSwing(breakDoor, breakSwing, 'Break room', '(intercom) It says back in 15.', "(intercom) It's said that since 2019.");
+  const { door: loo, sw: looSwing } = rightDoor(LOO.door0, LOO.door1);
   signOn(loo, 'RESTROOM', 1.62, '#5b8cff', '#f2eedd', 0.4);
   const ooo = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.3), new THREE.MeshLambertMaterial({ map: canvasTexture(52, 60, (g, w, h) => {
     px(g, '#f4f4ee', 0, 0, w, h);
@@ -491,7 +506,7 @@ export function buildHall(opts: HallOptions): HallStage {
   ooo.position.set(0, 1.3, 0.055);
   ooo.rotation.z = -0.05;
   loo.add(ooo);
-  click(loo, note('Restroom', "(intercom) It's not out of order.", "(intercom) The sign's for Bob."));
+  clickSwing(loo, looSwing, 'Restroom', "(intercom) It's not out of order.", "(intercom) The sign's for Bob.");
 
   // the EMERGENCY EXIT: push bar, alarm warning, and the sign that's the only light back here
   const exitDoor = slab(0, -L + 0.03, 0, 1.0, 2.1, 'door-emergency');
@@ -2035,12 +2050,6 @@ export function buildHall(opts: HallOptions): HallStage {
     sense(x, z) {
       lastSeen = [x, z];
       if (blackout > 0) return; // the breaker's just been flipped: everything stays off a beat
-      // the side doors swing in when you come up to one (and stay open)
-      swings.forEach((sw) => {
-        if (sw.target === 1 || Math.hypot(x - sw.x, z - sw.z) >= 1.1) return;
-        sw.target = 1;
-        playClip('door', 0.8);
-      });
       zones.forEach((zn) => {
         const [a, b, c, d] = zn.rect;
         if (x >= a - 0.3 && x <= b + 0.3 && z >= c - 0.3 && z <= d + 0.3) trigger(zn);
@@ -2061,7 +2070,8 @@ export function buildHall(opts: HallOptions): HallStage {
       }
       swings.forEach((sw) => {
         if (sw.open === sw.target) return;
-        sw.open = Math.min(sw.target, sw.open + dt * (opts.reduce ? 10 : 1.6));
+        const step = dt * (opts.reduce ? 10 : 1.6);
+        sw.open = sw.target > sw.open ? Math.min(1, sw.open + step) : Math.max(0, sw.open - step);
         sw.hinge.rotation.y = sw.open * 1.45; // swings in, away from the hall
       });
       if (blackout > 0 && (blackout -= dt) <= 0 && lastSeen) this.sense(lastSeen[0], lastSeen[1]);
