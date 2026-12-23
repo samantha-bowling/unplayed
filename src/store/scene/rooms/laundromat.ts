@@ -360,6 +360,7 @@ export function buildLaundromat(kit: RoomKit) {
   {
     const prop = new THREE.Group();
     laundryOutfit(kit, prop);
+    kit.soundAt('washer', 0, MZ);
     beats[ri] = {
       path: ([[-3.0, 15.2], [3.0, 15.2], [4.6, 18.2], [2.0, 19.6], [-2.0, 19.6], [-4.6, 18.2]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,

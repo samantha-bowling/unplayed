@@ -6,6 +6,7 @@ import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
 import type { FortuneStep, ToyHit } from './backlogToys';
 import { sfx } from '../engine/sfx';
+import { stopRoomSound, updateRoomSound } from '../engine/roomSound';
 import { BACKLOG_BOB, BACKLOG_ENTRY, BACKLOG_LOBBY_D, BACKLOG_LIBRARY, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
 import type { LibraryStats } from '../lib/libraryStats';
 import { speak } from '../engine/speech';
@@ -920,8 +921,28 @@ export function createBackroom(deps: BackroomDeps) {
     if (visit) endVisit();
     endBeat(); // his costume belongs to the room
     bob?.holder.removeFromParent(); // keep Bob (and his textures) for next time
+    stopRoomSound();
     stage.dispose();
     stage = null;
+  };
+  /** The rooms' own sounds, from where you're standing (or, arranging, from where you're looking). */
+  const hearRooms = (x: number, z: number, dt: number) => {
+    if (!stage) return;
+    const here = stage;
+    const ri = here.roomOf(x, z);
+    // down in the planetarium you're under the Rotunda, not in it
+    const doors = ri >= 0 || pos.y < 0 ? [] : WHY_ROOMS.map((r, i) => ({ r, i })).filter(({ i }) => here.doorway(i).open);
+    updateRoomSound(
+      {
+        room: WHY_ROOMS[ri]?.id ?? null,
+        x,
+        z,
+        yaw,
+        doors: doors.map(({ r, i }) => ({ room: r.id, dist: Math.hypot(here.doorway(i).outside[0] - x, here.doorway(i).outside[1] - z) })),
+        spots: here.soundSpots,
+      },
+      dt,
+    );
   };
   /** Through the EMERGENCY EXIT: the alarm doesn't sound. */
   const toBacklog = () => {
@@ -1238,11 +1259,13 @@ export function createBackroom(deps: BackroomDeps) {
           fog.far = 400;
         }
         stage.update(dt, t);
+        hearRooms(editAt.x, editAt.y, dt);
         tickBob(dt, t);
         return;
       }
       stage.focus(pos.z, pos.x);
       stage.update(dt, t);
+      hearRooms(pos.x, pos.z, dt);
       // walking: same speed and keys as the sales floor
       fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
       right.set(-fwd.z, 0, fwd.x);

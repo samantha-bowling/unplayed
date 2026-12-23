@@ -1161,6 +1161,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             onClassic={onClassic}
             muted={muted}
             onMuted={setMuted}
+            ambience={backlogOpen}
             arcade={arcade}
             signedIn={!!user || !!fixture}
             steam={steamLinked && !stage && !guest ? { lastSync: sim ? new Date().toISOString() : (profile?.last_sync ?? null), busy: importer.phase === 'running', onSync: sync } : undefined}
@@ -1993,8 +1994,16 @@ function GameCanvas({
           if (f.pressed(PAD.DOWN)) key('ArrowDown');
           if (f.pressed(PAD.A)) key('Enter');
         } else {
-          if (f.pressed(PAD.UP) || f.pressed(PAD.LEFT)) panelFocus(-1);
-          if (f.pressed(PAD.DOWN) || f.pressed(PAD.RIGHT)) panelFocus(1);
+          // on a slider, left and right move it; up and down go on to the next thing
+          const slider = document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'range' ? document.activeElement : null;
+          const side = (f.pressed(PAD.RIGHT) ? 1 : 0) - (f.pressed(PAD.LEFT) ? 1 : 0);
+          if (slider && side) {
+            if (side > 0) slider.stepUp();
+            else slider.stepDown();
+            slider.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          if (f.pressed(PAD.UP) || (!slider && side < 0)) panelFocus(-1);
+          if (f.pressed(PAD.DOWN) || (!slider && side > 0)) panelFocus(1);
           if (f.pressed(PAD.A)) {
             const el = document.activeElement as HTMLElement | null;
             if (el && el.closest('[data-store-panels]')) el.click();

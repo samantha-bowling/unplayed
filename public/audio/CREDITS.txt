@@ -7,3 +7,30 @@ By Attribution 4.0 License, https://creativecommons.org/licenses/by/4.0/
 Converted to 112 kbps MP3 for the store. The "ceiling speaker" sound is a live filter in the
 page (src/store/engine/storeRadio.ts); the recordings are otherwise unaltered. The store shows
 the credit while a track plays.
+
+Room sounds (rooms/): the Backlog rooms' ambient sound, cut and mixed from recordings in the Sonniss
+#GameAudioGDC bundles (sonniss.com/gameaudiogdc), under the bundle's license: royalty-free in any number of
+projects, commercial ones included, no credit required; the recordings themselves may not be resold as they
+come, or used to train AI. Credited here anyway:
+
+- campground.mp3: "Crickets 17 - Crickets Interlude" and "Crickets 2015 Kiger Lookout Night Crickets Gusts
+  Gentle", Discover Oregon (2018); "amb_crickets_multiple_south_france_04", RedSonic (2017)
+- campfire.mp3: "Campfire", Stefano Cremona, Pure Nature Ambiences (2023)
+- owl-1.mp3, owl-2.mp3: "Spring Night Deciduous Forest Many Tawny Owls Wind Leaves Rustling", Justsoundeffects (2024)
+- laundromat.mp3: "Rain, Interior, Window, fat raindrops", toneglowlibraries (2023); "HumBuzz-Buzz-03",
+  Detunized (2015)
+- party.mp3: "Ambience, Roomtone, Computer Classroom, 16 iMacs", Sonik Sound Library (2020)
+- washer.mp3: "Washing Machine, Inglis, Citation, Wash, Lulling", Airborne Sound (2018)
+- mailroom.mp3: "Amb, Industry, Ext, Factory drone, Conveyor belt, Clack, Click", Hzandbits (2017)
+- press.mp3: "SW012_Letterpress_Heidelberger_Tiegel", ShapingWaves (2016)
+- paper-1.mp3: "Shuffling Paper 4", Hear and Now Sound (2018)
+- paper-2.mp3: "Paper Handling and Turning Sequence", Sounds Hunter (2016)
+- den.mp3: "Crackle_steady", Detunized, Newsreel Noises (2015)
+- fireplace.mp3: "EFX SD Fire in Metal Stove 03", Coll Anderson (2020)
+- clock.mp3: "CLOCKTick_InsJ_Clock-12_Ticking_Multi_LOOP", InspectorJ (2023)
+- lan.mp3: "external HD 4", Detunized, Computer Noises (2015)
+- blower.mp3: "Generator, Air Conditioning, Motor, Hum", Jake Fielding, Circus Ambiences (2024)
+- balloon-1.mp3, balloon-2.mp3, balloon-3.mp3: "Balloon Squeaks Medium 05", RDGSFX005 (2015)
+- garage.mp3: "AMB SUBURB Solo Bird Call, Early Morning", Articulated Sounds (2020);
+  "AMB_BackyardActiveSuburbs", allmedia sound (2018); "LawnMowing01", InMotionAudio (2024)
+- chimes.mp3: "TextureWindChimeKeys_003", MatiasMacSD (2016)

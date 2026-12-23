@@ -1047,6 +1047,7 @@ export function buildMailRoom(kit: RoomKit) {
   {
     const prop = new THREE.Group();
     mailOutfit(kit, prop);
+    kit.soundAt('press', HX, HZ);
     beats[ri] = {
       path: ([[-3.4, 15.2], [0, 14.6], [3.4, 15.2], [3.6, 18.4], [0.8, 19.0], [-2.0, 18.8], [-3.2, 17.4]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,
