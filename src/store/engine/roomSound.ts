@@ -40,7 +40,7 @@ export const ROOM_SOUND: Record<WhyRoomId, RoomSound> = {
     bed: { file: 'laundromat', length: 36, gain: 0.4 },
     spots: { washer: { file: 'washer', length: 36, gain: 0.9, reach: 4 } },
   },
-  // the mail room: belts running somewhere behind the wall, the machine stamping, paper
+  // the mail room: belts running somewhere behind the wall, the big rubber stamp, paper
   free: {
     bed: { file: 'mailroom', length: 36, gain: 0.35 },
     spots: { press: { file: 'press', length: 33.2335, gain: 0.6, reach: 3.5 } },

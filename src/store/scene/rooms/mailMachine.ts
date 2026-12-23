@@ -220,6 +220,7 @@ export function buildMailMachine(kit: RoomKit) {
     STZ,
   );
   const stamp = group(STX, 1.7, STZ, 0);
+  kit.soundAt('press', STX, STZ);
   add(
     flat([
       boxP(0.78, 0.1, 0.54, MAIL.pink, 0, 0, 0),
