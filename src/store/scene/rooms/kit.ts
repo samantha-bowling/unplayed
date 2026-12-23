@@ -83,6 +83,8 @@ export interface RoomKit {
   lampLevel: () => number;
   /** Where you're standing (world x, z). */
   you: () => [number, number];
+  /** Is any of the inchworm within `d` of a spot in the world? */
+  wormNear: (wx: number, wz: number, d: number) => boolean;
   sharedFlagGeo: THREE.ConeGeometry;
   signStyle: [string, string];
   signTex: (lines: string[], bg: string, fg: string, w?: number, h?: number, size?: number) => THREE.CanvasTexture;

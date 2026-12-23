@@ -25,9 +25,11 @@ import {
 } from '../moodArt';
 import { createLavaMotion, createLavaWax } from '../lavaWax';
 import { moodOutfit } from './bobGear';
+import { buildDanceFloor } from './danceFloor';
 import { buildMoodComputer, DESK_BLOCK, PAPER_Y, PC_BLOCKS } from './moodComputer';
 import { buildMoodPlayer } from './moodPlayer';
 import { cityView, sunOnFloor } from './cityView';
+import { buildSputnik } from './sputnik';
 import type { RoomKit } from './kit';
 
 const EYE = 1.6;
@@ -244,7 +246,9 @@ export function buildMoodRoom(kit: RoomKit) {
     // one colour all round, back and seat (was mustard seats on an orange back), as a real pit sofa would be
     const seatM = velvet(0xc4602a);
     const pipeM = L(C.rust, { flatShading: false });
-    const plinthM = L(0x24150c);
+    const plinthM = L(0x24150c, { side: THREE.DoubleSide });
+    // the back and the plinth start a little under the carpet: an underside level with it flickers through (Sam)
+    const UNDER = PF - 0.04;
     const tuft = tuftTex('#c4561a', '#da763c', '#8a3410');
     const tuftM = L(0xffffff, { map: tuft, flatShading: false, side: THREE.DoubleSide });
     // the oval, by angle: where it is, which way is in (the true normal, so the sofa's the same depth all round)
@@ -301,7 +305,7 @@ export function buildMoodRoom(kit: RoomKit) {
     // the back: up from the pit's floor against its wall, rolled over the top past the rim, down its tufted face
     add(
       sweep(A0, A1, STEPS, [
-        [0.02, PF],
+        [0.02, UNDER],
         [0.02, BT - 0.06],
         [0.05, BT + 0.02],
         [0.13, BT + 0.05],
@@ -309,7 +313,7 @@ export function buildMoodRoom(kit: RoomKit) {
         [0.27, BT - 0.05],
         [0.29, BT - 0.12],
         [0.31, SEAT - 0.02],
-        [0.31, PF],
+        [0.31, UNDER],
       ]),
       backM,
       0,
@@ -383,10 +387,10 @@ export function buildMoodRoom(kit: RoomKit) {
     // the plinth under the seat, set back from the front
     add(
       sweep(A0, A1, STEPS / 2, [
-        [0.3, PF],
+        [0.3, UNDER],
         [0.3, PF + 0.1],
         [0.72, PF + 0.1],
-        [0.72, PF],
+        [0.72, UNDER],
       ]),
       plinthM,
       0,
@@ -1316,16 +1320,6 @@ export function buildMoodRoom(kit: RoomKit) {
     add(new THREE.CircleGeometry(0.18, 20), new THREE.MeshBasicMaterial({ map: clockTex, transparent: true }), cx, cy, EZ + 0.04);
   }
   propEnd();
-  // a round shag rug just inside the door
-  propStart('rug-door', 'shag rug (by the door)');
-  {
-    const rug = shagTex(SEVENTIES.mustard, '#f0b83a', '#c98a1e');
-    rug.repeat.set(1.2, 1.2);
-    const m = add(new THREE.CircleGeometry(1.1, 24), L(0xffffff, { map: rug }), 0, 0.012, SHOP_Z + 1.1);
-    m.rotation.x = -Math.PI / 2;
-    m.scale.set(1.2, 0.7, 1);
-  }
-  propEnd();
 
   // ---- plants everywhere: big ones in pots in the corners, ferns and pothos in macramé at every height
   // big plants in pots: Sam's 70s plants (a monstera in an orange pot, a bird of paradise in glass), a code-built
@@ -1724,6 +1718,10 @@ export function buildMoodRoom(kit: RoomKit) {
   {
     const prop = new THREE.Group();
     moodOutfit(kit, prop);
+    // just inside the door, in place of a round shag rug: the light-up dance floor (danceFloor.ts)
+    kit.prop('dance-floor', 'light-up dance floor', () => buildDanceFloor(kit, { bob: prop, running: () => runT >= 0 }));
+    // and a mini Sputnik flying laps overhead (sputnik.ts)
+    buildSputnik(kit, () => runT >= 0);
     beats[ri] = {
       path: ([[-3.2, 15.4], [0, 14.6], [3.4, 15.4], [5.4, 17.4], [5.0, 23.0], [-4.8, 23.1], [-5.6, 17.6]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,
