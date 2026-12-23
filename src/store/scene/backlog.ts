@@ -1778,7 +1778,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         // the portrait of whoever's library this is
         const lm = fAdd(planeGeo(3.4, 0.68), new THREE.MeshBasicMaterial({ map: giltSign([['THE LOBBY', 72, 50]], 480, 96), transparent: true, fog: false }), 0, oH + 0.56, APOTHEM_IN - 0.04, Math.PI);
         lm.renderOrder = 1;
-        portrait = memberPortrait({ y: oH + 1.25, sealed: all.filter((i) => !i.played).length, reduce: !!opts.reduce });
+        portrait = memberPortrait({ y: oH + 1.08, sealed: all.filter((i) => !i.played).length, reduce: !!opts.reduce });
         const wall = new THREE.Group();
         wall.position.z = APOTHEM_IN;
         wall.rotation.y = Math.PI;

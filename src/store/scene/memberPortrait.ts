@@ -8,14 +8,14 @@ import type { Toy } from './backlogToys';
 
 /**
  * Over the Lobby's door, on the Rotunda's biggest bare wall: whoever's library this is, "in oils", in Sam's gilt frame.
- * The picture is their Steam avatar, gone over so it looks painted, on a dark ground with a brass plate. No avatar yet:
- * a silhouette, pending. Click it and it's knocked crooked; click again and it's straight.
+ * The picture is their Steam avatar, whole and square, gone over so it looks painted; under the frame, a brass plate
+ * with their name. No avatar, or one that won't load: a silhouette. Click it and it's knocked crooked; again, straight.
  */
-const HIGH = 4.5; // the frame, floor of it to tip of its crest
-// the model (public/models/props/fancyframe.glb): its height, and the opening in it, measured off its base center
-const MODEL = { h: 1.894, x: 0.474, y0: 0.2545, y1: 1.5246, z: -0.0186 };
-const CW = 384;
-const CH = 514;
+const HIGH = 4; // the frame, foot of it to tip of its crest
+// the model (public/models/props/fancyframe.glb): its height, and the square opening in it, measured off its base center
+const MODEL = { h: 1.678, x: 0.524, y0: 0.2545, y1: 1.3016, z: -0.0186 };
+const CS = 448;
+const PLATE = { w: 2.1, h: 0.44, cw: 504, ch: 106 };
 type Ctx = CanvasRenderingContext2D;
 
 /** Each pixel takes the color of the calmest patch round it, so shapes keep their edges and turn to dabs of paint. */
@@ -64,124 +64,113 @@ export function paintOver(src: Uint8ClampedArray, w: number, h: number, r: numbe
 }
 
 function silhouette(g: Ctx) {
-  const cx = CW / 2;
+  const cx = CS / 2;
   g.fillStyle = 'rgba(12,8,6,.82)';
   g.beginPath();
-  g.ellipse(cx, 176, 62, 80, 0, 0, 7);
+  g.ellipse(cx, 178, 70, 90, 0, 0, 7);
   g.fill();
   g.beginPath();
-  g.moveTo(cx - 34, 230);
-  g.bezierCurveTo(cx - 36, 290, cx - 150, 280, cx - 164, 420);
-  g.lineTo(cx + 164, 420);
-  g.bezierCurveTo(cx + 150, 280, cx + 36, 290, cx + 34, 230);
+  g.moveTo(cx - 38, 240);
+  g.bezierCurveTo(cx - 40, 312, cx - 172, 300, cx - 190, CS);
+  g.lineTo(cx + 190, CS);
+  g.bezierCurveTo(cx + 172, 300, cx + 40, 312, cx + 38, 240);
   g.fill();
   g.fillStyle = 'rgba(226,176,74,.8)';
-  g.font = 'bold 96px Georgia, serif';
+  g.font = 'bold 108px Georgia, serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText('?', cx, 182);
+  g.fillText('?', cx, 184);
 }
 
-function fitText(g: Ctx, text: string, y: number, size: number, maxW: number) {
-  let s = size;
-  do g.font = `bold ${s}px Georgia, serif`;
-  while (g.measureText(text).width > maxW && --s > 11);
-  g.fillText(text, CW / 2, y, maxW);
-}
-
-function paint(g: Ctx, photo: HTMLImageElement | null, name: string | null, sealed: number) {
+function paint(g: Ctx, photo: HTMLImageElement | null) {
   const r = seeded(1893);
-  // the ground: umber and olive, brushed on
-  const ground = g.createRadialGradient(CW * 0.42, 170, 20, CW / 2, 220, 360);
-  ground.addColorStop(0, '#7a6844');
-  ground.addColorStop(0.55, '#3f3a28');
-  ground.addColorStop(1, '#17130d');
-  g.fillStyle = ground;
-  g.fillRect(0, 0, CW, CH);
-  for (let i = 0; i < 260; i++) {
-    g.strokeStyle = r() > 0.5 ? 'rgba(150,128,82,.10)' : 'rgba(14,10,6,.14)';
-    g.lineWidth = 3 + r() * 9;
-    const x = r() * CW;
-    const y = r() * CH;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.quadraticCurveTo(x + 18, y - 14 + r() * 28, x + 30 + r() * 40, y + 10 - r() * 34);
-    g.stroke();
-  }
+  g.clearRect(0, 0, CS, CS);
   if (photo) {
-    // the avatar whole, its edges melting into the ground
-    const S = CW - 20;
-    const layer = document.createElement('canvas');
-    layer.width = layer.height = S;
-    const lg = layer.getContext('2d')!;
-    lg.imageSmoothingQuality = 'high';
-    lg.drawImage(photo, 0, 0, S, S);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(photo, 0, 0, CS, CS);
     try {
-      const im = lg.getImageData(0, 0, S, S);
-      im.data.set(paintOver(im.data, S, S, 3));
-      lg.putImageData(im, 0, 0);
+      const im = g.getImageData(0, 0, CS, CS);
+      im.data.set(paintOver(im.data, CS, CS, 3));
+      g.putImageData(im, 0, 0);
     } catch {
       // a picture that won't let itself be read goes up as it is
     }
-    lg.globalCompositeOperation = 'destination-in';
-    const fade = (x1: number, y1: number, stops: Array<[number, number]>) => {
-      const l = lg.createLinearGradient(0, 0, x1, y1);
-      stops.forEach(([at, a]) => l.addColorStop(at, `rgba(0,0,0,${a})`));
-      lg.fillStyle = l;
-      lg.fillRect(0, 0, S, S);
-    };
-    fade(S, 0, [[0, 0], [0.1, 1], [0.9, 1], [1, 0]]);
-    fade(0, S, [[0, 0], [0.08, 1], [0.86, 1], [1, 0]]);
-    g.drawImage(layer, 10, 26);
-  } else silhouette(g);
-  // old varnish, the canvas's weave, a few cracks, and the corners gone dark
-  g.fillStyle = 'rgba(190,130,40,.12)';
-  g.fillRect(0, 0, CW, CH);
-  for (let y = 0; y < CH; y += 3) {
+  } else {
+    // umber and olive, brushed on
+    const ground = g.createRadialGradient(CS * 0.42, 150, 20, CS / 2, 200, 360);
+    ground.addColorStop(0, '#7a6844');
+    ground.addColorStop(0.55, '#3f3a28');
+    ground.addColorStop(1, '#17130d');
+    g.fillStyle = ground;
+    g.fillRect(0, 0, CS, CS);
+    for (let i = 0; i < 260; i++) {
+      g.strokeStyle = r() > 0.5 ? 'rgba(150,128,82,.10)' : 'rgba(14,10,6,.14)';
+      g.lineWidth = 3 + r() * 9;
+      const x = r() * CS;
+      const y = r() * CS;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + 18, y - 14 + r() * 28, x + 30 + r() * 40, y + 10 - r() * 34);
+      g.stroke();
+    }
+    silhouette(g);
+  }
+  // old varnish, the canvas's weave, a few cracks, and the corners gone a little dark
+  g.fillStyle = 'rgba(190,130,40,.09)';
+  g.fillRect(0, 0, CS, CS);
+  for (let y = 0; y < CS; y += 3) {
     g.fillStyle = `rgba(20,12,4,${0.03 + r() * 0.04})`;
-    g.fillRect(0, y, CW, 1);
+    g.fillRect(0, y, CS, 1);
   }
   g.lineWidth = 0.6;
   for (let i = 0; i < 26; i++) {
     g.strokeStyle = 'rgba(20,12,6,.28)';
-    let x = r() * CW;
-    let y = r() * CH;
+    let x = r() * CS;
+    let y = r() * CS;
     g.beginPath();
     g.moveTo(x, y);
     for (let k = 0; k < 4; k++) g.lineTo((x += (r() - 0.5) * 34), (y += r() * 20));
     g.stroke();
   }
-  const dim = g.createRadialGradient(CW / 2, 210, 150, CW / 2, 240, 370);
+  const dim = g.createRadialGradient(CS / 2, CS / 2, CS * 0.42, CS / 2, CS / 2, CS * 0.74);
   dim.addColorStop(0, 'rgba(10,6,2,0)');
-  dim.addColorStop(1, 'rgba(10,6,2,.72)');
+  dim.addColorStop(1, 'rgba(10,6,2,.6)');
   g.fillStyle = dim;
-  g.fillRect(0, 0, CW, CH);
-  // the plate
-  const brass = g.createLinearGradient(0, 426, 0, 496);
+  g.fillRect(0, 0, CS, CS);
+}
+
+function engrave(g: Ctx, name: string | null, sealed: number) {
+  const { cw, ch } = PLATE;
+  const line = (text: string, y: number, size: number) => {
+    let s = size;
+    do g.font = `bold ${s}px Georgia, serif`;
+    while (g.measureText(text).width > cw - 44 && --s > 14);
+    g.fillText(text, cw / 2, y, cw - 44);
+  };
+  const brass = g.createLinearGradient(0, 0, 0, ch);
   brass.addColorStop(0, '#f4d584');
   brass.addColorStop(0.45, '#cf9b3c');
-  brass.addColorStop(1, '#8a5f1c');
-  g.fillStyle = 'rgba(0,0,0,.5)';
-  g.fillRect(45, 429, CW - 84, 68);
+  brass.addColorStop(1, '#9a6c22');
   g.fillStyle = brass;
-  g.fillRect(42, 425, CW - 84, 68);
+  g.fillRect(0, 0, cw, ch);
   g.strokeStyle = '#5a3c0e';
-  g.lineWidth = 2;
-  g.strokeRect(47, 430, CW - 94, 58);
+  g.lineWidth = 3;
+  g.strokeRect(7, 7, cw - 14, ch - 14);
   g.fillStyle = '#2f1d06';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  fitText(g, (name ?? 'Portrait pending').toUpperCase(), 451, 28, CW - 112);
-  fitText(g, sealed ? `KEEPER OF ${sealed.toLocaleString('en-US')} UNPLAYED GAME${sealed === 1 ? '' : 'S'}` : 'KEEPER OF NOTHING UNPLAYED', 476, 15, CW - 108);
+  line((name ?? 'Portrait pending').toUpperCase(), 39, 40);
+  line(sealed ? `KEEPER OF ${sealed.toLocaleString('en-US')} UNPLAYED GAME${sealed === 1 ? '' : 'S'}` : 'KEEPER OF NOTHING UNPLAYED', 76, 24);
 }
 
-/** Stands with its foot at `y`, flat to a wall at z = 0, facing +z. */
+/** The plate's foot is at `y` with the frame over it, flat to a wall at z = 0, facing +z. */
 export function memberPortrait(o: { y: number; sealed: number; reduce: boolean }) {
   const s = HIGH / MODEL.h;
   const group = new THREE.Group();
-  group.position.y = o.y + HIGH;
+  group.position.y = o.y;
   // it hangs from its crest
   const hung = new THREE.Group();
+  hung.position.y = PLATE.h + 0.12 + HIGH;
   group.add(hung);
   const foot = new THREE.Group();
   foot.position.set(0, -HIGH, 0.0197 * s + 0.01);
@@ -190,13 +179,17 @@ export function memberPortrait(o: { y: number; sealed: number; reduce: boolean }
   let member: Membership | null = null;
   let photo: HTMLImageElement | null = null;
   let photoUrl: string | null | undefined;
-  const tex = canvasTexture(CW, CH, (g) => paint(g, null, null, o.sealed));
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
+  const smooth = (t: THREE.CanvasTexture) => {
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    return t;
+  };
+  const tex = smooth(canvasTexture(CS, CS, (g) => paint(g, null)));
+  const plateTex = smooth(canvasTexture(PLATE.cw, PLATE.ch, (g) => engrave(g, null, o.sealed)));
   const redraw = () => {
     if (!alive) return;
-    paint((tex.image as HTMLCanvasElement).getContext('2d')!, photo, member?.name ?? null, o.sealed);
+    paint((tex.image as HTMLCanvasElement).getContext('2d')!, photo);
     tex.needsUpdate = true;
   };
   const geo = new THREE.PlaneGeometry(MODEL.x * 2 * s + 0.03, (MODEL.y1 - MODEL.y0) * s + 0.03);
@@ -204,6 +197,12 @@ export function memberPortrait(o: { y: number; sealed: number; reduce: boolean }
   const picture = new THREE.Mesh(geo, mat);
   picture.position.set(0, ((MODEL.y0 + MODEL.y1) / 2) * s, (MODEL.z + 0.004) * s);
   foot.add(picture);
+  const plateGeo = new THREE.BoxGeometry(PLATE.w, PLATE.h, 0.05);
+  const edge = new THREE.MeshLambertMaterial({ color: 0xb07f2c });
+  const plateMat = new THREE.MeshBasicMaterial({ map: plateTex, color: 0xf2ece0 });
+  const plate = new THREE.Mesh(plateGeo, [edge, edge, edge, edge, plateMat, edge]);
+  plate.position.set(0, PLATE.h / 2, 0.025);
+  group.add(plate);
   loadProp(`${import.meta.env.BASE_URL}models/props/fancyframe.glb`, { place: { at: [0, 0], height: HIGH }, tint: 0xffffff }).then((m) => {
     if (!m || !alive) return;
     foot.add(m);
@@ -224,7 +223,7 @@ export function memberPortrait(o: { y: number; sealed: number; reduce: boolean }
       lines.splice(
         0,
         lines.length,
-        ...(straighten ? ['Straight. Ish.'] : photo ? [`${member?.name ?? 'You'}. In oils. Mostly pixels.`, "It's crooked now. That was you."] : ['Nobody sent a photo. So. Mystery.', "It's crooked now. That was you."]),
+        ...(straighten ? ['Straight. Ish.'] : photo ? [`${member?.name ?? 'You'}. In oils. Mostly pixels.`, "It's crooked now. That was you."] : ['No picture came through. So. Mystery.', "It's crooked now. That was you."]),
       );
     },
   };
@@ -233,10 +232,13 @@ export function memberPortrait(o: { y: number; sealed: number; reduce: boolean }
     toy,
     setMember(m: Membership | null) {
       member = m;
+      engrave((plateTex.image as HTMLCanvasElement).getContext('2d')!, m?.name ?? null, o.sealed);
+      plateTex.needsUpdate = true;
       const url = m?.photoUrl ?? null;
       if (url !== photoUrl) {
         photoUrl = url;
         photo = null;
+        redraw();
         if (url) {
           const img = new Image();
           img.crossOrigin = 'anonymous'; // Steam's image servers allow it, as on the membership card
@@ -245,10 +247,10 @@ export function memberPortrait(o: { y: number; sealed: number; reduce: boolean }
             photo = img;
             redraw();
           };
+          // one that won't load leaves the silhouette up
           img.src = url;
         }
       }
-      redraw();
     },
     update(dt: number) {
       if (tilt === to && speed === 0) return;
@@ -269,9 +271,7 @@ export function memberPortrait(o: { y: number; sealed: number; reduce: boolean }
     },
     dispose() {
       alive = false;
-      geo.dispose();
-      mat.dispose();
-      tex.dispose();
+      [geo, mat, tex, plateGeo, edge, plateMat, plateTex].forEach((d) => d.dispose());
     },
   };
 }
