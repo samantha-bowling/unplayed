@@ -10,9 +10,11 @@ import type { RoomKit } from './kit';
 /**
  * The laundromat's washers, which are how you look through the room's games (Sam, 2026-12-22: no garment rail here,
  * the games are in the machines). Each machine holds a load of games you gave about as long to, and its display says
- * how long; the loads run from the shortest to the longest round the room. Click a door: it swings open and a game
+ * how long; the loads run from the shortest to the longest, round the walls and then the row in the middle. Click a door: it swings open and a game
  * comes out; click again for the next one. A machine with no games in it still has somebody's sock.
  */
+/** A machine out on the floor: where it stands and which way it faces. */
+export type Spot = { x: number; z: number; ry: number };
 type Port = { y: number; rx: number; ry: number; glass: number; show: [number, number] };
 type Kind = { file: string; h: number; hinge: -1 | 1; ports: Port[]; /** the model's own glass, to lose: how far forward it sits */ pane: [number, number] | null; ring: number };
 const [MW, MD] = [0.68, 0.62];
@@ -46,7 +48,7 @@ type Door = {
   spin: number;
 };
 
-export function buildLaundryWashers(kit: RoomKit) {
+export function buildLaundryWashers(kit: RoomKit, islands: Spot[] = []) {
   const { L, SHOP_Z, add, aisleColorByGenre, alongWall, block, box, dress, gameBox, group, heroToys, inward, items, room, roomTicks, you, toWorld } = kit;
   const white = L(0xf2f2ee);
   const doors: Door[] = [];
@@ -87,10 +89,13 @@ export function buildLaundryWashers(kit: RoomKit) {
   const disc = new THREE.CircleGeometry(1, 20);
   const hitM = new THREE.MeshBasicMaterial({ visible: false });
   let n = 0;
-  [-1, 1].forEach((sd) => {
-    alongWall(sd, SHOP_Z + 1.3, 26.4, 0.74, 0.36).forEach(([x, z]) => {
-      const kind = n++ % 3 === 1 ? STACK : WASHER;
-      const g = group(x, 0, z, inward(sd));
+  const spots = [
+    ...[-1, 1].flatMap((sd) => alongWall(sd, SHOP_Z + 1.3, 26.4, 0.74, 0.36).map(([x, z]) => ({ x, z, ry: inward(sd), kind: n++ % 3 === 1 ? STACK : WASHER, own: true }))),
+    // (a row's machines stand in the row's own collision box)
+    ...islands.map((s) => ({ ...s, kind: WASHER, own: false })),
+  ];
+  spots.forEach(({ x, z, ry, kind, own }) => {
+      const g = group(x, 0, z, ry);
       const mine = kind.ports.map((port) => {
         const pivot = new THREE.Group();
         pivot.position.set(kind.hinge * port.rx, port.y, FRONT);
@@ -127,8 +132,7 @@ export function buildLaundryWashers(kit: RoomKit) {
           });
         },
       });
-      block(x, z, 0.36, 0.34, inward(sd));
-    });
+      if (own) block(x, z, 0.36, 0.34, ry);
   });
 
   // ---- behind every door: a rubber seal and a steel drum

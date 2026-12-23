@@ -6,38 +6,29 @@ import { laundryOutfit } from './bobGear';
 import type { RoomKit } from './kit';
 import { seeded } from '../campArt';
 import { buildLaundryCart, lumpGeo } from './laundryCart';
+import { buildLaundryMachines } from './laundryMachines';
 import { buildLaundryNight } from './laundryNight';
+import { buildLaundryRows, rowWashers } from './laundryRows';
 import { buildLaundryWashers } from './laundryWashers';
 
 /** The laundromat (Tried it once): built into its wedge by backlog.ts's buildWhyRoom. */
 export function buildLaundromat(kit: RoomKit) {
   const { L, add, beats, block, box, boxGeo, def, dress, flapBoard, gameBox, heroToys, items, mood, pedGate, purposeRows, ri, rnd, room, roomTicks, toWorld } = kit;
   // LAUNDROMAT at 2 AM (Sam, 2026-12-22: late night, neon, rain; the mail room next door is the bright one, and the
-  // only one with a conveyor). Washers down both walls with the room's games in them, and one three stories tall.
+  // only one with a conveyor). Washers down both walls
+  // and down one row in the middle with the room's games in them, a row of dryers across the aisle, a few odd
+  // machines, and one washer three stories tall.
   const white = L(0xf2f2ee);
   const clothes = [0x5aa0d8, 0xd8604a, 0xe8c84a, 0x6ab87a, 0xb07ad8, 0xe89ab8];
   buildLaundryNight(kit);
-  buildLaundryWashers(kit);
-  // two folding counters with baskets of wash, either side of the way in
-  [
-    [-2.6, 18.0],
-    [2.6, 18.0],
-  ].forEach(([x, z], i) => {
-    kit.propStart(`counter-${i + 1}`, `folding counter ${i + 1}`);
-    const stand = [box(1.4, 0.04, 0.7, L(0xdcd8cc), x, 0.76, z), ...[-0.6, 0.6].map((dx) => box(0.04, 0.76, 0.6, L(0x9a9ea2), x + dx, 0.38, z))];
-    dress('foldingtable', room, [1.5, 0.76, 0.7], [x, 0, z], 0, stand);
-    block(x, z, 0.76, 0.37);
-    const basket = box(0.5, 0.26, 0.36, L(0x5aa0d8), x - 0.3, 0.92, z);
-    dress('laundrybasket', room, [0.4, 0.42, 0.38], [x - 0.3, 0.76, z], 0.4, [basket], { uniform: true });
-    // a folded pile beside it
-    [0x5aa0d8, 0xe89ab8, 0xe8c84a].forEach((c, k) => box(0.34, 0.06, 0.26, L(c), x + 0.4, 0.79 + k * 0.06, z + 0.05, k * 0.2));
-    kit.propEnd();
-  });
+  buildLaundryWashers(kit, rowWashers());
+  buildLaundryRows(kit);
+  buildLaundryMachines(kit);
   // laundry carts left wherever, Sam's model
   ([
-    [2.3, 22.1, 0.5],
-    [-5.0, 21.4, -0.3],
-    [5.0, 20.7, 1.9],
+    [1.7, 22.6, 0.5],
+    [-6.4, 24.6, -0.3],
+    [5.6, 17.6, 1.3],
   ] as Array<[number, number, number]>).forEach(([x, z, ry], i) => {
     kit.propStart(`cart-${i + 1}`, `laundry cart ${i + 1}`);
     const stand = box(0.86, 0.85, 0.68, L(0x9aa0a8), x, 0.42, z, ry);
@@ -165,12 +156,12 @@ export function buildLaundromat(kit: RoomKit) {
   pedGate.on = true;
   pedGate.start = startRun;
   pedGate.stand = buildLaundryCart(kit, () => (runT < 0 || runT >= 9 ? 0 : Math.min(1, runT / 2)));
-  // Bob's beat: a loop round the front of the room, a laundry basket balanced on his head
+  // Bob's beat: across the front of the room and up the aisle between the rows, a laundry basket balanced on his head
   {
     const prop = new THREE.Group();
     laundryOutfit(kit, prop);
     beats[ri] = {
-      path: ([[-3.0, 15.2], [3.0, 15.2], [4.6, 18.2], [2.0, 19.6], [-2.0, 19.6], [-4.6, 18.2]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
+      path: ([[-3.0, 15.2], [3.0, 15.2], [0.7, 16.4], [0.7, 19.0], [-1.2, 19.0], [-1.2, 16.4]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,
       machine: toWorld(0, MZ),
       run: () => runT,
