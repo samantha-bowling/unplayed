@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { BAYS, BAY_Z, buildTowerBack, buildTowerFront } from './shelfTowers';
+import { SPINE_KINDS, SPINE_LIFT, STORE_MOOD, buildLot, floorShade, spineGeometry, spineTexture, windowSpill } from './storeDetail';
 import type { BacklogStage } from './backlog';
 import type { FortuneStep } from './backlogToys';
 import { stopPlaceSound, updatePlaceSound, walkedOn } from '../engine/placeSound';
@@ -20,7 +22,6 @@ import {
   counterFrontTexture,
   counterTopTexture,
   laminateTexture,
-  outsideViewTexture,
   pegboardTexture,
   priceRailTexture,
   repeatOf,
@@ -30,7 +31,7 @@ import {
   wornPathTexture,
 } from '../engine/surfaces';
 import { loadCover } from '../engine/shelfArt';
-import { phaseFor, prefersReducedMotion } from '../engine/timeOfDay';
+import { phaseFor, prefersReducedMotion, type Phase } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
 import { createTrailerPlayer, trailerCount, trailersFor } from '../engine/trailers';
@@ -128,6 +129,8 @@ export interface InteriorOptions {
   openBox?: StoreItem[];
   /** The library's dust grade, for the inspection card by the door. */
   dustGrade?: DustGrade;
+  /** Hold the store at one time of day; otherwise it follows the player's clock. */
+  phase?: Phase | 'auto';
   onSay?: (lines: string[]) => void;
   onView?: (view: ViewName | 'ask') => void;
   /** A quick cut to black and back (going through the stockroom door); the swap happens mid-blink. */
@@ -531,16 +534,19 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
 
   // daylight through the front door follows the player's clock
   // the lot outside, seen through the windows and the door; repainted when the time of day changes
-  let outsidePhase = phaseFor();
-  const outsideM = new THREE.MeshBasicMaterial({ map: outsideViewTexture(outsidePhase), fog: false });
-  add(new THREE.PlaneGeometry(W + 4, H + 1), outsideM, 0, H / 2, 2.5, Math.PI);
+  const clockPhase = () => (opts.phase && opts.phase !== 'auto' ? opts.phase : phaseFor());
+  let outsidePhase = clockPhase();
+  const lot = buildLot();
+  lot.paint(outsidePhase);
+  scene.add(lot.group);
+  const spill = windowSpill([[-WIN.x0 - winW, -WIN.x0], [-0.95, 0.95], [WIN.x0, WIN.x0 + winW]]);
+  scene.add(...spill.meshes);
   const skyClock = window.setInterval(() => {
-    const p = phaseFor();
+    const p = clockPhase();
     if (p === outsidePhase) return;
     outsidePhase = p;
-    outsideM.map?.dispose();
-    outsideM.map = outsideViewTexture(p);
-    outsideM.needsUpdate = true;
+    lot.paint(p);
+    lightStore();
   }, 60_000);
   // glass, frames, and what's taped to the windows: poster backs, the vinyl lettering and the
   // OPEN sign, all seen from behind (mirrored), where the storefront has them
@@ -632,6 +638,21 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     ceilingLights.push(l);
   }
   let flickerT = 2;
+  /** The store's light for the hour: cool and even by day, low sun at dusk, warm pools under the tubes at night. */
+  const lightStore = () => {
+    const m = STORE_MOOD[outsidePhase];
+    amb.color.set(m.amb[0]);
+    top.color.set(m.top[0]);
+    ceilingLights.forEach((l) => {
+      l.color.set(m.lights[0]);
+      l.intensity = m.lights[1];
+    });
+    amb.intensity = closed ? 0.1 : m.amb[1];
+    hemi.intensity = closed ? 0.06 : m.hemi;
+    top.intensity = closed ? 0.05 : m.top[1];
+    ceiling.material.color.set(m.ceiling).multiplyScalar(closed ? 0.22 : 1);
+    spill.set(m.spill[0], m.spill[1], m.reach);
+  };
 
   // ---- clickable things
   const clickables: Array<{ obj: THREE.Object3D; hit: Exclude<InteriorHit, null> }> = [];
@@ -722,6 +743,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const shelfLam = laminateTexture();
   const rail = priceRailTexture();
   const capM = lam(0xffffff, { map: laminateTexture('#5d5a68') });
+  const towers: Array<ReturnType<typeof buildTowerFront>> = [];
   const chainM = lam(0x8a8794);
 
   pairs.forEach(([a, b], k) => {
@@ -758,24 +780,35 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       block(x, zc, 0.95, sl + 0.1);
     });
     // end-cap display facing the door: each aisle's three most-played games, face out
-    const ledgeM = lam(0xffffff, { map: shelfLam });
-    [0.5, 1.0, 1.5].forEach((y) => box(0.88, 0.025, 0.16, ledgeM, x, y, Z0 + 0.14));
-    block(x, Z0 + 0.14, 0.95, 0.22);
+    // in the drive bays of a giant desktop PC per genre (shelfTowers)
+    sides.forEach(([aisle, s], j) => {
+      const tower = buildTowerFront({ genre: aisle.genre, color: aisle.color, w: b ? 0.462 : 0.924, n: k * 2 + j });
+      tower.group.position.set(b ? x + s * 0.231 : x, 0, Z0 + 0.06);
+      scene.add(tower.group);
+      towers.push(tower);
+      tower.clickables.forEach(({ obj, label, lines, act }) => clickables.push({ obj, hit: { kind: 'note', label, lines, act } }));
+    });
+    block(x, Z0 + 0.17, 0.95, 0.28);
     sides.forEach(([aisle, s]) => {
       const ranked = aisle.items.filter((i) => i.played).sort((p, q) => q.playtimeMinutes - p.playtimeMinutes);
       const top = (ranked.length ? ranked : aisle.items).slice(0, 3);
-      const cx = b ? x + s * 0.22 : x;
+      const cx = b ? x + s * 0.231 : x;
       top.forEach((item, r) => {
         const side = lam(aisle.color);
         const face = lam(0xffffff, { map: coverTexture(item, aisle.color) });
-        const m = box(0.17, 0.24, 0.04, [side, side, side, side, face, side], cx, 1.5 - r * 0.5 + 0.135, Z0 + 0.12);
+        const m = box(0.17, 0.24, 0.04, [side, side, side, side, face, side], cx, BAYS[2 - r] + 0.128, Z0 + 0.06 + BAY_Z);
         m.rotation.x = -0.1;
         clickables.push({ obj: m, hit: { kind: 'item', item } });
       });
     });
 
-    // the back end (facing the back wall): a printed aisle placard per side, so it isn't a blank slab
-    sides.forEach(([aisle, s]) => {
+    // the back end (facing the back wall): the backs of the PCs, each with its aisle's inventory label
+    block(x, Z0 - L - 0.12, 0.95, 0.16);
+    sides.forEach(([aisle, s], j) => {
+      const rear = buildTowerBack({ genre: aisle.genre, color: aisle.color, w: b ? 0.462 : 0.924, n: k * 2 + j });
+      rear.group.position.set(b ? x + s * 0.231 : x, 0, Z0 - L - 0.06);
+      rear.group.rotation.y = Math.PI;
+      scene.add(rear.group);
       const dustiest = [...aisle.items].filter((i) => !i.extra).sort((p, q) => (q.dustScore ?? 0) - (p.dustScore ?? 0))[0];
       const c = hex(aisle.color);
       const tex = canvasTexture(72, 96, (g, w, h) => {
@@ -796,8 +829,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
           g.fillText(dustiest.title.toUpperCase().slice(0, 14), w / 2, 84);
         }
       });
-      const cx = b ? x + s * 0.22 : x;
-      add(new THREE.PlaneGeometry(0.36, 0.48), lam(0xffffff, { map: tex }), cx, 1.35, Z0 - L - 0.064, Math.PI);
+      const cx = b ? x + s * 0.231 : x;
+      add(new THREE.PlaneGeometry(0.33, 0.44), lam(0xffffff, { map: tex }), cx, 1.33, Z0 - L - 0.064 - rear.depth, Math.PI);
     });
     // nothing on top of the gondolas: overstock lives in the stockroom (Sam)
 
@@ -877,13 +910,19 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   inst.computeBoundingSphere();
   if (blankMats.length) {
-    const blanks = new THREE.InstancedMesh(boxGeo, lam(0xffffff), blankMats.length);
-    blankMats.forEach((m, i) => {
-      blanks.setMatrixAt(i, m);
-      blanks.setColorAt(i, blankCols[i]);
-    });
-    blanks.computeBoundingSphere();
-    scene.add(blanks);
+    // six printed designs, dealt out in turn, so no two neighbors match
+    const print = lam(0xffffff, { map: spineTexture() });
+    for (let k = 0; k < SPINE_KINDS; k++) {
+      const mine = blankMats.map((_, i) => i).filter((i) => (i * 5 + Math.floor(i / 7)) % SPINE_KINDS === k);
+      if (!mine.length) continue;
+      const blanks = new THREE.InstancedMesh(spineGeometry(k), print, mine.length);
+      mine.forEach((i, n) => {
+        blanks.setMatrixAt(n, blankMats[i]);
+        blanks.setColorAt(n, blankCols[i].multiplyScalar(SPINE_LIFT));
+      });
+      blanks.computeBoundingSphere();
+      scene.add(blanks);
+    }
   }
   const shelfArt = new ShelfArt(inst, byInstance.filter(Boolean));
 
@@ -978,19 +1017,19 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const setClosed = (on: boolean) => {
     if (on === closed) return;
     closed = on;
-    amb.intensity = on ? 0.1 : 0.85;
-    hemi.intensity = on ? 0.06 : 0.55;
     // unlit materials (signs, the ceiling, posters) don't care about the lights, so dim them by hand;
     // neon (transparent, no depth write) stays on, like it would
     scene.traverse((o) => {
       const m = (o as THREE.Mesh).material;
-      if (!m || Array.isArray(m) || !(m instanceof THREE.MeshBasicMaterial) || (m.transparent && !m.depthWrite) || o.name === 'screen') return;
+      if (!m || Array.isArray(m) || !(m instanceof THREE.MeshBasicMaterial) || (m.transparent && !m.depthWrite) || o.name === 'screen' || o.userData.outside) return;
       if (on) {
         if (!unlitColors.has(m)) unlitColors.set(m, m.color.clone());
         m.color.copy(unlitColors.get(m)!).multiplyScalar(0.22);
-      } else if (unlitColors.has(m)) m.color.copy(unlitColors.get(m)!);
+      }
     });
-    top.intensity = on ? 0.05 : 0.75;
+    // every one of them, in the scene or not: the ceiling tubes' lit picture is off its hook while you're closed
+    if (!on) unlitColors.forEach((c, m) => m.color.copy(c));
+    lightStore();
     ceilingLights.forEach((l) => (l.visible = !on));
     troffers.forEach((t) => (t.material = on ? trofferOff : trofferOn));
     // the exit sign of it all: one tube by the door stays on, dim
@@ -2676,8 +2715,11 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     hlLight.intensity = 0;
   };
 
+  scene.add(floorShade(W, D, blocks));
+  lightStore();
+
   // ---- camera
-  const camera = new THREE.PerspectiveCamera(68, 1, 0.05, 40);
+  const camera = new THREE.PerspectiveCamera(68, 1, 0.05, 110); // as far as the sky over the lot
   // zoom: 1 = normal, up to ZOOM_MAX; eased, applied to whichever camera is live
   const ZOOM_MAX = 1.8;
   let zoomT = 1;
@@ -3220,6 +3262,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       if (tvStatic > 0) tvStatic -= dt;
       for (let i = anims.length - 1; i >= 0; i--) if (!anims[i](dt)) anims.splice(i, 1);
       screenTicks.forEach((tick) => tick(t));
+      towers.forEach((p) => p.update(dt, reduce));
       // the dying tube: mostly on, then a stutter every few seconds
       if (flicker && !closed && !reduce && (flickerT -= dt) <= 0) {
         const wasOn = flicker.material === trofferOn;
@@ -3314,6 +3357,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       const [wasX, wasZ] = [pos.x, pos.z];
       pos.lerp(tPos, k);
       updatePlaceSound('floor', dt);
+      if (!reduce) lot.update(dt);
       walkedOn(moved ? Math.hypot(pos.x - wasX, pos.z - wasZ) : 0, 'carpet', dt);
       // the security towers: carrying a box across the line between them
       if (alarmT > 0) alarmT -= dt;
@@ -3336,6 +3380,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       shelfArt.update(camera.position, t * 1000);
     },
     dispose() {
+      lot.dispose();
       trailer.dispose();
       window.clearInterval(skyClock);
       stopPlaceSound();
