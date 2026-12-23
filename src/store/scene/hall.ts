@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
+import { cardRows, mirrorReflection, playBoard, playCard, punchRow } from './hallEggs';
 import { loadProp } from '../engine/props';
 import { assetUrl } from '../engine/assets';
 import { canvasTexture, coverTexture, fittedLabelTexture, px } from '../engine/textures';
@@ -157,12 +158,21 @@ export function buildHall(opts: HallOptions): HallStage {
   // ---- easter eggs: one-off animations (each runs until it returns false), and things left running (a tap,
   // the microwave) that get quieter the further you walk off and stop when you leave the back of house
   const anims: Array<(dt: number) => boolean> = [];
+  const cleanups: Array<() => void> = [];
   type Running = { at: THREE.Vector3; snd: SoundLoop; off: () => void };
   const running = new Set<Running>();
   const quietAll = () => [...running].forEach((r) => r.off());
   /** A click that runs `act` and says whatever it hands back (often nothing: the egg speaks for itself). */
   const egg = (obj: THREE.Object3D, label: string, act: () => string[] | void) => {
-    const hit = { kind: 'note' as const, label, lines: [] as string[], act: () => void (hit.lines = act() || []) };
+    const hit = {
+      kind: 'note' as const,
+      label,
+      lines: [] as string[],
+      act: () => {
+        hit.lines = act() || [];
+        if (hit.lines.some((l) => l.startsWith('(intercom)'))) talking = Math.max(talking, 1.2 + 1.3 * hit.lines.length); // the LED blinks
+      },
+    };
     clickables.push({ obj, hit });
     return hit;
   };
@@ -598,7 +608,7 @@ export function buildHall(opts: HallOptions): HallStage {
   drawClock();
   const clockBody = box(0.06, 0.34, 0.3, lam(0xd9d4c2), hw - 0.03, 1.45, -1.25);
   plane(0.2, 0.07, new THREE.MeshBasicMaterial({ map: clockTex }), hw - 0.061, 1.53, -1.25, -Math.PI / 2);
-  box(0.02, 0.025, 0.12, lam(0x2a2a2a), hw - 0.065, 1.4, -1.25); // the card slot
+  box(0.02, 0.025, 0.12, lam(0x2a2a2a), hw - 0.065, 1.29, -1.25); // the card slot, on the bottom edge
   // cards: SAM (always in), BOB (?), and yours, punched on the days you actually played
   const plays = inventory.shelved
     .filter((i) => i.lastPlayed && !i.extra)
@@ -618,25 +628,51 @@ export function buildHall(opts: HallOptions): HallStage {
       px(g, '#1b1c22', 2, 9, w - 4, 1);
       g.font = '5px monospace';
       g.fillStyle = '#4a3a8a';
-      rows.forEach((r, i) => g.fillText(r, w / 2, 16 + i * 7));
+      rows.forEach((r, i) => {
+        g.fillStyle = r.includes(':') ? '#c2321e' : '#4a3a8a'; // today's punches are in red
+        g.fillText(r, w / 2, 16 + i * 7, w - 1);
+      });
     });
-  box(0.04, 0.4, 0.42, lam(0x8a8f96), hw - 0.02, 1.05, -1.25); // rack
-  [
+  const rack = box(0.04, 0.4, 0.42, lam(0x8a8f96), hw - 0.02, 1.05, -1.25);
+  const cards = [
     ['SAM', ['IN', 'IN', 'IN', 'IN', 'IN'], '#f2eedd'],
     ['BOB', ['?'], '#f2eedd'],
     ['YOU', plays.length ? plays : ['-'], '#a3f7bf'],
-  ].forEach(([name, rows, bg], i) => {
+  ].map(([name, rows, bg], i) => {
     const c = plane(0.1, 0.2, lam(0xffffff, { map: cardTex(name as string, rows as string[], bg as string) }), hw - 0.045, 1.1, -1.39 + i * 0.13, -Math.PI / 2);
     c.rotation.z = (rnd() - 0.5) * 0.06;
+    return c;
   });
-  click(
-    clockBody,
-    note(
-      'Time clock',
-      plays.length ? `(intercom) Your card. Last punch: ${plays[0].slice(0, 3)} ${Number(plays[0].slice(3))}.` : "(intercom) Your card's blank. Never clocked in.",
-      recentDays ? `(intercom) ${recentDays} game${recentDays === 1 ? '' : 's'} this month. Bob's says "?".` : '(intercom) Bob’s card says "?". Yours says less.',
-    ),
-  );
+  // your card goes up into the clock and comes back stamped: in, then out, then in again
+  {
+    const yours = cards[2];
+    const punches: string[] = [];
+    let busy = false;
+    let n = 0;
+    const punch = egg(clockBody, 'Time clock', () => {
+      if (busy) return ["(intercom) One at a time. There's one of you."];
+      busy = true;
+      const turn = n++;
+      anims.push(
+        playCard(
+          yours,
+          { y: 1.42, z: -1.25 },
+          () => {
+            punches.push(punchRow(turn, new Date()));
+            const mat = yours.material as THREE.MeshLambertMaterial;
+            mat.map?.dispose();
+            mat.map = cardTex('YOU', cardRows(punches, plays), '#a3f7bf');
+          },
+          opts.reduce,
+          () => (busy = false),
+        ),
+      );
+      if (turn % 2) return ['(intercom) Clocked out. Good shift.', recentDays ? `(intercom) ${recentDays} game${recentDays === 1 ? '' : 's'} this month. Bob's says "?".` : '(intercom) Bob’s card says "?". Yours says less.'];
+      if (turn) return ["(intercom) Back in. That still isn't playing."];
+      return ['(intercom) Clocked in. That counts as standing here.', plays.length ? `(intercom) Last time you played was ${plays[0].slice(0, 3)} ${Number(plays[0].slice(3))}.` : '(intercom) Your card was blank before that.'];
+    });
+    [rack, ...cards].forEach((o) => click(o, punch));
+  }
 
   // ---- corkboard (left wall, past the stockroom)
   const grade = inventory.total ? dustGrade(inventory).grade : '-';
@@ -1166,10 +1202,24 @@ export function buildHall(opts: HallOptions): HallStage {
     const played = Math.max(0, ...inventory.shelved.map((i) => (i.lastPlayed ? Date.parse(i.lastPlayed) || 0 : 0)));
     const since = played ? Math.max(0, Math.floor((Date.now() - played) / 864e5)) : null;
     const safety = safetyBoard(since);
-    safety.position.set(-4.3, 1.92, STOCK.z1 - 0.03);
-    safety.rotation.y = Math.PI;
-    scene.add(safety);
-    click(safety, note('Safety board', since === null ? '(intercom) Nobody has ever played anything. Very safe.' : since < 14 ? '(intercom) We had a good streak going.' : "(intercom) That's a record. Nobody's proud of it.", '(intercom) Bob does the numbers. He takes it seriously.'));
+    safety.group.position.set(-4.3, 1.92, STOCK.z1 - 0.03);
+    safety.group.rotation.y = Math.PI;
+    scene.add(safety.group);
+    // it takes a click for somebody finally playing something, and then it checks
+    const lines = [
+      ['(intercom) Wait. Did you play something?', "(intercom) No. Didn't think so."],
+      [since === null ? '(intercom) Nobody has ever played anything. Very safe.' : since < 14 ? '(intercom) We had a good streak going.' : "(intercom) That's a record. Nobody's proud of it.", '(intercom) Bob does the numbers. He takes it seriously.'],
+    ];
+    if (since === 0) lines[0] = ['(intercom) You played today. It keeps trying to forget.'];
+    let busy = false;
+    let n = 0;
+    egg(safety.group, 'Safety board', () => {
+      if (busy) return ["(intercom) It's counting."];
+      busy = true;
+      const run = playBoard(since, safety.show, opts.reduce);
+      anims.push((dt) => (busy = run(dt)));
+      return lines[n++ % lines.length];
+    });
   }
 
   // ---- Sam's mop and bucket, parked against the wall between the doorway and the cage
@@ -1339,7 +1389,23 @@ export function buildHall(opts: HallOptions): HallStage {
     sticky.position.set(1.95, 1.3, LOO.z1 - 0.041);
     sticky.rotation.set(0, Math.PI, 0.08);
     scene.add(sticky);
-    click(mirror, note('Mirror', "(intercom) Mirror's been like that since the last patch.", "(intercom) Trust me, you look fine. Probably."));
+    const back = mirrorReflection(scene, { x: 1.75, y: 1.55, z: LOO.z1 - 0.038, w: 0.56, h: 0.76 });
+    back.group.position.z = 0.001;
+    mirror.add(back.group);
+    cleanups.push(back.dispose);
+    const says = [
+      ["(intercom) That's you. Your textures never loaded.", '(intercom) You look fine. Probably.'],
+      ["(intercom) Turn that off. You're dropping frames."],
+      ["(intercom) Mirror's been like that since the last patch."],
+    ];
+    let busy = false;
+    let looks = 0;
+    egg(mirror, 'Mirror', () => {
+      if (busy) return ["(intercom) Clicking it more won't help."];
+      busy = true;
+      anims.push(back.play(opts.reduce, () => (busy = false)));
+      return says[looks++ % says.length];
+    });
     // the cleaning log, on its clipboard by the door: Clean Score, as the restroom checklist
     {
       const log = cleanLog(inventory, opts.stats?.clean ?? null);
@@ -2315,6 +2381,7 @@ export function buildHall(opts: HallOptions): HallStage {
     dispose() {
       alive = false;
       quietAll();
+      cleanups.forEach((f) => f());
       disposeScene(scene);
       sheetGeo.dispose();
       sheetM.dispose();
