@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { HOP_SECONDS, hopHeight, MOON_R, moonGround } from './moonSet';
+import { STAIR_IN, STAIR_OUT, treadTops } from './moonStairs';
+import { HOP_SECONDS, hopHeight, MOON_H, MOON_R, moonGround } from './moonSet';
 
 describe('the moon set', () => {
   it('hops high and slow, and comes back down', () => {
@@ -17,6 +18,19 @@ describe('the moon set', () => {
         expect(Math.abs(moonGround(a + 0.05, r) - moonGround(a, r))).toBeLessThan(0.08);
       }
     }
+  });
+
+  it('keeps every step above the ground, the last one included', () => {
+    const tops = treadTops(MOON_H - 0.3);
+    const turn = Math.PI * 1.35;
+    tops.forEach((y, i) => {
+      for (const r of [STAIR_IN, (STAIR_IN + STAIR_OUT) / 2, STAIR_OUT]) {
+        // the foot is straight behind you as you face the set
+        const a = Math.PI - (i / tops.length) * turn;
+        expect(y - moonGround(Math.cos(a) * r, Math.sin(a) * r)).toBeGreaterThan(0.05);
+        expect(y - moonGround(Math.cos(a) * r, -Math.sin(a) * r)).toBeGreaterThan(0.05);
+      }
+    });
   });
 
   it('ships its photograph of the Earth', () => {

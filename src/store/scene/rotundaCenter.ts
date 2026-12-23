@@ -1030,71 +1030,15 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
   const chamber = new THREE.Group();
   chamber.visible = false;
   group.add(chamber);
-  // the stairs: from under the hatch, round the wall, to the floor
-  const stepM = keepM(new THREE.MeshBasicMaterial({ color: 0x2c2840, fog: false }));
-  const noseM = keepM(new THREE.MeshBasicMaterial({ color: 0x8a6d2f, fog: false }));
-  const railM = keepM(new THREE.MeshBasicMaterial({ color: 0xb8913e, fog: false }));
+  // the stairs (moonStairs): from under the hatch, round the wall, to the floor
   const STAIR_R = 8.6;
   const TURN = Math.PI * 1.35;
   const a0 = Math.atan2(HZ, 0); // the hatch's bearing (x = cos, z = sin)
-  const nSteps = 42;
-  const stepGeo = keep(new THREE.BoxGeometry(1.4, 0.12, 0.62));
-  const noseGeo = keep(new THREE.BoxGeometry(1.4, 0.03, 0.04));
-  const postGeo2 = keep(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 4));
-  const stepTop = (f: number) => CEIL - 0.3 - f * (CEIL - 0.3 - CH_FLOOR);
-  for (let i = 0; i < nSteps; i++) {
-    const f = i / (nSteps - 1);
-    const a = a0 - f * TURN;
-    const y = stepTop(f);
-    const st = new THREE.Mesh(stepGeo, stepM);
-    st.position.set(Math.cos(a) * STAIR_R, y - 0.06, Math.sin(a) * STAIR_R);
-    st.rotation.y = -a;
-    chamber.add(st);
-    const nose = new THREE.Mesh(noseGeo, noseM);
-    nose.position.set(Math.cos(a) * STAIR_R, y + 0.001, Math.sin(a) * STAIR_R);
-    nose.rotation.y = -a;
-    chamber.add(nose);
-    const post = new THREE.Mesh(postGeo2, railM);
-    post.position.set(Math.cos(a) * (STAIR_R - 0.68), y + 0.45, Math.sin(a) * (STAIR_R - 0.68));
-    chamber.add(post);
-  }
-  {
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 80; i++) {
-      const f = i / 80;
-      const a = a0 - f * TURN;
-      pts.push(new THREE.Vector3(Math.cos(a) * (STAIR_R - 0.68), stepTop(f) + 0.9, Math.sin(a) * (STAIR_R - 0.68)));
-    }
-    chamber.add(new THREE.Mesh(keep(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, 0.035, 4)), railM));
-  }
-  // the way back up: a sign at the foot of the stairs
   const aFoot = a0 - TURN;
-  const moon = buildMoonSet({ foot: aFoot, turn: TURN, sealed: o.items.filter((i) => !i.played), pitR: o.pitR, active: () => below });
+  const moon = buildMoonSet({ foot: aFoot, turn: TURN, sealed: o.items.filter((i) => !i.played), pitR: o.pitR, active: () => below, onUp: () => center.onStairs?.(false) });
   moon.group.position.y = CH_FLOOR;
   chamber.add(moon.group);
   toys.push(...moon.toys);
-  const upSign = new THREE.Group();
-  upSign.position.set(Math.cos(aFoot) * (STAIR_R - 1.0), CH_FLOOR, Math.sin(aFoot) * (STAIR_R - 1.0));
-  upSign.rotation.y = -aFoot - Math.PI / 2;
-  chamber.add(upSign);
-  const upTex = canvasTexture(96, 40, (g, w, h) => {
-    px(g, '#16171f', 0, 0, w, h);
-    px(g, '#ffd866', 2, 2, w - 4, 2);
-    px(g, '#ffd866', 2, h - 4, w - 4, 2);
-    g.fillStyle = '#ffd866';
-    g.font = 'bold 12px monospace';
-    g.textAlign = 'center';
-    g.fillText('UP TO THE', w / 2, 17);
-    g.fillText('ROTUNDA', w / 2, 32);
-  });
-  texs.push(upTex);
-  const upPole = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 4)), railM);
-  upPole.position.y = 0.6;
-  upSign.add(upPole);
-  const upBoard = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.72, 0.3)), keepM(new THREE.MeshBasicMaterial({ map: upTex, side: THREE.DoubleSide, fog: false })));
-  upBoard.position.y = 1.32;
-  upSign.add(upBoard);
-  toys.push({ obj: upSign, hit: { kind: 'note', label: 'Up to the Rotunda', lines: [] }, active: () => below, act: () => center.onStairs?.(false) });
   // the coin-op viewer, aimed up the hole at the orrery: the first thing on your right as you come off the stairs
   const VIEW = moon.at(-3.3, 2.15);
   const viewer = new THREE.Group();

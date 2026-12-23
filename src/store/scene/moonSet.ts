@@ -5,6 +5,7 @@ import { sfx } from '../engine/sfx';
 import { canvasTexture, px } from '../engine/textures';
 import type { Figure } from '../lib/telescope';
 import type { StoreItem } from '../data/inventory';
+import { buildMoonStairs } from './moonStairs';
 import type { Toy } from './backlogToys';
 
 /**
@@ -53,6 +54,8 @@ export interface MoonSetOptions {
   pitR: number;
   /** Whether you're down here. */
   active: () => boolean;
+  /** Up the stairs, back to the Rotunda. */
+  onUp: () => void;
 }
 
 export interface MoonSet {
@@ -185,11 +188,13 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
   };
   const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
   const cyl = (a: number, b: number, h: number, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
+  const boardBack = keepM(new THREE.MeshBasicMaterial({ color: 0x6b4d2e, side: THREE.BackSide, fog: false }));
   /** A flat picture, lit as evenly as a sign. */
   const board = (tex: THREE.Texture, w: number, h: number, parent: THREE.Object3D, x: number, y: number, z: number, rx = 0) => {
-    const m = new THREE.Mesh(keep(new THREE.PlaneGeometry(w, h)), keepM(new THREE.MeshBasicMaterial({ map: keepT(tex), side: THREE.DoubleSide, fog: false })));
+    const m = new THREE.Mesh(keep(new THREE.PlaneGeometry(w, h)), keepM(new THREE.MeshBasicMaterial({ map: keepT(tex), fog: false })));
     m.position.set(x, y, z);
     m.rotation.x = rx;
+    m.add(new THREE.Mesh(m.geometry, boardBack)); // bare ply behind, not the words backwards
     parent.add(m);
     return m;
   };
@@ -498,6 +503,11 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
     flagT = 1.6;
     sfx.boing();
   });
+
+  // ---- the stairs you came down
+  const stairs = buildMoonStairs({ foot: o.foot, turn: o.turn, rise: MOON_H - 0.3, wall: MOON_R, sun: SUN, ground, cast: (t) => shadows.push(t) });
+  group.add(stairs.group);
+  toy(stairs.gate, 'Up to the Rotunda', [], o.onUp);
 
   // ---- a notice by the stairs
   const notice = thing(-2.7, -3.0, facing(-1, 0.7));
@@ -980,6 +990,7 @@ export function buildMoonSet(o: MoonSetOptions): MoonSet {
       }
     },
     dispose() {
+      stairs.dispose();
       disposed = true;
       prints.dispose();
       geos.forEach((g) => g.dispose());
