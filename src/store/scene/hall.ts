@@ -12,6 +12,9 @@ import type { Inventory, StoreItem } from '../data/inventory';
 import { cleanLog, dustJars, heightMarks, pizzaSliceLines, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
 import type { Readable, ReadableDraw } from '../engine/readable';
 import { speak } from '../engine/speech';
+import { blockWall, checkerFloor, concreteFloor, partsKit, roomShade } from './backOfHouse';
+import { ceilingVent, drain, fridgeSide, handDryer, rollDoor, safetyBoard, stallDoorHardware, stallHardware, vanityLight, wallCupboards } from './backRooms';
+import { BEACH_DEPTH, BEACH_LEN, beachCorner } from './beachCorner';
 import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
@@ -306,70 +309,81 @@ export function buildHall(opts: HallOptions): HallStage {
     g.fillRect(23, 8, 1, 8);
   });
   const wallM = (len: number, h: number) => lam(0xffffff, { map: repeatOf(blockTex, len / 0.8, h / 0.4) });
-  // hall: vinyl composition tile, the two-tone checker every back hallway has
-  const vctTex = canvasTexture(16, 16, (g) => {
-    px(g, '#b9b4a2', 0, 0, 16, 16);
-    px(g, '#a9a493', 0, 0, 8, 8);
-    px(g, '#a9a493', 8, 8, 8, 8);
-    for (let i = 0; i < 30; i++) px(g, rnd() > 0.5 ? '#9d9888' : '#c4bfad', Math.floor(rnd() * 16), Math.floor(rnd() * 16), 1, 1);
-  });
-  // stockroom: sealed concrete, scuffed
-  const concreteTex = canvasTexture(32, 32, (g, w, h) => {
-    px(g, '#8f8b80', 0, 0, w, h);
-    for (let i = 0; i < 220; i++) px(g, ['#878378', '#97938a', '#7f7b71'][Math.floor(rnd() * 3)], Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1);
-    g.fillStyle = 'rgba(40,36,30,.18)';
-    g.fillRect(3, 20, 12, 2);
-    g.fillRect(18, 6, 9, 1);
-  });
+  // the hall: cream over teal, a stripe in the store's pink to follow, and years of carts along the bottom
+  const hallPaint = blockWall(HALL.h, { base: '#d9d2ba', band: '#4f8580', bandH: 1.0, stripe: '#d85ac8', scuffs: 16, stains: 1, seed: 11 });
+  const hallM = (len: number, h = HALL.h) => lam(0xffffff, { map: hallPaint(len, h) });
+  // the stockroom: nobody painted it
+  const stockPaint = blockWall(HALL.h, { base: '#9c9890', scuffs: 10, stains: 4, seed: 23 });
+  const stockM = (len: number, h = HALL.h) => lam(0xffffff, { map: stockPaint(len, h) });
   const baseM = lam(0x2a2c2e); // rubber cove base along every wall
 
   // ---- the hall
   const L = HALL.len;
   const H = HALL.h;
   const hw = HALL.half;
-  plane(hw * 2, L, lam(0xffffff, { map: repeatOf(vctTex, (hw * 2) / 0.6, L / 0.6) }), 0, 0, -L / 2).rotation.x = -Math.PI / 2;
+  plane(hw * 2, L, lam(0xffffff, { map: checkerFloor(hw * 2, L, { a: '#dcd4bc', b: '#6d8f8b', tile: 0.3, seed: 5, odd: '#c98a5a', wear: [[hw, 1.2, 1.1], [hw, 3, 1.2], [hw, 5, 1.2], [hw, 7, 1.2], [hw, 9, 1.1]] }) }), 0, 0, -L / 2).rotation.x = -Math.PI / 2;
   const hallCeil = plane(hw * 2, L, lam(0xffffff, { map: ceilingTexture(hw * 2, L) }), 0, H, -L / 2);
   hallCeil.rotation.x = Math.PI / 2;
   // right wall (time clock, break room), open at the restroom door
   const rightSeg = (z0: number, z1: number) => {
     const len = z0 - z1;
-    plane(len, H, wallM(len, H), hw, H / 2, (z0 + z1) / 2, -Math.PI / 2);
+    plane(len, H, hallM(len, H), hw, H / 2, (z0 + z1) / 2, -Math.PI / 2);
     box(0.02, 0.1, len, baseM, hw - 0.01, 0.05, (z0 + z1) / 2);
   };
   rightSeg(0, BREAK.door1);
   rightSeg(BREAK.door0, LOO.door1);
   rightSeg(LOO.door0, -L);
   const looW = LOO.door1 - LOO.door0;
-  [BREAK, LOO].forEach((r) => plane(r.door1 - r.door0, H - DOOR.top, wallM(r.door1 - r.door0, H - DOOR.top), hw, (H + DOOR.top) / 2, (r.door0 + r.door1) / 2, -Math.PI / 2));
+  [BREAK, LOO].forEach((r) => plane(r.door1 - r.door0, H - DOOR.top, hallM(r.door1 - r.door0, H - DOOR.top), hw, (H + DOOR.top) / 2, (r.door0 + r.door1) / 2, -Math.PI / 2));
   // left wall: open where the stockroom door is
   const leftSeg = (z0: number, z1: number) => {
     const len = z0 - z1;
-    plane(len, H, wallM(len, H), -hw, H / 2, (z0 + z1) / 2, Math.PI / 2);
+    plane(len, H, hallM(len, H), -hw, H / 2, (z0 + z1) / 2, Math.PI / 2);
     box(0.02, 0.1, len, baseM, -hw + 0.01, 0.05, (z0 + z1) / 2);
   };
   leftSeg(0, DOOR.z1);
   leftSeg(DOOR.z0, -L);
   const doorW = DOOR.z1 - DOOR.z0;
-  plane(doorW, H - DOOR.top, wallM(doorW, H - DOOR.top), -hw, (H + DOOR.top) / 2, (DOOR.z0 + DOOR.z1) / 2, Math.PI / 2);
+  plane(doorW, H - DOOR.top, hallM(doorW, H - DOOR.top), -hw, (H + DOOR.top) / 2, (DOOR.z0 + DOOR.z1) / 2, Math.PI / 2);
   // end wall and the wall you came in through
-  plane(hw * 2, H, wallM(hw * 2, H), 0, H / 2, -L, 0);
-  plane(hw * 2, H, wallM(hw * 2, H), 0, H / 2, 0, Math.PI);
+  plane(hw * 2, H, hallM(hw * 2, H), 0, H / 2, -L, 0);
+  plane(hw * 2, H, hallM(hw * 2, H), 0, H / 2, 0, Math.PI);
 
   // ---- the stockroom
   const SW = STOCK.x1 - STOCK.x0;
   const SD = STOCK.z1 - STOCK.z0;
   const scx = (STOCK.x0 + STOCK.x1) / 2;
   const scz = (STOCK.z0 + STOCK.z1) / 2;
-  plane(SW, SD, lam(0xffffff, { map: repeatOf(concreteTex, SW / 1.2, SD / 1.2) }), scx, 0.001, scz).rotation.x = -Math.PI / 2;
-  plane(SW, SD, lam(0xffffff, { map: ceilingTexture(SW, SD) }), scx, H, scz).rotation.x = Math.PI / 2;
-  plane(SW, H, wallM(SW, H), scx, H / 2, STOCK.z0, 0);
-  plane(SW, H, wallM(SW, H), scx, H / 2, STOCK.z1, Math.PI);
-  plane(SD, H, wallM(SD, H), STOCK.x0, H / 2, scz, Math.PI / 2);
+  plane(SW, SD, lam(0xffffff, { map: concreteFloor(SW, SD, [[1.55, 2.6, 3.4, 5.0]]) }), scx, 0.001, scz).rotation.x = -Math.PI / 2;
+  // no ceiling tiles in here: the deck, its joists, and what runs along them
+  const deckTex = canvasTexture(16, 8, (g) => {
+    px(g, '#4a4d52', 0, 0, 16, 8);
+    px(g, '#5c6066', 0, 0, 6, 8);
+    px(g, '#383a3f', 7, 0, 2, 8);
+  });
+  plane(SW, SD, lam(0xffffff, { map: repeatOf(deckTex, SW / 0.3, 1) }), scx, H, scz).rotation.x = Math.PI / 2;
+  {
+    const k = partsKit();
+    for (let z = STOCK.z0 + 0.7; z < STOCK.z1; z += 1.1) {
+      // an open-web joist: a bar top and bottom and a zigzag between
+      k.box(SW, 0.025, 0.06, 0x6b4a40, scx, H - 0.02, z);
+      k.box(SW, 0.025, 0.06, 0x6b4a40, scx, H - 0.17, z);
+      for (let x = STOCK.x0 + 0.12, i = 0; x < STOCK.x1 - 0.1; x += 0.24, i++) k.put(new THREE.BoxGeometry(0.018, 0.27, 0.018), 0x7a564a, x + 0.12, H - 0.095, z, 0, 0, i % 2 ? 1.0 : -1.0);
+    }
+    // a duct down the side, its seams, and two registers
+    k.put(new THREE.CylinderGeometry(0.17, 0.17, SD, 14, 1, true), 0xb4b8bf, STOCK.x0 + 1.0, H - 0.34, scz, Math.PI / 2);
+    for (let z = STOCK.z0 + 0.5; z < STOCK.z1; z += 1) k.put(new THREE.TorusGeometry(0.173, 0.01, 5, 14), 0x8b8f97, STOCK.x0 + 1.0, H - 0.34, z);
+    k.pipe([[STOCK.x1 - 0.12, H - 0.24, STOCK.z0], [STOCK.x1 - 0.12, H - 0.24, STOCK.z1]], 0.03, 0xb23a2c);
+    scene.add(k.done({ side: THREE.DoubleSide }));
+  }
+  plane(SW, H, stockM(SW, H), scx, H / 2, STOCK.z0, 0);
+  plane(SW, H, stockM(SW, H), scx, H / 2, STOCK.z1, Math.PI);
+  plane(SD, H, stockM(SD, H), STOCK.x0, H / 2, scz, Math.PI / 2);
   // the stockroom side of the hall wall, open at the door
-  const stockSeg = (z0: number, z1: number) => plane(z0 - z1, H, wallM(z0 - z1, H), STOCK.x1, H / 2, (z0 + z1) / 2, -Math.PI / 2);
+  const stockSeg = (z0: number, z1: number) => plane(z0 - z1, H, stockM(z0 - z1, H), STOCK.x1, H / 2, (z0 + z1) / 2, -Math.PI / 2);
   stockSeg(STOCK.z1, DOOR.z1);
   stockSeg(DOOR.z0, STOCK.z0);
-  plane(doorW, H - DOOR.top, wallM(doorW, H - DOOR.top), STOCK.x1, (H + DOOR.top) / 2, (DOOR.z0 + DOOR.z1) / 2, -Math.PI / 2);
+  plane(doorW, H - DOOR.top, stockM(doorW, H - DOOR.top), STOCK.x1, (H + DOOR.top) / 2, (DOOR.z0 + DOOR.z1) / 2, -Math.PI / 2);
   box(SW, 0.1, 0.02, baseM, scx, 0.05, STOCK.z0 + 0.01);
   box(SW, 0.1, 0.02, baseM, scx, 0.05, STOCK.z1 - 0.01);
   box(0.02, 0.1, SD, baseM, STOCK.x0 + 0.01, 0.05, scz);
@@ -759,12 +773,12 @@ export function buildHall(opts: HallOptions): HallStage {
   };
   click(soap, soapHit);
 
-  // ---- the break room's motivational poster (Sam's), framed on the wall by the door
+  // ---- the break room's motivational poster (Sam's), framed on the wall past the door (Bob's vacation has its old spot)
   {
     const PW = 0.5;
     const PH = PW * (1200 / 896);
-    const frame = box(0.02, PH + 0.06, PW + 0.06, lam(0x1b1c22), BREAK.x0 + 0.032, 1.55, -1.45);
-    const face = plane(PW, PH, lam(0xffffff), BREAK.x0 + 0.044, 1.55, -1.45, Math.PI / 2);
+    const frame = box(0.02, PH + 0.06, PW + 0.06, lam(0x1b1c22), BREAK.x0 + 0.032, 1.55, -4.68);
+    const face = plane(PW, PH, lam(0xffffff), BREAK.x0 + 0.044, 1.55, -4.68, Math.PI / 2);
     new THREE.TextureLoader().load(assetUrl(`${import.meta.env.BASE_URL}textures/hang-in-there.png`), (t) => {
       if (!alive) return t.dispose();
       t.colorSpace = THREE.SRGBColorSpace;
@@ -1102,6 +1116,55 @@ export function buildHall(opts: HallOptions): HallStage {
     obstacles.push([STOCK.x0, STOCK.x0 + 0.5, RZ - 0.55, RZ + 0.55]);
   }
 
+  // ---- the receiving door, on the wall to your right as you come in. It hasn't had a delivery in years. It rolls
+  // up as far as it sticks, somebody back there looks at you, and it comes back down
+  {
+    const roll = rollDoor(1.7, 2.0);
+    roll.group.position.set(-2.55, 0, STOCK.z1 - 0.002);
+    roll.group.rotation.y = Math.PI;
+    scene.add(roll.group);
+    [-1, 1].forEach((sd) => block(-2.55 + sd * 1.05, STOCK.z1 - 0.16, 0.16, 0.18));
+    let busy = false;
+    let visits = 0;
+    egg(roll.group, 'Receiving door', () => {
+      if (busy) return ["(intercom) It's thinking about it."];
+      busy = true;
+      sfx.garage();
+      let t = 0;
+      let down = false;
+      anims.push((dt) => {
+        t += dt;
+        const up = Math.min(1, t / 1.1);
+        const shut = Math.max(0, Math.min(1, (t - 4.6) / 0.8));
+        // it judders on the way up and drops the last bit
+        const k = Math.max(0, up - shut * shut);
+        roll.open(opts.reduce ? k : Math.max(0, k + (up < 1 ? Math.sin(t * 38) * 0.012 : 0)));
+        const awake = t > 1.5 && t < 4.5;
+        const blink = Math.abs(t - 2.4) < 0.07 || Math.abs(t - 3.7) < 0.07;
+        roll.eyes(awake && !blink ? 1 : 0, t < 2.4 ? 0 : t < 3.2 ? -1 : 1);
+        if (shut > 0 && !down) {
+          down = true;
+          sfx.rumble();
+        }
+        if (shut < 1) return true;
+        sfx.thump();
+        busy = false;
+        return false;
+      });
+      return [["(intercom) That's Receiving. We don't open it.", '(intercom) They know why.'], ['(intercom) They live there now.'], ["(intercom) Don't feed them."]][Math.min(2, visits++)];
+    });
+  }
+  // ---- the safety board over the spare shelf: days since you last played anything (your real library)
+  {
+    const played = Math.max(0, ...inventory.shelved.map((i) => (i.lastPlayed ? Date.parse(i.lastPlayed) || 0 : 0)));
+    const since = played ? Math.max(0, Math.floor((Date.now() - played) / 864e5)) : null;
+    const safety = safetyBoard(since);
+    safety.position.set(-4.3, 1.92, STOCK.z1 - 0.03);
+    safety.rotation.y = Math.PI;
+    scene.add(safety);
+    click(safety, note('Safety board', since === null ? '(intercom) Nobody has ever played anything. Very safe.' : since < 14 ? '(intercom) We had a good streak going.' : "(intercom) That's a record. Nobody's proud of it.", '(intercom) Bob does the numbers. He takes it seriously.'));
+  }
+
   // ---- Sam's mop and bucket, parked against the wall between the doorway and the cage
   const mop = prop('mop', STOCK.x1 - 0.42, 0, -3.95, 0.74, 1.5, 0.77, -Math.PI / 2, box(0.5, 0.4, 0.4, lam(0xe8c440), 0, 0.2, 0));
   block(STOCK.x1 - 0.42, -3.95, 0.8, 0.78);
@@ -1329,6 +1392,38 @@ export function buildHall(opts: HallOptions): HallStage {
       });
     }
 
+    // three globes over the mirror, a hand dryer past the towels, a drain and a vent that's never been cleaned
+    const vanity = vanityLight();
+    vanity.group.position.set(1.75, 2.08, LOO.z1 - 0.004);
+    vanity.group.rotation.y = Math.PI;
+    scene.add(vanity.group);
+    const dryer = handDryer();
+    dryer.position.set(2.95, 1.3, LOO.z1 - 0.004);
+    dryer.rotation.y = Math.PI;
+    scene.add(dryer);
+    let drying = 0;
+    egg(dryer, 'Hand dryer', () => {
+      if (drying > 0) return [];
+      drying = 2.6;
+      const snd = sfx.hum();
+      const x0 = dryer.position.x;
+      anims.push((dt) => {
+        drying -= dt;
+        if (!opts.reduce) dryer.position.x = x0 + Math.sin(drying * 90) * 0.0016;
+        if (drying > 0) return true;
+        dryer.position.x = x0;
+        snd.stop();
+        return false;
+      });
+      return ['(intercom) Cold air. Just like management.'];
+    });
+    const dr = drain();
+    dr.position.set(2.35, 0.004, -7.1);
+    scene.add(dr);
+    const vent = ceilingVent();
+    vent.position.set(3.3, H - 0.006, -6.2);
+    scene.add(vent);
+
     // paper towels next to it
     const towels = prop('papertowel', 2.35, 1.1, LOO.z1 - 0.1, 0.32, 0.27, 0.2, Math.PI, box(0.3, 0.3, 0.18, lam(0xd8d2c0), 0, 0.15, 0));
     // a little bin under the towels: Sam's trash can (the break room's), smaller; the cylinder stands in until it loads
@@ -1344,7 +1439,13 @@ export function buildHall(opts: HallOptions): HallStage {
 
     // the stall, in the back corner: partitions up off the floor, the door hanging open
     const stall = { x0: LOO.x1 - 1.15, x1: LOO.x1, z0: LOO.z0, z1: -7.35 };
-    const partM = lam(0xc8b48a);
+    // speckled laminate, scratched where people have waited
+    const partTex = canvasTexture(96, 96, (g, w, h) => {
+      px(g, '#c8b48a', 0, 0, w, h);
+      for (let i = 0; i < 1100; i++) px(g, ['#b8a276', '#d8c69e', '#a89468', '#cfbb92'][Math.floor(rnd() * 4)], Math.floor(rnd() * w), Math.floor(rnd() * h), 1 + Math.floor(rnd() * 2), 1);
+      for (let i = 0; i < 9; i++) px(g, 'rgba(90,72,44,.4)', rnd() * w, rnd() * h, 3 + rnd() * 9, 1);
+    });
+    const partM = lam(0xffffff, { map: partTex });
     const sw = stall.x1 - stall.x0;
     const sd = stall.z1 - stall.z0;
     box(sw, 1.75, 0.03, partM, (stall.x0 + stall.x1) / 2, 0.3 + 1.75 / 2, stall.z1); // side panel
@@ -1355,6 +1456,8 @@ export function buildHall(opts: HallOptions): HallStage {
     stallDoor.rotation.y = 1.9; // hanging open, out into the room
     scene.add(stallDoor);
     box(0.03, 1.7, sd - 0.55, partM, 0, 0.3 + 0.85, -(sd - 0.55) / 2, 0, stallDoor);
+    stallDoor.add(stallDoorHardware(sd - 0.55));
+    scene.add(stallHardware(stall));
     obstacles.push([stall.x0 - 0.03, stall.x1, stall.z1 - 0.03, stall.z1 + 0.03]);
     obstacles.push([stall.x0 - 0.03, stall.x0 + 0.03, stall.z0, stall.z0 + 0.5]);
     obstacles.push([stall.x0 - 0.78, stall.x0 + 0.02, stall.z1 - 0.05, stall.z1 + 0.3]); // the open door
@@ -1478,7 +1581,7 @@ export function buildHall(opts: HallOptions): HallStage {
     const RD = BREAK.z1 - BREAK.z0;
     const rcx = (BREAK.x0 + BREAK.x1) / 2;
     const rcz = (BREAK.z0 + BREAK.z1) / 2;
-    plane(RW, RD, lam(0xffffff, { map: repeatOf(vctTex, RW / 0.6, RD / 0.6) }), rcx, 0.001, rcz).rotation.x = -Math.PI / 2;
+    plane(RW, RD, lam(0xffffff, { map: checkerFloor(RW, RD, { a: '#cdbf9c', b: '#a8875c', tile: 0.45, seed: 9, wear: [[0.6, 1.6, 1], [2.3, 1.4, 1.5], [2.5, 0.9, 1.3]] }) }), rcx, 0.001, rcz).rotation.x = -Math.PI / 2;
     plane(RW, RD, lam(0xffffff, { map: ceilingTexture(RW, RD) }), rcx, H, rcz).rotation.x = Math.PI / 2;
     // painted block in a tired sage, a darker band below a chair rail
     const sage = (len: number, hh: number) => lam(0xc6d4c8, { map: repeatOf(blockTex, len / 0.8, hh / 0.4) });
@@ -1594,6 +1697,57 @@ export function buildHall(opts: HallOptions): HallStage {
       return [];
     });
 
+    // Bob's vacation, in the corner by the door (Sam: keep the room uncrowded, so it stays inside BEACH_DEPTH).
+    // Try the lounger, or look at the picture too long, and for a moment you're there
+    {
+      const beach = beachCorner();
+      beach.group.position.set(BREAK.x0 + 0.02, 0, BREAK.z1);
+      scene.add(beach.group);
+      block(BREAK.x0 + 0.02 + (BEACH_DEPTH - 0.1) / 2, BREAK.z1 - BEACH_LEN / 2, BEACH_DEPTH - 0.1, BEACH_LEN - 0.08);
+      let away = false;
+      let trips = 0;
+      const go = () => {
+        if (away) return [];
+        away = true;
+        sfx.surf();
+        let t = 0;
+        anims.push((dt) => {
+          t += dt;
+          beach.shine(Math.min(1, t / 0.9) * Math.max(0, Math.min(1, (6.2 - t) / 1.6)));
+          away = t < 6.2;
+          return away;
+        });
+        return [
+          ["(intercom) That's Bob's vacation.", '(intercom) He has eleven minutes left of it.'],
+          ['(intercom) The sand was a request. From Bob. To Bob.'],
+          ["(intercom) You have games at home, you know. It's like a beach. Inside."],
+        ][trips++ % 3];
+      };
+      egg(beach.lounger, 'Vacation', go);
+      egg(beach.mural, 'Vacation', go);
+    }
+
+    // wall cupboards over the counter. One won't shut; push it and it comes back
+    const cup = wallCupboards(1.9, 4);
+    cup.group.position.set(CX, 1.5, BREAK.z0 + 0.004);
+    scene.add(cup.group);
+    let swinging = false;
+    egg(cup.door, 'Cupboard', () => {
+      if (swinging) return [];
+      swinging = true;
+      sfx.tick(0.5);
+      let t = 0;
+      anims.push((dt) => {
+        t += dt;
+        // shut, a beat, and it swings back open
+        const k = t < 0.22 ? 1 - t / 0.22 : t < 1.5 ? 0 : ease(Math.min(1, (t - 1.5) / 1.1));
+        cup.door.rotation.y = cup.hinge * 0.5 * k;
+        swinging = t < 2.6;
+        return swinging;
+      });
+      return ["(intercom) That one doesn't close.", '(intercom) Yes, those are all ketchup.'];
+    });
+
     // the fridge: built here (Sam's models are static, and it's never opening anyway)
     // Sam's fridge (it came untextured, so it's painted appliance off-white here), never opening
     // 30% bigger than it came: a proper break-room fridge
@@ -1632,6 +1786,10 @@ export function buildHall(opts: HallOptions): HallStage {
     const stickies = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 1.28), new THREE.MeshLambertMaterial({ map: stickyTex, transparent: true, alphaTest: 0.3 }));
     stickies.position.set(0.02, FH / 2 + 0.02, FD / 2 + 0.008);
     fridge.add(stickies);
+    const side = fridgeSide(FD * 0.92, FH * 0.8);
+    side.position.set(-FW / 2 - 0.012, FH * 0.56, 0);
+    side.rotation.y = -Math.PI / 2;
+    fridge.add(side);
     click(fridge, note('Fridge', "(intercom) Don't open the fridge.", "(intercom) It's been unplugged for years. Bob files things in it."));
 
     // height marks on the wall by the door, like a kid growing up: one marker line per played game,
@@ -1939,15 +2097,25 @@ export function buildHall(opts: HallOptions): HallStage {
   const zones: Zone[] = [];
   const ledOff = new THREE.MeshBasicMaterial({ color: 0x8a1a18 });
   const ledOn = new THREE.MeshBasicMaterial({ color: 0x3aff7a });
-  const zone = (rect: Rect, at: Array<[number, number]>, full: number, sensorAt: [number, number]) => {
+  const zone = (rect: Rect, at: Array<[number, number]>, full: number, sensorAt: [number, number], drop = 0) => {
     const tubes = at.map(([x, z]) => {
-      const t = plane(0.6, 1.2, offM, x, H - 0.005, z);
+      const t = drop ? plane(0.24, 1.2, offM, x, H - drop, z) : plane(0.6, 1.2, offM, x, H - 0.005, z);
       t.rotation.x = Math.PI / 2;
+      if (drop) {
+        // a shop light on two chains, in place of a panel in a ceiling that isn't there
+        const k = partsKit();
+        k.box(0.12, 0.05, 1.24, 0xd9dadd, x, H - drop + 0.075, z);
+        [-1, 1].forEach((s) => {
+          k.put(new THREE.BoxGeometry(0.15, 0.008, 1.24), 0xf0f0ea, x + s * 0.12, H - drop + 0.045, z, 0, 0, s * -0.42);
+          k.box(0.008, drop - 0.1, 0.008, 0x8b8f97, x, H - drop / 2 + 0.05, z + s * 0.5);
+        });
+        scene.add(k.done());
+      }
       return t;
     });
     const lights = at.map(([x, z]) => {
       const l = new THREE.PointLight(0xf2f4e8, 0, 6.5, 1.4);
-      l.position.set(x, H - 0.3, z);
+      l.position.set(x, H - 0.3 - drop * 0.8, z);
       scene.add(l);
       return l;
     });
@@ -1967,7 +2135,30 @@ export function buildHall(opts: HallOptions): HallStage {
   zone([STOCK.x0, STOCK.x1, STOCK.z0, STOCK.z1], [
     [-4.6, -2.0],
     [-2.6, -4.5],
-  ], 6, [-1.3, -2.5]);
+  ], 6.5, [-1.3, -2.5], 0.32);
+  // ---- along the top of the hall: conduit to the sensors, a water line that sweats, the sprinklers
+  {
+    const k = partsKit();
+    k.pipe([[-hw + 0.07, 0.0, -9.62], [-hw + 0.07, H - 0.12, -9.62], [-hw + 0.07, H - 0.12, 0]], 0.036, 0xc9c2ac);
+    k.pipe([[-hw + 0.15, H - 0.09, -L], [-hw + 0.15, H - 0.09, 0]], 0.018, 0x9aa0a8);
+    k.pipe([[-hw + 0.03, 1.78, -4.6], [-hw + 0.03, H - 0.05, -4.6], [-hw + 0.15, H - 0.05, -4.6]], 0.016, 0x9aa0a8); // down to the breakers
+    k.pipe([[hw - 0.11, H - 0.1, -L], [hw - 0.11, H - 0.1, 0]], 0.026, 0xb23a2c);
+    for (let z = -0.7; z > -L; z -= 1.55) {
+      k.box(0.16, 0.014, 0.03, 0x6a6e75, -hw + 0.09, H - 0.055, z);
+      k.box(0.05, 0.05, 0.02, 0x6a6e75, -hw + 0.07, H - 0.12, z);
+      k.box(0.014, 0.07, 0.03, 0x6a6e75, hw - 0.11, H - 0.04, z);
+    }
+    [-2.4, -5.9, -9.2].forEach((z) => {
+      k.put(new THREE.CylinderGeometry(0.012, 0.012, 0.06, 6), 0xc8b070, hw - 0.11, H - 0.15, z);
+      k.put(new THREE.CylinderGeometry(0.028, 0.028, 0.006, 10), 0xc8b070, hw - 0.11, H - 0.18, z);
+    });
+    [-3.35, -6.75].forEach((z) => k.box(0.1, 0.1, 0.06, 0x9aa0a8, -hw + 0.15, H - 0.09, z));
+    // corner guards on the stockroom doorway side, chewed up by the pallet jack
+    k.pipe([[-hw + 0.07, 0.02, -9.62], [-hw + 0.07, 0.1, -9.62]], 0.06, 0xa8a08a);
+    scene.add(k.done());
+  }
+  ([[-hw, hw, -L, 0], [STOCK.x0, STOCK.x1, STOCK.z0, STOCK.z1], [LOO.x0, LOO.x1, LOO.z0, LOO.z1], [BREAK.x0, BREAK.x1, BREAK.z0, BREAK.z1]] as Rect[]).forEach((rc, i) => scene.add(roomShade(rc, obstacles, i ? 0.4 : 0.26)));
+
   // emergency lighting while everything's off: just enough to find your feet
   const amb = new THREE.AmbientLight(0xb8c2c8, 0.28);
   scene.add(amb);
