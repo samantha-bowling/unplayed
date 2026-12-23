@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BAYS, BAY_Z, buildTowerBack, buildTowerFront } from './shelfTowers';
-import { SPINE_KINDS, SPINE_LIFT, STORE_MOOD, buildLot, floorShade, spineGeometry, spineTexture, windowSpill } from './storeDetail';
+import { SPINE_KINDS, SPINE_LIFT, GLASS_SHINE, STORE_MOOD, buildLot, floorShade, spineGeometry, spineTexture, windowSpill } from './storeDetail';
 import type { BacklogStage } from './backlog';
 import type { FortuneStep } from './backlogToys';
 import { playClip, stopPlaceSound, updatePlaceSound, walkedOn } from '../engine/placeSound';
@@ -550,12 +550,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     if (p === outsidePhase) return;
     outsidePhase = p;
     lot.paint(p);
+    glassM.color.set(GLASS_SHINE[p]);
     lightStore();
   }, 60_000);
   // glass, frames, and what's taped to the windows: poster backs, the vinyl lettering and the
   // OPEN sign, all seen from behind (mirrored), where the storefront has them
   const frameM = lam(0x3b3848);
   const glassM = new THREE.MeshBasicMaterial({ color: 0x9fc8d8, transparent: true, opacity: 0.1, depthWrite: false });
+  glassM.color.set(GLASS_SHINE[outsidePhase]);
   const windowPanes: THREE.Object3D[] = [];
   [-1, 1].forEach((s) => {
     const pane = add(new THREE.PlaneGeometry(winW, WIN.y1 - WIN.y0), glassM, s * winX, (WIN.y0 + WIN.y1) / 2, 0.0, Math.PI);
