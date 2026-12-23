@@ -25,6 +25,7 @@ import {
 } from '../moodArt';
 import { createLavaMotion, createLavaWax } from '../lavaWax';
 import { moodOutfit } from './bobGear';
+import { buildMoodComputer, DESK_BLOCK, PAPER_Y, PC_BLOCKS } from './moodComputer';
 import { buildMoodPlayer } from './moodPlayer';
 import { cityView, sunOnFloor } from './cityView';
 import type { RoomKit } from './kit';
@@ -49,7 +50,7 @@ const smooth = (k: number) => {
 
 /**
  * Waiting for the right mood: a 70s mid-century living room (Sam, 2026-12-09; canvas "Mood room: Waiting for the
- * right mood"). Three levels: a raised back with the hi-fi under a sunburst mirror, the main floor, and a sunken
+ * right mood"). Three levels: a raised back with the XL PC under a split-flap board, the main floor, and a sunken
  * conversation pit lined with sofa, the pedestal rising out of its coffee table. The record wall down one side
  * (a sleeve per game, liner notes on the back), giant lava lamps down the other, a phone bench, a coat stand and a
  * console TV by the door, an egg chair on a chain, a starburst chandelier, globes, an arc lamp, plants everywhere,
@@ -482,7 +483,7 @@ export function buildMoodRoom(kit: RoomKit) {
   // run straight along the lava-lamp wall, then break into one big wave at the far end, which breathes slowly (Sam:
   // on the paneling only, none on the far wall; one side only; connected to the entry wall, one dramatic wave at
   // the end). The paneling runs down to the floor (backlog.ts) with a walnut baseboard along its foot; grasscloth
-  // behind the sunburst mirror; walnut beams across the ceiling
+  // behind the XL PC; walnut beams across the ceiling
   /** The bands' middles where they meet the entry wall (its texture: orange, mustard, avocado down from 3.75 m). */
   const BAND_MID = [3.6, 3.3, 3.0];
   const BAND_W = 0.3;
@@ -581,18 +582,11 @@ export function buildMoodRoom(kit: RoomKit) {
     for (let z = SHOP_Z + 1.2; z < APOTHEM_OUT - 0.5; z += 2.6) box(2 * halfAt(z) - 0.1, 0.16, 0.22, walnut, 0, WEDGE_H - 0.08, z);
   }
 
-  // ---- the raised back: the XL PC (Sam: it's a PC games library), a 1970s computer far too big for a living room,
-  // under a sunburst mirror, a lounge chair either side. Tape drives with reels, a console of blinking lights and
-  // toggles with the mood knob, a big amber screen on top, a keyboard with keys like footstools, a printer feeding
-  // paper onto the floor. The look of the era; no real makes or models.
+  // ---- the raised back: the XL PC (Sam: it's a PC games library; built in moodComputer.ts), a lounge chair either
+  // side, and nothing on the wall over it but the split-flap board (Sam, 2026-12-23)
   const HZ = 26.3;
   propStart('xl-pc', 'the XL PC');
   const pc = group(0, RH, HZ, 0);
-  const beige = L(0xe9dcc0);
-  const reels: THREE.Mesh[] = [];
-  let dial: THREE.Group;
-  let returnKey: THREE.Mesh;
-  let paper: THREE.Mesh;
   const screenCv = document.createElement('canvas');
   screenCv.width = 256;
   screenCv.height = 176;
@@ -612,126 +606,35 @@ export function buildMoodRoom(kit: RoomKit) {
     if (cursor) g.fillRect(12 + Math.min(22, shown[shown.length - 1]?.length ?? 0) * 10.3, 10 + (shown.length - 1) * 20, 9, 16);
     screenTex.needsUpdate = true;
   };
-  const lightCols = [0xff6a3a, 0xffd27a, 0x4a2a14];
-  const lightMs = lightCols.map((h) => new THREE.MeshBasicMaterial({ color: h, fog: false }));
-  const lights: THREE.Mesh[] = [];
+  // the mood dial's face: every mood, round the knob
+  const faceCv = document.createElement('canvas');
+  faceCv.width = 128;
+  faceCv.height = 128;
+  const fg = faceCv.getContext('2d')!;
+  fg.fillStyle = '#2a1a10';
+  fg.beginPath();
+  fg.arc(64, 64, 63, 0, Math.PI * 2);
+  fg.fill();
+  fg.fillStyle = '#e0a526';
+  fg.font = 'bold 9px monospace';
+  fg.textAlign = 'center';
+  fg.textBaseline = 'middle';
+  MOODS.forEach((m, k) => {
+    const a = -Math.PI * 0.75 + (k / (MOODS.length - 1)) * Math.PI * 1.5;
+    fg.save();
+    fg.translate(64 + Math.sin(a) * 50, 64 - Math.cos(a) * 50);
+    fg.fillText(m.label.split(' ').pop()!.slice(0, 7), 0, 0);
+    fg.restore();
+  });
+  const faceTex = new THREE.CanvasTexture(faceCv);
+  faceTex.colorSpace = THREE.SRGBColorSpace;
+  const { dial, returnKey, paper, tick: tickPc } = buildMoodComputer(kit, pc, group(0, RH, HZ - 1.35, 0), screenTex, faceTex);
+  // the amber glow off the tube, in the haze
+  halo(0xffb02e, 2.8, 0, 2.05, -0.7, pc, 0.45);
+  PC_BLOCKS.forEach(([x, z, hw, hd]) => block(x, HZ + z, hw, hd));
+  block(0, HZ - 1.35, ...DESK_BLOCK);
+  propEnd();
   {
-    // two tape drives on the left: tall beige cabinets, a window with two reels each
-    [-2.95, -2.05].forEach((x) => {
-      box(0.84, 2.2, 0.72, beige, x, 1.1, 0, 0, pc);
-      // the reel window, lit from inside
-      box(0.66, 1.0, 0.02, new THREE.MeshBasicMaterial({ color: 0x6a4418, fog: false }), x, 1.5, -0.37, 0, pc);
-      // a bar of blinking lights across the top
-      for (let c = 0; c < 6; c++) lights.push(box(0.07, 0.07, 0.02, lightMs[2], x - 0.3 + c * 0.12, 2.08, -0.37, 0, pc));
-      [1.78, 1.22].forEach((y) => {
-        const r = add(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 16), L(0x3a2214), x, y, -0.38, 0, pc);
-        r.rotation.x = Math.PI / 2;
-        box(0.05, 0.36, 0.045, L(0xb8c0c8), 0, 0, 0, 0, r).rotation.x = Math.PI / 2;
-        reels.push(r);
-      });
-      box(0.6, 0.12, 0.02, L(C.walnut), x, 0.45, -0.37, 0, pc);
-    });
-    // the console: walnut base, beige front panel of lights and toggles, the mood knob
-    // tall enough that its panel shows over the keyboard desk
-    box(2.6, 1.2, 0.8, walnut, 0.1, 0.6, 0, 0, pc);
-    box(2.6, 0.06, 0.84, darkWood, 0.1, 1.23, 0, 0, pc);
-    box(1.5, 0.62, 0.04, L(0x2a1a10), -0.35, 0.82, -0.41, 0, pc);
-    for (let r = 0; r < 3; r++)
-      for (let c = 0; c < 10; c++) {
-        const m = box(0.095, 0.095, 0.02, lightMs[2], -0.98 + c * 0.14, 1.02 - r * 0.13, -0.44, 0, pc);
-        lights.push(m);
-      }
-    for (let k = 0; k < 8; k++) {
-      const t = box(0.04, 0.12, 0.04, k % 3 === 1 ? L(C.orange) : beige, -0.98 + k * 0.18, 0.6, -0.45, 0, pc);
-      t.rotation.x = (k % 2 ? 1 : -1) * 0.4;
-    }
-    dial = new THREE.Group();
-    dial.position.set(0.85, 0.82, -0.42);
-    pc.add(dial);
-    const knob = add(new THREE.CylinderGeometry(0.22, 0.25, 0.1, 20), L(C.mustard), 0, 0, -0.03, 0, dial);
-    knob.rotation.x = Math.PI / 2;
-    box(0.035, 0.17, 0.03, darkWood, 0, 0.09, -0.09, 0, dial);
-    const faceCv = document.createElement('canvas');
-    faceCv.width = 128;
-    faceCv.height = 128;
-    const fg = faceCv.getContext('2d')!;
-    fg.fillStyle = '#2a1a10';
-    fg.beginPath();
-    fg.arc(64, 64, 63, 0, Math.PI * 2);
-    fg.fill();
-    fg.fillStyle = '#e0a526';
-    fg.font = 'bold 9px monospace';
-    fg.textAlign = 'center';
-    fg.textBaseline = 'middle';
-    MOODS.forEach((m, k) => {
-      const a = -Math.PI * 0.75 + (k / (MOODS.length - 1)) * Math.PI * 1.5;
-      fg.save();
-      fg.translate(64 + Math.sin(a) * 50, 64 - Math.cos(a) * 50);
-      fg.fillText(m.label.split(' ').pop()!.slice(0, 7), 0, 0);
-      fg.restore();
-    });
-    const faceTex = new THREE.CanvasTexture(faceCv);
-    faceTex.colorSpace = THREE.SRGBColorSpace;
-    add(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ map: faceTex }), 0.85, 0.82, -0.405, Math.PI, pc);
-    // the screen on top: a deep beige housing, round-cornered amber glass
-    box(1.5, 1.1, 1.0, beige, 0.1, 1.81, 0.05, 0, pc);
-    box(1.34, 0.94, 0.04, L(0x2a1a10), 0.1, 1.83, -0.46, 0, pc);
-    add(planeGeo(1.2, 0.82), new THREE.MeshBasicMaterial({ map: screenTex, fog: false }), 0.1, 1.83, -0.485, Math.PI, pc);
-    // the amber glow off the screen and the panel, in the haze
-    halo(0xffb02e, 2.8, 0.1, 1.83, -0.7, pc, 0.6);
-    halo(0xff6a3a, 1.8, -0.35, 0.85, -0.6, pc, 0.3);
-    // the keyboard on a walnut desk out front, keys like footstools, a giant orange RETURN
-    const desk = group(0, RH, HZ - 1.35, 0);
-    box(3.0, 0.06, 0.8, walnut, 0, 0.6, 0, 0, desk);
-    [-1, 1].forEach((sx) => box(0.06, 0.6, 0.7, darkWood, sx * 1.42, 0.3, 0, 0, desk));
-    box(2.5, 0.16, 0.62, beige, -0.15, 0.71, 0, 0, desk);
-    for (let r = 0; r < 3; r++)
-      for (let c = 0; c < 9; c++) {
-        const k = box(0.2, 0.09, 0.15, beige, -1.27 + c * 0.24 + r * 0.06, 0.83, -0.2 + r * 0.19, 0, desk);
-        k.rotation.x = -0.12;
-      }
-    returnKey = box(0.42, 0.14, 0.34, L(C.orange), 1.1, 0.85, 0.02, 0, desk);
-    block(0, HZ - 1.35, 1.5, 0.42);
-    // the printer at the right, paper feeding out and down onto the floor
-    box(0.9, 0.5, 0.62, beige, 2.85, 0.98, -0.15, 0, pc);
-    box(0.9, 0.73, 0.5, darkWood, 2.85, 0.365, -0.15, 0, pc);
-    box(0.7, 0.18, 0.3, L(0xffffff), 2.85, 1.3, 0.05, 0, pc);
-    const paperTex = new THREE.CanvasTexture(
-      (() => {
-        const c = document.createElement('canvas');
-        c.width = 32;
-        c.height = 64;
-        const g = c.getContext('2d')!;
-        for (let y = 0; y < 64; y += 8) {
-          g.fillStyle = y % 16 ? '#ffffff' : '#d8ecd8';
-          g.fillRect(0, y, 32, 8);
-        }
-        g.fillStyle = '#9aa0a8';
-        for (let y = 2; y < 64; y += 6) {
-          g.fillRect(2, y, 2, 2);
-          g.fillRect(28, y, 2, 2);
-        }
-        return c;
-      })(),
-    );
-    paperTex.wrapT = THREE.RepeatWrapping;
-    paperTex.repeat.set(1, 4);
-    paper = add(planeGeo(0.6, 1), L(0xffffff, { map: paperTex, side: THREE.DoubleSide }), 2.85, 0, -0.47, 0, pc);
-    // a pile of fanfold paper it's already printed, on the floor in front of it
-    {
-      const pileM = L(0xf4f1e8);
-      for (let k = 0; k < 9; k++) box(0.62, 0.024, 0.4, k % 3 === 2 ? L(0xd8ecd8) : pileM, 2.85 + (k % 2 ? 0.03 : -0.02), 0.012 + k * 0.024, -0.95 + (k % 2 ? 0.02 : 0), (k % 2 ? 0.04 : -0.03), pc);
-      block(2.85, HZ - 0.95, 0.34, 0.22);
-    }
-    block(-2.5, HZ, 0.9, 0.4);
-    block(0.1, HZ, 1.32, 0.46);
-    block(2.85, HZ - 0.15, 0.46, 0.33);
-    propEnd();
-    // the sunburst mirror over it (Sam's, 70s-sunburstmirror; the painted one stands in)
-    propStart('mirror', 'sunburst mirror');
-    const sunPaint = add(planeGeo(2.0, 2.0), new THREE.MeshLambertMaterial({ map: sunburstMirrorTex(SEVENTIES.mustard, '#cfd8dc'), transparent: true, alphaTest: 0.5 }), 0, RH + 2.85, APOTHEM_OUT - 0.07, Math.PI);
-    dress('70s-sunburstmirror', group(0, RH + 1.85, APOTHEM_OUT - 0.12, Math.PI), [2.1, 2.1, 0.12], [0, 0, 0], 0, [sunPaint], { uniform: true });
-    propEnd();
     // a chair either side, turned to look over the pit (Sam's): the lounge chair and its ottoman on the left, the
     // orange armchair on the right. Code-built lounge chairs stand in
     [-1, 1].forEach((sx) => {
@@ -1279,28 +1182,11 @@ export function buildMoodRoom(kit: RoomKit) {
     phoneSet = handset;
     phoneCord();
     propEnd();
-    // a framed abstract print: over the two-seat bench by the way in, since the back wall's all glass now
-    propStart('sun-print', 'framed sun print');
-    const art = document.createElement('canvas');
-    art.width = 96;
-    art.height = 72;
-    const ag = art.getContext('2d')!;
-    ag.fillStyle = '#efe0c2';
-    ag.fillRect(0, 0, 96, 72);
-    ag.fillStyle = SEVENTIES.orange;
-    ag.beginPath();
-    ag.arc(30, 30, 20, 0, Math.PI * 2);
-    ag.fill();
-    ag.fillStyle = SEVENTIES.avocado;
-    ag.beginPath();
-    ag.arc(58, 48, 22, Math.PI, 0);
-    ag.fill();
-    ag.fillStyle = SEVENTIES.mustard;
-    ag.fillRect(14, 54, 66, 6);
-    const at = new THREE.CanvasTexture(art);
-    at.colorSpace = THREE.SRGBColorSpace;
-    box(1.12, 0.86, 0.04, darkWood, -3.2, 1.95, EZ + 0.02);
-    add(planeGeo(1.0, 0.75), L(0xffffff, { map: at }), -3.2, 1.95, EZ + 0.045);
+    // over the two-seat bench: the sunburst mirror (Sam's, 70s-sunburstmirror; the painted one stands in). It hung
+    // behind the XL PC till Sam moved it here (2026-12-23), in place of a framed print
+    propStart('mirror', 'sunburst mirror');
+    const sunPaint = add(planeGeo(1.5, 1.5), new THREE.MeshLambertMaterial({ map: sunburstMirrorTex(SEVENTIES.mustard, '#cfd8dc'), transparent: true, alphaTest: 0.5 }), -3.3, 1.86, EZ + 0.03);
+    dress('70s-sunburstmirror', group(-3.3, 1.11, EZ + 0.05, 0), [1.5, 1.5, 0.1], [0, 0, 0], 0, [sunPaint], { uniform: true });
   }
   propEnd();
   const LINES = ["Hello? Is the mood there? No? I'll hold.", 'Your backlog called. It says no rush.', 'Wrong number. Unless you fancy a story.', "It's the lamps. They want to know what you're playing.", 'Just checking in. Take your time.'];
@@ -1593,7 +1479,7 @@ export function buildMoodRoom(kit: RoomKit) {
       [
         [-6.95, RH + 0.57, APOTHEM_OUT - 0.45, '#c4561a', '#ffd27a'],
         [-5.85, RH + 0.57, APOTHEM_OUT - 0.45, '#4a3a8a', '#9ad0ff'],
-        [-1.0, RH + 1.26, 26.3, '#a8325a', '#ffb0c8'],
+        [2.62, RH + 1.18, 26.4, '#a8325a', '#ffb0c8'],
       ] as Array<[number, number, number, string, string]>
     ).forEach(([x, y, z, wax, gl], k) => {
       kit.prop(`little-lava-${k + 1}`, `little lava lamp ${k + 1}`, () => {
@@ -1749,7 +1635,7 @@ export function buildMoodRoom(kit: RoomKit) {
     return { x: tx, z: tz, y: lastY, turn: 0 };
   };
 
-  // ---- the run (the machine): drop the needle or press the button. The lamps bubble, the mirror ball comes down and
+  // ---- the run (the machine): push in the 8-track, drop the needle or press RETURN. The lamps bubble, the mirror ball comes down and
   // spins, the light slides through every mood faster and faster, settles on the room's, and the
   // game rises off the record player on the coffee table.
   pedGate.on = true;
@@ -1808,9 +1694,9 @@ export function buildMoodRoom(kit: RoomKit) {
   showReady();
   heroToys.push({ obj: returnKey, hit: { kind: 'note', label: 'Press RETURN', lines: [] }, active: () => runT < 0, act: startRun });
 
-  // the board: on the back wall over the mirror; its last line, your records against everyone's
+  // the board: on the back wall over the XL PC; its last line, your records against everyone's
   const rows = kit.purposeRows();
-  const board = kit.flapBoard(rows, [0, 4.45, APOTHEM_OUT - 0.12], { width: 3.0, hang: false });
+  const board = kit.flapBoard(rows, [0, 3.95, APOTHEM_OUT - 0.12], { width: 3.0, hang: false });
   const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
   libraryCounts(items.map((i) => i.appId)).then((counts) => {
     if (!counts.size) return;
@@ -1908,15 +1794,11 @@ export function buildMoodRoom(kit: RoomKit) {
       }
       tickFlaps(r);
       const run = runT >= 0;
-      // the reels spin while it runs (back and forth, as tape does); after the first time they never quite stop
-      reels.forEach((rl, i) => (rl.rotation.y += d * (run ? (i % 2 ? 6 : -4) * (Math.sin(t * 0.9) > -0.3 ? 1 : -1) : everRun ? 0.3 : 0)));
-      // the front panel's lights: a slow idle blink, chasing during a run
-      if (Math.floor(t * (run ? 12 : 2)) !== Math.floor((t - d) * (run ? 12 : 2)))
-        lights.forEach((m, i) => (m.material = lightMs[(i * 7 + Math.floor(t * (run ? 12 : 2)) * 5) % (run ? 3 : 7) === 0 ? i % 2 : 2]));
+      tickPc(d, t, run, everRun);
       // the printer's paper: out and down to the floor during a run
       const want = run ? Math.min(1.35, Math.max(0, runT - 2.4) * 0.35) + 0.05 : paper.scale.y;
       paper.scale.y = Math.max(0.05, want);
-      paper.position.y = 1.05 - paper.scale.y / 2;
+      paper.position.y = PAPER_Y - paper.scale.y / 2;
       // the dial turns to its mood
       dialAim = -Math.PI * 0.75 + (dialK / (moodIds.length - 1)) * Math.PI * 1.5;
       dial.rotation.z += (-dialAim - dial.rotation.z) * Math.min(1, d * 8);

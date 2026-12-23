@@ -999,7 +999,7 @@ export function buildMailRoom(kit: RoomKit) {
       greet: [
         "The mail room! Every game in here was free, and nobody's opened a single one!",
         `${items.length} pieces of free mail. Never launched. Still sealed. I sort it anyway!`,
-        'Push the big button. Go on. It does a whole thing!',
+        'Ring the big bell. Go on. It does a whole thing!',
       ],
     };
   }
