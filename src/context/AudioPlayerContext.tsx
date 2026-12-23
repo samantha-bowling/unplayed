@@ -1,19 +1,21 @@
 import { safeStorage } from '@/lib/safe-storage';
 import React, { createContext, useContext, useReducer, useRef, useEffect, useCallback } from 'react';
 
-// Playlist configuration
+// Playlist configuration. `seconds` is each file's length: shown before the song has loaded.
 const PLAYLIST = [
   {
     id: 1,
     title: 'A Small Chance',
     artist: "Sam \"Nobody\" Stafford",
-    src: '/assets/music/a-small-chance.mp3'
+    src: '/assets/music/a-small-chance.mp3',
+    seconds: 212
   },
   {
     id: 2,
     title: 'Mission Prep 3',
     artist: "Sam \"Nobody\" Stafford",
-    src: '/assets/music/mission-prep-3.mp3'
+    src: '/assets/music/mission-prep-3.mp3',
+    seconds: 122
   }
 ];
 
@@ -142,7 +144,8 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   // Initialize audio element
   useEffect(() => {
     const audio = new Audio();
-    audio.preload = 'auto';
+    // nothing downloads until someone presses play: the songs are several MB, and this runs on every page
+    audio.preload = 'none';
     audioRef.current = audio;
 
     // Event listeners
@@ -205,9 +208,11 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
     const track = PLAYLIST[state.currentTrackIndex];
     if (track.src) {
-      dispatch({ type: 'SET_STATUS', payload: 'loading' });
+      // no audio.load() after this: in Chrome it downloads the song whatever `preload` says
       audio.src = track.src;
-      audio.load();
+      // ready to press play, though nothing has loaded yet (preload is off, so no event will say so)
+      dispatch({ type: 'SET_DURATION', payload: track.seconds });
+      dispatch({ type: 'SET_STATUS', payload: 'ready' });
     }
 
     // Save to localStorage
