@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { inReach } from './reach';
+import { areaShown, inReach } from './reach';
 import { disposeScene, type Stage } from '../engine/pixelRenderer';
 import { canvasTexture, coverTexture, px } from '../engine/textures';
 import { aisleSignTexture, carpetTexture, laminateTexture, pegboardTexture, repeatOf, wainscotTexture, wallPaintTexture } from '../engine/surfaces';
@@ -5092,6 +5092,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
       return false;
     },
     inReach(ax: number, az: number, px: number, pz: number, obj: THREE.Object3D) {
+      if (!areaShown(obj, scene)) return false;
       let o: THREE.Object3D | null = obj;
       while (o && !rooms.includes(o as THREE.Group)) o = o.parent;
       return inReach(ax, az, px, pz, o ? rooms.indexOf(o as THREE.Group) : -1, {

@@ -1,3 +1,5 @@
+import type * as THREE from 'three';
+
 /**
  * What you can click from where: nothing in a themed room answers from outside it (Sam, 2026-12-23: the lava lamp
  * could be switched off from the Great Library's foyer, through the wall). The hover ray only meets clickable things,
@@ -40,4 +42,17 @@ export function inReach(ax: number, az: number, px: number, pz: number, owner: n
   const [x, z] = plan.local(its, px, pz);
   if (z > plan.front && (z > plan.front + DOOR_DEPTH || Math.abs(x) > plan.doorHalf + 0.3)) return false;
   return clear();
+}
+
+/**
+ * Is the part of the Backlog this belongs to (a room, the Lobby, the library: whatever hangs straight off the scene)
+ * being drawn? One that isn't hasn't been placed either (placeVisible, engine/pixelRenderer), so until it's first seen
+ * all its things are piled up at the scene's origin as far as a click can tell. That's the Lobby's emergency exit
+ * (Sam, 2026-12-24: the exit put you in the party room's bounce house).
+ */
+export function areaShown(obj: THREE.Object3D, scene: THREE.Object3D): boolean {
+  let o = obj;
+  while (o.parent && o.parent !== scene) o = o.parent;
+  // (something hung on the scene by itself may be hidden on purpose, only there to be clicked)
+  return o === obj || o.visible;
 }
