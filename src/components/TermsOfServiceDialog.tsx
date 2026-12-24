@@ -51,6 +51,23 @@ const TERMS: Array<[string, React.ReactNode]> = [
   ],
 ];
 
+export const TermsDates = () => <>Effective {TERMS_EFFECTIVE}. Replaces the version of May 10, 2025.</>;
+
+/** The terms themselves, shared by the dialog and /terms. */
+export const TermsBody = () => (
+  <>
+    <p>By using Unplayed you agree to these terms. If you don't, please don't use the site.</p>
+    {TERMS.map(([title, body], k) => (
+      <p key={title}>
+        <span className="font-bold text-white">
+          {k + 1}. {title}
+        </span>{" "}
+        {body}
+      </p>
+    ))}
+  </>
+);
+
 const TermsOfServiceDialog = ({ open, onOpenChange }: TermsOfServiceDialogProps) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-[80vh] max-w-3xl overflow-y-auto">
@@ -59,19 +76,11 @@ const TermsOfServiceDialog = ({ open, onOpenChange }: TermsOfServiceDialogProps)
           <span className="text-unplayed-mint">Terms of Service</span>
           <span className="text-unplayed-pink">– Unplayed</span>
         </DialogTitle>
-        <DialogDescription className="text-sm text-gray-400">Effective {TERMS_EFFECTIVE}. Replaces the version of May 10, 2025.</DialogDescription>
+        <DialogDescription className="text-sm text-gray-400"><TermsDates /></DialogDescription>
       </DialogHeader>
 
       <div className="mt-4 space-y-3 text-sm text-gray-300">
-        <p>By using Unplayed you agree to these terms. If you don't, please don't use the site.</p>
-        {TERMS.map(([title, body], k) => (
-          <p key={title}>
-            <span className="font-bold text-white">
-              {k + 1}. {title}
-            </span>{" "}
-            {body}
-          </p>
-        ))}
+        <TermsBody />
       </div>
     </DialogContent>
   </Dialog>

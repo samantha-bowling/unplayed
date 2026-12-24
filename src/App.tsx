@@ -24,6 +24,9 @@ const AdminAccountDeletionsPage = lazy(() => import("./pages/AdminAccountDeletio
 const QueueManagerPage = lazy(() => import("./pages/QueueManagerPage"));
 
 const LeaderboardPage = lazy(() => import("./pages/LeaderboardPage"));
+const AboutPage = lazy(() => import("./pages/AboutPage"));
+const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
+const TermsPage = lazy(() => import("./pages/TermsPage"));
 const DustPage = lazy(() => import("./pages/DustPage"));
 const SpendPage = lazy(() => import("./pages/SpendPage"));
 const LoginErrorPage = lazy(() => import("./pages/LoginErrorPage"));
@@ -73,6 +76,9 @@ const App = () => {
           <Route path="/auth/steam-callback" element={<SteamAuthHandler />} />
           <Route path="/login-error" element={<LoginErrorPage />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
           
           {/* Profile routes - both long and short URLs */}
           <Route path="/profile/:userId" element={<ProfilePage />} />

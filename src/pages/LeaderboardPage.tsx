@@ -6,7 +6,11 @@ import ClassicLeaderboard from "@/components/classic/leaderboard/ClassicLeaderbo
 const LeaderboardPage = () => {
   return (
     <div className="min-h-screen flex flex-col">
-      <PageMeta title="Leaderboard" path="/leaderboard" />
+      <PageMeta
+        title="Leaderboard: the dustiest Steam libraries"
+        description="Whose Steam backlog is the worst? Unplayed members ranked by how much dust their unplayed games have gathered, updated daily."
+        path="/leaderboard"
+      />
       <Header />
       <ClassicLeaderboard />
       <Footer />
