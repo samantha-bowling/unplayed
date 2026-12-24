@@ -1,5 +1,6 @@
 
 import { useState, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { useFullScreenMode } from "@/context/FullScreenModeContext";
 import { useAuth } from "@/context/AuthContext";
 import PrivacyPolicyDialog from "./PrivacyPolicyDialog";
@@ -51,6 +52,9 @@ const Footer = () => {
           <span className="block text-[#4A524C]">© {new Date().getFullYear()} unplayed.wtf</span>
         </p>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs tracking-wide">
+          <Link to="/most-unplayed-steam-games" className="inline-flex min-h-[44px] items-center text-[#9AA59C] hover:text-unplayed-mint">
+            MOST UNPLAYED
+          </Link>
           <FooterLink to="/about" onClick={openAbout}>ABOUT &amp; FAQ</FooterLink>
           <FooterLink to="/privacy" onClick={openPrivacyPolicy}>PRIVACY</FooterLink>
           <FooterLink to="/terms" onClick={openTermsOfService}>TERMS</FooterLink>
