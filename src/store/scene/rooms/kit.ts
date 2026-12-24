@@ -14,6 +14,8 @@ export interface RoomWalk {
   drive?: (dt: number, interrupt: boolean, step: THREE.Vector3) => DriveFrame | null;
   /** The space bar while you're on a ride: true if the ride used it. */
   hop?: () => boolean;
+  /** You're on a ride the space bar (or a controller's A) belongs to. */
+  bouncing?: () => boolean;
 }
 
 /** A place on a shelf, rack or table that holds one game (filled by the room's fillSlots / fillContainers). */

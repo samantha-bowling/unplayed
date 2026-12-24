@@ -304,7 +304,7 @@ export type LotCreature = 'cat' | 'birds';
 
 export function buildLotLife(at: { cat: [number, number, number]; birds: Array<[number, number, number]>; lamp: [number, number, number] }, reduce: boolean) {
   const group = new THREE.Group();
-  const miles = createMiles(reduce, (p) => (p.y > 1 ? BOX_SLOPE : 0));
+  const miles = createMiles(reduce, (p) => (p.y > 1 ? BOX_SLOPE : 0), () => sfx.swipe());
   // wherever you left him: up in the window if he was in the store, out on his box if he wasn't
   if (whereabouts.inside) miles.place(...WINDOW_SEAT, 0.15, 'sit', WALK_Y);
   else miles.place(...at.cat, -0.2, 'sit', WALK_Y);
@@ -351,7 +351,9 @@ export function buildLotLife(at: { cat: [number, number, number]; birds: Array<[
     /** Say hello. */
     greet(who: LotCreature, from: THREE.Vector3) {
       if (who === 'cat') {
-        if (miles.adore(from)) playClip('meow', 0.8);
+        const took = miles.adore(from);
+        if (took === 'purr') playClip('meow', 0.8);
+        else if (took === 'enough') sfx.hiss();
       } else if (birds.startle()) sfx.wings();
     },
     update(dt: number, t: number) {

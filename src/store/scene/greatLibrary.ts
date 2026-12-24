@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loadProp } from '../engine/props';
 import { canvasTexture } from '../engine/textures';
 import { sfx } from '../engine/sfx';
+import { speak } from '../engine/speech';
 import { playClip } from '../engine/placeSound';
 import { createClerk, SAM_MODEL_URL, type ClerkController } from './clerkRig';
 import type { Toy, ToyHit } from './backlogToys';
@@ -187,6 +188,8 @@ export interface GreatLibrary {
   blocked(x: number, z: number, r: number): boolean;
   /** You've moved: true while you're inside (it sets the fog and the light). */
   focus(x: number, z: number, env: { fog: THREE.Fog; background: THREE.Color; pool: THREE.PointLight }): boolean;
+  /** Where its fires are, for their crackle (world x, z). */
+  fires(): Array<[number, number]>;
   update(dt: number, t: number): void;
   /** A scripted move in progress (walking you to a shelf, the stairs, a ladder): where you are this frame. */
   drive(dt: number, interrupt: boolean): DriveFrame | null;
@@ -302,6 +305,30 @@ function putMatrix(s: Shape, o: Put): THREE.Matrix4 {
   return m;
 }
 
+/** The globe, measured in its own width: the ball's center from the model's low corner, its radius, and its pin's tilt. */
+const GLOBE = { x: 0.5053, y: 0.9092, z: 0.5005, r: 0.502, pin: new THREE.Vector3(0.4504, 0.8928, 0).normalize() };
+/** Which of the globe's triangles are the ball (all three corners no further out than its skin), and which are the stand's. */
+export function dealGlobe(geo: THREE.BufferGeometry, box: THREE.Box3) {
+  const w = box.max.z - box.min.z;
+  const center = new THREE.Vector3(GLOBE.x, GLOBE.y, GLOBE.z).multiplyScalar(w).add(box.min);
+  const p = geo.getAttribute('position');
+  const v = new THREE.Vector3();
+  const isBall = Array.from({ length: p.count }, (_, i) => v.fromBufferAttribute(p, i).distanceTo(center) < GLOBE.r * w * 1.022);
+  const n = geo.index?.count ?? p.count;
+  const [ballIdx, restIdx]: [number[], number[]] = [[], []];
+  for (let i = 0; i + 2 < n; i += 3) {
+    const tri = [i, i + 1, i + 2].map((k) => geo.index?.getX(k) ?? k);
+    (tri.every((k) => isBall[k]) ? ballIdx : restIdx).push(...tri);
+  }
+  const some = (idx: number[]) => {
+    const g = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(geo.attributes)) g.setAttribute(name, a);
+    g.setIndex(idx);
+    return g;
+  };
+  return { ball: some(ballIdx), rest: some(restIdx), center };
+}
+
 /** A book's cloth: its section's color, each its own shade (never down to black: the dark sections read as gaps). */
 function clothColor(section: string, i: number): THREE.Color {
   const c = new THREE.Color(sectionColor(section));
@@ -393,6 +420,58 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       if (standIn) standIn.visible = false;
     });
     return holder;
+  };
+  /**
+   * The desk globe, which spins when you give it a push (Sam, 2026-12-23). It came as one mesh, so its triangles are
+   * dealt out into the ball and what holds it, and the ball turns on the pin's own tilt. Returns its update.
+   */
+  const globe = (parent: THREE.Object3D, p: Put) => {
+    const holder = new THREE.Group();
+    parent.add(holder);
+    const ball = new THREE.Mesh();
+    const base = new THREE.Matrix4();
+    const [there, back, turn] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
+    let angle = 0;
+    let speed = 0;
+    let told = false;
+    const pose = () => {
+      ball.matrix.copy(base).multiply(there).multiply(turn.makeRotationAxis(GLOBE.pin, angle)).multiply(back);
+      ball.matrixWorldNeedsUpdate = true;
+    };
+    void shape('globe').then((s) => {
+      if (!s || !alive) return;
+      const { ball: ballGeo, rest, center } = dealGlobe(s.geo, s.box);
+      disposables.push(ballGeo, rest);
+      base.copy(putMatrix(s, p));
+      there.makeTranslation(center);
+      back.copy(there).invert();
+      const stand = new THREE.Mesh(rest, s.mat);
+      ball.geometry = ballGeo;
+      ball.material = s.mat;
+      stand.matrixAutoUpdate = ball.matrixAutoUpdate = false;
+      stand.matrix.copy(base);
+      pose();
+      holder.add(stand, ball);
+      addToy({
+        obj: holder,
+        hit: { kind: 'note', label: 'Spin the globe', lines: [] },
+        act: () => {
+          // push it again and it goes faster, up to a point
+          speed = Math.min(16, speed + 8);
+          sfx.globe();
+          if (told || talkingNow) return;
+          told = true;
+          speak(["(from the desk) That's from 1994.", "(from the desk) Half of it isn't there anymore."], 'sam');
+        },
+      });
+    });
+    return (dt: number) => {
+      if (!speed) return;
+      angle += speed * dt * (o.reduce ? 0.15 : 1);
+      // the pin's friction: a long glide, then it catches
+      speed = Math.max(0, speed - (speed * 0.55 + 0.35) * dt);
+      pose();
+    };
   };
   /** Many of one model: one draw. */
   const putMany = (parent: THREE.Object3D, k: ModelKey, ps: Put[]) => {
@@ -607,6 +686,10 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   const lookW = new THREE.Vector3();
   const fires: Array<{ m: THREE.Mesh; h: number; x: number; k: number }> = [];
   const spinners: THREE.Group[] = [];
+  let spinGlobe: ((dt: number) => void) | null = null;
+  /** SAM at her keyboard: seconds to the next key, and how many she's got left before she stops to read. */
+  const typing = { next: 1.5, left: 0 };
+  const firesAt: Array<[number, number]> = [];
   let ceiling: Ceiling | null = null;
   let doorT = 0;
   let doorTarget = 0;
@@ -1020,7 +1103,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         [-1, 1].forEach((sz) => put(hall, 'leather', { h: 1.05, x: s * 5.05, z: zf + sz * 1.05, ry: Math.atan2(s * 0.64, -sz * 0.77) }));
         put(hall, 'square', { h: 0.78, x: s * 4.15, z: zf });
         // the globe on the left fire's table (it's a desk globe), a green lamp on the right one's
-        if (s < 0) put(hall, 'globe', { h: 0.55, x: s * 4.15, y: 0.78, z: zf, ry: 0.5 });
+        if (s < 0) spinGlobe = globe(hall, { h: 0.55, x: s * 4.15, y: 0.78, z: zf, ry: 0.5 });
         else put(hall, 'lamp', { h: 0.4, x: s * 4.15, y: 0.78, z: zf, ry: (-s * Math.PI) / 2 });
         colliders.push(s < 0 ? [-6.3, -3.65, zf - 1.55, zf + 1.55] : [3.65, 6.3, zf - 1.55, zf + 1.55]);
       });
@@ -1177,6 +1260,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         g.add(m);
         fires.push({ m, h: f.h, x: f.x, k: k + fires.length });
       });
+      firesAt.push([s * 6.6 + o.origin.x, z + o.origin.z]);
       put(g, 'hearth', { w: 2.6, z: 0.24 }, stand);
       // Sam's painting over the mantel (the drawn landscape stands in until it lands)
       const art = new THREE.Group();
@@ -2087,6 +2171,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     toys,
     controls,
     exitPoint,
+    fires: () => firesAt,
     claims: (x, z) => claimsLocal(x - o.origin.x, z - o.origin.z),
     blocked: (x, z, r) => blockedLocal(x - o.origin.x, z - o.origin.z, r),
     focus(x, z, env) {
@@ -2129,6 +2214,20 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         else samClerk.lookAt(lookW.copy(talkingNow ? here : samScreen).add(o.origin));
       }
       samClerk?.update(dt, t);
+      // and types: a burst, a stop to read it back. Louder at the desk, gone by the fireplaces, and she stops to talk
+      if (inside && samClerk && !talkingNow && (typing.next -= dt) <= 0) {
+        if (typing.left <= 0) {
+          typing.left = 6 + Math.floor(Math.random() * 26);
+          typing.next = 1.2 + Math.random() * 4.5;
+        } else {
+          typing.left--;
+          const near = 1 / (1 + (here.distanceTo(samScreen) / 3.2) ** 2);
+          const big = typing.left === 0 || Math.random() < 0.16;
+          if (near > 0.03) sfx.key(near * (0.75 + Math.random() * 0.25), big);
+          typing.next = 0.075 + Math.random() * 0.1 + (big ? 0.07 : 0);
+        }
+      }
+      if (inside) spinGlobe?.(dt);
       // titles for the shelves around you, so pointing at a spine can name it (one call per 250 books, kept)
       prefetchT -= dt;
       if (ready && inside && source && prefetchT <= 0) {

@@ -483,9 +483,22 @@ export function buildMiles() {
       j.rotation.y = (i === 0 ? p.tailSide : p.tailWrap) + sway(i);
     });
   };
+  /** One front paw (`s`: which) off the ground and out at you: 0 where it stands, 1 at the end of a swipe. After `hold`. */
+  const swipe = (p: Pose, s: number, k: number) => {
+    const leg = legs.find((l) => l.front && l.s === s);
+    if (!leg || k <= 0) return;
+    joint.set(s * 0.066, -0.03, 0.03).applyAxisAngle(X, p.chestPitch * 0.4).add(chest.position);
+    // up past his chin, then down and across
+    foot.set(s * (p.foreX + 0.035 * Math.sin(k * Math.PI)), p.foreY + 0.028 + 0.27 * Math.sin(Math.min(1, k * 1.25) * Math.PI * 0.62), p.foreZ + 0.13 * k);
+    bendLeg(joint, foot, FORE.l1, FORE.l2, -1, knee);
+    aim(leg.upper, joint, knee);
+    aim(leg.lower, knee, foot);
+    leg.paw.position.copy(foot).addScaledVector(seg, 0.018); // out past the end of his arm
+    leg.paw.rotation.x = -1.15 * Math.min(1, k * 2);
+  };
   /** Extra light on him, for a room lit brighter than the lamps that reach him (1 = none); warm, against the blue of the lot. */
   const lift = (k: number) => [fur, faceM].forEach((m) => m.color.setRGB(k, 1 + (k - 1) * 0.9, 1 + (k - 1) * 0.62));
-  return { group, head, eyes, ears, pupils, shade, hold, lift };
+  return { group, head, eyes, ears, pupils, shade, hold, swipe, lift };
 }
 const X = new THREE.Vector3(1, 0, 0);
 
@@ -500,6 +513,15 @@ export type Step =
 const PACE = 0.62; // m/s: in no hurry
 const TURN = 5;
 const FUSS = 5.2; // how long he'll put up with being adored, s
+/** Pets before he's had enough, and how many seconds it takes him to forgive one of them. */
+export const TOO_MUCH = 4.6;
+const FORGIVES = 15;
+/** A telling-off: he sits up and squares off, three swipes, and a moment to think about what you did. */
+const TELL = { secs: 3.1, first: 0.62, every: 0.4, swipes: 3 };
+/** Then he won't be touched for a bit, s. */
+const HUFF = 9;
+/** What came of petting him: he liked it, he's putting up with more of it, he's had enough (look out), or he's not having it. */
+export type Petted = 'purr' | 'more' | 'enough' | 'no';
 const ease = (k: number) => {
   const c = Math.min(1, Math.max(0, k));
   return c * c * (3 - 2 * c);
@@ -509,7 +531,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export type Miles = ReturnType<typeof createMiles>;
 
 /** Miles, and a list of things he means to do next. `slope` is how far what's under him tips up toward +z (radians). */
-export function createMiles(reduce: boolean, slope: (at: THREE.Vector3) => number = () => 0) {
+export function createMiles(reduce: boolean, slope: (at: THREE.Vector3) => number = () => 0, onSwipe: () => void = () => undefined) {
   const cat = buildMiles();
   cat.group.scale.setScalar(SIZE);
   const at = cat.group.position;
@@ -524,6 +546,11 @@ export function createMiles(reduce: boolean, slope: (at: THREE.Vector3) => numbe
   let hop: { from: THREE.Vector3; to: THREE.Vector3; t: number; secs: number } | null = null;
   let rested = 0;
   let fuss = -1;
+  /** How overstimulated he is (pets, less what he's forgiven), how far into telling you off, and how long he's still cross. */
+  let nerves = 0;
+  let tell = -1;
+  let swiped = 0;
+  let huff = 0;
   let blinkAt = 2;
   let blink = 1;
   let wide = 1;
@@ -532,6 +559,8 @@ export function createMiles(reduce: boolean, slope: (at: THREE.Vector3) => numbe
   let glance = 0;
   let nextGlance = 1;
   let earT = 3;
+  let cross = 0;
+  let tailT = 0;
   const viewer = new THREE.Vector3();
 
   const settle = () => {
@@ -552,7 +581,7 @@ export function createMiles(reduce: boolean, slope: (at: THREE.Vector3) => numbe
     },
     /** Staying put (sitting, lying or being adored). */
     get resting() {
-      return !hop && (fuss >= 0 || !steps.length || 'rest' in steps[0]);
+      return !hop && (fuss >= 0 || tell >= 0 || !steps.length || 'rest' in steps[0]);
     },
     /** Put him somewhere, already settled. `floor` is the height he counts as the ground there. */
     place(x: number, y: number, z: number, facing: number, how: 'sit' | 'lie', floor = 0) {
@@ -575,14 +604,31 @@ export function createMiles(reduce: boolean, slope: (at: THREE.Vector3) => numbe
     moveAlong() {
       if (steps.length && 'rest' in steps[0]) next();
     },
-    /** Make a fuss of him. On the ground he goes over on his side; up on something he leans into it. */
-    adore(from: THREE.Vector3): boolean {
-      if (hop || fuss >= 0) return false;
-      fuss = 0;
+    /**
+     * Make a fuss of him. On the ground he goes over on his side; up on something he leans into it. Keep it up and his
+     * ears go back and his tail starts going; keep it up past that and he gets you with his paws (Sam, 2026-12-23:
+     * the real Miles gets overstimulated).
+     */
+    adore(from: THREE.Vector3): Petted {
+      if (hop || tell >= 0 || huff > 0) {
+        earT = Math.min(earT, 0.22);
+        return 'no';
+      }
       viewer.copy(from);
-      return true;
+      nerves += 1;
+      if (nerves >= TOO_MUCH) {
+        fuss = -1;
+        tell = 0;
+        swiped = 0;
+        return 'enough';
+      }
+      if (fuss >= 0) return 'more';
+      fuss = 0;
+      return 'purr';
     },
     update(dt: number, t: number) {
+      if (tell < 0) nerves = Math.max(0, nerves - dt / FORGIVES);
+      huff = Math.max(0, huff - dt);
       const low = at.y < ground + 0.12;
       let goal: PoseName = want;
       let speed = 0;
@@ -599,6 +645,23 @@ export function createMiles(reduce: boolean, slope: (at: THREE.Vector3) => numbe
         if (k >= 1) {
           at.copy(hop.to);
           hop = null;
+        }
+      } else if (tell >= 0) {
+        // up, square on to you, and then the paws
+        tell += dt;
+        goal = 'sit';
+        faceTo = Math.atan2(viewer.x - at.x, viewer.z - at.z);
+        while (swiped < TELL.swipes && tell > TELL.first + TELL.every * (swiped + 0.45)) {
+          swiped++;
+          onSwipe();
+        }
+        if (tell > TELL.secs) {
+          tell = -1;
+          nerves = 1;
+          huff = HUFF;
+          want = 'sit';
+          // that's you told. He'll be over there
+          if (steps.length && 'rest' in steps[0]) next();
         }
       } else if (fuss >= 0) {
         fuss += dt;
@@ -661,7 +724,16 @@ export function createMiles(reduce: boolean, slope: (at: THREE.Vector3) => numbe
 
       // the tail: a slow curl of the tip, quicker when he's pleased; straight up behind him on the move
       const happy = fuss >= 0 ? 1 : 0;
-      cat.hold(pose, step, going, (i) => (reduce ? 0 : Math.sin(t * (1.1 + happy * 1.8) - i * 0.55) * (0.02 + i * 0.012) * (1 + happy)), reduce ? 0 : Math.sin(t * 1.7) * 0.012);
+      // ...and it lashes when he's had about enough: the warning
+      const crossTo = tell >= 0 || huff > HUFF - 3 ? 1 : fuss >= 0 ? ease((nerves - TOO_MUCH + 2.6) / 1.6) : 0;
+      cross += (crossTo - cross) * (reduce ? 1 : Math.min(1, dt * 7));
+      tailT += dt * (1.1 + happy * 1.8 + cross * 5.5);
+      cat.hold(pose, step, going, (i) => (reduce ? 0 : Math.sin(tailT - i * 0.55) * (0.02 + i * 0.012) * (1 + happy + cross * 2.2)), reduce ? 0 : Math.sin(t * 1.7) * 0.012);
+      if (tell >= 0) {
+        const n = Math.floor((tell - TELL.first) / TELL.every);
+        const u = (tell - TELL.first) / TELL.every - n;
+        if (n >= 0 && n < TELL.swipes) cat.swipe(pose, n % 2 ? -1 : 1, reduce ? 0.6 : u < 0.55 ? ease(u / 0.55) : ease((1 - u) / 0.45));
+      }
 
       // eyes on you when you're being nice; otherwise wherever the interesting thing is
       if (!reduce && (nextGlance -= dt) <= 0) {
@@ -671,7 +743,11 @@ export function createMiles(reduce: boolean, slope: (at: THREE.Vector3) => numbe
       let ly = going > 0.3 ? 0 : glance;
       let lp = 0;
       let tilt = 0;
-      if (fuss >= 0) {
+      if (tell >= 0) {
+        // eyes on you, chin tucked
+        ly = 0;
+        lp = -0.1;
+      } else if (fuss >= 0) {
         const in_ = ease(fuss / 0.5) * ease((FUSS - fuss) / 0.8);
         ly = low ? 0.65 * in_ : Math.max(-1.1, Math.min(1.1, wrap(Math.atan2(viewer.x - at.x, viewer.z - at.z) - yaw)));
         lp = low ? 0 : -0.12 - Math.max(0, Math.min(0.4, Math.atan2(viewer.y - at.y - 0.35, Math.hypot(viewer.x - at.x, viewer.z - at.z)))) * 0.6;
@@ -688,12 +764,18 @@ export function createMiles(reduce: boolean, slope: (at: THREE.Vector3) => numbe
       blink += (1 - shut - blink) * Math.min(1, dt * 18);
       cat.eyes.forEach((e) => (e.scale.y = Math.max(0.12, blink)));
       // big round pupils when he's having a nice time
-      wide += ((fuss >= 0 ? 1.55 : 1) - wide) * Math.min(1, dt * 3);
+      wide += ((tell >= 0 ? 1.9 : fuss >= 0 ? 1.55 : 1) - wide) * Math.min(1, dt * 3);
       cat.pupils.forEach((p) => p.scale.set(wide, 1, 1));
       // an ear goes round now and then
       if (!reduce && (earT -= dt) <= 0) earT = 2 + Math.random() * 6;
       const flick = earT < 0.22 && !reduce ? Math.sin((earT / 0.22) * Math.PI) * 0.45 : 0;
       cat.ears[0].rotation.y = -0.3 - flick;
+      // both of them out sideways and flat: leave him alone
+      cat.ears.forEach((e, i) => {
+        const s = i ? 1 : -1;
+        e.rotation.z = -s * (0.34 + cross * 0.75);
+        e.rotation.x = -0.12 - cross * 0.5;
+      });
 
       const air = hop ? Math.max(0, at.y - Math.min(hop.from.y, hop.to.y)) : 0;
       cat.shade.visible = air < 0.05;

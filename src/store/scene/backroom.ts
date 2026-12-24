@@ -6,7 +6,7 @@ import type { Inventory, StoreItem } from '../data/inventory';
 import { BOB_MODEL_URL, createClerk, type ClerkClip, type ClerkController } from './clerkRig';
 import type { FortuneStep, ToyHit } from './backlogToys';
 import { sfx } from '../engine/sfx';
-import { ROOM_SURFACE, updatePlaceSound, walkedOn, type Place, type Surface } from '../engine/placeSound';
+import { ROOM_SURFACE, updateHearths, updatePlaceSound, walkedOn, type Place, type Surface } from '../engine/placeSound';
 import { stopRoomSound, updateRoomSound } from '../engine/roomSound';
 import { BACKLOG_BOB, BACKLOG_ENTRY, backlogSpace, BACKLOG_LOBBY_D, BACKLOG_LIBRARY, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
 import { pizzaSliceLines, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
@@ -1047,6 +1047,7 @@ export function createBackroom(deps: BackroomDeps) {
   /** Your footsteps and the room tone, wherever back here you are. */
   let steppedX = pos.x;
   let steppedZ = pos.z;
+  const NO_FIRES: Array<[number, number]> = [];
   const hearPlace = (dt: number) => {
     const [x, y, z] = pos;
     const gone = Math.hypot(x - steppedX, z - steppedZ);
@@ -1065,6 +1066,7 @@ export function createBackroom(deps: BackroomDeps) {
       if (place === 'stockroom') surface = 'concrete';
     }
     updatePlaceSound(place, dt);
+    updateHearths({ x, z, yaw }, (place === 'library' && stage?.library?.fires()) || NO_FIRES, dt);
     // up a ladder or on the stairs, something's carrying you
     walkedOn(riding || editing || hopT >= 0 ? 0 : gone, surface, dt);
   };
@@ -1377,6 +1379,8 @@ export function createBackroom(deps: BackroomDeps) {
         slices: pizzaPts.slices.map(ndc),
       };
     },
+    /** You're in the bounce house: A jumps, whatever it's aimed at. */
+    bouncing: () => place === 'backlog' && !editing && !!stage?.bouncing(),
     /** The space bar (or A, aimed at nothing): higher in the bounce house, or a low-gravity hop on the moon set. */
     hop() {
       if (place === 'backlog' && !editing && stage?.hop()) return;
