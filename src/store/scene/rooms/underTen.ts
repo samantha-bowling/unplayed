@@ -1183,7 +1183,7 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
         },
       },
       greet: [
-        `The garage sale! ${items.length} ${items.length === 1 ? 'game' : 'games'}, every one under ten dollars. Make me an offer! Or spin the wheel!`,
+        !items.length ? 'The garage sale! All sold out! Everything must go, and it went!' : `The garage sale! ${items.length} ${items.length === 1 ? 'game' : 'games'}, every one under ten dollars. Make me an offer! Or spin the wheel!`,
         "Everything's priced to go! I straightened the tables. Nobody's touched them. I'll straighten them again!",
         "The lemonade's five cents! I'm not allowed to drink it. Great rule!",
       ],

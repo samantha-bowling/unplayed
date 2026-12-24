@@ -1006,8 +1006,8 @@ export function* buildMailRoom(kit: RoomKit): Generator<void> {
       machine: toWorld(HX, HZ),
       run: () => runT,
       greet: [
-        "The mail room! Every game in here was free, and nobody's opened a single one!",
-        `${items.length} pieces of free mail. Never launched. Still sealed. I sort it anyway!`,
+        items.length ? "The mail room! Every game in here was free, and nobody's opened a single one!" : 'The mail room! For free games nobody opened! No mail today! I check every hour!',
+        !items.length ? 'Zero pieces of mail! I sorted all of them!' : `${items.length} ${items.length === 1 ? 'piece' : 'pieces'} of free mail. Never launched. Still sealed. I sort it anyway!`,
         'Ring the big bell. Go on. It does a whole thing!',
       ],
     };

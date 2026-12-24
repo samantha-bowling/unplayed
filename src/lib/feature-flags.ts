@@ -18,11 +18,12 @@ export const FEATURE_FLAGS = {
 
   /**
    * The Backlog rooms behind the back hall's EMERGENCY EXIT (the lobby, the Rotunda, its six rooms, the Great
-   * Library, Bob's room). Closed on the live site (Sam, 2026-12-14; it was on 2026-12-09 to 12-14): the door just
-   * doesn't open (clicking it or walking into it); the hall, break room, restroom and stockroom stay open. The
-   * hosted playtest artifact and the dev preview open it with StoreExperience's `backlogOpen` prop, not this flag.
+   * Library, Bob's room). Open (Sam, 2026-12-23; closed 12-14 to 12-23 while the rooms were redone). Set to false to close it
+   * again: the door just doesn't open (clicking it or walking into it), and the hall, break room, restroom and
+   * stockroom stay open. The library needs docs/runbooks/great-library-2026-12.md (steps 2 to 4 and 6) in the
+   * live database. The hosted playtest artifact and the dev preview use StoreExperience's `backlogOpen` prop.
    */
-  BACKLOG_ROOMS: false,
+  BACKLOG_ROOMS: true,
 
   /**
    * Member link previews (src/lib/share-card.ts): SHARE and COPY LINK hand out

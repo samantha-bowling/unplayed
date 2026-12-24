@@ -1154,6 +1154,9 @@ export function createBackroom(deps: BackroomDeps) {
       swapping = false;
       if (!stage) return;
       seat = null;
+      // (up off a log, out of the bounce house: a ride would only carry on and take you back)
+      stage.letGo();
+      focusK = 0;
       shrink = 1; // full size again (you may have jumped from beside an open secret door)
       stage.setBelow(false);
       const [x, z] = stop === 'lobby' ? BACKLOG_ENTRY : stop === 'library' && stage.library ? BACKLOG_LIBRARY : BACKLOG_ROTUNDA;
