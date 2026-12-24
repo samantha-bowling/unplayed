@@ -6,6 +6,7 @@ import { speak as speakHud } from '../engine/speech';
 import type { Readable } from '../engine/readable';
 import { buildMembership } from '../lib/membership';
 import { galaxy, wormSegments } from '../lib/libraryStats';
+import { lineTime, wormPart, wormTour, type WormLine } from '../lib/wormTalk';
 import { createInchworm, type Inchworm, type Track } from './inchworm';
 import { wormRouteSteps } from './wormRoute';
 import type { Inventory, StoreItem } from '../data/inventory';
@@ -132,26 +133,56 @@ export function addBacklogToys(o: ToyOptions) {
   // ---- the inchworm (inchworm.ts): a spring toy, one color of coil per genre, its head your most-played genre.
   // It goes round and round the rooms by their side doors, into the static at one and out at the next, and
   // round whatever's standing in each room. The dust on its back is each genre's sealed games: click it and it
-  // shakes it off. You can't walk through it.
+  // shakes it off, and stops to talk. You can't walk through it.
   {
     const segs = wormSegments(o.inventory, 0.2, 0.1);
     if (segs.length) {
       const w = createInchworm(segs, { reduce: o.reduce });
       rooms[0].parent!.add(w.group);
       worm = w;
-      const top = w.genres[0];
+      // click it and it stops, looks up at you and tells you what it's made of (lib/wormTalk.ts): first all of it, then
+      // whichever part you click
+      const noHours = !!o.inventory.playtimeHidden;
+      let met = false;
+      const asked = w.genres.map(() => 0);
+      /** What it's saying now, and for how long yet. */
+      let saying: WormLine[] = [];
+      let sayT = 0;
+      const tell = (lines: WormLine[]) => {
+        saying = lines;
+        sayT = lineTime(lines[0].text, o.reduce);
+        w.show(lines[0].part ?? -1);
+        w.talk(true);
+        speakHud(lines.map((l) => l.text), 'worm');
+      };
+      const hush = () => {
+        saying = [];
+        w.show(-1);
+        w.talk(false);
+      };
+      const chat = (dt: number, far: number) => {
+        if (!saying.length) return;
+        sayT -= dt;
+        // you've walked off: it gets on with its measuring
+        if (far > 6) return hush();
+        if (sayT > 0) return;
+        saying = saying.slice(1);
+        if (!saying.length) return hush();
+        // (the last line stays up a while longer)
+        sayT = lineTime(saying[0].text, o.reduce) + (saying.length === 1 ? 2.4 : 0);
+        w.show(saying[0].part ?? -1);
+      };
       w.genres.forEach((sg, i) => {
-        const line = faint(`${sg.genre}: ${sg.games} game${sg.games === 1 ? '' : 's'}, ${sg.sealed} sealed${o.inventory.playtimeHidden ? '' : `, ${sg.hours} hour${sg.hours === 1 ? '' : 's'}`}.`);
         toys.push({
           obj: w.picks[i],
           active: () => w.group.visible,
           act: () => {
             w.shake();
             sfx.boing();
+            tell(met ? wormPart(w.genres, i, asked[i]++, noHours) : wormTour(w.genres, noHours));
+            met = true;
           },
-          hit: i
-            ? { kind: 'note', label: `Inchworm: ${sg.genre}`, lines: [line] }
-            : { kind: 'note', label: 'The inchworm', lines: [faint("Oh, the inchworm. It's measuring the rooms."), faint(`Its head is ${top.genre}.${o.inventory.playtimeHidden ? '' : ` ${top.hours} hours.`} It knows where it's going.`), line] },
+          hit: { kind: 'note', label: i ? `Inchworm: ${sg.genre}` : 'Talk to the inchworm', lines: [] },
         });
       });
       // its footprint, moved with it, so you walk round it
@@ -251,10 +282,11 @@ export function addBacklogToys(o: ToyOptions) {
         const p = track(w.at);
         const far = Math.hypot(p.x - you.x, p.z - you.z);
         w.group.visible = far < 16;
+        chat(dt, far);
         // it turns to look at you when you're close, if you're somewhere it can see
         const d = Math.atan2(you.x - p.x, you.z - p.z) - p.yaw;
         const turn = Math.atan2(Math.sin(d), Math.cos(d));
-        w.update(dt, track, far < 3.5 && Math.abs(turn) < 1.9 ? Math.max(-0.9, Math.min(0.9, turn)) : null);
+        w.update(dt, track, (saying.length || far < 3.5) && (saying.length || Math.abs(turn) < 1.9) ? Math.max(-0.9, Math.min(0.9, turn)) : null);
         if (w.group.visible) w.footprint(foot);
         else foot.splice(0, 4, ...AWAY);
       });

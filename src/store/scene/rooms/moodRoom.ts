@@ -1769,7 +1769,7 @@ export function* buildMoodRoom(kit: RoomKit): Generator<void> {
           phoneHit.label = 'The phone';
         }
       }
-      if (t - hereT < 60) {
+      if (t - hereT < 60 && kit.youIn()) {
         nextRing -= d;
         if (nextRing <= 0 && ringT < 0) {
           ringT = 0;
@@ -1787,7 +1787,8 @@ export function* buildMoodRoom(kit: RoomKit): Generator<void> {
           phoneSet.rotation.z = on ? Math.sin(ringT * 27) * 0.12 : 0;
         }
         if (on && Math.floor(ringT * 3) !== Math.floor((ringT - d) * 3)) sfx.ding();
-        if (ringT > 12) {
+        // nobody got to it, or you've left: it stops
+        if (ringT > 12 || !kit.youIn()) {
           ringT = -1;
           phone.position.y = 0.74;
           phoneHit.label = 'The phone';

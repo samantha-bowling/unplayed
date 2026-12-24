@@ -25,6 +25,7 @@ const FLAT = 0.1; // the slope's swing lying down, radians
 const LOOP = 1.56; // and looped right up
 const R = 0.15; // the coil
 const WIRE = 0.017;
+const WHITE = new THREE.Color(0xffffff);
 const DUST = new THREE.Color(0xb9b2a6);
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -130,7 +131,7 @@ export function createInchworm(segs: WormSegment[], opts: { reduce?: boolean } =
   });
   const smile = new THREE.Mesh(new THREE.TorusGeometry(headR * 0.24, headR * 0.035, 5, 12, Math.PI * 0.8), ink);
   smile.rotation.set(0.35, 0, Math.PI + Math.PI * 0.1);
-  smile.position.set(0, -headR * 0.2, headR * 0.88);
+  smile.position.set(0, -headR * 0.2, headR * 0.935);
   head.add(smile);
   const feelers: THREE.Group[] = [-1, 1].map((s) => {
     const f = new THREE.Group();
@@ -152,10 +153,10 @@ export function createInchworm(segs: WormSegment[], opts: { reduce?: boolean } =
 
   // what you click: a ball a genre, never drawn (a click would fall between the coils)
   const pickGeo = new THREE.SphereGeometry(1, 8, 6);
-  const pickMat = new THREE.MeshBasicMaterial();
+  // (the material's hidden, not the mesh: a hidden mesh isn't moved along with the worm, so it was never where you clicked)
+  const pickMat = new THREE.MeshBasicMaterial({ visible: false });
   const picks = body.map((_, i) => {
     const m = new THREE.Mesh(pickGeo, pickMat);
-    m.visible = false;
     group.add(m);
     return { m, s: ((i ? ends[i - 1] : 0) + ends[i]) / 2, r: i ? Math.max(R, len[i] * 0.55) : headR };
   });
@@ -191,6 +192,9 @@ export function createInchworm(segs: WormSegment[], opts: { reduce?: boolean } =
   let blinkAt = 2;
   let gaze = 0;
   let A = FLAT;
+  let talking = false; // stopped, front end up, facing you
+  let shown = -1; // the genre it's telling you about: that stretch of it swells and brightens
+  const swell = body.map(() => 0);
 
   /** The body for a slope swing `a`: fills rise and dist, and returns how much floor it spans. */
   const shape = (a: number) => {
@@ -244,11 +248,13 @@ export function createInchworm(segs: WormSegment[], opts: { reduce?: boolean } =
 
   /** The colors, with whatever dust is on them: they only change while it's shaking it off, or it's settling again. */
   let painted = -1;
+  let swelling = false;
   const paint = () => {
     painted = clean;
     for (let i = 0; i <= ringN; i++) {
       const g = genre[i];
       tint.copy(colors[g]).lerp(DUST, sealed[g] * 0.6 * (1 - clean) * smooth(0.5, 1, spinSin[i]));
+      if (swell[g] > 0) tint.lerp(WHITE, swell[g] * 0.35);
       for (let j = 0; j <= RAD; j++) tint.toArray(col, (i * (RAD + 1) + j) * 3);
     }
     geo.attributes.color.needsUpdate = true;
@@ -279,7 +285,7 @@ export function createInchworm(segs: WormSegment[], opts: { reduce?: boolean } =
       const o = openAt(s);
       // a wire wound round the center line: its own ring lies between outward and forward
       w.copy(a1).multiplyScalar(spinCos[i]).addScaledVector(a2, spinSin[i]); // outward
-      const wide = R * (1 - 0.12 * s) * o;
+      const wide = R * (1 - 0.12 * s) * o * (1 + swell[genre[i]] * 0.3);
       const thick = WIRE * o;
       const cx = v.x + w.x * wide;
       const cy = v.y + w.y * wide;
@@ -301,7 +307,7 @@ export function createInchworm(segs: WormSegment[], opts: { reduce?: boolean } =
     }
     geo.attributes.position.needsUpdate = true;
     geo.attributes.normal.needsUpdate = true;
-    if (painted !== clean) paint();
+    if (painted !== clean || swelling) paint();
 
     const orient = (o3: THREE.Object3D, s: number) => {
       lerpAt(side, s, a1).normalize();
@@ -327,7 +333,7 @@ export function createInchworm(segs: WormSegment[], opts: { reduce?: boolean } =
     head.quaternion.multiply(qi);
     qi.setFromAxisAngle(v.set(0, 1, 0), gaze);
     head.quaternion.multiply(qi);
-    head.scale.setScalar(Math.max(0.001, open[0]));
+    head.scale.setScalar(Math.max(0.001, open[0] * (1 + swell[0] * 0.12)));
     picks[0].m.position.copy(head.position);
     // eyes: half shut by habit, wide when it looks about
     const blink = clock > blinkAt ? 1 - Math.abs(Math.min(1, (clock - blinkAt) / 0.22) * 2 - 1) : 0;
@@ -356,7 +362,15 @@ export function createInchworm(segs: WormSegment[], opts: { reduce?: boolean } =
     clock += dt;
     shake = Math.max(0, shake - dt);
     if (clean > 0 && shake === 0) clean = Math.max(0, clean - dt / 40); // dust settles again
-    const slow = opts.reduce ? 0.5 : 1;
+    // asked to stop and talk: it hurries to the end of the step it's on, then rears up
+    const slow = (opts.reduce ? 0.5 : 1) * (talking ? 2.6 : 1);
+    swelling = false;
+    swell.forEach((k, i) => {
+      const to = i === shown ? (opts.reduce ? 1 : 0.8 + 0.2 * Math.sin(clock * 6)) : 0;
+      if (!k && !to) return;
+      swelling = true;
+      swell[i] = Math.abs(to - k) < 0.004 ? to : k + (to - k) * Math.min(1, dt * 7);
+    });
     let want = 0;
     if (shake > 0) {
       clean = Math.min(1, clean + dt * 1.6);
@@ -376,10 +390,11 @@ export function createInchworm(segs: WormSegment[], opts: { reduce?: boolean } =
         steps++;
         headAt = tail + shape(FLAT);
         A = FLAT;
-        step = steps % 4 === 0 ? 'look' : 'gather';
+        step = talking || steps % 4 === 0 ? 'look' : 'gather';
       }
     } else {
-      c += dt / 3.2;
+      // (it holds there for as long as it's talking)
+      c = talking ? Math.min(0.5, c + dt / 3.2) : c + dt / 3.2;
       rear = smooth(0, 0.22, c) * (1 - smooth(0.8, 1, c));
       want = watch ?? Math.sin(c * Math.PI * 2.6) * 0.75;
       if (c >= 1) {
@@ -420,6 +435,14 @@ export function createInchworm(segs: WormSegment[], opts: { reduce?: boolean } =
     /** It shakes itself, and the dust comes off for a while. */
     shake() {
       shake = 1.1;
+    },
+    /** Stop and talk to whoever's there, or get going again. */
+    talk(on: boolean) {
+      talking = on;
+    },
+    /** The genre it's telling you about (its place in `genres`), or -1. */
+    show(i: number) {
+      shown = i;
     },
     /** Meters along its way: the head, and the back end. */
     get at() {

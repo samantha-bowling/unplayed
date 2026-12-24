@@ -103,6 +103,8 @@ export interface RoomKit {
   lampLevel: () => number;
   /** Where you're standing (world x, z). */
   you: () => [number, number];
+  /** Are you in this room? (It's drawn, and goes on moving, while you can only see into it.) */
+  youIn: () => boolean;
   /** Is any of the inchworm within `d` of a spot in the world? */
   wormNear: (wx: number, wz: number, d: number) => boolean;
   sharedFlagGeo: THREE.ConeGeometry;

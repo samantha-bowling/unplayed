@@ -19,8 +19,9 @@ import { blockWall, checkerFloor, concreteFloor, partsKit, roomShade } from './b
 import { ceilingVent, drain, fridgeSide, handDryer, rollDoor, safetyBoard, stallDoorHardware, stallHardware, vanityLight, wallCupboards } from './backRooms';
 import { BEACH_DEPTH, BEACH_LEN, beachCorner } from './beachCorner';
 import { buildPizza, PIE_R, type Pizza } from './pizza';
+import { vendingMachine } from './vendingMachine';
 import { coffeeMaker, doorSwing, fileAway, fridgeInside, toaster } from './breakCounter';
-import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
+import { loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
  * Behind EMPLOYEES ONLY: a perfectly normal back of house. A hall, a stockroom on the left, the break
@@ -2115,52 +2116,41 @@ export function buildHall(opts: HallOptions): HallStage {
       if (!m || !alive) return;
       vendStand.visible = false;
       vend.add(m);
+      snacks.lightUp(m);
     });
     block(BREAK.x1 - 0.41, -2.4, 0.82, 1.46);
-    // ---- easter egg: it takes your quarter, mostly. Every third one, something drops into the tray (click it to take it)
+    const snacks = vendingMachine(vend, scene, anims, !!opts.reduce);
+    // ---- easter egg: it takes your quarter, mostly. Every third one, something drops out onto the floor (click it to eat it)
     let coins = 0;
-    const tray: THREE.Object3D[] = [];
+    let eaten = 0;
     const SNACK_COLORS = [0xff3c38, 0xffd866, 0x5ac8fa, 0xef5dff, 0x2ed3b7];
     // Sam's snack models, in the order the machine drops them (a colored box stands in for any that didn't load)
     let snackModels: (THREE.Group | null)[] = [];
     void loadSnackModels().then((m) => (snackModels = m));
     let dropped = 0;
-    // the bottom lip of the push flap, on the machine's front face
-    const FLAP_X = -0.355;
-    const FLAP_Y = 0.34;
     const EAT = [
       ['(intercom) It ate your quarter.', '(intercom) It does that.'],
       ['(intercom) Exact change. I told you.'],
-      [],
     ];
     egg(vend, 'Vending machine', () => {
+      if (snacks.full()) {
+        sfx.tick(0.5);
+        return ['(intercom) Pick up what you bought first.'];
+      }
       sfx.coin();
-      if (++coins % 3 !== 0 || tray.length >= 3) return EAT[(coins - 1) % EAT.length];
+      if (++coins % 3 !== 0) {
+        snacks.shudder();
+        return EAT[(coins - 1) % EAT.length];
+      }
       window.setTimeout(() => {
         if (!alive) return;
         sfx.vend();
-        // a snack in the tray at the bottom of its front (the front faces into the room, -x)
-        const model = snackModels[dropped % SNACK_FILES.length];
-        const slotZ = -0.2 + tray.length * 0.11;
-        let snack: THREE.Object3D;
-        if (model) {
-          // Sam's snack, stuck halfway out of the push flap and drooping toward you
-          snack = new THREE.Group();
-          snack.position.set(FLAP_X, FLAP_Y, -0.22 + tray.length * 0.15);
-          snack.rotation.z = 0.32;
-          const s = cloneSnack(model);
-          s.rotation.y = Math.PI / 2;
-          s.position.x = -0.05;
-          snack.add(s);
-          vend.add(snack);
-        } else snack = box(0.05, 0.035, 0.13, lam(SNACK_COLORS[dropped % SNACK_COLORS.length]), -0.45, 0.37, slotZ, 0, vend);
-        dropped++;
-        tray.push(snack);
+        const kind = dropped++;
+        const snack = snacks.drop(snackModels[kind % SNACK_FILES.length], () => box(0.13, 0.035, 0.05, lam(SNACK_COLORS[kind % SNACK_COLORS.length]), 0, 0.018, 0, 0, new THREE.Group()));
         egg(snack, 'Snack', () => {
-          sfx.crinkle();
-          snack.visible = false;
-          tray.splice(tray.indexOf(snack), 1);
-          return [['(intercom) Best before 2004.'], ["(intercom) That's Bob's. He'll pretend it isn't."], ["(intercom) Don't eat that in the restroom."]][coins % 3];
+          clickables.splice(clickables.findIndex((c) => c.obj === snack), 1);
+          snacks.take(snack, lastSeen);
+          return [['(intercom) Best before 2004.'], ["(intercom) That's Bob's. He'll pretend it isn't."], ["(intercom) Don't eat that in the restroom."]][eaten++ % 3];
         });
       }, 300);
       return owed(['(intercom) Wait. It worked?', '(intercom) Nobody tell Bob.']);
