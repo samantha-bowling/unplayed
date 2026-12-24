@@ -134,6 +134,8 @@ export function createBackroom(deps: BackroomDeps) {
   const { keys } = walk;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 140); // the Backlog's rotunda is 26 m across and 22 m high
   let stage: BacklogStage | null = null;
+  /** When the player's Steam account was made: the party room's cake reads it. */
+  let steamSince: string | null = null;
   let hall: HallStage | null = null;
   let place: 'hall' | 'backlog' | null = null;
   let swapping = false;
@@ -957,8 +959,6 @@ export function createBackroom(deps: BackroomDeps) {
     pitch = -0.03;
     hall.sense(pos.x, pos.z); // the sensor by the door catches you straight away
   };
-  /** When the player's Steam account was made: the party room's cake reads it. */
-  let steamSince: string | null = null;
   const enterBacklogRoom = () => {
     hall?.quiet(); // taps and the microwave don't follow you through the emergency exit
     const n = visits();
@@ -1381,12 +1381,12 @@ export function createBackroom(deps: BackroomDeps) {
       hopT = 0;
       sfx.hop(0);
     },
-    setSteamSince(iso: string | null) {
-      steamSince = iso;
-    },
     /** What's been found through the planetarium's viewer. */
     setFound(found: FoundFigure[], total: number) {
       stage?.setFound(found, total);
+    },
+    setSteamSince(iso: string | null) {
+      steamSince = iso;
     },
     look(dx: number, dy: number) {
       if (editing) return;

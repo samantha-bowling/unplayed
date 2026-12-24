@@ -3278,7 +3278,6 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     setBargains,
     setWishlist,
     setMembership,
-    setSteamSince: (iso) => backroom.setSteamSince(iso),
     setCarrying(on: boolean) {
       carrying = on;
     },
@@ -3303,6 +3302,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       if (backroom.active) backroom.hop();
     },
     setFound: (found, total) => backroom.setFound(found, total),
+    setSteamSince: (iso) => backroom.setSteamSince(iso),
     setHighScores(tables) {
       highScores.dust = tables.dust;
       highScores.clean = tables.clean;
