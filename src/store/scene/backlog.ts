@@ -298,6 +298,8 @@ export interface BacklogStage extends Stage {
   bouncing(): boolean;
   /** The view's set for this frame, from room `ri`: whatever you're carrying in there goes with it. */
   carry(camera: THREE.Camera, ri: number, dt: number): void;
+  /** Put down whatever's in your hand (a right click). True if there was something. */
+  putDown(): boolean;
   /** The library's spiral stairs take your step while you're on one (null: walk as usual). */
   step(x: number, z: number, mx: number, mz: number, r?: number): StairStep | null;
 }
@@ -2358,6 +2360,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
   /** A room's own ground (the party room's sunken ball pit, its slide): steps and rides it takes over. */
   const walkers: Array<RoomWalk | undefined> = [];
   const carriers: Array<((camera: THREE.Camera | null, dt: number) => void) | undefined> = [];
+  const putDowns: Array<(() => boolean) | undefined> = [];
   /** Each door's opening (width, height), sized like the real thing (Sam): a garage door is wide and low, a club door is one leaf. */
   const DOOR_SIZE: Record<WhyRoomId, [number, number]> = {
     tried: [2.5, 2.6], // laundromat: a round hole into a drum you walk through
@@ -3940,7 +3943,10 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
       yawToWorld: (yLocal: number) => Math.PI - ang - yLocal,
       walk: (walkers[ri] = {}),
       reduce: !!opts.reduce,
-      inHand: (fn) => void (carriers[ri] = fn),
+      inHand: (fn, putDown) => {
+        carriers[ri] = fn;
+        putDowns[ri] = putDown;
+      },
       blockedAt: (wx: number, wz: number, r = 0.25) => blocked(wx, wz, r),
       bobHere: () => bobIn === ri,
       steamSince: opts.steamSince ?? (() => null),
@@ -5018,6 +5024,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
     exits,
     toys: heroToys, // the rooms and the library add their own as they're built
     library,
+    putDown: () => putDowns.some((fn) => fn?.()),
     carry: (camera, ri, dt) => carriers.forEach((fn, i) => fn?.(i === ri ? camera : null, dt)),
     hop: () => walkers.some((w) => w?.hop?.()),
     bouncing: () => walkers.some((w) => w?.bouncing?.()),

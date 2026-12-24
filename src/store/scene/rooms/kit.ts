@@ -126,7 +126,7 @@ export interface RoomKit {
   /** Fill in to take over walking somewhere in the room (steps) or drive the player on a ride. */
   walk: RoomWalk;
   /** Something you carry about in this room: called every frame once the view's set, with the camera, or null while you're not in here. */
-  inHand: (fn: (camera: THREE.Camera | null, dt: number) => void) => void;
+  inHand: (fn: (camera: THREE.Camera | null, dt: number) => void, /** A right click: put it down. True if you had it. */ putDown?: () => boolean) => void;
   /** Whether a spot (world space) is blocked for walking; r is how wide you are (a step passes its own). */
   blockedAt: (wx: number, wz: number, r?: number) => boolean;
   /** Is Bob in this room right now? (Only then does he have something to say about it.) */

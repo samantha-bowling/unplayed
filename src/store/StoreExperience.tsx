@@ -24,6 +24,7 @@ import { useProfile } from '@/hooks/use-profile';
 import { setNeonHum, setSfxMuted, sfx } from './engine/sfx';
 import { connectedPads, createPadReader, PAD } from './engine/gamepad';
 import { PAD_JOG } from './engine/walk';
+import { createMouseLook, mouseLookOn, type MouseHold, type MouseLook } from './engine/mouseLook';
 import { arcadeName, dustTally, toBoard, type AttractTables, type Board, type BoardRow, type CleanParts } from './lib/arcade';
 import { ArcadeCabinet, type ArcadeData } from './ui/ArcadeCabinet';
 import { OptionsMenu } from './ui/OptionsMenu';
@@ -1628,12 +1629,27 @@ function GameCanvas({
   const [area, setArea] = useState<'floor' | BackArea>('floor');
   // arrange mode (Sam lays out the Backlog rooms; owner-only, the host turns it on): its session while it's open
   const arrangeRef = useRef<{ stop(): void } | null>(null);
+  // mouse look (engine/mouseLook): moving the mouse turns the view, and a click uses what the dot's on. Anything over
+  // the store gets the cursor back, and closing it takes the mouse again if that's how you were looking around
+  const mouseRef = useRef<MouseLook | null>(null);
+  const [hold, setHold] = useState<MouseHold>('free');
+  // whether that's how they're getting around (they've clicked in, whatever has the cursor just now)
+  const mouseLooking = useRef(false);
+  const leanUntil = useRef(0);
+  const turnView = useCallback(
+    ([dx, dy]: [number, number]) => {
+      if (performance.now() >= leanUntil.current) apiRef.current?.look(dx, dy);
+    },
+    [apiRef],
+  );
   const [arrangeOn, setArrangeOn] = useState(false);
   const startArrangeMode = async () => {
     const target = apiRef.current?.arrangeTarget();
     const canvas = canvasRef.current;
     const r = rendererRef.current;
     if (!target || !canvas || !r || arrangeRef.current) return;
+    mouseLooking.current = false;
+    mouseRef.current?.drop(); // arranging needs the cursor
     const { startArrange } = await import('./scene/arrange/arrange');
     setHover(null);
     arrangeRef.current = startArrange({
@@ -1925,18 +1941,78 @@ function GameCanvas({
   useEffect(() => {
     if (overlay === 'pizza') setHover(null);
   }, [overlay]);
-  // keyboard aim: the label follows whatever the reticle is on
+  // keyboard aim, or looking with the mouse: the label follows whatever the middle of the screen is on
+  const aimed = keyAim || hold !== 'free';
   useEffect(() => {
-    if (!keyAim || place !== 'inside') return;
+    if (!aimed || place !== 'inside') return;
     const id = window.setInterval(() => {
       const api = apiRef.current;
       if (api) setHover(hitLabel(hitNear(api, CENTER), visitName));
     }, 120);
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyAim, place]);
+  }, [aimed, place]);
+
+  // ---- mouse look
+  const lookHint = mouseLookOn() && typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: fine)').matches && !touchHint;
+  const covered = overlay !== 'none' || signInOpen;
+  const lookCtx = useRef({ covered, closed });
+  lookCtx.current = { covered, closed };
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const m = createMouseLook({
+      canvas,
+      onChange: (h) => {
+        setHold(h);
+        setHover(null);
+      },
+      // closing time says Esc reopens the store: the Esc that let go of the mouse counts
+      onEsc: () => {
+        if (lookCtx.current.closed) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+      },
+    });
+    mouseRef.current = m;
+    return () => {
+      m.dispose();
+      mouseRef.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    const m = mouseRef.current;
+    if (!m) return;
+    if (covered) m.drop();
+    else if (mouseLooking.current && mouseLookOn()) m.take();
+  }, [covered]);
+  // a frame that can't hold the mouse: resting it at the edge of the window keeps you turning
+  useEffect(() => {
+    if (hold !== 'loose' || place !== 'inside') return;
+    let last = performance.now();
+    let raf = requestAnimationFrame(function turn(now) {
+      raf = requestAnimationFrame(turn);
+      const by = mouseRef.current?.edge(Math.min(0.05, Math.max(0, now - last) / 1000));
+      last = now;
+      if (by) turnView(by);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [hold, place, turnView]);
+  /** After a click with a mouse: hold it, unless the click opened something (then when that closes). */
+  const takeMouse = (e: { pointerType?: string }) => {
+    if (e.pointerType !== 'mouse' || !mouseLookOn()) return;
+    window.setTimeout(() => {
+      if (arranging()) return;
+      mouseLooking.current = true;
+      if (!lookCtx.current.covered) mouseRef.current?.take();
+    }, 0);
+  };
+
   const onPointerMove = (e: React.PointerEvent) => {
     if (arranging()) return;
+    const turn = e.pointerType === 'mouse' ? mouseRef.current?.moved(e) : null;
+    if (turn) {
+      if (place === 'inside') turnView(turn);
+      return;
+    }
     const d = drag.current;
     if (d) {
       const dx = e.clientX - d.lx;
@@ -1965,21 +2041,37 @@ function GameCanvas({
   const onPointerDown = (e: React.PointerEvent) => {
     if (arranging()) return;
     radioRef.current?.start(); // the first click is the browser's permission to play sound
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    // (a held mouse can't be captured as well: the browser throws)
+    if (hold === 'free') (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
     drag.current = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0 };
   };
   const onPointerUp = (e: React.PointerEvent) => {
     if (arranging()) return;
     const d = drag.current;
     drag.current = null;
-    if (!d || d.moved > 6) return;
+    if (!d) return;
+    // a right click puts down what's in your hand: held low in the corner, the dot can't reach it
+    if (e.button === 2 && place === 'inside') {
+      if (d.moved <= 6) apiRef.current?.putDown();
+      return;
+    }
+    if (e.pointerType === 'mouse' && hold !== 'free') {
+      if (e.button !== 0 || place !== 'inside' || !apiRef.current) return;
+      const h = hitNear(apiRef.current, CENTER);
+      // you're leaning in to a screen: a hand still moving on the mouse shouldn't pull you off it
+      if (h?.kind === 'kiosk' || h?.kind === 'arcade') leanUntil.current = performance.now() + 800;
+      latest.current.onHit(h);
+      return;
+    }
+    if (d.moved > 6) return;
     if (place === 'outside') {
       const h = exteriorRef.current?.hit(ndc(e));
       if (h === 'placard') onPlacard?.();
       else if (h && h !== 'door') exteriorRef.current?.greet(h);
-      else if (h) enter();
+      else if (h) goIn(e);
     } else if (place === 'inside' && apiRef.current) {
       latest.current.onHit(hitNear(apiRef.current, ndc(e)));
+      if (e.button === 0) takeMouse(e);
     }
   };
 
@@ -1987,6 +2079,11 @@ function GameCanvas({
     radioRef.current?.start();
     if (!ready) return;
     exteriorRef.current?.enter();
+  };
+  /** In by the door or its button: with a mouse, you're looking around by the time you're inside. */
+  const goIn = (e: { pointerType?: string }) => {
+    enter();
+    if (ready) takeMouse(e);
   };
 
   // controller: left stick walks, right stick looks, A uses what's under the reticle, B backs out,
@@ -2170,12 +2267,18 @@ function GameCanvas({
       <canvas
         ref={canvasRef}
         tabIndex={0}
-        aria-label="Unplayed store, first person. Drag to look, W A S D to walk, scroll to zoom, click a game box to pick it up."
-        className={`block h-full w-full touch-none outline-none [image-rendering:pixelated] ${hover ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'}`}
+        aria-label="Unplayed store, first person. Click, then move the mouse to look (or drag), W A S D to walk, scroll to zoom, click a game box to pick it up. Esc brings the cursor back."
+        className={`block h-full w-full touch-none outline-none [image-rendering:pixelated] ${hold !== 'free' && place === 'inside' ? 'cursor-none' : hover ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerLeave={() => setHover(null)}
+        onContextMenu={(e) => {
+          if (place === 'inside') e.preventDefault(); // the right button's for putting things down
+        }}
+        onPointerLeave={() => {
+          mouseRef.current?.left();
+          setHover(null);
+        }}
       />
       <div className={`pointer-events-none absolute inset-0 bg-black transition-opacity duration-200 ${fade || blink ? 'opacity-100' : 'opacity-0'}`} />
       {area === 'backlog' && !arrangeOn && arrangeHost().enabled && (
@@ -2188,7 +2291,14 @@ function GameCanvas({
           Arrange
         </button>
       )}
-      {(padOn || keyAim) && place === 'inside' && overlay === 'none' && (
+      {hold !== 'free' && !padOn && place === 'inside' && overlay === 'none' && (
+        <div
+          aria-hidden
+          data-look-dot
+          className={`pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 border-black ${hover ? 'h-3 w-3 border-2 bg-unplayed-amber shadow-[2px_2px_0_#000]' : 'h-2 w-2 border bg-unplayed-mint'}`}
+        />
+      )}
+      {(padOn || (keyAim && hold === 'free')) && place === 'inside' && overlay === 'none' && (
         <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 border-2 border-black bg-unplayed-mint shadow-[2px_2px_0_#000]" />
       )}
       {padOn && <style>{'[data-store-panels] :is(button, a, input, [tabindex]):focus { outline: 3px solid #ffd866; outline-offset: 2px; }'}</style>}
@@ -2234,6 +2344,11 @@ function GameCanvas({
       )}
       </div>
 
+      {place === 'inside' && hold === 'free' && lookHint && !hover && !padOn && !arrangeOn && !covered && (
+        <div className="pointer-events-none absolute left-1/2 top-14 -translate-x-1/2 whitespace-nowrap border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-xs uppercase text-[#f6f3ea] shadow-[3px_3px_0_#000]">
+          Click to look around with the mouse
+        </div>
+      )}
       {touchHint && !hover && overlay === 'none' && (
         <div className="pointer-events-none absolute left-1/2 top-16 -translate-x-1/2 whitespace-nowrap border-2 border-black bg-[#1b1c22] px-2 py-0.5 font-mono text-[11px] uppercase text-[#f6f3ea] shadow-[3px_3px_0_#000]">
           Drag to look · tap a box
@@ -2262,7 +2377,7 @@ function GameCanvas({
               </button>
             )}
             <button
-              onClick={enter}
+              onClick={(e) => goIn(e.nativeEvent as PointerEvent)}
               disabled={!ready}
               className="border-2 border-black bg-unplayed-mint px-4 py-1 font-vt text-3xl uppercase leading-none text-black shadow-[4px_4px_0_#000] hover:bg-unplayed-amber disabled:cursor-wait disabled:bg-[#f6f3ea]"
             >
@@ -2280,7 +2395,7 @@ function GameCanvas({
                   ★ Become a member
                 </button>
                 <button
-                  onClick={enter}
+                  onClick={(e) => goIn(e.nativeEvent as PointerEvent)}
                   disabled={!ready}
                   className="border-2 border-black bg-unplayed-mint px-4 py-1 font-vt text-2xl sm:text-3xl uppercase leading-none text-black shadow-[4px_4px_0_#000] hover:bg-unplayed-amber disabled:cursor-wait disabled:bg-[#f6f3ea]"
                 >
@@ -2306,7 +2421,7 @@ function GameCanvas({
 
       {place === 'inside' && overlay !== 'pizza' && (
         <div data-hud className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
-          <div role="group" aria-label="Jump to" className="pointer-events-auto flex border-2 border-black font-vt text-lg uppercase leading-none shadow-[3px_3px_0_#000]">
+          <div role="group" aria-label="Jump to" onClick={(e) => takeMouse(e.nativeEvent as PointerEvent)} className="pointer-events-auto flex border-2 border-black font-vt text-lg uppercase leading-none shadow-[3px_3px_0_#000]">
             {area === 'floor'
               ? VIEWS.map(([k, label]) => (
                   <button
@@ -2330,7 +2445,9 @@ function GameCanvas({
               ? `Closed · walk around · flip the switch by the door or press ${padOn ? 'B' : 'Esc'} to reopen`
               : padOn
                 ? 'L stick walk · R stick look · A use · B back · triggers zoom · LB / RB jump'
-                : 'Drag to look · W A S D to walk · Shift to jog · E or click to use · scroll to zoom'}
+                : hold !== 'free'
+                  ? 'W A S D to walk · Shift to jog · click or E to use · scroll to zoom · Esc for the cursor'
+                  : 'Drag to look · W A S D to walk · Shift to jog · E or click to use · scroll to zoom'}
           </p>
         </div>
       )}

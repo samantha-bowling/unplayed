@@ -174,7 +174,7 @@ export function buildTagger(kit: RoomKit, table: THREE.Object3D, at: [number, nu
     if (shots === 14) say("You're a natural! Do the car! ...Is the car for sale? Don't do the car!");
   };
 
-  const firing = { kind: 'note' as const, label: 'Stick a price on it', lines: [] as string[], act: shoot };
+  const firing = { kind: 'note' as const, label: 'Stick a price on it · right click: put it back', lines: [] as string[], act: shoot };
   const putting = { kind: 'note' as const, label: 'Put the tagger back', lines: [] as string[], act: () => (putBack(), sfx.tick(0.8)) };
   heroToys.push({
     obj: aim,
@@ -212,7 +212,7 @@ export function buildTagger(kit: RoomKit, table: THREE.Object3D, at: [number, nu
     hand.quaternion.copy(turn).multiply(q.setFromEuler(new THREE.Euler(-0.06 - kick * 0.16, Math.PI + 0.2, 0)));
     aim.updateMatrixWorld();
     hand.updateMatrixWorld();
-  });
+  }, () => held && (putBack(), sfx.tick(0.8), true));
 
   return {
     /** Where its next sticker comes out, in the room. */

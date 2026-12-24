@@ -3,6 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getHomeView, setHomeView } from '../index';
 import { sfx } from '../engine/sfx';
 import { setStoreVolume, storeVolume, type VolumeKind } from '../engine/storeVolume';
+import { MOUSE_SPEED, mouseLookOn, mouseSpeed, setMouseLook, setMouseSpeed } from '../engine/mouseLook';
 import type { ArcadeData } from './ArcadeCabinet';
 import { paperSecondary } from './buttons';
 
@@ -74,6 +75,8 @@ export function OptionsMenu({ onClose, onClassic, muted, onMuted, ambience, arca
   const [storeHome, setStoreHome] = useState(() => getHomeView() === 'store');
   const [controls, setControls] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [look, setLook] = useState(mouseLookOn);
+  const [speed, setSpeed] = useState(mouseSpeed);
 
   const row = 'flex w-full items-center justify-between gap-4 border-2 border-transparent px-2 py-1 text-left hover:border-black hover:bg-white/60 focus:border-black focus:bg-white/60 focus:outline-none';
   const value = 'font-vt text-[1.35em] uppercase leading-none';
@@ -116,6 +119,41 @@ export function OptionsMenu({ onClose, onClassic, muted, onMuted, ambience, arca
           </button>
           <VolumeRow kind="music" label="Music" muted={muted} onMuted={onMuted} />
           {ambience && <VolumeRow kind="ambience" label="Ambience" note="in the Backlog's rooms" muted={muted} onMuted={onMuted} />}
+          <button
+            className={row}
+            onClick={() => {
+              setMouseLook(!look);
+              setLook(!look);
+              sfx.blip();
+            }}
+          >
+            <span>
+              Mouse look <span className="hidden text-xs text-[#5b5a55] sm:inline">· {look ? 'move the mouse to look' : 'drag to look'}</span>
+            </span>
+            <span className={value}>[{look ? 'ON' : 'OFF'}]</span>
+          </button>
+          {look && (
+            <label className="flex w-full items-center justify-between gap-4 border-2 border-transparent py-1 pl-6 pr-2 focus-within:border-black focus-within:bg-white/60 hover:border-black hover:bg-white/60">
+              <span>Mouse speed</span>
+              <span className="flex shrink-0 items-center gap-3">
+                <input
+                  type="range"
+                  min={MOUSE_SPEED.min}
+                  max={MOUSE_SPEED.max}
+                  step={10}
+                  value={speed}
+                  aria-label="Mouse speed"
+                  className="h-5 w-28 cursor-pointer accent-[#1b1c22] sm:w-40"
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setSpeed(next);
+                    setMouseSpeed(next);
+                  }}
+                />
+                <span className="w-9 text-right font-vt text-[1.35em] leading-none">{speed}</span>
+              </span>
+            </label>
+          )}
           {arcade.join !== 'none' && arcade.join !== 'ask' && (
             <button
               className={row}
@@ -160,12 +198,14 @@ export function OptionsMenu({ onClose, onClassic, muted, onMuted, ambience, arca
               <span className="font-bold">Controller</span>
               <span>Walk</span><span>W A S D / arrows</span><span>Left stick</span>
               <span>Jog</span><span>Hold Shift</span><span>Click the left stick</span>
-              <span>Look</span><span>Drag</span><span>Right stick</span>
-              <span>Use</span><span>Click, or E (the middle of the screen)</span><span>A</span>
+              <span>Look</span><span>{look ? 'Move the mouse, or drag the cursor' : 'Drag'}</span><span>Right stick</span>
+              <span>Use</span><span>{look ? 'Click, or E' : 'Click, or E (the middle of the screen)'}</span><span>A</span>
+              <span>Put it down</span><span>Right click</span><span>Click it again</span>
               <span>Back</span><span>Esc</span><span>B</span>
               <span>Zoom</span><span>Scroll, + / -</span><span>Triggers</span>
               <span>Jump to</span><span>Bottom buttons</span><span>LB / RB</span>
-              <span>Options</span><span>Esc</span><span>Start</span>
+              {look && <><span>Cursor</span><span>Esc, then click to go back</span><span /></>}
+              <span>Options</span><span>{look ? 'Esc twice' : 'Esc'}</span><span>Start</span>
             </div>
           )}
           {signedIn ? (
