@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { assetUrl } from '../engine/assets';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { gltfLoader } from '../engine/gltf';
 import { applyPS1Material } from '../engine/ps1Material';
 import { setHiResLayer } from '../engine/pixelRenderer';
 
@@ -253,7 +253,7 @@ export interface ClerkOptions {
   idle?: string;
 }
 
-// a clerk's model, downloaded ahead of time (the storefront starts SAM's: 5 MB, so she's behind the counter
+// a clerk's model, downloaded ahead of time (the storefront starts SAM's: 2 MB, so she's behind the counter
 // when you walk in instead of appearing a few seconds later). The bytes are kept, so every rig parses its own copy.
 const preloaded = new Map<string, Promise<ArrayBuffer | null>>();
 
@@ -271,12 +271,12 @@ async function loadClerkGltf(url: string) {
   const bytes = await preloaded.get(url);
   if (bytes) {
     try {
-      return await new GLTFLoader().parseAsync(bytes, '');
+      return await gltfLoader.parseAsync(bytes, '');
     } catch {
       preloaded.delete(url); // bad bytes: fetch it properly below
     }
   }
-  return new GLTFLoader().loadAsync(assetUrl(url));
+  return gltfLoader.loadAsync(assetUrl(url));
 }
 
 async function modelRig(url: string, idle: string): Promise<Rig> {
