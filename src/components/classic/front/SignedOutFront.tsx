@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { buildInventory, type StoreItem } from '@/store/data/inventory';
 import { demoLibrary } from '@/store/data/demo';
-import { pickPool, pickTonight, releaseYear, SHUFFLE_QUIPS } from '@/lib/today-picker';
+import { dealCases, pickPool, releaseYear, SHUFFLE_QUIPS } from '@/lib/today-picker';
 import { floorFigures, tickAt, type FloorFigure } from '@/lib/floor-totals';
 import StorefrontHero from './StorefrontHero';
 import TonightsPick, { type PickVisitor } from '../today/TonightsPick';
@@ -126,31 +126,39 @@ function FloorBand({ figures }: { figures: FloorFigure[] }) {
 /**
  * The sample shelf (board FrontPicker, A): the store's made-up demo stock, labeled. The fallback for the
  * real picker when the floor's shelf isn't there (function missing, failed, or too few games). It plays one
- * shuffle on its own the first time it scrolls into view (not with reduced motion), then it's yours.
+ * shuffle on its own the first time it scrolls into view (not with reduced motion), then the visitor opens a case.
  */
 function SamplePick() {
   const pool = useMemo(() => pickPool(buildInventory(demoLibrary()), { whole: false, mood: null }), []);
-  const [phase, setPhase] = useState<'sealed' | 'shuffling' | 'open'>('sealed');
-  const [pick, setPick] = useState<StoreItem | null>(null);
+  const [phase, setPhase] = useState<'sealed' | 'shuffling' | 'choosing' | 'open'>('sealed');
+  const [dealt, setDealt] = useState<StoreItem[]>([]);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const pick = chosen === null ? null : (dealt[chosen] ?? null);
   const [quip, setQuip] = useState<string>(SHUFFLE_QUIPS[0]);
   const timer = useRef<number>();
   const box = useRef<HTMLElement>(null);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const shuffle = useCallback(() => {
-    const next = pickTonight(pool, { noRepeats: false, recent: [], not: pick?.appId ?? null });
-    if (!next) return;
+    const next = dealCases(pool, { noRepeats: false, recent: [], not: pick?.appId ?? null });
+    if (!next.length) return;
     setQuip(SHUFFLE_QUIPS[Math.floor(Math.random() * SHUFFLE_QUIPS.length)]);
     setPhase('shuffling');
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(
       () => {
-        setPick(next);
-        setPhase('open');
+        setDealt(next);
+        setChosen(null);
+        setPhase('choosing');
       },
       reducedMotion() ? 0 : SHUFFLE_MS,
     );
   }, [pool, pick]);
+
+  const openCase = (n: number) => {
+    setChosen(n);
+    setPhase('open');
+  };
 
   // one shuffle on its own, the first time it's mostly on screen
   const shuffled = useRef(false);
@@ -187,18 +195,18 @@ function SamplePick() {
       <div className="flex flex-col items-center gap-2">
         <div aria-live="polite" className="flex justify-center gap-[var(--case-gap)] py-2 [--case-gap:12px] md:[--case-gap:16px]">
           {[0, 1, 2].map((n) => {
-            const winner = open && n === 1;
+            const winner = open && n === chosen;
             return (
               <div
                 key={n}
-                className="classic-case h-[110px] w-[78px] transition-opacity duration-300 md:h-[188px] md:w-[132px]"
+                className={`classic-case ${phase === 'choosing' ? 'classic-case-ready' : ''} h-[110px] w-[78px] transition-opacity duration-300 md:h-[188px] md:w-[132px]`}
                 style={{
                   opacity: open && !winner ? 0.35 : 1,
                   animation: shuffling ? `classic-shell-${n} ${SHUFFLE_MS}ms ease-in-out both` : undefined,
-                  zIndex: n === 1 ? 2 : 1,
+                  zIndex: winner || (!open && n === 1) ? 2 : 1,
                 }}
               >
-                <div className="classic-case-flip" style={{ transform: winner ? 'scale(1.1) rotateY(180deg)' : 'none' }}>
+                <div className="classic-case-flip" style={{ transform: winner ? 'scale(1.1) rotateY(180deg)' : undefined }}>
                   <div className="classic-case-face flex flex-col items-center justify-center gap-2 bg-[repeating-linear-gradient(0deg,#1C1F1C_0_7px,#222622_7px_14px)]">
                     <span className="font-pixel text-2xl text-unplayed-pink [text-shadow:3px_3px_0_#000] md:text-4xl">?</span>
                     <span className="font-pixel text-[7px] text-[#A8B2A8] md:text-[8px]">SEALED</span>
@@ -211,12 +219,13 @@ function SamplePick() {
                     )}
                   </div>
                 </div>
+                {phase === 'choosing' && <button onClick={() => openCase(n)} aria-label={`Open case ${n + 1}`} className="absolute inset-0 z-10 cursor-pointer bg-transparent" />}
               </div>
             );
           })}
         </div>
         <p aria-live="polite" className="m-0 min-h-[20px] text-center text-sm font-bold italic text-unplayed-amber">
-          {phase === 'shuffling' ? quip : ''}
+          {phase === 'shuffling' ? quip : phase === 'choosing' ? 'Your move. Open one.' : ''}
         </p>
       </div>
       {open ? (
@@ -236,8 +245,8 @@ function SamplePick() {
       ) : (
         <div className="flex flex-col gap-3">
           <p className="m-0 hidden font-vt text-[52px] leading-[0.9] text-white [text-shadow:4px_4px_0_#000] md:block">Three cases. One tonight.</p>
-          <button onClick={shuffle} disabled={phase === 'shuffling'} className="classic-btn w-full justify-center bg-unplayed-pink text-base md:w-auto md:self-start">
-            SHUFFLE &amp; OPEN ONE
+          <button onClick={shuffle} disabled={phase === 'shuffling' || phase === 'choosing'} className="classic-btn w-full justify-center bg-unplayed-pink text-base md:w-auto md:self-start">
+            {phase === 'choosing' ? 'PICK A CASE' : 'SHUFFLE THE CASES'}
           </button>
         </div>
       )}
@@ -264,7 +273,7 @@ function FrontPick() {
         return [ownersLine(byId.get(i.appId)), y ? `Out since ${y}.` : null].filter(Boolean).join(' ');
       },
       pulled: (n, inMood) =>
-        `Pulled from the floor's shelf: ${n.toLocaleString()} ${n === 1 ? 'game' : 'games'}${inMood ? ' in the mood' : ''} members own and haven't played. The covers stay sealed until one lands.`,
+        `Pulled from the floor's shelf: ${n.toLocaleString()} ${n === 1 ? 'game' : 'games'}${inMood ? ' in the mood' : ''} members own and haven't played. The covers stay sealed until you open one.`,
       join: '/auth',
     }),
     [byId],

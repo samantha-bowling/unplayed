@@ -6,12 +6,12 @@ import { seeded } from '@/store/lib/picker';
 import { mixedLibrary, row } from '@/test/library-rows';
 import {
   FILTER_GROUPS,
+  dealCases,
   eraOf,
   firstLine,
   gamesToNextGrade,
   optionCounts,
   pickPool,
-  pickTonight,
   rarityOf,
   readPicks,
   recordPick,
@@ -71,26 +71,37 @@ describe('pickPool from the Pile shortlist', () => {
   });
 });
 
-describe('pickTonight', () => {
-  const inv = buildInventory([row('A', { game: { id: 1 } }), row('B', { game: { id: 2 } }), row('C', { game: { id: 3 } })]);
+describe('dealCases', () => {
+  const inv = buildInventory([1, 2, 3, 4, 5].map((id) => row(`G${id}`, { game: { id } })));
   const pool = pickPool(inv, { whole: false, mood: null });
+  const deal = (p: typeof pool, opts: Parameters<typeof dealCases>[1], s: number) => dealCases(p, opts, seeded(s * 104729)).map((i) => i.appId);
 
-  it('leaves out recent picks with NO REPEATS', () => {
-    for (let s = 1; s < 30; s++) expect(pickTonight(pool, { noRepeats: true, recent: [1, 2] }, seeded(s))?.appId).toBe(3);
+  it('puts a different game in each case', () => {
+    for (let s = 1; s < 30; s++) expect(new Set(deal(pool, { noRepeats: false, recent: [] }, s)).size).toBe(3);
   });
 
-  it('still picks when every game was picked recently, but not the one on the table', () => {
-    for (let s = 1; s < 30; s++) expect(pickTonight(pool, { noRepeats: true, recent: [1, 2, 3], not: 3 }, seeded(s))?.appId).not.toBe(3);
+  it('leaves out recent picks with NO REPEATS, doubling up rather than bringing one back', () => {
+    for (let s = 1; s < 30; s++) {
+      expect(deal(pool, { noRepeats: true, recent: [1, 2] }, s).sort()).toEqual([3, 4, 5]);
+      const two = deal(pool, { noRepeats: true, recent: [1, 2, 3] }, s);
+      expect(two).toHaveLength(3);
+      expect(new Set(two)).toEqual(new Set([4, 5]));
+    }
+  });
+
+  it('still deals when every game was picked recently, but not the one on the table', () => {
+    for (let s = 1; s < 30; s++) expect(deal(pool, { noRepeats: true, recent: [1, 2, 3, 4, 5], not: 3 }, s)).not.toContain(3);
   });
 
   it('allows repeats when the rule is off', () => {
     const seen = new Set<number>();
-    for (let s = 1; s < 60; s++) seen.add(pickTonight(pool, { noRepeats: false, recent: [1, 2] }, seeded(s * 104729))!.appId);
-    expect(seen.size).toBe(3);
+    for (let s = 1; s < 60; s++) deal(pool, { noRepeats: false, recent: [1, 2] }, s).forEach((id) => seen.add(id));
+    expect(seen.size).toBe(5);
   });
 
-  it('returns null for an empty pool', () => {
-    expect(pickTonight([], { noRepeats: true, recent: [] })).toBeNull();
+  it('puts the only game in every case, and deals nothing from an empty pool', () => {
+    expect(deal(pool.slice(0, 1), { noRepeats: true, recent: [], not: pool[0].appId }, 1)).toEqual(Array(3).fill(pool[0].appId));
+    expect(dealCases([], { noRepeats: true, recent: [] })).toEqual([]);
   });
 });
 
