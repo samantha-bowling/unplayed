@@ -466,8 +466,8 @@ const longDate = (iso: string) => {
 /**
  * A book off the shelf: the back of the box, as the store's are (box art, Steam's rating, its tags, the
  * release date, today's price, the minimum requirements), plus the library's own: where it's shelved and
- * how many members have it. Nothing of yours but "In your library". "Walk there" and "Fetch it" until
- * you're standing at it.
+ * how many members have it. Nothing of yours but "In your library". "Walk there" and "Fetch it" only
+ * when SAM hands it over at her desk: off the shelf, you're already where it is.
  */
 export function LibraryCard({ lib, pos, here, onClose, onWalk, onFetch }: { lib: LibraryControls; pos: number; here: boolean; onClose: () => void; onWalk: () => void; onFetch: () => void }) {
   const [book, setBook] = useState<LibBook | null>(null);

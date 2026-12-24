@@ -871,7 +871,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         else if (hit.kind === 'lib-book') {
           playClip('book', 1.4);
           lib.glow(hit.pos);
-          setLibCard({ pos: hit.pos, here: false });
+          setLibCard({ pos: hit.pos, here: true }); // you're at the shelf: nowhere to walk to
           setPanel('libcard');
         } else setPanel('libdir');
       } else if (hit.kind === 'telescope') {

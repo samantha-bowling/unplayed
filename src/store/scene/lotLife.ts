@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { playClip } from '../engine/placeSound';
 import { canvasTexture } from '../engine/textures';
 import type { Phase } from '../engine/timeOfDay';
@@ -225,10 +226,10 @@ export function milesComesOut(box: [number, number, number], nudge: (open: boole
 // ---- the hatchback
 
 /** Somebody's hatchback, nose in: body, glasshouse, bumpers, lights and plates. `length` runs along z. */
-export function buildHatchback() {
+export function buildHatchback(color = 0x3fa08c) {
   const car = new THREE.Group();
   const lam = (color: number) => new THREE.MeshLambertMaterial({ color, flatShading: true });
-  const paint = lam(0x3fa08c);
+  const paint = lam(color);
   const dark = lam(0x1a1c26);
   const glass = lam(0x2c3e50);
   const bumper = lam(0x4a4a58);
@@ -295,6 +296,38 @@ export function buildHatchback() {
   shade.position.y = 0.012;
   shade.material.userData.seeThrough = true;
   car.add(shade);
+  return car;
+}
+
+/**
+ * The same car for the view out of the store's windows, where nothing's lit: each face painted as the light would leave
+ * it, all in one draw. `dim` is set to the hour's light. Its shadow comes along.
+ */
+export function buildPaintedCar(color: number, dim: THREE.MeshBasicMaterial) {
+  const car = buildHatchback(color);
+  const light = new THREE.Vector3(-0.35, 0.85, -0.4).normalize(); // over the store, so the end that faces it isn't black
+  const bits: THREE.BufferGeometry[] = [];
+  const n = new THREE.Vector3();
+  const c = new THREE.Color();
+  for (const o of [...car.children] as THREE.Mesh[]) {
+    const m = o.material as THREE.Material;
+    if (!(m instanceof THREE.MeshLambertMaterial)) continue; // the shadow stays as it is
+    o.updateMatrix();
+    const geo = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix);
+    geo.computeVertexNormals();
+    const at = geo.getAttribute('normal');
+    const cols = new Float32Array(at.count * 3);
+    for (let i = 0; i < at.count; i++) c.copy(m.color).multiplyScalar(0.5 + 0.5 * Math.max(0, n.fromBufferAttribute(at, i).dot(light))).toArray(cols, i * 3);
+    const bare = new THREE.BufferGeometry();
+    bare.setAttribute('position', geo.getAttribute('position'));
+    bare.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    bits.push(bare);
+    geo.dispose();
+    o.geometry.dispose();
+    m.dispose();
+    car.remove(o);
+  }
+  car.add(new THREE.Mesh(mergeGeometries(bits)!, dim));
   return car;
 }
 
