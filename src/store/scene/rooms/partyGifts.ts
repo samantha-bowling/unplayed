@@ -289,11 +289,18 @@ export function giftGeo(kind: GiftKind, w: number, h: number, d: number, ribbon:
     k.rotateX(Math.PI / 2);
     tie(k, 0, R * 1.94, 0);
   } else if (kind === 'joystick') {
-    // nobody's fooled
+    // a flight stick: nobody's fooled
     const s = Math.min(w, d);
     put(paper, box(s, s * 0.3, s), 0, s * 0.15, 0);
-    put(paper, new THREE.CylinderGeometry(s * 0.09, s * 0.12, s * 0.75, 8), 0, s * 0.62, 0);
-    put(paper, new THREE.IcosahedronGeometry(s * 0.2, 1), 0, s * 1.05, 0);
+    put(paper, new THREE.CylinderGeometry(s * 0.09, s * 0.12, s * 0.4, 8), 0, s * 0.48, 0);
+    // the grip, leaning forward, with a trigger and a throttle on the base
+    const grip = new THREE.CylinderGeometry(s * 0.17, s * 0.12, s * 0.62, 8);
+    grip.rotateX(0.2);
+    put(paper, grip, 0, s * 0.92, s * 0.05);
+    const trigger = box(s * 0.09, s * 0.16, s * 0.12);
+    trigger.rotateX(0.2);
+    put(paper, trigger, 0, s * 1.0, s * 0.23);
+    put(paper, box(s * 0.1, s * 0.22, s * 0.14), -s * 0.36, s * 0.4, -s * 0.2);
     tie(new THREE.CylinderGeometry(s * 0.125, s * 0.125, 0.04, 8), 0, s * 0.42, 0);
     const b = loopBow(s * 0.6);
     b.rotateX(Math.PI / 2);

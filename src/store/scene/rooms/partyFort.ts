@@ -142,7 +142,7 @@ export function buildFortPortal({ L, add, box }: Kit, face: THREE.Object3D, stat
   pillow(PARTY_HEX[0], -0.7, 0.25, D + 0.06, 0.44, 0.12, -0.2);
   pillow(0xfff4dc, 0.74, 0.09, D + 0.08, 0.5, 0, -0.35);
   pillow(PARTY_HEX[1], 0.62, 0.24, D + 0.04, 0.4, 0.5, 0.2);
-  // a cardboard sign hung from the ridge, a gamepad left on the floor with its cord running in
+  // a cardboard sign hung from the ridge, a keyboard left on the floor with its cord running in
   const sign = canvasTexture(80, 44, (g) => {
     px(g, '#c49a62', 0, 0, 80, 44);
     px(g, '#a87f4c', 0, 40, 80, 4);
@@ -155,9 +155,19 @@ export function buildFortPortal({ L, add, box }: Kit, face: THREE.Object3D, stat
   });
   const board = box(0.42, 0.23, 0.012, L(0xffffff, { map: sign }), 0.02, 1.13, D + 0.075, 0, face);
   board.rotation.z = -0.07;
-  const pad = glossy(0x3a3e4a, { glow: 0.15 });
-  round(0.17, 0.035, 0.09, 0.016, pad, 0.3, 0.03, D + 0.34).rotation.y = 0.5;
-  [0, 1, 2].forEach((i) => put(new THREE.SphereGeometry(0.012, 6, 5), L(PARTY_HEX[[0, 1, 3][i]]), 0.33 + i * 0.022, 0.05, D + 0.31 + i * 0.008));
-  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.24, 0.02, D + 0.31), new THREE.Vector3(0.05, 0.012, D + 0.38), new THREE.Vector3(0.12, 0.012, D + 0.1), new THREE.Vector3(0.02, 0.012, BACK + 0.05)]), 20, 0.007, 5), L(0x16181e), 0, 0, 0, 0, face);
+  const keys = canvasTexture(64, 24, (g) => {
+    px(g, '#3a3e4a', 0, 0, 64, 24);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 15; c++) px(g, '#e8e4d8', 2 + c * 4, 2 + r * 4, 3, 3);
+    // W A S D, worn in the party's colors, and the space bar
+    ([[2, 1, 0], [1, 2, 1], [2, 2, 1], [3, 2, 1]] as const).forEach(([c, r, k]) => px(g, k ? '#ff5fa8' : '#ffd23f', 2 + c * 4, 2 + r * 4, 3, 3));
+    px(g, '#e8e4d8', 18, 18, 27, 3);
+  });
+  const board2 = round(0.3, 0.025, 0.115, 0.01, glossy(0x3a3e4a, { glow: 0.15 }), 0.3, 0.02, D + 0.34);
+  board2.rotation.y = 0.35;
+  const caps = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.1), L(0xffffff, { map: keys }));
+  caps.rotation.x = -Math.PI / 2;
+  caps.position.y = 0.0135;
+  board2.add(caps);
+  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.28, 0.02, D + 0.29), new THREE.Vector3(0.05, 0.012, D + 0.38), new THREE.Vector3(0.12, 0.012, D + 0.1), new THREE.Vector3(0.02, 0.012, BACK + 0.05)]), 20, 0.007, 5), L(0x16181e), 0, 0, 0, 0, face);
   return { back: BACK, front: D };
 }

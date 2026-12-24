@@ -38,7 +38,7 @@ export const ANIMATION_PACKS: Record<AnimationPackId, AnimationPack> = {
   gaming: {
     id: 'gaming',
     name: 'Gaming',
-    description: 'Controllers, gems, and gaming vibes',
+    description: 'Headsets, monitors, and gaming vibes',
     icon: Ghost,
     icons: [Ghost, Cpu, Headset, Gem, Rocket, Trophy, Skull, Monitor, Wifi],
     count: 12,

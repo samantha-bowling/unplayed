@@ -433,9 +433,13 @@ export function fishTank() {
   });
   inside.box(0.1, 0.14, 0.15, 0xc8c0b0, 0, Y0 + 0.12, CZ);
   [-1, 1].forEach((s) => inside.box(0.01, 0.08, 0.05, 0x3a3444, s * 0.053, Y0 + 0.095, CZ));
-  // a game controller somebody dropped in
-  inside.box(0.07, 0.024, 0.13, 0x8a8d94, 0.05, Y0 + 0.082, 0.3, 0.5);
-  inside.box(0.02, 0.01, 0.02, 0xc8242c, 0.04, Y0 + 0.098, 0.34, 0.5);
+  // a mouse somebody dropped in, its cord trailing off over the gravel
+  const MOUSE_Z = 0.3;
+  inside.put(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.04, 0.038, 0.066), 0xd8d2c0, 0.05, Y0 + 0.07, MOUSE_Z);
+  inside.box(0.003, 0.004, 0.05, 0x4a4840, 0.05, Y0 + 0.104, MOUSE_Z + 0.032);
+  inside.box(0.012, 0.012, 0.02, 0x4a4840, 0.05, Y0 + 0.103, MOUSE_Z + 0.028);
+  const cord = [[0.05, 0.078, 0.364], [0.04, 0.074, 0.42], [0.09, 0.074, 0.47], [0.02, 0.074, 0.52], [0.08, 0.074, 0.6]].map(([x, y, z]) => new THREE.Vector3(x, Y0 + y, z));
+  inside.put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cord), 24, 0.004, 5), 0xb8b2a0, 0, 0, 0);
   group.add(inside.done({ emissive: 0x2a3440 }));
 
   const weeds = Array.from({ length: 9 }, (_, i) => {

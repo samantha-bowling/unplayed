@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from "react";
 import {
-  Gamepad2, Keyboard, Mouse, Monitor, Cpu, HardDrive, Terminal, Library,
+  Keyboard, Mouse, Monitor, Cpu, HardDrive, Terminal, Library,
   ListStart, ListEnd, Clock, Hourglass, Zap, BadgeCheck, Stars, Settings,
   SlidersHorizontal, Code, Puzzle, Wrench, Sparkles, Brain, Dice5, Ghost,
   Moon, Sun, Coffee, Headphones, Archive, Cloud, FolderOpen, Download,
@@ -9,14 +9,14 @@ import {
   Squirrel, Turtle, Worm, Bug, HandHelping, HandMetal, Heart, HeartHandshake,
   Laugh, LeafyGreen, PartyPopper, Smile, Star, ThumbsUp, FileCode, FileHeart,
   Cake, Cherry, Cookie, Pizza, Lollipop, Popcorn, Candy, IceCreamCone,
-  Popsicle, Castle, Flame, Flower, Gem, Gift, Headset, Joystick, Swords,
+  Popsicle, Castle, Flame, Flower, Gem, Gift, Headset, Swords,
   Skull, WandSparkles
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // Array of all available Lucide icons components
 const ICONS = [
-  Gamepad2, Keyboard, Mouse, Monitor, Cpu, HardDrive, Terminal, Library,
+  Keyboard, Mouse, Monitor, Cpu, HardDrive, Terminal, Library,
   ListStart, ListEnd, Clock, Hourglass, Zap, BadgeCheck, Stars, Settings,
   SlidersHorizontal, Code, Puzzle, Wrench, Sparkles, Brain, Dice5, Ghost,
   Moon, Sun, Coffee, Headphones, Archive, Cloud, FolderOpen, Download,
@@ -24,7 +24,7 @@ const ICONS = [
   Squirrel, Turtle, Worm, Bug, HandHelping, HandMetal, Heart, HeartHandshake,
   Laugh, LeafyGreen, PartyPopper, Smile, Star, ThumbsUp, FileCode, FileHeart,
   Cake, Cherry, Cookie, Pizza, Lollipop, Popcorn, Candy, IceCreamCone,
-  Popsicle, Castle, Flame, Flower, Gem, Gift, Headset, Joystick, Swords,
+  Popsicle, Castle, Flame, Flower, Gem, Gift, Headset, Swords,
   Skull, WandSparkles
 ];
 
