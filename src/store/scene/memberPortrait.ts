@@ -8,7 +8,7 @@ import type { Toy } from './backlogToys';
 
 /**
  * Over the Lobby's door, on the Rotunda's biggest bare wall: whoever's library this is, "in oils", in Sam's gilt frame.
- * The picture is their Steam avatar, whole and square, gone over so it looks painted; under the frame, a brass plate
+ * The picture is their Steam avatar, whole and square, gone over so it looks painted and aged; under the frame, a brass plate
  * with their name. No avatar, or one that won't load: a silhouette. Click it and it's knocked crooked; again, straight.
  */
 const HIGH = 4; // the frame, foot of it to tip of its crest
@@ -63,6 +63,18 @@ export function paintOver(src: Uint8ClampedArray, w: number, h: number, r: numbe
   return out;
 }
 
+/** Aged, so no picture glares off the wall: whites go to old ivory, blacks to umber, and loud colors calm down. */
+export function ageColors(d: Uint8ClampedArray) {
+  for (let i = 0; i < d.length; i += 4) {
+    const l = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+    const t = l / 255;
+    const hot = t * t;
+    d[i] = (d[i] + (l - d[i]) * 0.22) * (1 - 0.11 * hot) + 16 * (1 - t);
+    d[i + 1] = (d[i + 1] + (l - d[i + 1]) * 0.22) * (1 - 0.155 * hot) + 10 * (1 - t);
+    d[i + 2] = (d[i + 2] + (l - d[i + 2]) * 0.22) * (1 - 0.26 * hot) + 5 * (1 - t);
+  }
+}
+
 function silhouette(g: Ctx) {
   const cx = CS / 2;
   g.fillStyle = 'rgba(12,8,6,.82)';
@@ -91,6 +103,7 @@ function paint(g: Ctx, photo: HTMLImageElement | null) {
     try {
       const im = g.getImageData(0, 0, CS, CS);
       im.data.set(paintOver(im.data, CS, CS, 3));
+      ageColors(im.data);
       g.putImageData(im, 0, 0);
     } catch {
       // a picture that won't let itself be read goes up as it is
@@ -179,13 +192,14 @@ export function memberPortrait(o: { y: number; sealed: number; reduce: boolean }
   let member: Membership | null = null;
   let photo: HTMLImageElement | null = null;
   let photoUrl: string | null | undefined;
-  const smooth = (t: THREE.CanvasTexture) => {
+  const smooth = (t: THREE.CanvasTexture, far: THREE.MinificationTextureFilter = THREE.LinearMipmapLinearFilter) => {
     t.magFilter = THREE.LinearFilter;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.minFilter = far;
     t.generateMipmaps = true;
     return t;
   };
-  const tex = smooth(canvasTexture(CS, CS, (g) => paint(g, null)));
+  // the picture stays as crisp from across the room as the frame round it
+  const tex = smooth(canvasTexture(CS, CS, (g) => paint(g, null)), THREE.NearestMipmapNearestFilter);
   const plateTex = smooth(canvasTexture(PLATE.cw, PLATE.ch, (g) => engrave(g, null, o.sealed)));
   const redraw = () => {
     if (!alive) return;
