@@ -32,11 +32,14 @@ const round = (accessor, step) => {
   if (a instanceof Float32Array) accessor.setArray(a.map((v) => Math.round(v / step) * step));
 };
 
-/** The smallest WebP you can't tell from the picture up close (busy ones, like a rack of snacks, need more). */
-const webp = async (image) => {
+/**
+ * The smallest WebP you can't tell from the picture up close (busy ones, like a rack of snacks, need more).
+ * Faces skip straight to the last step: ordinary WebP leaves faint blotches of color in skin.
+ */
+const webp = async (image, face) => {
   const pixels = (b) => sharp(b).ensureAlpha().raw().toBuffer();
   const want = await pixels(image);
-  for (const quality of [90, 95, 98]) {
+  for (const quality of face ? [] : [90, 95, 98]) {
     const out = await sharp(image).webp({ quality, smartSubsample: true, effort: 6 }).toBuffer();
     const got = await pixels(out);
     let off = 0;
@@ -78,7 +81,7 @@ for (const file of files.sort()) {
     reorder({ encoder: MeshoptEncoder, target: 'size' }),
   );
   for (const t of root.listTextures()) {
-    const small = await webp(t.getImage());
+    const small = await webp(t.getImage(), smooth);
     if (small.length >= t.getImage().length) continue;
     t.setImage(small).setMimeType('image/webp');
     doc.createExtension(EXTTextureWebP).setRequired(true);
