@@ -17,6 +17,7 @@ import { BOB_WELCOME_BACK, bobRoomLines } from '../lib/bobLines';
 import { WHY_ROOMS } from '../lib/backlogRooms';
 import { HOP_SECONDS, hopHeight, type FoundFigure } from './moonSet';
 import { memberFile } from './memberFile';
+import { openLibrary } from '../data/library';
 import { BREAK, buildHall, LOO, STOCK, HALL_BOB, HALL_ENTRY, HALL_FROM_EXIT, HALL_STOPS, type HallHit, type HallStage } from './hall';
 
 /**
@@ -943,6 +944,8 @@ export function createBackroom(deps: BackroomDeps) {
     hall ??= buildHall({ inventory, reduce: deps.reduce, stats: deps.stats });
     place = 'hall';
     deps.onArea?.('hall');
+    // the Great Library's a door away: ask for its shelves now, while nothing's being built
+    if (deps.backlogOpen !== false) void openLibrary();
     // Bob's on his break at the table (whatever room you last saw him in)
     endBeat();
     hall.addBob(ensureBob().holder);

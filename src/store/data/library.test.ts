@@ -40,6 +40,16 @@ describe('the library from the database', () => {
     expect(tries).toBe(2);
   });
 
+  it('asks once and keeps a real answer, but never a made-up one', async () => {
+    const { openLibrary } = await import('./library');
+    answer = [];
+    expect((await openLibrary()).plan.sample).toBe(true);
+    answer = [{ section: 'Action', letter: 'A', books: 3, first_pos: 0 }];
+    expect((await openLibrary()).plan.sample).toBe(false);
+    expect((await openLibrary()).plan.total).toBe(3);
+    expect(asked).toHaveLength(2);
+  });
+
   it('falls back to the sample shelves when the database has none', async () => {
     answer = [];
     const { loadLibrary } = await import('./library');

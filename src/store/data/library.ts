@@ -215,6 +215,25 @@ export async function loadLibrary(force?: 'sample'): Promise<{ source: LibrarySo
   return { source, plan: await source.plan() };
 }
 
+type Loaded = Awaited<ReturnType<typeof loadLibrary>>;
+/** The shelves change once a day: how long one answer does for. */
+const KEEP_MS = 60 * 60 * 1000;
+let asked: { at: number; answer: Promise<Loaded> } | null = null;
+
+/**
+ * The catalog, asked for once and kept for an hour. The back hall calls this as you walk in, so the answer's
+ * usually here before the Backlog is built. A made-up one is never kept: the next one to ask tries again.
+ */
+export function openLibrary(): Promise<Loaded> {
+  if (asked && Date.now() - asked.at < KEEP_MS) return asked.answer;
+  const mine = { at: Date.now(), answer: loadLibrary() };
+  asked = mine;
+  void mine.answer.then(({ plan }) => {
+    if (plan.sample && asked === mine) asked = null;
+  });
+  return mine.answer;
+}
+
 /** The rest of a book's card, read straight from the games table (public, like the store's boxes): one game. */
 export interface LibDetails {
   capsuleUrl: string | null;

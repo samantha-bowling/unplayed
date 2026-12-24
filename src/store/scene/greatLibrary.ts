@@ -5,7 +5,7 @@ import { sfx } from '../engine/sfx';
 import { playClip } from '../engine/placeSound';
 import { createClerk, SAM_MODEL_URL, type ClerkController } from './clerkRig';
 import type { Toy, ToyHit } from './backlogToys';
-import { loadLibrary, type LibBook, type LibraryPlan, type LibrarySource, type PickKind } from '../data/library';
+import { loadLibrary, openLibrary, type LibBook, type LibraryPlan, type LibrarySource, type PickKind } from '../data/library';
 import { BEAM_UNDERSIDE, buildLibraryCeiling, type Ceiling } from './libraryCeiling';
 import { woodGrain } from './woodGrain';
 import { bindings, lampLit, lampsAlong, shelfLamps } from './libraryBooks';
@@ -2046,7 +2046,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
 
   // the database (or the sample) first; the hall goes up when the plan's in
   const ownedProbe = o.owned;
-  void loadLibrary(o.sample ? 'sample' : undefined).then(({ source: src, plan: pl }) => {
+  void (o.sample ? loadLibrary('sample') : openLibrary()).then(({ source: src, plan: pl }) => {
     if (!alive) return;
     source = src;
     assemble(pl);
