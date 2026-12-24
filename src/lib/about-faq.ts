@@ -25,7 +25,7 @@ export const FAQ: Array<[id: string, q: string, a: string]> = [
   [
     "clean-score",
     "What's the Clean Score?",
-    "How well you actually play what you own, out of 100: opening sealed games (35), playing anything recently (30), proper sessions of an hour or more (20), and variety (15). It has its own leaderboard, Clean Sweep. If it's high, we salute you. If it's low… you probably have 12 copies of Half-Life and no idea why.",
+    "How well you actually play what you own, out of 100: how much of your library you've opened (35), how many games you've played in the last 30 days (30), proper sessions, meaning the average time you give a game once you start it (20), and variety (15). It has its own leaderboard, Clean Sweep. If it's high, we salute you. If it's low… you probably have 12 copies of Half-Life and no idea why.",
   ],
   [
     "damage",
@@ -45,18 +45,28 @@ export const FAQ: Array<[id: string, q: string, a: string]> = [
   [
     "steam-account",
     "Why do you need my Steam account?",
-    "You sign in with Discord or Twitch. Linking Steam lets us read your library, playtime and last-played dates. It goes through Steam's own page, so we never see your password.",
+    "You sign in with Discord or Twitch. Linking Steam lets us read your library, playtime, last-played dates and wishlist. It goes through Steam's own page, so we never see your password.",
   ],
   [
     "empty",
     "Why is my library empty?",
-    "Steam only shares it if Game details is set to Public in your Steam privacy settings. Change it, wait a minute, then sync again.",
+    "Steam only shares it if your profile and your Game details are both set to Public in your Steam privacy settings. Change them, wait a minute, then sync again.",
+  ],
+  [
+    "sync",
+    "I bought a game. Where is it?",
+    "We check Steam about once a day, when you visit. Can't wait? Press SYNC in your Member file. Buying another one was a bold move, by the way.",
   ],
   ["phone", "Can I use it on my phone?", "Yes, everything but the 3D store, which needs a computer."],
   [
     "public",
-    "Who can see my page?",
-    "Anyone with the link, unless you turn Public page off in your Member file. The leaderboard is separate and opt-in.",
+    "Who can see my page and my games?",
+    "Anyone, member or not, unless you turn Public page off in your Member file. While it's on, people can read your page and walk around your store, where every game you haven't ignored is on the shelves with your hours on the box. You can hide the hours. Prices and your gift list stay hidden until you turn them on. The leaderboard is separate and opt-in.",
+  ],
+  [
+    "visit",
+    "Can I walk into someone else's store?",
+    "Yes, on a computer, if their page is public. Look for WALK INTO THEIR STORE on their member page. On a phone you can still see the page, and their gift list if they've turned it on.",
   ],
   [
     "look-around",
@@ -64,6 +74,11 @@ export const FAQ: Array<[id: string, q: string, a: string]> = [
     "Yes. The front page has a picker running on real games members own, and on a computer you can walk into the store with sample stock before joining.",
   ],
   ["supabase", "What's up with that supabase.unplayed.wtf URL when I sign in?", "We use Supabase for our database and sign-in. It's where your account lives."],
+  [
+    "delete",
+    "How do I delete my account?",
+    "DELETE ACCOUNT, in the footer or your Member file. It removes your library, scores, picks and notes, and it can't be undone. If you tell us why you left, we keep that, without your name on it. Your games stay on Steam, still unplayed.",
+  ],
 ];
 
 export const CONTACT_EMAIL = 'unplayed.wtf@gmail.com';
