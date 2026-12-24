@@ -195,11 +195,18 @@ export function buildMoodPorch(kit: Bits, { archTop, archHalf, openW, openH, bac
       out(2 * half, 0.1, 0.33, steel, 0, roofY + 0.05);
       out(2 * half, 0.05, 0.35, cream, 0, roofY + 0.125);
       out(1.3, 0.012, 0.16, new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false }), 0, roofY - 0.006, 0.16);
-      // the house's number, standing on the roof's edge
-      const num = (bars: Array<[number, number, number, number]>, x: number) => bars.forEach(([w, h, dx, dy]) => out(w, h, 0.03, cream, x - dx, roofY + 0.15 + dy, 0.27));
-      const [T, NH] = [0.045, 0.3];
-      num([[0.18, T, 0, NH - T / 2], [T, NH, 0.18 / 2 - T / 2, NH / 2]], -0.04);
-      num([[0.18, T, 0, NH - T / 2], [0.18, T, 0, T / 2], [T, NH, 0.18 / 2 - T / 2, NH / 2], [T, NH, -0.18 / 2 + T / 2, NH / 2]], -0.38);
+      // the house's number, standing on the roof's edge: 405, the freeway you'd take to get here (Sam)
+      const [T, NW, NH] = [0.045, 0.19, 0.32];
+      const [L0, R0, MID] = [T / 2 - NW / 2, NW / 2 - T / 2, NH * 0.52];
+      // (dark behind the pale, so they still read against the sun)
+      const num = (bars: Array<[number, number, number, number]>, x: number) =>
+        bars.forEach(([w, h, dx, dy]) => {
+          out(w, h, 0.03, cream, x - dx, roofY + 0.2 + dy, 0.27);
+          out(w + 0.03, h + 0.03, 0.02, steel, x - dx, roofY + 0.2 + dy, 0.248);
+        });
+      num([[T, NH - MID + T / 2, L0, (NH + MID - T / 2) / 2], [NW, T, 0, MID], [T, NH, R0, NH / 2]], 0.28);
+      num([[NW, T, 0, NH - T / 2], [NW, T, 0, T / 2], [T, NH, L0, NH / 2], [T, NH, R0, NH / 2]], 0);
+      num([[NW, T, 0, NH - T / 2], [T, NH - MID, L0, (NH + MID) / 2], [NW, T, 0, MID], [T, MID, R0, MID / 2], [NW, T, 0, T / 2]], -0.28);
       // a globe lantern hung off to one side, in front of the glass
       const [gx, gy] = [0.38, 3.62];
       add(new THREE.SphereGeometry(0.15, 18, 12), new THREE.MeshBasicMaterial({ color: 0xfff0cc, fog: false }), gx, gy, face - 0.2);

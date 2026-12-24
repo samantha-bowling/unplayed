@@ -580,13 +580,16 @@ export function* buildMoodRoom(kit: RoomKit): Generator<void> {
     // the picture windows (Sam, 2026-12-22): slim bronze steel, a walnut beam across the top
     const GT = 4.5;
     const steel = L(0x4a3226, { emissive: 0x1c100a });
-    cityView(kit, APOTHEM_OUT - 0.045, [[-GLASS_W, -PIER], [PIER, GLASS_W]], RH, GT, RH - 0.08);
+    yield* cityView(kit, APOTHEM_OUT - 0.045, [[-GLASS_W, -PIER], [PIER, GLASS_W]], RH, GT, RH - 0.08);
     POSTS.forEach((x) => box(0.07, GT - RH, 0.12, steel, x, RH + (GT - RH) / 2, APOTHEM_OUT - 0.09));
     [-1, 1].forEach((s) => {
       const [w, x] = [GLASS_W - PIER, (s * (GLASS_W + PIER)) / 2];
       box(w, 0.07, 0.14, steel, x, RH + 0.035, APOTHEM_OUT - 0.09);
       box(0.1, WEDGE_H - RH, 0.16, walnut, s * PIER, RH + (WEDGE_H - RH) / 2, APOTHEM_OUT - 0.1);
     });
+    // the last hand's width at each end, and under the glass: there's no wall behind it, just the terrace (cityView.ts)
+    [-1, 1].forEach((s) => box(0.3, WEDGE_H, 0.1, walnut, s * GLASS_W + s * 0.13, WEDGE_H / 2, APOTHEM_OUT - 0.06));
+    box(outW, RH + 0.04, 0.05, walnut, 0, RH / 2, APOTHEM_OUT - 0.03);
     box(outW - 0.1, WEDGE_H - GT, 0.18, walnut, 0, GT + (WEDGE_H - GT) / 2, APOTHEM_OUT - 0.1);
     for (let z = SHOP_Z + 1.2; z < APOTHEM_OUT - 0.5; z += 2.6) box(2 * halfAt(z) - 0.1, 0.16, 0.22, walnut, 0, WEDGE_H - 0.08, z);
   }
@@ -1343,6 +1346,28 @@ export function* buildMoodRoom(kit: RoomKit): Generator<void> {
     dress(model, room, [0.9 * s, 1.5 * s, 0.9 * s], [x, y, z], rnd() * Math.PI * 2, stand, { uniform: true, tint: 0xffffff });
     block(x, z, 0.3 * s, 0.3 * s);
   };
+  // a low round table by the lounge chair with the ceramic lamp lit on it (Sam's models)
+  kit.prop('reading-table', 'reading table and lamp', () => {
+    const [x, z] = [7.0, 20.6];
+    const t = group(x, 0, z, 0.3);
+    dress('70s-coffeetable', t, [0.8, 0.42, 0.8], [0, 0, 0], 0, [], {});
+    dress('70s-tablelamp', t, [0.4, 0.66, 0.4], [0.05, 0.42, 0.05], 0, [], {
+      uniform: true,
+      onModel: (m) =>
+        m.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          // the pale shade glows; the dark base hardly does
+          const lit = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material).clone() as THREE.MeshLambertMaterial;
+          lit.emissive.set(0xd89048);
+          lit.emissiveMap = lit.map;
+          mesh.material = lit;
+        }),
+    });
+    halo(0xffc070, 1.7, 0.05, 0.9, 0.05, t, 0.5);
+    kit.pool(x, z, 1.3, 0xffb060, 0.4);
+    block(x, z, 0.38, 0.38);
+  });
   kit.prop('plant-1', 'bird of paradise (back left)', () => pot(halfAt(26.6) - 0.7, 26.6, RH, 1.6, C.orange, '70s-plant2'));
   kit.prop('plant-2', 'monstera (back right)', () => pot(-(halfAt(26.6) - 0.7), 26.6, RH, 1.5, C.cream, '70s-plant1'));
   kit.prop('plant-3', 'monstera (by the door)', () => pot(4.7, SHOP_Z + 0.6, 0, 1.3, C.orange, '70s-plant1'));

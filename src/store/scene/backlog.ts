@@ -3016,8 +3016,11 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
     if (!ownFloor) add(backFloorGeo, floorM, 0, 0, 0);
     add(backCeilGeo, ceilM, 0, WEDGE_H, 0);
     const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
-    add(planeGeo(outW, WEDGE_H - WAINSCOT), sky || forest || def.id === 'tried' ? wallPaint(outW, WEDGE_H - WAINSCOT) : L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, APOTHEM_OUT, Math.PI);
-    add(planeGeo(outW, WAINSCOT), walnut || stripes ? wallPaint(outW, WAINSCOT, 0) : wainsOf(M.wains), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
+    // (the mood room's is glass, with a terrace beyond it: cityView.ts)
+    if (def.id !== 'mood') {
+      add(planeGeo(outW, WEDGE_H - WAINSCOT), sky || forest || def.id === 'tried' ? wallPaint(outW, WEDGE_H - WAINSCOT) : L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, APOTHEM_OUT, Math.PI);
+      add(planeGeo(outW, WAINSCOT), walnut || stripes ? wallPaint(outW, WAINSCOT, 0) : wainsOf(M.wains), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
+    }
 
     // ---- side walls: Stacks colors up to the partition, the room's beyond; a framed side door on the ring
     const rMid = ZM / Math.cos(Math.PI / 8);
