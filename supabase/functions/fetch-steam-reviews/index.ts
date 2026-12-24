@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { publicReviews } from '../shared/steam-reviews.ts';
+import { publicReviews, RATING_LABELS, reviewsUrl } from '../shared/steam-reviews.ts';
 
 /**
  * A few of a game's positive Steam reviews, for GIVE ME A REASON (src/lib/steam-reasons.ts).
@@ -31,14 +31,6 @@ const MAX_ENTRIES = 500;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
-/** Level 0: recent positive in their language; 1: any positive in their language; 2: any positive in English. */
-function query(level: number, language: string | null): string {
-  const lang = language ? `&language=${language}` : '';
-  if (level === 0) return `&filter=recent&review_type=positive&num_per_page=10&purchase_type=all${lang}`;
-  if (level === 1) return `&review_type=positive&purchase_type=all&num_per_page=10${lang}`;
-  return '&review_type=positive&language=english&purchase_type=all&num_per_page=10';
-}
-
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
@@ -59,19 +51,18 @@ serve(async (req) => {
     if (hit && Date.now() - hit.at < KEEP_MS) return json(hit.reply);
 
     const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-    const { data: row, error: readError } = await supabase.from('games').select('id').eq('id', Number(gameId)).maybeSingle();
+    const { data: row, error: readError } = await supabase.from('games').select('id, steam_review_score').eq('id', Number(gameId)).maybeSingle();
     if (readError) throw new Error(`games: ${readError.message}`);
     // not a game we keep: don't ask Steam
     if (!row) return json({ success: false, error: 'No reviews for this game' });
 
-    const response = await fetch(`https://store.steampowered.com/appreviews/${gameId}?json=1${query(fallbackLevel, language)}`, {
-      signal: AbortSignal.timeout(10_000),
-    });
+    const response = await fetch(reviewsUrl(Number(gameId), fallbackLevel, language), { signal: AbortSignal.timeout(10_000) });
     if (!response.ok) throw new Error(`Steam HTTP ${response.status}`);
     const data = await response.json();
-    if (data?.success !== 1) throw new Error('Steam sent no reviews reply');
+    // a game with no reviews comes back as an empty `response`, so only a missing one is a bad reply
+    if (!data?.response) throw new Error('Steam sent no reviews reply');
 
-    const reviews = publicReviews(data.reviews);
+    const reviews = publicReviews(data.response.reviews);
     const reply =
       !reviews.length && fallbackLevel < 2
         ? { success: false, needsFallback: true, nextFallbackLevel: fallbackLevel + 1, message: 'No reviews found with current filters' }
@@ -79,7 +70,8 @@ serve(async (req) => {
             success: true,
             data: {
               reviews,
-              query_summary: { review_score_desc: data.query_summary?.review_score_desc ?? null },
+              // Steam leaves the rating out when only positive reviews are asked for, so it's the one we keep
+              query_summary: { review_score_desc: RATING_LABELS[row.steam_review_score ?? 0] ?? null },
               fallbackLevel,
               // which language these are in (level 2 is always English)
               language: fallbackLevel === 2 ? 'english' : language,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { publicReviews, RATING_LABELS, reviewSummary } from '../../supabase/functions/shared/steam-reviews';
+import { publicReviews, RATING_LABELS, reviewSummary, reviewsUrl } from '../../supabase/functions/shared/steam-reviews';
 
 // Shapes copied from real IStoreBrowseService/GetItems replies (include_reviews), 2026-12-07.
 describe('Steam review summaries from GetItems', () => {
@@ -50,5 +50,25 @@ describe('Reviews passed on to the site', () => {
   it('are none when Steam sends none', () => {
     expect(publicReviews(undefined)).toEqual([]);
     expect(publicReviews([null, {}])).toEqual([]);
+  });
+});
+
+describe('Asking Steam for reviews', () => {
+  const ask = (level: number, language: string | null) => {
+    const url = new URL(reviewsUrl(320, level, language));
+    return { at: url.origin + url.pathname, ...Object.fromEntries(url.searchParams) };
+  };
+
+  it('uses the address that replaced store.steampowered.com/appreviews, with its number codes', () => {
+    expect(ask(0, 'koreana')).toEqual({
+      at: 'https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/',
+      appid: '320', filter: '1', review_type: '1', purchase_type: '1', num_per_page: '10', 'languages[0]': 'koreana',
+    });
+  });
+
+  it('widens to all time, then to English', () => {
+    expect(ask(1, 'koreana')).toMatchObject({ filter: '0', day_range: '0', 'languages[0]': 'koreana' });
+    expect(ask(2, 'koreana')).toMatchObject({ filter: '0', day_range: '0', 'languages[0]': 'english' });
+    expect(ask(0, null)).toMatchObject({ 'languages[0]': 'english' });
   });
 });
