@@ -9,7 +9,7 @@ import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import type { DriveFrame } from '../greatLibrary';
 import { CAMP_HEX as C, CAMPSITE, canvasWeaveTex, drawSummitSign, seeded, type SummitSign, trailMapTex } from '../campArt';
 import { groundTexSteps, TREELINE } from '../campForest';
-import { buildEyes, buildRucksack, noticeBackTex, trailRegister } from './campGear';
+import { backToCampTex, buildEyes, buildRucksack, noticeBackTex, trailRegister } from './campGear';
 import { buildGate } from './campGate';
 import { APEX, buildCampTriangle } from './campTriangle';
 import { buildGoat } from './campGoat';
@@ -679,6 +679,8 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     [-1.4, 1.4].forEach((x) => block(x, BOARD_Z, 0.1, 0.1));
   }
   const board = kit.flapBoard(rows, [0, 1.15, BOARD_Z - 0.08], { width: 2.6, hang: false });
+  // its back, for the walk home from the mountain: a painted trail sign
+  add(new THREE.PlaneGeometry(2.7, 0.54), L(0xffffff, { map: backToCampTex(), emissive: 0x2a2018 }), 0, 1.15, BOARD_Z + 0.04);
   kit.propEnd();
   const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
   let crowd: CrowdCounts | null = null;
@@ -906,7 +908,7 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     obj: lookout,
     hit: { kind: 'note', label: 'Watch the mountain', lines: [] },
     active: () => !rest,
-    act: () => settle({ x: LOOKOUT[0], z: LOOKOUT[1], y: 1.12, th: 0, pitch: 0.42, out: [LOOKOUT[0], LOOKOUT[1] - 0.75] }),
+    act: () => settle({ x: LOOKOUT[0], z: LOOKOUT[1], y: 1.12, th: 0, pitch: 0.56, out: [LOOKOUT[0], LOOKOUT[1] - 0.75] }),
   });
   kit.walk.off = () => {
     if (rest?.sway) rest.sway.rotation.z = 0;
