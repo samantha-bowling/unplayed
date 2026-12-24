@@ -99,6 +99,8 @@ const ROOM = BACKLOG_ROOM;
 export const BACKLOG_LOBBY_D = 6.4;
 const LOBBY_W = 8.4;
 const VESTIBULE_D = 1.8; // short vestibule behind the Lobby's far wall so Bob's reception office has 1.8m depth!
+/** How far a wall stops short of the opening, behind a door's metal frame: ending level with it, its edge glints through. */
+const TUCK = 0.03;
 const HALL_DOOR_X = -1.65; // Lobby far-wall door to the Rotunda Hall (left of Bob's reception window)
 
 // Polar Wheel Geometry (8 identical 45° sectors around (0, CZ))
@@ -748,11 +750,11 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
     const winXc = (winX0 + winX1) / 2; // +2.4
     const winW = winX1 - winX0; // 2.4
     // Solid far-wall segments around the Archives door & reception window
-    lWallSeg(hDoorL - -LOBBY_W / 2, (-LOBBY_W / 2 + hDoorL) / 2, fz, 0);
-    lWallSeg(winX0 - hDoorR, (hDoorR + winX0) / 2, fz, 0);
+    lWallSeg(hDoorL - TUCK - -LOBBY_W / 2, (-LOBBY_W / 2 + hDoorL - TUCK) / 2, fz, 0);
+    lWallSeg(winX0 - hDoorR - TUCK, (hDoorR + TUCK + winX0) / 2, fz, 0);
     lWallSeg(LOBBY_W / 2 - winX1, (winX1 + LOBBY_W / 2) / 2, fz, 0);
     // Above the hall door & above/below the reception window
-    lAdd(planeGeo(hDoorW, ROOM.h - hDoorH), lPaintM(hDoorW, ROOM.h - hDoorH), HALL_DOOR_X, hDoorH + (ROOM.h - hDoorH) / 2, fz, 0);
+    lAdd(planeGeo(hDoorW + 2 * TUCK, ROOM.h - hDoorH - TUCK), lPaintM(hDoorW, ROOM.h - hDoorH), HALL_DOOR_X, (hDoorH + TUCK + ROOM.h) / 2, fz, 0);
     lAdd(planeGeo(winW, WAINSCOT), lWainsM(winW), winXc, WAINSCOT / 2, fz, 0);
     lAdd(planeGeo(winW, ROOM.h - 2.05), lPaintM(winW, ROOM.h - 2.05), winXc, 2.05 + (ROOM.h - 2.05) / 2, fz, 0);
     // Hollow-metal jamb frame around the Archives hall door
@@ -810,23 +812,24 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
       // Vestibule far wall at z = -8.2 (open at x ∈ [-0.8, +0.8] into the Funneling Entry Wedge!)
       lWallSeg(1.6, -1.6, vz1, 0);
       // The Lobby's far wall seen from the vestibule: its own faces (the Lobby's are one-sided and face the Lobby)
-      lWallSeg(hDoorL - (vxc - vw / 2), (vxc - vw / 2 + hDoorL) / 2, vz0 - 0.012, Math.PI);
-      lWallSeg(vxc + vw / 2 - hDoorR, (hDoorR + vxc + vw / 2) / 2, vz0 - 0.012, Math.PI);
-      lAdd(planeGeo(hDoorW, ROOM.h - hDoorH), lPaintM(hDoorW, ROOM.h - hDoorH), HALL_DOOR_X, hDoorH + (ROOM.h - hDoorH) / 2, vz0 - 0.012, Math.PI);
+      lWallSeg(hDoorL - TUCK - (vxc - vw / 2), (vxc - vw / 2 + hDoorL - TUCK) / 2, vz0 - 0.012, Math.PI);
+      lWallSeg(vxc + vw / 2 - hDoorR - TUCK, (hDoorR + TUCK + vxc + vw / 2) / 2, vz0 - 0.012, Math.PI);
+      lAdd(planeGeo(hDoorW + 2 * TUCK, ROOM.h - hDoorH - TUCK), lPaintM(hDoorW, ROOM.h - hDoorH), HALL_DOOR_X, (hDoorH + TUCK + ROOM.h) / 2, vz0 - 0.012, Math.PI);
       lAdd(planeGeo(1.6, ROOM.h - 2.15), lPaintM(1.6, ROOM.h - 2.15), 0, 2.15 + (ROOM.h - 2.15) / 2, vz1, 0);
 
       // The second door, at the end of the vestibule: the opening narrows to a door and a frame
       const d2W = DOOR_W;
       const d2H = DOOR_H;
       const fillM = lam(0xd6cdb9);
-      [-1, 1].forEach((sd) => lAdd(boxGeo(0.8 - d2W / 2, 2.15, 0.1), fillM, sd * (d2W / 2 + (0.8 - d2W / 2) / 2), 1.075, vz1));
-      lAdd(boxGeo(d2W, 2.15 - d2H, 0.1), fillM, 0, d2H + (2.15 - d2H) / 2, vz1);
+      // (set back behind the metal frame: flush with the opening it flickered through the jambs)
+      [-1, 1].forEach((sd) => lAdd(boxGeo(0.8 - d2W / 2 - TUCK, 2.15, 0.1), fillM, sd * (d2W / 2 + TUCK + (0.8 - d2W / 2 - TUCK) / 2), 1.075, vz1));
+      lAdd(boxGeo(d2W + 2 * TUCK, 2.15 - d2H - TUCK, 0.1), fillM, 0, d2H + TUCK + (2.15 - d2H - TUCK) / 2, vz1);
       doorFrame(0, vz1, 0, d2W, d2H, 0);
       // the wall round it, papered right up to the frame (the fill above is bare board: cover it on this side)
       const vF = vz1 + 0.056;
-      lWallSeg(-d2W / 2 - (vxc - vw / 2), (vxc - vw / 2 - d2W / 2) / 2, vF, 0);
-      lWallSeg(vxc + vw / 2 - d2W / 2, (d2W / 2 + vxc + vw / 2) / 2, vF, 0);
-      lAdd(planeGeo(d2W, ROOM.h - d2H), lPaintM(d2W, ROOM.h - d2H), 0, d2H + (ROOM.h - d2H) / 2, vF, 0);
+      lWallSeg(-d2W / 2 - TUCK - (vxc - vw / 2), (vxc - vw / 2 - d2W / 2 - TUCK) / 2, vF, 0);
+      lWallSeg(vxc + vw / 2 - d2W / 2 - TUCK, (d2W / 2 + TUCK + vxc + vw / 2) / 2, vF, 0);
+      lAdd(planeGeo(d2W + 2 * TUCK, ROOM.h - d2H - TUCK), lPaintM(d2W, ROOM.h - d2H), 0, (d2H + TUCK + ROOM.h) / 2, vF, 0);
       const pivot2 = new THREE.Group();
       pivot2.position.set(-d2W / 2, 0, vz1);
       lobby.add(pivot2);
@@ -869,9 +872,9 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
         lAdd(planeGeo(len, WAINSCOT), lWainsM(len), cx, WAINSCOT / 2, cz, ry);
       };
       void offWallM;
-      offWall(dX0 - offX0, (offX0 + dX0) / 2, backZ, 0);
-      offWall(offX1 - dX1, (dX1 + offX1) / 2, backZ, 0);
-      lAdd(planeGeo(dX1 - dX0, OFF_H - dH), lPaintM(dX1 - dX0, OFF_H - dH), (dX0 + dX1) / 2, dH + (OFF_H - dH) / 2, backZ, 0);
+      offWall(dX0 - TUCK - offX0, (offX0 + dX0 - TUCK) / 2, backZ, 0);
+      offWall(offX1 - dX1 - TUCK, (dX1 + TUCK + offX1) / 2, backZ, 0);
+      lAdd(planeGeo(dX1 - dX0 + 2 * TUCK, OFF_H - dH - TUCK), lPaintM(dX1 - dX0, OFF_H - dH), (dX0 + dX1) / 2, (dH + TUCK + OFF_H) / 2, backZ, 0);
       // a dim corridor beyond the door
       lAdd(planeGeo(dX1 - dX0, dH), new THREE.MeshBasicMaterial({ color: 0x24201a }), (dX0 + dX1) / 2, dH / 2, backZ - 0.12, 0);
       offWall(offD, offX0, fz - offD / 2, Math.PI / 2); // left office wall
@@ -2201,20 +2204,22 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
       entryWedge.add(hung);
     }
     // the near end: painted right up to the second door's frame (in front of the vestibule's fill boards)
-    [-1, 1].forEach((sd) => wallSeg(ENTRY_HALL_W / 2 - DOOR_W / 2, sd * (DOOR_W / 2 + (ENTRY_HALL_W / 2 - DOOR_W / 2) / 2), zOut - 0.056, Math.PI));
-    eAdd(planeGeo(DOOR_W, H - DOOR_H), paintM(DOOR_W, H - DOOR_H), 0, DOOR_H + (H - DOOR_H) / 2, zOut - 0.056, Math.PI);
+    [-1, 1].forEach((sd) => wallSeg(ENTRY_HALL_W / 2 - DOOR_W / 2 - TUCK, sd * (DOOR_W / 2 + TUCK + ENTRY_HALL_W / 2) / 2, zOut - 0.056, Math.PI));
+    eAdd(planeGeo(DOOR_W + 2 * TUCK, H - DOOR_H - TUCK), paintM(DOOR_W, H - DOOR_H), 0, (DOOR_H + TUCK + H) / 2, zOut - 0.056, Math.PI);
     // and the second door's frame, hallway side
     {
       const jM = lam(0x5d646c);
       const F = 0.065;
-      [-1, 1].forEach((sd) => eAdd(boxGeo(F, DOOR_H + F, 0.08), jM, sd * (DOOR_W / 2 + F / 2), (DOOR_H + F) / 2, zOut - 0.09));
-      eAdd(boxGeo(DOOR_W + F * 2, F, 0.08), jM, 0, DOOR_H + F / 2, zOut - 0.09);
+      // (tucked 2 cm into the Lobby side's frame, a hair behind its face: edge to edge, light showed through the seam)
+      const IN = 0.002;
+      [-1, 1].forEach((sd) => eAdd(boxGeo(F, DOOR_H + F, 0.1), jM, sd * (DOOR_W / 2 + IN + F / 2), (DOOR_H + F) / 2, zOut - 0.08));
+      eAdd(boxGeo(DOOR_W + F * 2, F, 0.1), jM, 0, DOOR_H + IN + F / 2, zOut - 0.08);
     }
     // the far end: the back of the Rotunda wall, painted like the hall, round an ordinary door
     const dw = DOOR_W;
     const dh = DOOR_H;
-    [-1, 1].forEach((sd) => wallSeg(ENTRY_HALL_W / 2 - dw / 2, sd * (dw / 2 + (ENTRY_HALL_W / 2 - dw / 2) / 2), zIn + 0.012, 0));
-    eAdd(planeGeo(dw, H - dh), paintM(dw, H - dh), 0, dh + (H - dh) / 2, zIn + 0.012, 0);
+    [-1, 1].forEach((sd) => wallSeg(ENTRY_HALL_W / 2 - dw / 2 - TUCK, sd * (dw / 2 + TUCK + ENTRY_HALL_W / 2) / 2, zIn + 0.012, 0));
+    eAdd(planeGeo(dw + 2 * TUCK, H - dh - TUCK), paintM(dw, H - dh), 0, (dh + TUCK + H) / 2, zIn + 0.012, 0);
     // a hollow-metal frame like the Lobby's, and a small sign over it
     {
       const jambM = lam(0x5d646c);
@@ -3271,8 +3276,10 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
             add(planeGeo(0.5, 0.56), makeStatic(), 0, 0.3, D - 0.26, 0, face);
             (secret.portal ??= []).push({ face, trig: [-0.24, 0.24, 0, D - 0.2], exit: [0, D + 0.4] });
             // the water bowl out front, nobody's name on it
-            add(new THREE.CylinderGeometry(0.12, 0.1, 0.07, 14), L(0x1f6fd1), 0.42, 0.035, D + 0.3, 0, face);
-            add(new THREE.CylinderGeometry(0.1, 0.1, 0.01, 14), new THREE.MeshLambertMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.8 }), 0.42, 0.065, D + 0.3, 0, face);
+            // (a real rim, the water sunk inside it: level with the top the two flickered)
+            const bowl = [[0, 0], [0.1, 0], [0.12, 0.07], [0.104, 0.07], [0.098, 0.045], [0, 0.045]].map(([r, y]) => new THREE.Vector2(r, y));
+            add(new THREE.LatheGeometry(bowl, 14), L(0x1f6fd1, { flatShading: true }), 0.42, 0, D + 0.3, 0, face);
+            add(new THREE.CircleGeometry(0.1, 14).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.8 }), 0.42, 0.057, D + 0.3, 0, face);
             const [cx, cz] = onFace(0, D / 2);
             block(cx, cz, 0.58, D / 2, ry, true);
             heroToys.push({ obj: face, hit: { kind: 'note', label: 'The doghouse', lines: [] }, act: () => openSecret(secret) });
