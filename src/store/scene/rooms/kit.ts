@@ -16,6 +16,8 @@ export interface RoomWalk {
   hop?: () => boolean;
   /** You're on a ride the space bar (or a controller's A) belongs to. */
   bouncing?: () => boolean;
+  /** Off the ride at once, wherever it's got to: the jump bar is taking you somewhere else. */
+  off?: () => void;
 }
 
 /** A place on a shelf, rack or table that holds one game (filled by the room's fillSlots / fillContainers). */

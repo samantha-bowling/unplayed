@@ -6,7 +6,7 @@ import { speak } from '../engine/speech';
 import { playClip } from '../engine/placeSound';
 import { createClerk, SAM_MODEL_URL, type ClerkController } from './clerkRig';
 import type { Toy, ToyHit } from './backlogToys';
-import { loadLibrary, type LibBook, type LibraryPlan, type LibrarySource, type PickKind } from '../data/library';
+import { loadLibrary, openLibrary, type LibBook, type LibraryPlan, type LibrarySource, type PickKind } from '../data/library';
 import { BEAM_UNDERSIDE, buildLibraryCeiling, type Ceiling } from './libraryCeiling';
 import { woodGrain } from './woodGrain';
 import { bindings, lampLit, lampsAlong, shelfLamps } from './libraryBooks';
@@ -193,6 +193,8 @@ export interface GreatLibrary {
   update(dt: number, t: number): void;
   /** A scripted move in progress (walking you to a shelf, the stairs, a ladder): where you are this frame. */
   drive(dt: number, interrupt: boolean): DriveFrame | null;
+  /** Forget any walk or ladder you're on: the jump bar is taking you somewhere else. */
+  off(): void;
   /**
    * Your step, if the library takes it: on a spiral stair (or stepping onto one) you're kept on its walking
    * line, raised to its tread and turned with it. World x, z; y is eye height. Null: walk as usual.
@@ -2128,7 +2130,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
 
   // the database (or the sample) first; the hall goes up when the plan's in
   const ownedProbe = o.owned;
-  void loadLibrary(o.sample ? 'sample' : undefined).then(({ source: src, plan: pl }) => {
+  void (o.sample ? loadLibrary('sample') : openLibrary()).then(({ source: src, plan: pl }) => {
     if (!alive) return;
     source = src;
     assemble(pl);
@@ -2267,6 +2269,12 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         if (spine) spine.position.z = 0.2 + ease(doorT, 0, 0.1) * 0.15;
         if (doorT >= 1) exitPoint.set(o.origin.x, o.origin.z + END - 0.3);
       }
+    },
+    off() {
+      level = 0; // every stop on the jump bar is on the ground floor
+      onStair = null;
+      drive = null;
+      ladders.forEach((g) => (g.visible = true));
     },
     drive(dt, interrupt) {
       if (!drive) return null;

@@ -830,6 +830,10 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       act: () => settle({ x, z, y: 1.12, th: a + Math.PI, pitch: -0.12, out: [FX + Math.sin(a) * (LOG_R - 0.62), FZ + Math.cos(a) * (LOG_R - 0.62)] }),
     }),
   );
+  kit.walk.off = () => {
+    if (rest?.sway) rest.sway.rotation.z = 0;
+    rest = null;
+  };
   kit.walk.drive = (dt, interrupt) => {
     if (!rest) return null;
     const r = rest;
@@ -896,7 +900,9 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       run: () => runT,
       fuss: () => roast.burning(),
       greet: [
-        `The big weekend! ${items.length} ${items.length === 1 ? 'game' : 'games'} up the mountain, waiting for two days with nothing else in them. Pack snacks!`,
+        !items.length
+          ? 'The big weekend! Nothing waiting up here! All campfire, no homework!'
+          : `The big weekend! ${items.length} ${items.length === 1 ? 'game' : 'games'} up the mountain, waiting for two days with nothing else in them. Pack snacks!`,
         "Ring the triangle and the gondola goes up for one! I'd ride it, but I'm on fire duty!",
         "Marshmallows are on the picnic table! And try the hammock! Stay a minute and you'll see a shooting star!",
         "Pick a game on the trail map and the goat goes up to find it! He won't bring it back. He's a goat!",

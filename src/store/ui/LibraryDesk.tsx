@@ -173,7 +173,7 @@ export function LibraryTalk({
               menu,
             ),
         },
-        { label: "What's everyone got?", go: () => void ask('popular', undefined, (l) => ["The most-owned stuff around here that you're missing.", `${l[0].name} tops it. ${membersLine(l[0].members, false)}`], false) },
+        { label: "What's everyone got?", go: () => void ask('popular', undefined, (l) => ["The most-owned stuff around here that you're missing.", l[0].id > 0 ? `${l[0].name} tops it. ${membersLine(l[0].members, false)}` : `${l[0].name} tops it.`], false) },
         { label: 'What does nobody play?', go: () => void ask('unopened', undefined, () => ["The members' backlog. Everybody bought it. Nobody started it.", 'Relatable.'], false) },
         {
           label: 'Surprise me',
@@ -226,7 +226,7 @@ export function LibraryTalk({
   useEffect(() => {
     const sample = lib.plan?.sample;
     say(
-      sample ? ['Welcome to the library.', "These are the display shelves. The real catalog isn't hooked up yet."] : ['Welcome to the library. Every game anyone here owns is on these shelves.'],
+      sample ? ['Welcome to the library.', "The real catalog isn't answering, so these are display copies. None of them are real games. Try again later."] : ['Welcome to the library. Every game anyone here owns is on these shelves.'],
     );
     const id = window.setTimeout(() => alive.current && menu(), reduce ? 300 : 2400);
     return () => window.clearTimeout(id);
@@ -499,7 +499,9 @@ export function LibraryCard({ lib, pos, here, onClose, onWalk, onFetch }: { lib:
     };
   }, [lib, pos]);
   const sp = lib.spot(pos);
-  const view = ratingView(book?.rating);
+  // a made-up (sample) book's rating and members are made up too: don't show them as anybody's
+  const display = !!book && book.id <= 0;
+  const view = display ? null : ratingView(book?.rating);
   const owned = book ? lib.owns(book.id) : false;
   const color = parseInt(sectionColor(book?.section ?? sp?.section ?? 'Miscellany').slice(1), 16);
   const released = details?.released ?? book?.released ?? null;
@@ -548,7 +550,8 @@ export function LibraryCard({ lib, pos, here, onClose, onWalk, onFetch }: { lib:
           {sp && <Row label="Shelf">{shelfMark(sp, false)}</Row>}
           {released && <Row label="Released">{longDate(released)}</Row>}
           {price != null && <Row label="Price today">{price ? formatPrice(price, 'USD') : 'Free'}</Row>}
-          {book && <Row label="Members">{membersLine(book.members, book.mostlySealed)}</Row>}
+          {book && !display && <Row label="Members">{membersLine(book.members, book.mostlySealed)}</Row>}
+          {display && <Row label="Card">Display copy. Not a real game.</Row>}
           {failed && <Row label="Card">Couldn't read it. Try again in a bit.</Row>}
         </dl>
         {book && book.id > 0 && <RequirementsPanel appId={book.id} />}

@@ -316,7 +316,7 @@ select jobname, schedule, active from cron.job where jobname = 'refresh-library-
 
 ## 5. Merge and publish
 
-No edge functions. Publishing before step 2 is fine: the library shows its sample shelves.
+No edge functions. Run steps 2 to 4 first: without them the library shows its sample shelves (made-up titles).
 
 ## 6. Everyone's numbers by game, for the Rotunda rooms (added 2026-12-09)
 
@@ -361,6 +361,40 @@ select * from public.get_library_counts(array[440, 620]::bigint[]);
 
 Two rows, members about 300 and 370, most `opened`. Until this runs the mail room still works: its scale
 says the library hasn't counted yet and its boxes are numbered 1, 2, 3…
+
+## 7. Before the Backlog rooms open (added 2026-12-23)
+
+Read-only. Every row should say `ok`; a `FIX` on a function means its step above (2, or 6 for everyone's
+numbers) hasn't run, and on the refresh, step 4.
+
+```sql
+-- Before the Backlog rooms open: is everything they read from the live database in place?
+-- Read-only. Paste into the Supabase SQL Editor and run once. Every row should say ok.
+-- (An error that library_shelf does not exist means steps 2 to 4 of the runbook have not run.)
+with f(name, sig) as (values
+  ('shelf plan', 'public.get_library_shelves()'),
+  ('titles', 'public.get_library_books(integer, integer)'),
+  ('SAM''s search', 'public.search_library(text)'),
+  ('SAM''s picks', 'public.get_library_picks(text, text)'),
+  ('everyone''s numbers for the rooms', 'public.get_library_counts(bigint[])')
+), checks(n, what, ok, detail) as (
+  select 1, 'function: ' || name,
+         coalesce(has_function_privilege('anon', to_regprocedure(sig), 'execute') and has_function_privilege('authenticated', to_regprocedure(sig), 'execute'), false),
+         case when to_regprocedure(sig) is null then 'missing' else 'there' end
+  from f
+  union all
+  select 2, 'books on the shelves', count(*) > 10000, count(*)::text from public.library_shelf
+  union all
+  select 3, 'shelves refreshed in the last 2 days', coalesce(max(refreshed_at) > now() - interval '2 days', false), coalesce(max(refreshed_at)::text, 'never') from public.library_shelf
+  union all
+  select 4, 'exact member counts are locked', not has_table_privilege('anon', 'public.library_shelf', 'select') and not has_table_privilege('authenticated', 'public.library_shelf', 'select'), 'visitors only get rounded numbers'
+  union all
+  select 5, 'daily refresh is scheduled', count(*) filter (where active) = 1, coalesce(max(schedule), 'not scheduled') from cron.job where jobname = 'refresh-library-shelf'
+)
+select what, case when ok then 'ok' else 'FIX' end as result, detail from checks order by n, what;
+```
+
+To close the rooms again: `BACKLOG_ROOMS: false` in `src/lib/feature-flags.ts`, then publish.
 
 ## Undo
 

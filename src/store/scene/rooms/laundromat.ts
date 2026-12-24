@@ -170,8 +170,8 @@ export function* buildLaundromat(kit: RoomKit): Generator<void> {
       machine: toWorld(0, MZ),
       run: () => runT,
       greet: [
-        "The laundromat! Everything in here, you played once. Under half an hour. Then never again!",
-        `${items.length} ${items.length === 1 ? 'load' : 'loads'} in! A few minutes each, then left in the machine. Happens to the best of us!`,
+        items.length ? "The laundromat! Everything in here, you played once. Under half an hour. Then never again!" : "The laundromat! For games you played once, then never again! You've got none! Spotless!",
+        !items.length ? 'No loads in! I run the machines anyway. They get lonely!' : `${items.length} ${items.length === 1 ? 'load' : 'loads'} in! A few minutes each, then left in the machine. Happens to the best of us!`,
         'Start a load on the big one. Something always comes out!',
       ],
     };

@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { withPatience } from './patience';
 
 /**
  * Everyone's numbers for a game, for the Rotunda rooms: your games, measured against every member's
@@ -66,7 +67,7 @@ export async function libraryCounts(ids: number[]): Promise<CrowdCounts> {
   const unique = [...new Set(ids.filter((n) => Number.isFinite(n)))];
   if (!unique.length) return new Map();
   try {
-    return await Promise.race([source(unique), new Promise<never>((_, no) => window.setTimeout(() => no(new Error('slow')), 8000))]);
+    return await withPatience(source(unique), 15_000);
   } catch (e) {
     console.warn("[library] everyone's numbers are unavailable:", e);
     return new Map();

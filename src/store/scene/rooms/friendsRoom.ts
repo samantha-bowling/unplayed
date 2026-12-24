@@ -1131,6 +1131,7 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
   /** The train ride's own drive (set up with the train, further down): null when you're not on it. */
   let trainDrive: ((dt: number, interrupt: boolean) => DriveFrame | null) | null = null;
   let trainRiding = () => false;
+  let trainOff = () => {};
   let hinted = false;
   const leaveHouse = () => {
     bouncing = 0;
@@ -1146,6 +1147,11 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
       hop.down = -1;
     } else hop.press = ride.t;
     return true;
+  };
+  kit.walk.off = () => {
+    ride.on = false;
+    bouncing = 0;
+    trainOff();
   };
   kit.walk.drive = (dt, interrupt, step) => {
     const onTrain = trainDrive?.(dt, interrupt);
@@ -1809,6 +1815,12 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
   /** `free`: you've let go of the keys since you clicked, so a step now means you want to get off. */
   const tr = { on: false, free: false, phase: 'walk' as 'walk' | 'rise' | 'ride' | 'float', t: 0, len: 1, fx: 0, fz: 0, fy: EYE, rode: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), yaw: 0 };
   trainRiding = () => tr.on;
+  trainOff = () => {
+    if (!tr.on) return;
+    tr.on = false;
+    lift.visible = true;
+    lift.position.set(0, 0, 0);
+  };
   const riderCar = train[train.length - 1];
   const trainPhase = (p: typeof tr.phase, len: number) => {
     tr.phase = p;
@@ -2207,7 +2219,9 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
       machine: toWorld(0, PZ),
       run: () => runT,
       greet: [
-        `Waiting for friends! ${items.length} games that are better with company, and not one of them launched yet.`,
+        !items.length
+          ? 'Waiting for friends! No games waiting, though! Just the cake. More cake for us!'
+          : `Waiting for friends! ${items.length} ${items.length === 1 ? "game that's" : "games that are"} better with company, and not ${items.length === 1 ? 'launched yet' : 'one of them launched yet'}.`,
         "Everybody's invited. The piñata's for when they get here. Or now. Now's good!",
         "Pull the rope. I'd hold the bat, but the bat's on a spring. Don't ask.",
       ],

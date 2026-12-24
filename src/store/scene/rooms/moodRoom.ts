@@ -1477,6 +1477,12 @@ export function* buildMoodRoom(kit: RoomKit): Generator<void> {
       sfx.rustle();
     },
   });
+  kit.walk.off = () => {
+    if (!ride.on) return;
+    ride.on = false;
+    eggSwing.rotation.y = eggSwing.rotation.z = 0;
+    lastY = EYE;
+  };
   kit.walk.drive = (dt, interrupt) => {
     if (!ride.on) return null;
     ride.t += Math.min(dt, 0.1);
@@ -1633,7 +1639,7 @@ export function* buildMoodRoom(kit: RoomKit): Generator<void> {
       machine: toWorld(0, HZ),
       run: () => runT,
       greet: [
-        `The mood room! ${items.length} ${items.length === 1 ? 'game' : 'games'} waiting for the right evening. I water the plants till it comes!`,
+        !items.length ? 'The mood room! Nothing waiting for the right evening! So this is the evening!' : `The mood room! ${items.length} ${items.length === 1 ? 'game' : 'games'} waiting for the right evening. I water the plants till it comes!`,
         'Press RETURN on the big computer! Or sink into the pit for a bit. Both count!',
         'The phone rings sometimes! Nobody knows who it is. I always pick up!',
       ],

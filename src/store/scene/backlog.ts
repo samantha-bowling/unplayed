@@ -284,6 +284,8 @@ export interface BacklogStage extends Stage {
   library: GreatLibrary | null;
   /** A scripted move in progress (the library walking you somewhere): where you are this frame. Moving breaks a walk. */
   drive(dt: number, interrupt: boolean, step: THREE.Vector3): DriveFrame | null;
+  /** Off whatever ride you're on, and out of any toy that's holding your view (the jump bar). */
+  letGo(): void;
   /** The space bar: true if whatever ride you're on used it. */
   hop(): boolean;
   /** Is the space bar spoken for: you're bouncing on something? */
@@ -4982,6 +4984,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     carry: (camera, ri, dt) => carriers.forEach((fn, i) => fn?.(i === ri ? camera : null, dt)),
     hop: () => walkers.some((w) => w?.hop?.()),
     bouncing: () => walkers.some((w) => w?.bouncing?.()),
+    letGo: () => {
+      library?.off();
+      walkers.forEach((w) => w?.off?.());
+      heroToys.forEach((ty) => ty.focus?.() && ty.release?.());
+    },
     drive: (dt, interrupt, step) => {
       const lib = library?.drive(dt, interrupt);
       if (lib) return lib;

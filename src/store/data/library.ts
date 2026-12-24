@@ -2,6 +2,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { ratingFromRow, type SteamReviewSummary } from '@/lib/steam-rating';
 import { LIBRARY_SECTIONS } from '../lib/greatLibrary';
 import { capsuleUrlFor } from './inventory';
+import { withPatience } from './patience';
 
 /**
  * The Great Unplayed Library's catalog: every game, in shelf order, saved by the database once a day
@@ -187,23 +188,50 @@ export function sampleLibrary(total = 24334): LibrarySource {
   };
 }
 
+const TRIES = 2;
+
 /**
  * The library's catalog: the real one when the database has its shelf, else the made-up one (an
- * empty shelf, an error, or no answer in 6 s). `force: 'sample'` skips the database (previews).
+ * empty shelf, or no luck in two tries). The hall waits for this, its door shut, so it's worth being
+ * patient: once the made-up shelves are up they stay up for the visit. `force: 'sample'` skips the
+ * database (previews).
  */
 export async function loadLibrary(force?: 'sample'): Promise<{ source: LibrarySource; plan: LibraryPlan }> {
   if (force !== 'sample') {
     const real = supabaseLibrary();
-    try {
-      const plan = await Promise.race([real.plan(), new Promise<never>((_, no) => window.setTimeout(() => no(new Error('slow')), 6000))]);
-      if (plan.total > 0) return { source: real, plan };
-    } catch (e) {
-      // not set up yet, or offline: the sample shelves (and say why, so a bug here can't pass for either)
-      console.warn('[library] the real catalog is unavailable, showing the sample shelves:', e);
+    for (let go = 1; go <= TRIES; go++) {
+      try {
+        const plan = await withPatience(real.plan(), 10_000);
+        if (plan.total > 0) return { source: real, plan };
+        break; // it answered: there's nothing on its shelves
+      } catch (e) {
+        // offline, or down: the sample shelves (and say why, so a bug here can't pass for either)
+        if (go === TRIES) console.warn('[library] the real catalog is unavailable, showing the sample shelves:', e);
+        else await new Promise((r) => globalThis.setTimeout(r, 1500));
+      }
     }
   }
   const source = sampleLibrary();
   return { source, plan: await source.plan() };
+}
+
+type Loaded = Awaited<ReturnType<typeof loadLibrary>>;
+/** The shelves change once a day: how long one answer does for. */
+const KEEP_MS = 60 * 60 * 1000;
+let asked: { at: number; answer: Promise<Loaded> } | null = null;
+
+/**
+ * The catalog, asked for once and kept for an hour. The back hall calls this as you walk in, so the answer's
+ * usually here before the Backlog is built. A made-up one is never kept: the next one to ask tries again.
+ */
+export function openLibrary(): Promise<Loaded> {
+  if (asked && Date.now() - asked.at < KEEP_MS) return asked.answer;
+  const mine = { at: Date.now(), answer: loadLibrary() };
+  asked = mine;
+  void mine.answer.then(({ plan }) => {
+    if (plan.sample && asked === mine) asked = null;
+  });
+  return mine.answer;
 }
 
 /** The rest of a book's card, read straight from the games table (public, like the store's boxes): one game. */

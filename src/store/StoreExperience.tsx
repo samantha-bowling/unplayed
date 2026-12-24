@@ -92,7 +92,7 @@ export interface StoreExperienceProps {
   visit?: StoreVisit;
   /**
    * Whether the back hall's EMERGENCY EXIT opens onto the Backlog (lobby, Rotunda, rooms, library). Default:
-   * FEATURE_FLAGS.BACKLOG_ROOMS (closed on the live site). The hosted playtest artifact and the dev preview pass true.
+   * FEATURE_FLAGS.BACKLOG_ROOMS. The hosted playtest artifact and the dev preview pass true.
    */
   backlogOpen?: boolean;
 }
