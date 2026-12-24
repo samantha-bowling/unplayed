@@ -27,6 +27,7 @@ import { createLavaMotion, createLavaWax } from '../lavaWax';
 import { moodOutfit } from './bobGear';
 import { buildDanceFloor } from './danceFloor';
 import { buildMoodComputer, DESK_BLOCK, PAPER_Y, PC_BLOCKS } from './moodComputer';
+import { moodPlants } from './moodPlants';
 import { buildMoodPlayer } from './moodPlayer';
 import { cityView, sunOnFloor } from './cityView';
 import { buildSputnik } from './sputnik';
@@ -1265,6 +1266,7 @@ export function* buildMoodRoom(kit: RoomKit): Generator<void> {
   propEnd();
   // the console TV
   let tvCh = 0;
+  const plants = moodPlants(kit);
   let tvMood = moodLabel(mood);
   const tvCv = document.createElement('canvas');
   tvCv.width = 96;
@@ -1286,8 +1288,7 @@ export function* buildMoodRoom(kit: RoomKit): Generator<void> {
     const scr = add(planeGeo(0.72, 0.54), new THREE.MeshBasicMaterial({ map: tvTex, fog: false }), -0.3, 0.62, 0.29, 0, tv);
     lamp(0x9ad8ff, 1.3, 3.4, -0.3, 0.7, 0.7, tv, 0.35);
     add(planeGeo(0.5, 0.6), L(0x3a2214), 0.48, 0.62, 0.28, 0, tv);
-    add(new THREE.CylinderGeometry(0.15, 0.12, 0.22, 10), L(C.orange), 0.5, 1.11, 0, 0, tv);
-    add(new THREE.SphereGeometry(0.28, 10, 8), L(C.leaf), 0.5, 1.38, 0, 0, tv);
+    plants.potted(tv, 0.5, 1.0, 0, C.orange, 0.13, { strands: 3, len: 0.3, arc: [0.3, 2.8] });
     block(3.4, EZ + 0.4, 0.82, 0.3);
     heroToys.push({
       obj: scr,
@@ -1300,14 +1301,9 @@ export function* buildMoodRoom(kit: RoomKit): Generator<void> {
     });
     // a floating shelf above it, pothos trailing off
     box(1.6, 0.05, 0.26, walnut, 3.4, 2.1, EZ + 0.13);
-    [2.9, 3.5, 4.0].forEach((x, k) => {
-      add(new THREE.CylinderGeometry(0.1, 0.08, 0.18, 10), L([C.cream, C.orange, C.avocado][k]), x, 2.22, EZ + 0.13);
-      if (k !== 1)
-        for (let v = 0; v < 3; v++) {
-          const vine = add(new THREE.CapsuleGeometry(0.05, 0.3 + v * 0.15, 3, 6), L(C.leafLight), x + (v - 1) * 0.07, 2.0 - v * 0.12, EZ + 0.2);
-          vine.rotation.z = (v - 1) * 0.15;
-        }
-    });
+    plants.potted(room, 2.9, 2.125, EZ + 0.13, C.cream, 0.1, { strands: 6, len: 0.75, arc: [0.35, 2.8] });
+    plants.potted(room, 3.5, 2.125, EZ + 0.13, C.orange, 0.085, null);
+    plants.potted(room, 4.0, 2.125, EZ + 0.13, C.avocado, 0.1, { strands: 6, len: 0.6, arc: [0.35, 2.8] });
   }
   propEnd();
   // the starburst clock, beside the porch
@@ -1351,118 +1347,8 @@ export function* buildMoodRoom(kit: RoomKit): Generator<void> {
   kit.prop('plant-2', 'monstera (back right)', () => pot(-(halfAt(26.6) - 0.7), 26.6, RH, 1.5, C.cream, '70s-plant1'));
   kit.prop('plant-3', 'monstera (by the door)', () => pot(4.7, SHOP_Z + 0.6, 0, 1.3, C.orange, '70s-plant1'));
   kit.prop('plant-4', 'bird of paradise (by the lamps)', () => pot(-(halfAt(23.2) - 0.8), 23.2, 0, 1.2, C.mustard, '70s-plant2'));
-  // ferns and pothos in macramé at every height (Sam, 2026-12-11: they read as cacti; now the pothos trails down in
-  // long strands and the ferns arch over their pots, and they sway a little in the warm air)
-  const leafGeo = (() => {
-    const sh = new THREE.Shape();
-    sh.moveTo(0, 0);
-    sh.bezierCurveTo(0.045, 0.01, 0.05, 0.05, 0, 0.085);
-    sh.bezierCurveTo(-0.05, 0.05, -0.045, 0.01, 0, 0);
-    return new THREE.ShapeGeometry(sh, 2);
-  })();
-  const frondTex = (() => {
-    const c = document.createElement('canvas');
-    c.width = 32;
-    c.height = 128;
-    const g = c.getContext('2d')!;
-    g.clearRect(0, 0, 32, 128);
-    for (let y = 4; y < 124; y += 5) {
-      const w = 14 * Math.sin((y / 128) * Math.PI) + 2;
-      g.fillStyle = y % 10 ? '#4f7a2a' : '#6b9a36';
-      g.beginPath();
-      g.moveTo(16, y);
-      g.lineTo(16 - w, y + 5);
-      g.lineTo(16, y + 3);
-      g.lineTo(16 + w, y + 5);
-      g.closePath();
-      g.fill();
-    }
-    g.fillStyle = '#3a5a1e';
-    g.fillRect(15, 0, 2, 128);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.magFilter = THREE.NearestFilter;
-    return t;
-  })();
-  const frondM = new THREE.MeshLambertMaterial({ map: frondTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
-  /** A frond: a strip along a curve that arches up out of the pot and over, tapering. */
-  const frondGeo = (len: number) => {
-    const pos: number[] = [];
-    const uv: number[] = [];
-    const N = 10;
-    for (let n = 0; n <= N; n++) {
-      const u = n / N;
-      const y = Math.sin(u * Math.PI * 0.85) * len * 0.35 - u * u * len * 0.55;
-      const x = u * len * 0.8;
-      const w = 0.09 * (1 - u * 0.6);
-      pos.push(x, y, -w, x, y, w);
-      uv.push(0, 1 - u, 1, 1 - u);
-    }
-    const idx: number[] = [];
-    for (let n = 0; n < N; n++) idx.push(n * 2, n * 2 + 1, n * 2 + 2, n * 2 + 1, n * 2 + 3, n * 2 + 2);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    return g;
-  };
+  // ferns and pothos in macramé at every height (moodPlants.ts), swaying a little in the warm air
   const swayers: Array<{ g: THREE.Object3D; ph: number }> = [];
-  const macrame = (x: number, z: number, drop: number, fern: boolean) => {
-    box(0.012, drop, 0.012, L(C.cream), x, WEDGE_H - drop / 2, z);
-    const y = WEDGE_H - drop;
-    const plant = group(x, y, z, rnd() * Math.PI * 2);
-    swayers.push({ g: plant, ph: rnd() * 6.3 });
-    // the hanger: four cords down to a knot, a fringe under the pot
-    [0, 1, 2, 3].forEach((k) => {
-      const a = (k / 4) * Math.PI * 2;
-      const cord = box(0.01, 0.5, 0.01, L(C.cream), Math.cos(a) * 0.1, -0.22, Math.sin(a) * 0.1, 0, plant);
-      cord.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
-    });
-    add(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), L(fern ? C.rust : C.cream, { side: THREE.DoubleSide }), 0, -0.42, 0, 0, plant);
-    for (let k = 0; k < 8; k++) box(0.012, 0.28, 0.012, L(C.cream), Math.cos(k) * 0.05, -0.75, Math.sin(k) * 0.05, 0, plant);
-    if (fern) {
-      // fronds arching up out of the pot and over its rim, all the way round
-      for (let k = 0; k < 14; k++) {
-        const a = (k / 14) * Math.PI * 2 + rnd() * 0.3;
-        const f = add(frondGeo(0.55 + rnd() * 0.35), frondM, Math.cos(a) * 0.05, -0.44, Math.sin(a) * 0.05, -a, plant);
-        f.rotation.z = (rnd() - 0.3) * 0.3;
-      }
-      return;
-    }
-    // pothos: strands trailing down from the rim, heart-shaped leaves along them, alternate sides
-    const strands = 7;
-    const perStrand = 18;
-    const leaves = new THREE.InstancedMesh(leafGeo, L(C.leaf, { side: THREE.DoubleSide }), strands * perStrand);
-    const m4 = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const e = new THREE.Euler();
-    const col = new THREE.Color();
-    let n = 0;
-    for (let s0 = 0; s0 < strands; s0++) {
-      const a = (s0 / strands) * Math.PI * 2 + rnd() * 0.4;
-      const len = 0.6 + rnd() * 1.1;
-      const out = 0.18 + rnd() * 0.08;
-      const pts = [0, 0.3, 0.65, 1].map((u) => new THREE.Vector3(Math.cos(a) * (out + u * 0.12), -0.4 - u * len, Math.sin(a) * (out + u * 0.12)));
-      const vine = new THREE.CatmullRomCurve3(pts);
-      add(new THREE.TubeGeometry(vine, 10, 0.006, 3, false), L(C.leaf), 0, 0, 0, 0, plant);
-      for (let k = 0; k < perStrand; k++) {
-        const u = (k + 0.5) / perStrand;
-        if (u * len > len) break;
-        const p = vine.getPointAt(u);
-        const side = k % 2 ? 1 : -1;
-        e.set(-0.4 + rnd() * 0.3, a + side * 0.9 + Math.PI / 2, side * 0.6);
-        q.setFromEuler(e);
-        const sc = 0.9 + rnd() * 0.5 - u * 0.25;
-        m4.compose(p, q, new THREE.Vector3(sc, sc, sc));
-        leaves.setMatrixAt(n, m4);
-        leaves.setColorAt(n, col.setHex(k % 3 ? C.leaf : C.leafLight));
-        n++;
-      }
-    }
-    leaves.count = n;
-    plant.add(leaves);
-  };
   (
     [
       [-4.6, 13.4, 1.6],
@@ -1472,8 +1358,13 @@ export function* buildMoodRoom(kit: RoomKit): Generator<void> {
       [1.8, 24.8, 1.0],
       [6.6, 24.0, 1.6],
     ] as Array<[number, number, number]>
-  ).forEach(([x, z, d], k) => kit.prop(`macrame-${k + 1}`, `hanging plant ${k + 1}`, () => macrame(x, z, d, k % 3 === 1)));
-  roomTicks.push({ room, tick: (_d, t) => swayers.forEach((sw) => (sw.g.rotation.z = Math.sin(t * 0.6 + sw.ph) * 0.03)) });
+  ).forEach(([x, z, d], k) => kit.prop(`macrame-${k + 1}`, `hanging plant ${k + 1}`, () => {
+    const g = group(x, WEDGE_H, z, k * 1.3);
+    swayers.push({ g, ph: k * 1.7 });
+    g.scale.setScalar(1.3);
+    plants.hanging(g, Math.max(0.3, (d - 0.5) / 1.3), k % 3 === 1 ? 'fern' : 'pothos', [C.rust, C.mustard, C.avocado][k % 3]);
+  }));
+  roomTicks.push({ room, tick: (_d, t) => swayers.forEach((sw) => (sw.g.rotation.z = Math.sin(t * 0.6 + sw.ph) * 0.014)) });
 
   yield;
   // ---- little lava lamps (the den's own, plain code, no wax shader: blobs bobbing in tinted glass) on the

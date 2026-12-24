@@ -447,7 +447,7 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
         setFacing(right, up, palm);
       }
       carried.forEach(({ a, hand, hangs, fingers }) => {
-        const holding = a.children.length > 0;
+        const holding = a.children.some((c) => c.visible); // (hidden: he's put it down)
         // open as modeled (the clips' finger tracks were made for another hand), or closed round what he's holding
         fingers.forEach(({ f, open }, i) => {
           f.quaternion.copy(open);

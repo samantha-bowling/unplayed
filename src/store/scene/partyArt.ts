@@ -105,3 +105,35 @@ export function neonWordsTex(words: Array<[string, string]>, family: string, cw:
     .catch(() => {});
   return t;
 }
+
+/** The toy train's stop: what the balloons are for. */
+export const trainStopTex = () =>
+  canvasTexture(156, 88, (g, w, h) => {
+    g.fillStyle = PARTY_CREAM;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = PARTY[0];
+    g.lineWidth = 5;
+    g.strokeRect(5, 5, w - 10, h - 10);
+    // the engine, side on, pulling one car
+    const px = (c: string, x: number, y: number, a: number, b: number) => {
+      g.fillStyle = c;
+      g.fillRect(x, y, a, b);
+    };
+    px(PARTY[0], 84, 22, 32, 14);
+    px(PARTY[1], 68, 14, 18, 22);
+    px(PARTY[3], 65, 11, 24, 4);
+    px(INK, 104, 13, 7, 10);
+    px(PARTY[3], 38, 24, 24, 12);
+    px(INK, 60, 32, 10, 2);
+    g.fillStyle = INK;
+    [44, 56, 75, 90, 106].forEach((x) => {
+      g.beginPath();
+      g.arc(x, 39, 5, 0, 7);
+      g.fill();
+    });
+    g.fillStyle = INK;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '900 23px "Arial Black", Arial, sans-serif';
+    g.fillText('TRAIN RIDES', w / 2, 63, w - 24);
+  });

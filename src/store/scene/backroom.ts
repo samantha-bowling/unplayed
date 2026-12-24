@@ -342,8 +342,21 @@ export function createBackroom(deps: BackroomDeps) {
   let beatLastRun = -1;
   let fussing = false;
   let beatCheered = false;
+  let restFor = 30;
   const beatGreets = new Map<BobBeat, number>();
+  /**
+   * Sitting down between rounds, where the room has somewhere for him to (Sam, 2026-12-23: the garage sale's chair):
+   * on his way over, turning round in front of it, sitting, getting up.
+   */
+  let rest: { stage: 'over' | 'turn' | 'sit' | 'up'; t: number; x: number; z: number; yaw: number } | null = null;
+  let cornersToRest = 5;
+  /** The sit-down clip steps him back this far into the chair. */
+  const SIT_BACK = 0.47;
+  const inChair = () => rest?.stage === 'sit';
   const endBeat = () => {
+    if (inChair()) bob?.setMode('counter');
+    if (rest) beat?.rest?.sat(false);
+    rest = null;
     if (beat) bob?.wear(null);
     beat = null;
   };
@@ -443,7 +456,7 @@ export function createBackroom(deps: BackroomDeps) {
   let seat: LobbySeat | null = null;
   const bobSays = (text: string) => {
     say('bob', text);
-    if (bob && bobSeated) {
+    if (bob && (bobSeated || inChair())) {
       bob.setMode('talk');
       talkFor = 2.6;
     }
@@ -677,7 +690,7 @@ export function createBackroom(deps: BackroomDeps) {
     if (!stage || !bob) return;
     const door = bobRoom >= 0 ? stage.doorway(bobRoom) : null;
     // not yet: he's alone, busy with the machine or with you, or she'd appear in front of you
-    if (!door?.open || !beat || !bob.holder.visible || beat.run() >= 0 || !greeted || !overhears() || Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 1.6 || canSee(...door.aside)) {
+    if (!door?.open || !beat || !bob.holder.visible || beat.run() >= 0 || rest || !greeted || !overhears() || Math.hypot(pos.x - bobAt.x, pos.z - bobAt.y) < 1.6 || canSee(...door.aside)) {
       visitIn = 3;
       return;
     }
@@ -805,6 +818,47 @@ export function createBackroom(deps: BackroomDeps) {
         bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
         if (!deps.reduce) bob.react(fuss ? 'shake-no' : 'nod-hard');
       }
+      if (rest && rest.stage !== 'over') {
+        // in front of the chair, in it, or getting out of it
+        const r = rest;
+        r.t += dt;
+        const fwd = SIT_BACK * (r.stage === 'sit' ? 0 : 1);
+        const want = [r.x + Math.sin(r.yaw) * fwd, r.z + Math.cos(r.yaw) * fwd];
+        if (r.stage === 'sit') {
+          bobAt.set(want[0], want[1]);
+          // done talking: settle back
+          if (talkFor > 0 && (talkFor -= dt) <= 0) bob.setMode('seated');
+          // up again after a bit, or at once if you've started the wheel
+          if (run >= 0 || fuss || (r.t > restFor && talkFor <= 0)) {
+            Object.assign(r, { stage: 'up', t: 0 });
+            talkFor = 0;
+            bob.setMode('counter');
+          }
+        } else {
+          bobAt.x += (want[0] - bobAt.x) * Math.min(1, dt * 7);
+          bobAt.y += (want[1] - bobAt.y) * Math.min(1, dt * 7);
+          if (r.stage === 'turn' && run >= 0) rest = null;
+          else if (r.stage === 'turn' && r.t > 1) {
+            Object.assign(r, { stage: 'sit', t: 0 });
+            restFor = 28 + Math.random() * 20;
+            bobAt.set(r.x, r.z);
+            beat.rest?.sat(true);
+            bob.setMode('sit');
+          } else if (r.stage === 'up' && r.t > 0.9) {
+            beat.rest?.sat(false);
+            rest = null;
+            beatWait = 0.6;
+            leg = [];
+          }
+        }
+        bobTurn = r.yaw;
+        bob.holder.position.set(bobAt.x, 0, bobAt.y);
+        const dYaw = Math.atan2(Math.sin(r.yaw - bobYaw), Math.cos(r.yaw - bobYaw));
+        bobYaw += dYaw * Math.min(1, dt * 6);
+        bob.holder.rotation.y = bobYaw;
+        bob.update(dt, t);
+        return;
+      }
       // in a panic he does everything at the double
       const rush = fuss && !deps.reduce ? 2.4 : 1;
       if (run >= 0) {
@@ -828,9 +882,10 @@ export function createBackroom(deps: BackroomDeps) {
           } else bob.setMode('walk');
         }
       } else {
-        if (legFor !== beatI || !leg.length) {
-          leg = beatRoute([bobAt.x, bobAt.y], beat.path[beatI]);
-          legFor = beatI;
+        const goal = rest ? -1 : beatI;
+        if (legFor !== goal || !leg.length) {
+          leg = beatRoute([bobAt.x, bobAt.y], rest ? [rest.x + Math.sin(rest.yaw) * SIT_BACK, rest.z + Math.cos(rest.yaw) * SIT_BACK] : beat.path[beatI]);
+          legFor = goal;
         }
         const [tx, tz] = leg[0];
         const dx = tx - bobAt.x;
@@ -844,10 +899,18 @@ export function createBackroom(deps: BackroomDeps) {
         } else if (d < 0.08 && leg.length > 1) {
           // round something in his way: on to the next turn, no stopping
           leg.shift();
+        } else if (rest && d < 0.08) {
+          Object.assign(rest, { stage: 'turn', t: 0 });
+          leg = [];
+          bob.setMode('counter');
         } else if (d < 0.08) {
           // a corner of the loop: a look round before the next leg
           beatI = (beatI + 1) % beat.path.length;
           leg = [];
+          if (beat.rest && rush === 1 && --cornersToRest <= 0) {
+            cornersToRest = 11;
+            rest = { stage: 'over', t: 0, ...beat.rest.at() };
+          }
           if (rush === 1) {
             beatWait = 1.5 + Math.random() * 2.5;
             bob.setMode('counter');
@@ -1246,7 +1309,7 @@ export function createBackroom(deps: BackroomDeps) {
         return;
       }
       // standing reactions would pop him out of a chair: seated, he just talks
-      if (!bobSeated) {
+      if (!bobSeated && !inChair()) {
         // on his rounds: he stops to talk to you
         if (beat && !visit) {
           bob.setMode('counter');
@@ -1508,11 +1571,13 @@ export function createBackroom(deps: BackroomDeps) {
         greeted = true;
         const n = beatGreets.get(beat) ?? 0;
         beatGreets.set(beat, n + 1);
-        say('bob', beat.greet[n % beat.greet.length]);
-        bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
-        // on his rounds: he stops to say it
-        bob.setMode('counter');
-        beatWait = 3;
+        bobSays(beat.greet[n % beat.greet.length]);
+        // on his rounds: he stops to say it (in his chair, he stays there)
+        if (!inChair()) {
+          bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
+          bob.setMode('counter');
+          beatWait = 3;
+        }
       }
       tickDesk(dt);
       tickBob(dt, t);

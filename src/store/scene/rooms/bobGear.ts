@@ -401,11 +401,12 @@ export function moodOutfit(kit: GearKit, prop: THREE.Group) {
   );
 }
 
-/** The garage sale: a steel cash box by its handle, and a dealer's green eyeshade. */
-export function saleOutfit(kit: GearKit, prop: THREE.Group) {
+/** The garage sale: a steel cash box by its handle, and a dealer's green eyeshade. Returns the box, to put down: what's in his hand, and the box itself. */
+export function saleOutfit(kit: GearKit, prop: THREE.Group): { held: THREE.Group; cash: THREE.Group } {
   const { L, add, box } = kit;
   const cash = new THREE.Group();
-    heldBy(prop, 0.08).add(cash);
+  const held = heldBy(prop, 0.08);
+  held.add(cash);
   // hammered enamel, worn through to the steel along its edges
   const steel = (w: number, h: number, seed: number, extra?: (g: CanvasRenderingContext2D) => void) =>
     L(0xffffff, {
@@ -488,6 +489,7 @@ export function saleOutfit(kit: GearKit, prop: THREE.Group) {
   };
   add(sheet(20, 5, bill2), new THREE.MeshPhongMaterial({ color: 0x1f9a5e, emissive: 0x0c3a22, specular: 0x99ddbb, shininess: 60, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0, 0, shade);
   add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 21 }, (_, i) => v3(bill2(i / 20, 1)))), 40, 0.0035, 5), L(0x174534), 0, 0, 0, 0, shade);
+  return { held, cash };
 }
 
 /** The party room: a party hat, a wrapped present by its ribbon and a bunch of balloons. Returns the balloons, to sway. */

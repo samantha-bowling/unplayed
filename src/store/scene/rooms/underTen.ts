@@ -6,7 +6,6 @@ import { sfx } from '../../engine/sfx';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import {
   chalkTex,
-  cloudTex,
   drawPriceTag,
   FENCE_TILE,
   fenceTex,
@@ -31,6 +30,8 @@ import { glowTex } from './partyCake';
 import { movingBoxTex, stockShelf, wheelBackTex } from './garageClutter';
 import { flamingo, lemonadeStand } from './yardThings';
 import { saleOutfit } from './bobGear';
+import { buildCardTable, buildYardChair } from './yardChair';
+import { buildBirds, type CloudKind, softCloudTex } from './yardSky';
 import type { RoomKit } from './kit';
 
 /** The side doors' place on the walls (backlog.ts's ring of doorways): keep the fence clear of them. */
@@ -431,26 +432,30 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
   }
 
   yield;
-  // ---- the sky: fair-weather clouds drifting overhead, the sun
+  // ---- the sky: fair-weather clouds drifting overhead, a few birds now and then, the sun
   // near the back; bunting across
-  const clouds: Array<{ m: THREE.Mesh; mat: THREE.MeshBasicMaterial; z: number; sp: number; w: number }> = [];
+  const birds = kit.reduce ? null : buildBirds(room, WEDGE_H - 0.42, halfAt, rnd);
+  const clouds: Array<{ m: THREE.Mesh; mat: THREE.MeshBasicMaterial; z: number; sp: number; w: number; a: number }> = [];
   {
+    // soft uneven ones (yardSky.ts), big and small, with thin wisps higher up that hardly move
     (
       [
-        [-3.0, 14.2, 3.2, 0.11, 1],
-        [4.5, 16.6, 4.2, 0.08, 4],
-        [-5.5, 19.0, 3.6, 0.1, 9],
-        [1.0, 21.4, 4.8, 0.07, 12],
-        [-2.0, 24.0, 3.8, 0.09, 6],
-        [5.5, 26.0, 3.0, 0.12, 15],
-      ] as Array<[number, number, number, number, number]>
-    ).forEach(([x, z, w, sp, seed], k) => {
-      const mat = new THREE.MeshBasicMaterial({ map: cloudTex(seed), color: LOOK.cloud, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
-      // flat overhead, seen from underneath: its base toward the gate, so it reads the right way up from the drive
-      const m = add(planeGeo(w, w * 0.5), mat, x, WEDGE_H - 0.08 - k * 0.025, z);
+        [2.5, 17.5, 9.5, 4.2, 0.02, 31, 'wisp'],
+        [-4.5, 23.0, 11, 4.6, 0.025, 47, 'wisp'],
+        [-3.4, 14.8, 4.6, 2.5, 0.07, 3, 'puff'],
+        [3.8, 16.2, 3.0, 1.6, 0.055, 12, 'puff'],
+        [-6.2, 19.4, 5.6, 3.0, 0.06, 21, 'puff'],
+        [3.2, 21.2, 6.4, 3.4, 0.05, 8, 'puff'],
+        [-1.6, 24.6, 4.0, 2.2, 0.065, 17, 'puff'],
+        [7.0, 25.6, 5.2, 2.6, 0.06, 5, 'puff'],
+      ] as Array<[number, number, number, number, number, number, CloudKind]>
+    ).forEach(([x, z, w, deep, sp, seed, kind], k) => {
+      const mat = new THREE.MeshBasicMaterial({ map: softCloudTex(seed, kind), color: LOOK.cloud, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+      // flat overhead, seen from underneath
+      const m = add(planeGeo(w, deep), mat, x, WEDGE_H - 0.06 - k * 0.02, z);
       m.rotation.x = Math.PI / 2;
       m.renderOrder = 2 + k;
-      clouds.push({ m, mat, z, sp, w });
+      clouds.push({ m, mat, z, sp, w, a: kind === 'puff' ? 0.92 : 0.7 });
     });
     // the sun: just clear of the left-hand fence, where the shadows say it is, a soft gold glow with no hard edge
     // (flat on the wall's sky: a sprite turns with the eye and gets cut off by the wall)
@@ -887,6 +892,9 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
     return { x: p.x, y: p.y, z: p.z, ry: sp.ry + new THREE.Euler().setFromQuaternion(g.quaternion, 'YXZ').y };
   };
   const spots: Spot[] = [];
+  /** Bob's chair, and where he puts the cash box when he sits in it. */
+  let bobChair = new THREE.Group();
+  const boxSpot = new THREE.Group();
   const stuck: Array<{ m: THREE.Mesh; t: number; from: THREE.Vector3; to: THREE.Vector3 }> = [];
   let shots = 0;
   heroToys.push({
@@ -1125,38 +1133,16 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
     }
     const CH: [number, number] = [2.1, 22.6];
     propStart('bob-chair', "Bob's lawn chair");
-    const ch = group(CH[0], 0, CH[1], Math.PI + 0.4);
-    const web = new THREE.CanvasTexture(
-      (() => {
-        const c = document.createElement('canvas');
-        c.width = c.height = 16;
-        const gg = c.getContext('2d')!;
-        for (let i = 0; i < 16; i += 4) {
-          gg.fillStyle = i % 8 ? '#ffffff' : '#1f6fd1';
-          gg.fillRect(i, 0, 4, 16);
-          gg.fillRect(0, i, 16, 2);
-        }
-        return c;
-      })(),
-    );
-    web.magFilter = THREE.NearestFilter;
-    const webM = L(0xffffff, { map: web });
-    box(0.56, 0.04, 0.5, webM, 0, 0.36, 0, 0, ch);
-    const back = box(0.56, 0.6, 0.04, webM, 0, 0.66, 0.26, 0, ch);
-    back.rotation.x = -0.25;
-    [-0.28, 0.28].forEach((dx) => {
-      box(0.03, 0.36, 0.03, L(0xc0c4c8), dx, 0.18, -0.2, 0, ch);
-      box(0.03, 0.36, 0.03, L(0xc0c4c8), dx, 0.18, 0.22, 0, ch);
-      box(0.04, 0.04, 0.48, L(0xc0c4c8), dx, 0.56, 0, 0, ch);
-    });
+    bobChair = group(CH[0], 0, CH[1], Math.PI + 0.4);
+    buildYardChair(L, bobChair);
     block(CH[0], CH[1], 0.32, 0.3, Math.PI + 0.4);
     propEnd();
-    // the cash box on the card table by it
+    // the card table by it: a game for sale, and room for the cash box when he sits down
     const [TX, TZ] = [CH[0] + 0.7, CH[1] + 0.75];
     propStart('cash-table', 'cash table');
-    const cashTop = box(0.6, 0.04, 0.5, L(0xf4f1ea), TX, 0.7, TZ);
-    [-0.25, 0.25].forEach((dx) => box(0.03, 0.7, 0.03, L(0x6b6458), TX + dx, 0.35, TZ));
-    box(0.28, 0.12, 0.2, L(0x6b7a8a), TX, 0.78, TZ);
+    const cashTop = buildCardTable(L, room, TX, TZ, 0.62, 0.52);
+    boxSpot.position.set(TX + 0.02, 0.72, TZ + 0.1);
+    room.add(boxSpot);
     block(TX, TZ, 0.32, 0.28);
     spots.push({ x: TX, y: 0.79, z: TZ - 0.11, ry: Math.PI, on: cashTop });
     propEnd();
@@ -1172,12 +1158,30 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
   // ---- Bob's beat: up and down the drive with his visor and the cash box, round the tables
   {
     const prop = new THREE.Group();
-    saleOutfit(kit, prop);
+    const { held, cash } = saleOutfit(kit, prop);
+    // the same box, put down on the card table while he's in his chair (its foot's 0.22 under its handle)
+    const down = cash.clone();
+    down.position.y = 0.22;
+    down.rotation.y = Math.PI / 2 + 0.2;
+    boxSpot.add(down);
+    boxSpot.visible = false;
     beats[ri] = {
       path: ([[1.6, 14.6], [1.8, 19.0], [1.4, 22.0], [0.8, 25.2], [0.5, 22.4], [0.3, 20.75], [-2.4, 20.6], [-1.8, 18.6], [-1.6, 14.6]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,
       machine: toWorld(0.9, WZ - 0.6),
       run: () => runT,
+      rest: {
+        at: () => {
+          bobChair.updateWorldMatrix(true, false);
+          const p = bobChair.localToWorld(new THREE.Vector3(0, 0, -0.02));
+          const f = bobChair.localToWorld(new THREE.Vector3(0, 0, -1.02)).sub(p);
+          return { x: p.x, z: p.z, yaw: Math.atan2(f.x, f.z) };
+        },
+        sat: (now) => {
+          boxSpot.visible = now;
+          held.visible = !now;
+        },
+      },
       greet: [
         `The garage sale! ${items.length} ${items.length === 1 ? 'game' : 'games'}, every one under ten dollars. Make me an offer! Or spin the wheel!`,
         "Everything's priced to go! I straightened the tables. Nobody's touched them. I'll straighten them again!",
@@ -1274,8 +1278,9 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
         const lim = halfAt(c.z) + c.w * 0.5;
         if (c.m.position.x > lim) c.m.position.x = -lim;
         const edge = halfAt(c.z) - Math.abs(c.m.position.x);
-        c.mat.opacity = smooth((edge + c.w * 0.3) / (c.w * 0.6));
+        c.mat.opacity = c.a * smooth((edge + c.w * 0.3) / (c.w * 0.6));
       });
+      birds?.tick(d, t);
       // lifted games stand up off the table, tag and all; put down ones lie back
       lifts.forEach((l) => {
         l.up += (l.want - l.up) * Math.min(1, d * 6);
