@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Inventory, StoreItem } from '../data/inventory';
+import { aisleCount, type Inventory, type StoreItem } from '../data/inventory';
 import { searchStock } from '../lib/picker';
 import { sfx } from '../engine/sfx';
 import { prefersReducedMotion } from '../engine/timeOfDay';
@@ -104,7 +104,7 @@ export function Catalog({
       }));
     if (screen.view === 'list' && screen.source.kind === 'aisles')
       return inventory.aisles.map((a, i) => ({
-        label: `${String.fromCharCode(65 + i)}${i + 1}  ${a.genre.toUpperCase()}  (${a.items.length})`,
+        label: `${String.fromCharCode(65 + i)}${i + 1}  ${a.genre.toUpperCase()}  (${aisleCount(a)})`,
         go: () => setScreen({ view: 'list', source: { kind: 'aisle', genre: a.genre } }),
       }));
     if (screen.view === 'list') return rows.map((item) => ({ label: item.title, go: () => setScreen({ view: 'record', item, from: screen.source }) }));

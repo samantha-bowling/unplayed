@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Inventory, StoreItem } from '../data/inventory';
+import { aisleCount, type Inventory, type StoreItem } from '../data/inventory';
 import { phaseFor } from '../engine/timeOfDay';
 import { pickForMe, searchStock } from '../lib/picker';
 import type { StoreSales } from '../data/useStoreSales';
@@ -115,7 +115,7 @@ export function StoreLite({
                   style={{ background: hex(a.color) }}
                 >
                   <span>{a.genre}</span>
-                  <span className="font-mono text-xs">{a.items.length}</span>
+                  <span className="font-mono text-xs">{aisleCount(a)}</span>
                 </button>
                 {isOpen && <ul className="max-h-[50vh] overflow-y-auto px-2">{a.items.map((i) => row(i, 'shelf'))}</ul>}
               </section>
