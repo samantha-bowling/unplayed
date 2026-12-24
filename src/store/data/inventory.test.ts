@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildInventory } from './inventory';
+import { aisleCount, buildInventory } from './inventory';
 import { mixedLibrary, row } from '@/test/library-rows';
 
 describe('store inventory: what counts', () => {
@@ -15,6 +15,11 @@ describe('store inventory: what counts', () => {
     expect(inv.shelved.length).toBe(6);
     expect(inv.shelved.filter((i) => i.extra).map((i) => i.title).sort()).toEqual(['Sealed RPG Demo', 'Sealed RPG Soundtrack']);
     expect(inv.stockroom.map((i) => i.title)).toEqual(['Hidden Strategy']);
+  });
+
+  it('the aisles add up to the total, with the extras still on them', () => {
+    expect(inv.aisles.reduce((n, a) => n + aisleCount(a), 0)).toBe(inv.total);
+    expect(inv.aisles.reduce((n, a) => n + a.items.length, 0)).toBe(6);
   });
 
   it('owned counts every row, for "anything imported?" checks', () => {

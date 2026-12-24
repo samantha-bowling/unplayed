@@ -62,6 +62,9 @@ export interface Aisle {
   items: StoreItem[];
 }
 
+/** How many games an aisle says it has. Demos and software stay on its shelves but don't count, so the aisles add up to `total`. */
+export const aisleCount = (aisle: Aisle): number => aisle.items.filter((i) => !i.extra).length;
+
 export interface Inventory {
   /** Up to 8 aisles (4 gondolas, two sides each), biggest first. The last may be "Other". */
   aisles: Aisle[];
