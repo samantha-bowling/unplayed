@@ -4,6 +4,7 @@ import { sfx } from '../engine/sfx';
 import { playClip } from '../engine/placeSound';
 import { partsKit } from './backOfHouse';
 import { cutModel } from './cutModel';
+import { fridgeStock, type Bottle } from './fridgeStock';
 import type { Step } from './hallEggs';
 
 /**
@@ -370,8 +371,8 @@ export function fridgeInside(files: Array<{ label: string; count: number }>) {
   // a file box on each shelf, as full as its part of the alphabet
   const most = Math.max(1, ...files.map((f) => f.count));
   const paper = [0xe8cf8e, 0xd9b26a, 0xf0dca6, 0xe0a98c, 0xa9c6a0, 0xe8cf8e, 0x9fb8cf];
-  const BW = 0.54;
-  const BX = -0.1;
+  const BW = 0.43;
+  const BX = -0.165;
   files.forEach((f, i) => {
     const y = shelves[i];
     const front = 0.2;
@@ -383,7 +384,7 @@ export function fridgeInside(files: Array<{ label: string; count: number }>) {
       const z = front - 0.03 - j * 0.029;
       const c = paper[(i * 3 + j) % paper.length];
       k.box(BW - 0.04, 0.18, 0.006, c, BX, y + 0.095, z);
-      k.box(0.09, 0.026, 0.006, c, BX - 0.19 + ((j * 3 + i) % 5) * 0.095, y + 0.197, z);
+      k.box(0.075, 0.026, 0.006, c, BX - 0.15 + ((j * 3 + i) % 5) * 0.075, y + 0.197, z);
     }
     const tag = new THREE.Mesh(
       new THREE.PlaneGeometry(0.3, 0.1),
@@ -405,31 +406,45 @@ export function fridgeInside(files: Array<{ label: string; count: number }>) {
     tag.position.set(BX, y + 0.076, front + 0.008);
     inside.add(tag);
   });
-  // SAM's yogurt, where it was left, and more ketchup
-  const ketchup = (x: number, y: number, z: number, kit = k) => {
-    kit.put(new THREE.CylinderGeometry(0.028, 0.032, 0.13, 10), 0xc4281c, x, y + 0.065, z);
-    kit.put(new THREE.CylinderGeometry(0.012, 0.022, 0.035, 8), 0xf2eee2, x, y + 0.147, z);
-  };
-  k.put(new THREE.CylinderGeometry(0.052, 0.042, 0.1, 14), 0xf7f4ec, 0.28, shelves[0] + 0.05, 0.12);
-  k.put(new THREE.CylinderGeometry(0.0515, 0.046, 0.045, 14), 0xd94fe8, 0.28, shelves[0] + 0.055, 0.1205);
-  k.put(new THREE.CylinderGeometry(0.055, 0.055, 0.006, 14), 0xc9ccd0, 0.28, shelves[0] + 0.103, 0.12);
-  ketchup(0.25, shelves[1], 0.1);
-  ketchup(0.33, shelves[1], 0.05);
-  ketchup(0.27, shelves[2], 0.14);
+  // the bulb, and the dial that says how cold it would be
+  k.put(new THREE.SphereGeometry(0.035, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), 0xffffff, 0.2, IN.y1 - 0.004, 0.02);
+  k.box(0.12, 0.03, 0.05, 0xe4e8e0, -0.02, IN.y1 - 0.016, 0.1);
+  k.put(new THREE.CylinderGeometry(0.014, 0.016, 0.014, 10), 0x3a6fb0, -0.02, IN.y1 - 0.016, 0.13, Math.PI / 2);
   inside.add(k.done({ emissive: 0x55564e }));
+
+  const stock = fridgeStock();
+  const put = (o: THREE.Object3D, x: number, y: number, z: number, ry = 0, parent: THREE.Object3D = inside) => {
+    o.position.set(x, y, z);
+    o.rotation.y = ry;
+    parent.add(o);
+    return o;
+  };
+  put(stock.yogurt(), 0.17, shelves[0], 0.19, -0.2);
+  put(stock.leftovers(), 0.165, shelves[2], 0.17, -0.12);
+  put(stock.takeout(), 0.17, shelves[2], 0.0, -0.3);
+  put(stock.ketchup({ size: 1.55 }), 0.325, shelves[2], 0.15, -0.3); // the family size
 
   // the door's own back: a panel, and a rail of (yes) ketchup
   const dk = partsKit();
   const cx = -F.hinge;
   dk.box(F.w - 0.05, F.seam - 0.07, 0.012, 0xdfe3da, cx, (F.seam + 0.05) / 2, 0.004);
-  [0.32, 0.72].forEach((y, i) => {
-    dk.box(0.7, 0.012, 0.09, 0xc4d2cf, cx, y, -0.045);
-    dk.box(0.7, 0.05, 0.008, 0xb2c2bf, cx, y + 0.03, -0.09);
-    [-0.24, -0.1, 0.05, 0.22].slice(i).forEach((x) => ketchup(cx + x, y + 0.006, -0.045, dk));
+  const RAILS = [0.3, 0.7];
+  RAILS.forEach((y) => {
+    dk.box(0.72, 0.012, 0.095, 0xc4d2cf, cx, y, -0.047);
+    dk.box(0.72, 0.045, 0.008, 0xb2c2bf, cx, y + 0.028, -0.095);
+    [-1, 1].forEach((e) => dk.box(0.01, 0.045, 0.095, 0xb2c2bf, cx + e * 0.36, y + 0.028, -0.047));
   });
   const doorBack = dk.done({ emissive: 0x22231f });
   doorBack.visible = false;
   door.add(doorBack);
+  // the ketchup, on the rails, labels to the room. One's standing on its head, one's nearly done, and one isn't ketchup
+  const row = (y: number, list: Array<[number, Bottle | 'mustard' | 'potion']>) =>
+    list.map(([x, b], i) => put(b === 'mustard' ? stock.mustard() : b === 'potion' ? stock.potion() : stock.ketchup(b), cx + x, y + 0.006, -0.05, Math.PI + ((i * 37) % 7) * 0.09 - 0.27, door));
+  const bottles = [
+    ...row(RAILS[1], [[-0.29, {}], [-0.19, { size: 1.15 }], [-0.08, { empty: true, upsideDown: true }], [0.03, {}], [0.14, 'potion'], [0.26, { size: 1.2 }]]),
+    ...row(RAILS[0], [[-0.28, { size: 1.3 }], [-0.15, {}], [-0.05, {}], [0.06, 'mustard'], [0.17, { empty: true }], [0.28, { size: 1.1 }]]),
+  ];
+  bottles.forEach((b) => (b.visible = false));
 
   const spillM = new THREE.MeshBasicMaterial({ map: blot('rgba(255,243,205,.75)'), transparent: true, opacity: 0, depthWrite: false });
   const spill = untouchable(new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), spillM));
@@ -442,6 +457,24 @@ export function fridgeInside(files: Array<{ label: string; count: number }>) {
     parts: [inside, door, spill] as THREE.Object3D[],
     door,
     seam: F.seam,
+    bottles,
+    /** Room for two of Sam's models on the shelves: [x, y, z] of each spot. */
+    spots: { gnome: [0.31, shelves[0], 0.04], cake: [0.235, shelves[1], 0.1] } as Record<'gnome' | 'cake', [number, number, number]>,
+    inside,
+    /** One bottle gets a squeeze, and the rest of the rail rattles. */
+    squeeze(i: number, reduce: boolean): Step {
+      let t = 0;
+      const lean = bottles.map((b) => b.rotation.z);
+      const size = bottles[i].scale.y;
+      return (dt) => {
+        t = Math.min(0.7, t + dt);
+        const k = reduce ? 0 : 1 - t / 0.7;
+        bottles.forEach((b, j) => (b.rotation.z = lean[j] + (Math.floor(j / 6) === Math.floor(i / 6) ? Math.sin(t * 34 + j) * 0.07 * k : 0)));
+        const s = 1 + Math.sin(Math.min(1, t / 0.35) * Math.PI) * (reduce ? 0.05 : 0.16);
+        bottles[i].scale.set(size / s, size * s, size / s);
+        return t < 0.7;
+      };
+    },
     /** The model's in: take its lower door off and hang it on the hinge. `root` is the fridge's own space. */
     fit(model: THREE.Object3D, root: THREE.Object3D) {
       root.updateMatrixWorld(true);
@@ -475,6 +508,7 @@ export function fridgeInside(files: Array<{ label: string; count: number }>) {
       model.visible = false;
       model.removeFromParent();
       doorBack.visible = true;
+      bottles.forEach((b) => (b.visible = true));
       cut = true;
     },
     /** False until the model has loaded: then there's no door to open. */

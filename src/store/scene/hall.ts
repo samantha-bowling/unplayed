@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { disposeScene, HI_RES_LAYER, type Stage } from '../engine/pixelRenderer';
 import { cardRows, mirrorReflection, playBoard, playCard, punchRow } from './hallEggs';
 import { loadProp } from '../engine/props';
+import { tapWater, type TapSpec } from './tapWater';
 import { assetUrl } from '../engine/assets';
 import { canvasTexture, coverTexture, fittedLabelTexture, px } from '../engine/textures';
 import { ceilingTexture, repeatOf, trofferTexture } from '../engine/surfaces';
@@ -179,50 +180,39 @@ export function buildHall(opts: HallOptions): HallStage {
     clickables.push({ obj, hit });
     return hit;
   };
-  /** A running tap on a sink model's group `g` (its own space, meters): the spout at y `top`, the basin at `bottom`. */
-  const tap = (g: THREE.Object3D, x: number, z: number, top: number, bottom: number, label: string, lines: string[][]) => {
-    const len = top - bottom;
-    const waterM = new THREE.MeshBasicMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.75, depthWrite: false });
-    const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.011, len, 6, 1, true), waterM);
-    stream.position.set(x, bottom + len / 2, z);
-    const pool = new THREE.Mesh(new THREE.CircleGeometry(0.045, 12), waterM);
-    pool.rotation.x = -Math.PI / 2;
-    pool.position.set(x, bottom + 0.004, z);
-    stream.visible = pool.visible = false;
-    g.add(stream, pool);
+  /** A tap on a sink model's group `g`: click it on, click it off. */
+  const tap = (g: THREE.Object3D, spec: TapSpec, label: string, lines: string[][]) => {
+    const water = tapWater(spec, opts.reduce);
+    g.add(water.group);
     let on: Running | null = null;
+    let wet = false; // still running, or still draining
     let turns = 0;
     return egg(g, label, () => {
       sfx.tick(0.45); // the handle
       if (on) {
         on.off();
+        sfx.drain();
         return;
       }
       const at = g.getWorldPosition(new THREE.Vector3());
       const snd = sfx.water();
-      stream.visible = pool.visible = true;
+      water.turn(true);
       const me: Running = {
         at,
         snd,
         off: () => {
           snd.stop();
-          stream.visible = pool.visible = false;
+          water.turn(false);
           running.delete(me);
           on = null;
         },
       };
       on = me;
       running.add(me);
-      let t = 0;
-      anims.push((dt) => {
-        if (on !== me) return false;
-        t += dt;
-        if (!opts.reduce) {
-          stream.scale.x = stream.scale.z = 1 + Math.sin(t * 47) * 0.18;
-          pool.scale.setScalar(1 + Math.sin(t * 31) * 0.12);
-        }
-        return true;
-      });
+      if (!wet) {
+        wet = true;
+        anims.push((dt) => (wet = water.step(dt)));
+      }
       return lines[turns++ % lines.length];
     });
   };
@@ -1588,7 +1578,7 @@ export function buildHall(opts: HallOptions): HallStage {
     click(graffiti, note('Stall graffiti', "(intercom) Don't read the stall.", "(intercom) It's mostly about you."));
 
     // ---- easter eggs: the tap runs, the toilet flushes, the paper runs out
-    tap(looSink, 0, -0.08, 0.49, 0.3, 'Sink', [["(intercom) Turn it off when you're done.", '(intercom) The water bill comes out of my yogurt budget.'], [], ['(intercom) Still running.'], []]);
+    tap(looSink, { spout: [0.01, 0.47, -0.072], floor: 0.292, pool: { x: 0, z: 0.02, rx: 0.17, rz: 0.115, rise: 0.05, square: 0.35 } }, 'Sink', [["(intercom) Turn it off when you're done.", '(intercom) The water bill comes out of my yogurt budget.'], [], ['(intercom) Still running.'], []]);
     let flushes = 0;
     let flushT = 9;
     anims.push((dt) => ((flushT += dt), true));
@@ -1762,7 +1752,7 @@ export function buildHall(opts: HallOptions): HallStage {
     }
 
     // ---- easter eggs: the counter's tap, and the microwave (it runs, it dings, it remembers the fish)
-    tap(counter, 0.67, -0.09, 1.1, 0.72, 'Sink', [["(intercom) Bob's mug is in there. Don't wash it.", "(intercom) It's a science project."], [], ['(intercom) Off. Off. Turn it off.'], []]);
+    tap(counter, { spout: [0.671, 1.105, -0.071], floor: 0.704, pool: { x: 0.66, z: 0, rx: 0.2, rz: 0.19, rise: 0.055, square: 0.8 } }, 'Sink', [["(intercom) Bob's mug is in there. Don't wash it.", "(intercom) It's a science project."], [], ['(intercom) Off. Off. Turn it off.'], []]);
     // lit from the top right through the door's mesh, on an empty turntable (fitted to microwave.glb's own window)
     const glowTex = canvasTexture(96, 64, (g, w, h) => {
       const lamp = g.createRadialGradient(w * 0.7, h * 0.2, 2, w * 0.5, h * 0.5, w * 0.62);
@@ -1921,6 +1911,9 @@ export function buildHall(opts: HallOptions): HallStage {
     const cold = fridgeInside(fileAway(inventory.shelved.filter((i) => !i.played && !i.extra).map((i) => i.title)));
     const fridge = prop('fridge', fx, 0, fz, FW, FH, FD, 0, fridgeStand, scene, false, 0xf4f0e2, (m) => cold.fit(m, fridge));
     fridge.add(...cold.parts);
+    // two things nobody remembers putting in there
+    prop('garage-gardengnome', ...cold.spots.gnome, 0.13, 0.28, 0.12, -0.35, undefined, cold.inside);
+    prop('party-cake', ...cold.spots.cake, 0.25, 0.2, 0.25, 0.3, undefined, cold.inside);
     block(fx, fz, FW + 0.02, FD + 0.02);
     const oldestSealed = [...inventory.shelved]
       .filter((i) => !i.played && !i.extra && i.releaseDate)
@@ -2003,8 +1996,27 @@ export function buildHall(opts: HallOptions): HallStage {
           ["(intercom) Don't open the fridge.", '(intercom) Bob files your sealed games in there. So they keep.'],
           ["(intercom) It's been unplugged for years. Don't ask about the light."],
           ["(intercom) The yogurt's mine. Leave it. It's been through enough."],
-        ][visits++ % 3];
+          ['(intercom) The gnome was here when we got the fridge.', "(intercom) We don't discuss the gnome."],
+          ["(intercom) That's Bob's birthday cake. From 2019.", "(intercom) He's saving it."],
+        ][visits++ % 5];
       });
+      // the bottles on the door
+      const KETCHUP = [['(intercom) Bob says you can never have too much ketchup.', '(intercom) He says it a lot.'], ["(intercom) They're in order. Don't ask what order."], ["(intercom) That's twelve bottles. Ten are ketchup."], []];
+      let squeezing = false;
+      let squeezes = 0;
+      cold.bottles.forEach((b, i) =>
+        egg(b, i === 4 ? 'Blue ketchup?' : i === 9 ? 'Not ketchup' : 'Ketchup', () => {
+          if (squeezing) return [];
+          squeezing = true;
+          left = Math.max(left, 6); // it stays open while you're at it
+          sfx.squirt();
+          const run = cold.squeeze(i, opts.reduce);
+          anims.push((dt) => (squeezing = run(dt)));
+          if (i === 4) return ["(intercom) That one's not ketchup. It gives you mana. We don't know what for."];
+          if (i === 9) return ["(intercom) That's mustard. Bob calls it yellow ketchup."];
+          return KETCHUP[squeezes++ % KETCHUP.length];
+        }),
+      );
     }
 
     // height marks on the wall by the door, like a kid growing up: one marker line per played game,
