@@ -57,7 +57,7 @@ export const PrivacyBody = () => (
       <H>2. What's public</H>
       <p className="mb-2">
         <B>Your member page and your store are public unless you turn them off.</B> One switch covers both: Member file → Customize → Public page. While it's on,
-        anyone can look, with or without an account, and search engines can list the pages.
+        anyone can look, with or without an account. We ask search engines not to list either one.
       </p>
       <ul className="list-disc space-y-1 pl-5">
         <li>
