@@ -399,7 +399,10 @@ export function buildExterior(opts: ExteriorOptions = {}): ExteriorStage {
   };
   const tick = () => apply(forced === 'auto' ? phaseFor(new Date()) : forced);
   tick();
-  const clock = window.setInterval(tick, 60_000);
+  const clock = window.setInterval(() => {
+    tick();
+    neighbors.checkHours(); // the pizza parlor opens and shuts partway through a phase
+  }, 60_000);
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 80);
   const flickState = flick.map(() => ({ next: 0, until: 0 }));

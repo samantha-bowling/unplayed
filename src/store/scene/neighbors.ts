@@ -7,7 +7,7 @@ import type { Phase } from '../engine/timeOfDay';
 import { seeded } from '../lib/picker';
 
 /**
- * The shops on either side: a pizza parlor (open late) and a pawn shop (home by dinner). Each is a shallow real room
+ * The shops on either side: a pizza parlor (11 AM to midnight) and a pawn shop (home by dinner). Each is a shallow real room
  * behind its glass, plainer and dimmer than the store so the UNPLAYED sign stays the thing you look at. After hours a
  * grille you can see through comes down over a dark room.
  *
@@ -17,8 +17,9 @@ import { seeded } from '../lib/picker';
 
 export type NeighborKind = 'pizza' | 'pawn';
 
-const HOURS: Record<NeighborKind, readonly Phase[]> = { pizza: ['day', 'dusk', 'night'], pawn: ['day'] };
-export const isOpen = (kind: NeighborKind, phase: Phase) => HOURS[kind].includes(phase);
+/** The pizza parlor opens at 11 AM on the player's own clock and shuts at midnight; the pawn shop goes by daylight. */
+const PIZZA_OPENS = 11;
+export const isOpen = (kind: NeighborKind, phase: Phase, at: Date) => (kind === 'pizza' ? at.getHours() >= PIZZA_OPENS : phase === 'day');
 
 /** How bright an open shop looks from the lot: always a step under the store's own glow. */
 const OPEN_LIGHT: Record<Phase, number> = { night: 0.66, dusk: 0.66, dawn: 0.6, day: 0.56 };
@@ -715,6 +716,8 @@ const SIGN_LIGHT: Record<Phase, number> = { night: 0.66, dusk: 0.7, dawn: 0.6, d
 
 export interface Neighbors {
   setPhase(phase: Phase): void;
+  /** Opens or shuts whoever's hours have come round since the last look. */
+  checkHours(): void;
   hit(ray: THREE.Raycaster): NeighborKind | null;
   /** Something happens: open, they put on a show; shut, you rattle the gate. */
   poke(who: NeighborKind): void;
@@ -776,10 +779,14 @@ export function buildNeighbors(scene: THREE.Scene, trim: THREE.Material, reduce:
     const open = card('OPEN', '#f2ead6', '#b8322a');
     const shut = card('CLOSED', '#c8bca8', '#4a2a2a');
     let rattle = 9;
+    let on = false;
     return {
       kind, glass,
+      checkHours() {
+        if (isOpen(kind, phase, new Date()) !== on) this.setPhase();
+      },
       setPhase() {
-        const on = isOpen(kind, phase);
+        on = isOpen(kind, phase, new Date());
         paneM.map = panes.get(phase)!;
         paneM.opacity = on ? 0.7 : phase === 'night' ? 0.25 : 0.55; // a dark room shows every reflection
         paneM.needsUpdate = true;
@@ -793,7 +800,6 @@ export function buildNeighbors(scene: THREE.Scene, trim: THREE.Material, reduce:
         shut.material.color.setScalar(phase === 'night' ? 0.3 : 0.6);
       },
       poke() {
-        const on = isOpen(kind, phase);
         if (!on) {
           rattle = 0;
           sfx.rattle();
@@ -801,7 +807,7 @@ export function buildNeighbors(scene: THREE.Scene, trim: THREE.Material, reduce:
         if (on || kind === 'pawn') room.show(on);
       },
       update(dt: number, t: number) {
-        room.update(dt, t, isOpen(kind, phase));
+        room.update(dt, t, on);
         if (rattle > 2) return;
         rattle += dt;
         const k = reduce ? 0 : Math.exp(-rattle * 5);
@@ -817,6 +823,7 @@ export function buildNeighbors(scene: THREE.Scene, trim: THREE.Material, reduce:
       if (!panes.has(p)) panes.set(p, storefrontPaneTexture(p, 'window'));
       shops.forEach((x) => x.setPhase());
     },
+    checkHours: () => shops.forEach((x) => x.checkHours()),
     hit: (ray) => shops.find((x) => ray.intersectObject(x.glass, false).length)?.kind ?? null,
     poke: (who) => shops.find((x) => x.kind === who)?.poke(),
     update: (dt, t) => shops.forEach((x) => x.update(dt, t)),
