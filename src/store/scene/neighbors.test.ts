@@ -2,8 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { doughAt, HANDS, isOpen } from './neighbors';
 
 describe('the shops next door', () => {
-  it('keep their hours: pizza late, pawn by day, both shut at dawn', () => {
-    expect((['dawn', 'day', 'dusk', 'night'] as const).map((p) => [isOpen('pizza', p), isOpen('pawn', p)])).toEqual([[false, false], [true, true], [true, false], [true, false]]);
+  const at = (h: number, m = 0) => new Date(2026, 11, 23, h, m);
+  it('pizza is 11 AM to midnight on the clock, whatever the street looks like', () => {
+    const open = (h: number, m = 0) => (['dawn', 'day', 'dusk', 'night'] as const).map((p) => isOpen('pizza', p, at(h, m)));
+    for (const [h, m] of [[11, 0], [17, 30], [23, 59]]) expect(open(h, m)).toEqual([true, true, true, true]);
+    for (const [h, m] of [[0, 0], [3, 0], [10, 59]]) expect(open(h, m)).toEqual([false, false, false, false]);
+  });
+  it('the pawn shop keeps to daylight', () => {
+    expect((['dawn', 'day', 'dusk', 'night'] as const).map((p) => isOpen('pawn', p, at(12)))).toEqual([false, true, false, false]);
   });
   it('an ordinary toss leaves the hands and comes back to them', () => {
     expect(doughAt(0, false).y).toBe(0);
