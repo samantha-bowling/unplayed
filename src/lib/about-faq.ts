@@ -40,7 +40,7 @@ export const FAQ: Array<[id: string, q: string, a: string]> = [
   [
     "picker",
     "How does Tonight's Pick work?",
-    "It shuffles three sealed cases and opens one: a game you own and haven't played. Set a mood, take three rerolls, or swipe through the Pile to shortlist tonight's options. GIVE ME A REASON pulls a recent positive Steam review. It's like peer pressure, but helpful.",
+    "It shuffles three sealed cases, each with a game you own and haven't played, and you open one. Set a mood, take three rerolls, or swipe through the Pile to shortlist tonight's options. GIVE ME A REASON pulls a recent positive Steam review. It's like peer pressure, but helpful.",
   ],
   [
     "steam-account",
