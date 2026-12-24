@@ -23,6 +23,15 @@ const MARGIN = 6;
 
 /** Points from `from` to `to`, about 0.1 m apart. There's always a way: with none clear, it pushes through the least. */
 export function wormRoute(o: RouteOptions): Array<[number, number]> {
+  const steps = wormRouteSteps(o);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** The same, a little at a time: a furnished room takes tens of milliseconds, too long for one frame. */
+export function* wormRouteSteps(o: RouteOptions): Generator<void, Array<[number, number]>> {
   const [ax, az] = o.from;
   const [bx, bz] = o.to;
   const x0 = Math.min(ax, bx) - MARGIN;
@@ -74,7 +83,8 @@ export function wormRoute(o: RouteOptions): Array<[number, number]> {
     }
     return top[1];
   };
-  while (heap.length) {
+  for (let n = 1; heap.length; n++) {
+    if (n % 8 === 0) yield;
     const i = pop();
     if (i === goal) break;
     if (done[i]) continue;
@@ -101,7 +111,8 @@ export function wormRoute(o: RouteOptions): Array<[number, number]> {
   pts[pts.length - 1] = [bx, bz];
   pts = spaced(pts, 0.1);
   // round the corners off: each point drifts to the middle of its neighbors, wherever that's still clear
-  for (let n = 0; n < 30; n++)
+  for (let n = 0; n < 30; n++) {
+    yield;
     for (let i = 1; i < pts.length - 1; i++) {
       const a = pts[Math.max(0, i - 4)];
       const b = pts[Math.min(pts.length - 1, i + 4)];
@@ -110,6 +121,7 @@ export function wormRoute(o: RouteOptions): Array<[number, number]> {
       if (o.blocked(x, z, WORM_BRUSH) && !o.blocked(pts[i][0], pts[i][1], WORM_BRUSH)) continue;
       pts[i] = [x, z];
     }
+  }
   return spaced(pts, 0.1);
 }
 

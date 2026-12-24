@@ -7,7 +7,7 @@ import type { Readable } from '../engine/readable';
 import { buildMembership } from '../lib/membership';
 import { galaxy, wormSegments } from '../lib/libraryStats';
 import { createInchworm, type Inchworm, type Track } from './inchworm';
-import { wormRoute } from './wormRoute';
+import { wormRouteSteps } from './wormRoute';
 import type { Inventory, StoreItem } from '../data/inventory';
 
 /**
@@ -159,23 +159,39 @@ export function addBacklogToys(o: ToyOptions) {
       const foot: Rect = [...AWAY];
       o.obstacles.push(foot);
 
-      // its way: a leg a room, worked out as it gets to the door, and forgotten once its tail's through
+      // its way: a leg a room, worked out a little each frame before it gets to the door, and forgotten once its
+      // tail's through
       const { order, door, ready, blocked, inside, stray } = o.wormWay;
       type Leg = { from: number; to: number; pts: Array<[number, number]> };
       let legs: Leg[] = [];
       let next = Math.floor(rnd() * order.length);
-      const addLeg = () => {
+      let plan: ReturnType<typeof wormRouteSteps> | null = null;
+      const planLeg = () => {
         const k = next % order.length;
         const ri = order[k];
         next++;
-        foot.splice(0, 4, ...AWAY); // it isn't in its own way
-        const pts = wormRoute({
+        plan = wormRouteSteps({
           from: door(ri, order[(k + order.length - 1) % order.length]),
           to: door(ri, order[(k + 1) % order.length]),
           blocked,
           inside: (x, z) => inside(ri, x, z),
           stray,
         });
+      };
+      /** Works on the leg for up to `ms`: the points once it's done. */
+      const work = (ms: number) => {
+        if (!plan) return null;
+        foot.splice(0, 4, ...AWAY); // it isn't in its own way
+        const until = performance.now() + ms;
+        do {
+          const step = plan.next();
+          if (!step.done) continue;
+          plan = null;
+          return step.value;
+        } while (performance.now() < until);
+        return null;
+      };
+      const addLeg = (pts: Leg['pts']) => {
         let len = 0;
         for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
         const from = legs.length ? legs[legs.length - 1].to : 0;
@@ -196,30 +212,41 @@ export function addBacklogToys(o: ToyOptions) {
         const k = Math.min(1, Math.max(0, (end - 0.05) / 0.4));
         return { x: ax + (bx - ax) * (f - i), z: az + (bz - az) * (f - i), yaw: Math.atan2(qx - px, qz - pz), open: k * k * (3 - 2 * k) };
       };
-      /** Out in the middle of a room, all of it. */
-      const begin = () => {
-        legs = [];
-        addLeg();
-        w.place((legs[0].to - w.length) / 2);
-      };
+      /** How far ahead of the door it starts on the next leg, meters. */
+      const AHEAD = 4;
+      const PLAN_MS = 1;
       let settled = false;
       let since = Infinity;
       w.group.visible = false;
       ticks.push((dt, t, you) => {
         if (!legs.length) {
-          if (!ready()) return;
-          since = t;
-          begin();
+          if (!plan) {
+            if (!ready()) return;
+            if (since === Infinity) since = t;
+            planLeg();
+          }
+          const pts = work(PLAN_MS);
+          if (!pts) return;
+          // out in the middle of a room, all of it
+          addLeg(pts);
+          w.place((legs[0].to - w.length) / 2);
         }
         // the furniture's models land a moment after the rooms do: look again once, before you're in to see it
         if (!settled && (t > since + 6 || you.near)) {
           settled = true;
           if (!you.near) {
-            next += order.length - 1;
-            begin();
+            next += order.length - (plan ? 2 : 1);
+            plan = null;
+            legs = [];
+            w.group.visible = false;
+            foot.splice(0, 4, ...AWAY);
+            return;
           }
         }
-        while (legs[legs.length - 1].to < w.at + w.length) addLeg();
+        const end = () => legs[legs.length - 1].to;
+        if (!plan && end() < w.at + w.length + AHEAD) planLeg();
+        const pts = work(end() < w.at + w.length ? Infinity : PLAN_MS);
+        if (pts) addLeg(pts);
         while (legs.length > 1 && legs[0].to < w.tail - 0.5) legs.shift();
         const p = track(w.at);
         const far = Math.hypot(p.x - you.x, p.z - you.z);

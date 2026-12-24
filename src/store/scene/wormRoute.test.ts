@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WORM_BRUSH, wormRoute } from './wormRoute';
+import { WORM_BRUSH, wormRoute, wormRouteSteps } from './wormRoute';
 
 /** A room 12 m by 8 m, with boxes in it: [x0, x1, z0, z1]. */
 const room = (boxes: Array<[number, number, number, number]>) => ({
@@ -32,5 +32,20 @@ describe('wormRoute', () => {
   it('still gets there when the way is walled off', () => {
     const pts = wormRoute({ from, to, ...room([[-0.5, 0.5, -9, 9]]) });
     expect(pts[pts.length - 1]).toEqual(to);
+  });
+
+  it('comes out the same worked out a little at a time, in short steps', () => {
+    const r = room([[-1, 1, -3, 1.5], [2.5, 3.5, -1, 4]]);
+    let asked = 0;
+    let most = 0;
+    const steps = wormRouteSteps({ from, to, inside: r.inside, blocked: (...a) => (asked++, r.blocked(...a)) });
+    let step = steps.next();
+    while (!step.done) {
+      most = Math.max(most, asked);
+      asked = 0;
+      step = steps.next();
+    }
+    expect(step.value).toEqual(wormRoute({ from, to, ...r }));
+    expect(most).toBeLessThan(500);
   });
 });
