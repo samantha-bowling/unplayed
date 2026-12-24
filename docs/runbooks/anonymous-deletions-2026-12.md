@@ -23,8 +23,8 @@ select
   (select count(*) from auth.audit_log_entries) as supabase_auth_log_rows;
 ```
 
-Note the numbers. `supabase_auth_log_rows` is Supabase's own sign-in log, which this page doesn't change; if it isn't 0,
-tell Claude (it can hold emails, and the Privacy Policy mentions it).
+Note the numbers. `supabase_auth_log_rows` is the sign-in log that Supabase writes into this database (8,462 rows on
+2026-12-23). Step 5 deals with it.
 
 ## 2. Allow a record without an ID
 
@@ -54,3 +54,22 @@ commit;
 ## 4. Check
 
 Run step 1 again. Expect the same `records`, then `0` and `0`. Skim the feedback too, in case someone typed their own name.
+
+## 5. Stop and clear the sign-in log (can't be undone)
+
+Supabase writes a row here for every sign-in and token refresh, with the member's user ID, email and name. Deleting an
+account doesn't remove those rows, and adds one more with the email. Nothing on the site reads them. Doesn't depend on the
+other steps.
+
+First, in the Supabase dashboard: Authentication, Audit Logs, turn off "Write audit logs to the database". Supabase still
+keeps recent sign-in events in its own logs, which the Privacy Policy mentions. Then clear the table:
+
+```sql
+delete from auth.audit_log_entries;
+```
+
+Nobody is signed out: sessions live in other tables. A few minutes later, expect `0`:
+
+```sql
+select count(*) from auth.audit_log_entries;
+```
