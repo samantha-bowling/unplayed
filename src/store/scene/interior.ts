@@ -2893,6 +2893,9 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   const tLook = lookAt.clone();
   let yawOff = 0;
   let pitchOff = 0;
+  // how far up and down you can look, in radians: with a dot to aim, what's at your feet or overhead has to reach it
+  const LOOK_UP = 1.1;
+  const LOOK_DOWN = 1.2;
   // the view's own heading, eased toward the look target by angle (the short way round), so a move to
   // something behind you turns to it instead of swinging the look point through the room
   let viewYaw = NaN;
@@ -3398,7 +3401,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       const z = zoomNow;
       if (backroom.active) return backroom.look(dx / z, dy / z);
       yawOff += (dx / z) * 0.004; // drag right, look right
-      pitchOff = Math.max(-0.6, Math.min(0.6, pitchOff - (dy / z) * 0.003));
+      pitchOff = Math.max(-LOOK_DOWN - (viewPitch || 0), Math.min(LOOK_UP - (viewPitch || 0), pitchOff - (dy / z) * 0.003));
     },
     zoom(amount) {
       zoomT = Math.max(1, Math.min(ZOOM_MAX, zoomT * Math.exp(amount)));

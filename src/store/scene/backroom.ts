@@ -1443,7 +1443,7 @@ export function createBackroom(deps: BackroomDeps) {
       if (editing) return;
       if (pizzaTarget === 1 || hall?.inspecting) return; // leaning over the box or reading up close: the view's fixed
       yaw += dx * 0.004; // drag right, look right
-      pitch = Math.max(-0.7, Math.min(0.6, pitch - dy * 0.003));
+      pitch = Math.max(-1.2, Math.min(1.1, pitch - dy * 0.003)); // (as far as the sales floor's: a dot has to reach the floor and the ceiling)
     },
     update(dt: number, t: number) {
       if (place) hearPlace(dt);
