@@ -369,6 +369,7 @@ type Strand = {
   pos: Float32Array;
   prev: Float32Array;
   geo: THREE.BufferGeometry;
+  mesh: THREE.Object3D;
   ph: number;
   ang: number;
   init: boolean;
@@ -389,6 +390,10 @@ type Jelly = {
   period: number;
   phase: number;
   q: THREE.Quaternion;
+  /** Whether any of its trailing parts were on screen last frame. */
+  seen: boolean;
+  /** Where it was when they last moved. */
+  at: THREE.Vector3;
 };
 
 export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
@@ -636,9 +641,8 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs * 3), 3));
       geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(segs * 3), 3));
       const line = new THREE.Line(geo, lineMat);
-      line.frustumCulled = false;
       group.add(line);
-      strands.push({ kind: 'tentacle', anchor: new THREE.Vector3(Math.cos(a) * 0.99, -0.1, Math.sin(a) * 0.99), segs, segLen: (0.17 + ((n * 7) % 5) * 0.028) * s, pos: new Float32Array(segs * 3), prev: new Float32Array(segs * 3), geo, ph: n * 1.37, ang: a, init: false });
+      strands.push({ kind: 'tentacle', mesh: line, anchor: new THREE.Vector3(Math.cos(a) * 0.99, -0.1, Math.sin(a) * 0.99), segs, segLen: (0.17 + ((n * 7) % 5) * 0.028) * s, pos: new Float32Array(segs * 3), prev: new Float32Array(segs * 3), geo, ph: n * 1.37, ang: a, init: false });
     }
     const ribbonMat = keepM(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     for (let k = 0; k < 4; k++) {
@@ -655,9 +659,8 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
         }
       geo.setIndex(idx);
       const mesh = new THREE.Mesh(geo, ribbonMat);
-      mesh.frustumCulled = false;
       group.add(mesh);
-      strands.push({ kind: 'ribbon', anchor: new THREE.Vector3(Math.cos(a) * 0.14, 0, Math.sin(a) * 0.14), segs, segLen: (0.12 + k * 0.01) * s, pos: new Float32Array(segs * 3), prev: new Float32Array(segs * 3), geo, ph: k * 1.9, ang: a, init: false });
+      strands.push({ kind: 'ribbon', mesh, anchor: new THREE.Vector3(Math.cos(a) * 0.14, 0, Math.sin(a) * 0.14), segs, segLen: (0.12 + k * 0.01) * s, pos: new Float32Array(segs * 3), prev: new Float32Array(segs * 3), geo, ph: k * 1.9, ang: a, init: false });
     }
     const bt = bubbleTex(item.title, item.playtimeHidden ? 'played' : hoursLabel(item.playtimeMinutes), col);
     texs.push(bt);
@@ -685,7 +688,14 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
       period: (5.4 + i * 0.8) * (o.reduce ? 1.5 : 1),
       phase: i * 1.7,
       q: new THREE.Quaternion(),
+      seen: true,
+      at: new THREE.Vector3(),
     };
+    strands.forEach((S) => {
+      // one sphere round the lot, with room to spare so they're moving again just before you'd see them
+      S.geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.max(...strands.map((x) => x.segs * x.segLen)) + 1.2 * s + 2);
+      S.mesh.onBeforeRender = () => (J.seen = true);
+    });
     toys.push({
       obj: root,
       hit: { kind: 'note', label: 'Jellyfish', lines: [] },
@@ -777,6 +787,25 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
     J.bubble.visible = J.show > 0;
     (J.bubble.material as THREE.SpriteMaterial).opacity = Math.min(1, J.show * 4);
     J.bubble.position.copy(J.pos).addScaledVector(UP, 1.3 * s + 1.1);
+    // the trailing parts are most of the work: off screen they only ride along
+    const moved = V4.subVectors(J.pos, J.at);
+    J.strands.forEach((S) => S.geo.boundingSphere!.center.copy(J.at));
+    if (!J.seen) {
+      J.strands.forEach((S) => S.mesh.position.copy(moved));
+      return;
+    }
+    J.seen = false;
+    if (J.strands[0].mesh.position.lengthSq())
+      for (const S of J.strands) {
+        S.mesh.position.set(0, 0, 0);
+        for (let k = 0; k < S.pos.length; k++) {
+          const by = moved.getComponent(k % 3);
+          S.pos[k] += by;
+          S.prev[k] += by;
+        }
+      }
+    J.at.copy(J.pos);
+    J.strands.forEach((S) => S.geo.boundingSphere!.center.copy(J.at));
     const grav = 3.0 * dt * dt;
     const rimK = (y: number) => 1 - c * 0.3 * rimOf(y);
     for (const S of J.strands) {
