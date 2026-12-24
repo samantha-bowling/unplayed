@@ -38,6 +38,7 @@ import { createClerk, type ClerkClip } from './clerkRig';
 import { createTrailerPlayer, trailerCount, trailersFor } from '../engine/trailers';
 import { createBackroom, type BackArea } from './backroom';
 import type { LibraryControls } from './greatLibrary';
+import { owed } from '../engine/chatter';
 import { createMiles, whereabouts, type Step } from './miles';
 import { createNavGrid, type NavGrid, type Pt } from '../engine/nav';
 import { gradeCardTexture } from '../engine/gradeCard';
@@ -202,6 +203,8 @@ export interface InteriorStage extends Stage {
   setHighScores(tables: AttractTables): void;
   /** A low-gravity hop, if you're on the planetarium's moon set (nothing anywhere else). */
   hop(): void;
+  /** You're bouncing on something: A (or space) jumps, whatever you're looking at. */
+  bouncing(): boolean;
   /** The constellations found through the planetarium's viewer, to hang on its wall, and how many there are. */
   setFound(found: FoundFigure[], total: number): void;
   /** Clean score and dust factors, as they load (the back of house reads them when you go back). */
@@ -2757,7 +2760,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
   };
 
   // ---- Miles, in off the street: he keeps you company for a while, lets himself out, and turns up again later
-  const miles = createMiles(reduce);
+  const miles = createMiles(reduce, undefined, () => sfx.swipe());
   scene.add(miles.group);
   const milesHit = add(new THREE.BoxGeometry(0.75, 0.66, 0.75), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, -5, 0);
   const MILES_LINES = [
@@ -2765,25 +2768,32 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     ['He has seniority.', "And better hair. I've made my peace with it."],
     ['Careful.', 'You start petting him and then you live here.'],
     ["He's never finished a game either.", 'Just walks across the keyboard and leaves.'],
-    [],
-    [],
   ];
+  const MILES_ENOUGH = [owed(['He warned you.', "That's what the ears were."]), owed(["He's done being pet.", 'I get it.']), []];
   let milesPets = 0;
-  clickables.push({
+  let milesTold = 0;
+  const milesToy = {
     obj: milesHit,
     hit: {
-      kind: 'note',
+      kind: 'note' as const,
       label: 'Miles',
-      get lines() {
-        return MILES_LINES[(milesPets + MILES_LINES.length - 1) % MILES_LINES.length];
-      },
+      lines: [] as string[],
       act: () => {
-        if (!miles.adore(camera.position)) return;
-        milesPets++;
-        playClip('meow', 0.8);
+        const took = miles.adore(camera.position);
+        // she introduces him once, and has a word when he's had enough. The rest is between you and the cat
+        milesHitNote.lines = [];
+        if (took === 'purr') {
+          milesHitNote.lines = MILES_LINES[milesPets++ % MILES_LINES.length];
+          playClip('meow', 0.8);
+        } else if (took === 'enough') {
+          sfx.hiss();
+          milesHitNote.lines = MILES_ENOUGH[Math.min(milesTold++, MILES_ENOUGH.length - 1)];
+        }
       },
     },
-  });
+  };
+  const milesHitNote = milesToy.hit;
+  clickables.push(milesToy);
   /** His places: in the sun under the window, by the counter (on the customers' side), and down the aisles. */
   const MILES_SPOTS: Array<{ at: Pt; how: 'sit' | 'lie'; face: number }> = [
     { at: [-2.45, -1.05], how: 'lie', face: 0.9 },
@@ -3304,6 +3314,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     hop: () => {
       if (backroom.active) backroom.hop();
     },
+    bouncing: () => backroom.active && backroom.bouncing(),
     setFound: (found, total) => backroom.setFound(found, total),
     setSteamSince: (iso) => backroom.setSteamSince(iso),
     setHighScores(tables) {

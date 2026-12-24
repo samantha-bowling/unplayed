@@ -34,6 +34,7 @@ import AuthModal from '@/components/AuthModal';
 import { BoxBack } from './ui/BoxBack';
 import { WishBack, WishlistPanel } from './ui/WishBack';
 import { ReadPanel } from './ui/ReadPanel';
+import { wouldSay } from './engine/chatter';
 import { onSpeech, type Speaker } from './engine/speech';
 import { onHandOver, putDown, type Readable } from './engine/readable';
 import { topOfList, useGiftList, useStoreWishlist, type GetWishlistResponse, type StoreWishlist, type Wish } from './data/useStoreWishlist';
@@ -284,6 +285,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const pizzaAnchors = useCallback(() => api.current?.pizzaAnchors() ?? null, []);
 
   const say = useCallback((lines: string[], who: Speaker = 'sam') => setSpeech((s) => ({ lines, nonce: s.nonce + 1, who })), []);
+  /** SAM on a thing you clicked: the first time, and not every time after (engine/chatter). */
+  const remark = useCallback((thing: string, lines: string[]) => void (wouldSay(thing, lines) && say(lines)), [say]);
   /** A slice of the pizza, picked in the picture or by its label. */
   const pickSlice = useCallback(
     (slice: number) => {
@@ -523,6 +526,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       pokes.current.set(id, n);
       const res = api.current?.poke(id);
       if (id === 'bob') return; // Bob talks for himself, in the back
+      const quip = (lines: string[]) => remark(`egg:${id}`, lines);
       const shelved = inventory.counted;
       const sealed = shelved.filter((i) => !i.played).length;
       const nth = <T,>(xs: T[]) => xs[(n - 1) % xs.length];
@@ -531,31 +535,31 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       switch (id) {
         case 'door':
           sfx.bell();
-          say([nth(them ? [`Leaving? ${them}'s ${sealed} sealed games won't notice.`, "Door's that way. Their backlog isn't going anywhere.", 'Wipe your feet on the way out. Habit.'] : [`Leaving? ${sealed} sealed games say bye.`, "That bell's older than your backlog. Barely.", 'The door works both ways. Theoretically.'])]);
+          quip([nth(them ? [`Leaving? ${them}'s ${sealed} sealed games won't notice.`, "Door's that way. Their backlog isn't going anywhere.", 'Wipe your feet on the way out. Habit.'] : [`Leaving? ${sealed} sealed games say bye.`, "That bell's older than your backlog. Barely.", 'The door works both ways. Theoretically.'])]);
           break;
         case 'open-sign':
           sfx.buzz();
           if (res && res.off) {
             api.current?.react('shake-annoyed');
             say(['Great. Now we look closed.', 'It comes back. Usually.']);
-          } else say([nth(["Don't touch the sign.", "It buzzes. It's supposed to buzz."])]);
+          } else quip([nth(["Don't touch the sign.", "It buzzes. It's supposed to buzz."])]);
           break;
         case 'window':
           sfx.knock();
-          say([nth(them ? ["You're inside someone else's backlog. Enjoy the view.", "Don't tap the glass. Their games get nervous too.", 'Nothing out there they own either.'] : ["We're open. You're inside. It's fine.", "Don't tap the glass. The games get nervous.", 'Nothing out there you own.'])]);
+          quip([nth(them ? ["You're inside someone else's backlog. Enjoy the view.", "Don't tap the glass. Their games get nervous too.", 'Nothing out there they own either.'] : ["We're open. You're inside. It's fine.", "Don't tap the glass. The games get nervous.", 'Nothing out there you own.'])]);
           break;
         case 'ficus':
           sfx.rustle();
-          say([nth(["It's plastic. Like 'I'll play it this weekend.'", "Don't water it. Someone watered it.", "It's the only thing in here that's never been played either."])]);
+          quip([nth(["It's plastic. Like 'I'll play it this weekend.'", "Don't water it. Someone watered it.", "It's the only thing in here that's never been played either."])]);
           break;
         case 'baskets':
           sfx.basket();
-          say([nth(them ? ["Baskets are for members. You can hold one. Emotionally.", `${shelved.length} of ${them}'s games. That's ${Math.ceil(shelved.length / 8)} baskets, if you were wondering.`] : ['Take a basket. Fill it with stuff you won\'t play.', `${shelved.length} games. That's ${Math.ceil(shelved.length / 8)} baskets, if you were wondering.`])]);
+          quip([nth(them ? ["Baskets are for members. You can hold one. Emotionally.", `${shelved.length} of ${them}'s games. That's ${Math.ceil(shelved.length / 8)} baskets, if you were wondering.`] : ['Take a basket. Fill it with stuff you won\'t play.', `${shelved.length} games. That's ${Math.ceil(shelved.length / 8)} baskets, if you were wondering.`])]);
           break;
         case 'spinner': {
           sfx.whirr();
           const quit = openBox(inventory).length;
-          say([
+          quip([
             nth([
               them
                 ? quit
@@ -589,7 +593,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         case 'snacks':
           sfx.crinkle();
           api.current?.react('sigh');
-          say([
+          quip([
             nth([
               "Snacks are free. The register doesn't have a button for them.",
               'Those came with the lease.',
@@ -601,7 +605,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         case 'camera': {
           sfx.whirr();
           const mins = Math.max(1, Math.round((Date.now() - enteredAt.current) / 60000));
-          say([nth(["Smile. It's not plugged in.", "Okay. It's plugged in.", `You've been in here ${mins} minute${mins === 1 ? '' : 's'}. It's judging. Not me.`])]);
+          quip([nth(["Smile. It's not plugged in.", "Okay. It's plugged in.", `You've been in here ${mins} minute${mins === 1 ? '' : 's'}. It's judging. Not me.`])]);
           break;
         }
         case 'corner-tv': {
@@ -614,12 +618,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             WEATHER: 'Dusty, with a chance of you starting something.',
             'NO SIGNAL': 'Thirteen never comes in.',
           };
-          if (ch && lines[ch] && n % 2) say([lines[ch]]);
+          if (ch && lines[ch] && n % 2) quip([lines[ch]]);
           break;
         }
       }
     },
-    [inventory, say, visit],
+    [inventory, remark, say, visit],
   );
 
   // someone else's store: the personal things are off, and a few spots answer for them. True: handled here.
@@ -764,7 +768,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setHeld(null);
         setPanel('terminal');
         api.current?.react('dismiss');
-        say(["Computer picks. I don't."]);
+        remark('counter', ["Computer picks. I don't."]);
       } else if (hit.kind === 'kiosk') {
         // lean in, then the catalog takes over the whole window
         setHeld(null);
@@ -813,7 +817,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setPanel('photo');
         api.current?.lean('photo');
         api.current?.react('nod-lengthy');
-        say(["That's our first location.", 'We used to be a website. It still works, if you want to go look.']);
+        remark('photo', ["That's our first location.", 'We used to be a website. It still works, if you want to go look.']);
       } else if (hit.kind === 'backlog-exit' || hit.kind === 'emergency-exit') {
         api.current?.door(hit.kind);
       } else if (hit.kind === 'hall-door') {
@@ -826,7 +830,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setPanel('none');
         api.current?.lean(hit.which === 'dust' ? 'arcade-dust' : 'arcade-clean');
         sfx.drawer(); // the coin going in
-        say([
+        remark(`arcade-${hit.which}`, [
           hit.which === 'dust'
             ? pick(["That one's rigged. Highest score wins, and the score is how much you haven't played.", 'Dust Dynasty. Bob says he holds the record. Bob is not on the board.', visit ? `It costs a quarter. ${visit.name} has ${inventory.counted.filter((i) => !i.played).length} games they haven't opened. Go ahead.` : `It costs a quarter. You've got ${inventory.counted.filter((i) => !i.played).length} games you haven't opened. Go ahead.`])
             : pick(['Clean Sweep. Somebody plays their games. Weird.', "The clean one. Nobody plays it. That's kind of the joke.", 'High score is a clean shelf. Good luck.']),
@@ -883,7 +887,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           setReading(hit.read);
           setPanel('read');
         }
-        if (hit.lines.length) say(hit.lines);
+        remark(hit.label, hit.lines);
       } else if (hit.kind === 'bargain') {
         setHeld(null);
         const n = sales.items.length;
@@ -893,7 +897,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         else {
           setPanel('bargains');
           const top = sales.items[0];
-          say([
+          remark('bargain', [
             `${n} game${n === 1 ? '' : 's'} you own ${n === 1 ? 'is' : 'are'} on sale right now.`,
             `${top.item.title} is ${top.sale.discountPercent}% off today. Don't look it up.`,
           ]);
@@ -906,7 +910,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         else {
           setPanel('overdue');
           const first = late[0];
-          say([
+          remark('overdue', [
             `${first.title}. Checked out ${new Date(first.lastPlayed!).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}. Still not back.`,
             visit ? `No fees. We just think about ${visit.name}.` : "No fees. We just think about you. Play one and its slip comes down.",
           ]);
@@ -915,12 +919,12 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setHeld(null);
         setPanel('openbox');
         api.current?.react('whatever');
-        say(['Open box. You tried these for like four minutes.', 'Like new. Give one a real shot.']);
+        remark('openbox', ['Open box. You tried these for like four minutes.', 'Like new. Give one a real shot.']);
       } else if (hit.kind === 'card') {
         setHeld(null);
         setPanel('card');
         api.current?.react('acknowledge');
-        say([pick(["Here. Your card. Don't lose it.", 'Same card. Still warm.', 'Your card. It says a lot about you. Mostly bad.'])]);
+        remark('card', [pick(["Here. Your card. Don't lose it.", 'Same card. Still warm.', 'Your card. It says a lot about you. Mostly bad.'])]);
       } else if (hit.kind === 'lights') {
         sfx.knock();
         setClosedUp((c) => {
@@ -935,7 +939,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         setHeld(null);
         setPanel('dust');
         const g = dustGrade(inventory);
-        say([g.grade === 'A' ? 'An A. Suspicious.' : g.grade === 'F' ? 'An F. The inspector cried a little.' : `A ${g.grade}. The inspector's coming back.`]);
+        remark('grade', [g.grade === 'A' ? 'An A. Suspicious.' : g.grade === 'F' ? 'An F. The inspector cried a little.' : `A ${g.grade}. The inspector's coming back.`]);
       } else if (hit.kind === 'pos' || hit.kind === 'printer') {
         setHeld(null);
         setPanel('receipt');
@@ -943,7 +947,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         if (hit.kind === 'printer') sfx.whirr();
         else sfx.drawer();
         api.current?.react('cocky');
-        say(
+        remark(
+          hit.kind,
           hit.kind === 'printer'
             ? ['Printing your lifetime backlog audit.', 'Green-bar paper. The good stuff.']
             : ['Printing your lifetime receipt.', "Don't read it in public."],
@@ -963,7 +968,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         ]);
       }
     },
-    [inventory, say, sales, poke, pickSlice, closedUp, stage, importer.phase, importer.shelved, importer.before, unpack, visit, visitHit, giftFor],
+    [inventory, remark, say, sales, poke, pickSlice, closedUp, stage, importer.phase, importer.shelved, importer.before, unpack, visit, visitHit, giftFor],
   );
 
 
@@ -2093,7 +2098,8 @@ function GameCanvas({
       if (f.look.x || f.look.y) api.look(curve(f.look.x) * 600 * dt, curve(f.look.y) * 480 * dt);
       if (f.rt || f.lt) api.zoom((f.rt - f.lt) * 1.6 * dt);
       if (f.pressed(PAD.A)) {
-        const aimed = hitNear(api, center);
+        // bouncing, it's always the jump: the way out (what you're aimed at in there) is on foot
+        const aimed = api.bouncing() ? null : hitNear(api, center);
         latest.current.onHit(aimed);
         if (!aimed) api.hop();
       }
@@ -2116,7 +2122,7 @@ function GameCanvas({
       // the label for whatever the reticle is on
       if (c.padOn && now - hoverAt > 100) {
         hoverAt = now;
-        setHover(hitLabel(hitNear(api, center), padCtx.current.visitName));
+        setHover(api.bouncing() ? 'A as you land: higher. Walk out the front to leave' : hitLabel(hitNear(api, center), padCtx.current.visitName));
       }
     };
     const wake = () => {

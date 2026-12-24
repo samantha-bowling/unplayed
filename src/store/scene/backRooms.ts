@@ -315,12 +315,18 @@ export function wallCupboards(w: number, doors: number) {
   k.box(0.06, 0.202, 0.242, 0xd8c49a, w * 0.04, H + 0.1, D * 0.5, 0.15);
   k.put(new THREE.CylinderGeometry(0.04, 0.03, 0.3, 12), 0xf2f0ea, w * 0.3, H + 0.15, D * 0.45);
   k.put(new THREE.CylinderGeometry(0.04, 0.03, 0.18, 12), 0xf2f0ea, w * 0.36, H + 0.09, D * 0.55);
-  // in the open cupboard: one mug, a hundred ketchup packets
+  // in the open cupboard: one mug, and a heap of ketchup packets, deepest at the back, a few of them mustard
   const ox = w / 2 - dw / 2;
   k.put(new THREE.CylinderGeometry(0.036, 0.034, 0.08, 12), 0x3f7fc0, ox - 0.08, H * 0.5 + 0.05, D * 0.45);
-  const rnd = seeded(77);
-  for (let i = 0; i < 34; i++) k.box(0.05, 0.008, 0.03, i % 5 ? 0xc8242c : 0xe8b020, ox + (rnd() - 0.5) * dw * 0.65, 0.026 + i * 0.0045, D * 0.35 + rnd() * 0.12, rnd() * 3);
   g.add(k.done());
+  const rnd = seeded(77);
+  const packets = packetHeap(rnd, dw - 0.06, D - 0.05);
+  packets.position.set(ox, 0.021, 0.02);
+  g.add(packets);
+  // one that falls out into the sink when the door swings open
+  const loose = packet(false);
+  loose.visible = false;
+  g.add(loose);
   const door = (x: number, hinge: number, ajar: number) => {
     const p = new THREE.Group();
     p.position.set(x + (hinge * (dw - 0.012)) / 2, H / 2, D);
@@ -340,7 +346,72 @@ export function wallCupboards(w: number, doors: number) {
   };
   let last: THREE.Group | null = null;
   for (let i = 0; i < doors; i++) last = door(-w / 2 + dw * (i + 0.5), i % 2 ? 1 : -1, i === doors - 1 ? 0.5 : 0);
-  return { group: g, door: last!, hinge: (doors - 1) % 2 ? 1 : -1 };
+  return { group: g, door: last!, hinge: (doors - 1) % 2 ? 1 : -1, loose, lip: new THREE.Vector3(ox - 0.03, 0.06, D - 0.02) };
+}
+
+/** How big a ketchup packet is: long side, short side, how fat. */
+const PACKET = { l: 0.092, w: 0.054, t: 0.014 };
+const packetGeo = () => {
+  // a pillow: fat in the middle, flat where it's sealed at either end
+  const geo = new THREE.BoxGeometry(PACKET.l, PACKET.t, PACKET.w, 4, 1, 2);
+  const p = geo.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const [u, v] = [Math.abs(p.getX(i)) / (PACKET.l / 2), Math.abs(p.getZ(i)) / (PACKET.w / 2)];
+    p.setY(i, p.getY(i) * (u > 0.9 ? 0.12 : 1 - 0.55 * v * v));
+  }
+  geo.computeVertexNormals();
+  return geo;
+};
+const packetFace = (mustard: boolean) => {
+  const map = canvasTexture(48, 28, (g, w, h) => {
+    const [body, dark, ink] = mustard ? ['#e9b422', '#b98508', '#4a2c00'] : ['#cf2028', '#97121a', '#ffffff'];
+    g.fillStyle = body;
+    g.fillRect(0, 0, w, h);
+    // crimped ends
+    for (let x = 0; x < 4; x++) {
+      g.fillStyle = x % 2 ? dark : '#e9e2d4';
+      g.fillRect(x, 0, 1, h);
+      g.fillRect(w - 1 - x, 0, 1, h);
+    }
+    g.fillStyle = mustard ? '#fff3c4' : '#f8efe0';
+    g.fillRect(8, 8, w - 16, 12);
+    g.fillStyle = mustard ? ink : '#b0141c';
+    g.font = 'bold 8px monospace';
+    g.textAlign = 'center';
+    g.fillText(mustard ? 'MUSTRD' : 'KETCHP', w / 2, 17);
+  });
+  return new THREE.MeshLambertMaterial({ map });
+};
+const packet = (mustard: boolean) => new THREE.Mesh(packetGeo(), packetFace(mustard));
+
+/** Packets `w` wide by `d` deep, tipped in by the handful: they lie on each other, deeper toward the back. Back at z = 0. */
+function packetHeap(rnd: () => number, w: number, d: number) {
+  const g = new THREE.Group();
+  const COLS = 4;
+  const ROWS = 4;
+  const at: Array<{ m: THREE.Matrix4; mustard: boolean }> = [];
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  for (let row = 0; row < ROWS; row++)
+    for (let col = 0; col < COLS; col++) {
+      // the front row's one or two deep, the back seven or so
+      const deep = 2 + Math.round((ROWS - 1 - row) * 1.7 + rnd() * 1.4 - Math.abs(col - 1.5) * 0.6);
+      for (let i = 0; i < deep; i++) {
+        e.set((rnd() - 0.5) * 0.3 + 0.1, rnd() * Math.PI, (rnd() - 0.5) * 0.3);
+        const x = ((col + 0.5) / COLS - 0.5) * (w - PACKET.l) + (rnd() - 0.5) * 0.03;
+        const z = PACKET.l / 2 + ((row + 0.5) / ROWS) * (d - PACKET.l) + (rnd() - 0.5) * 0.02;
+        const y = PACKET.t / 2 + 0.004 + i * PACKET.t * 0.95;
+        at.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromEuler(e), new THREE.Vector3(1, 1, 1)), mustard: rnd() < 0.16 });
+      }
+    }
+  [false, true].forEach((mustard) => {
+    const some = at.filter((p) => p.mustard === mustard);
+    if (!some.length) return;
+    const heap = new THREE.InstancedMesh(packetGeo(), packetFace(mustard), some.length);
+    some.forEach((p, i) => heap.setMatrixAt(i, p.m));
+    g.add(heap);
+  });
+  return g;
 }
 
 /** What's stuck to the side of the fridge: takeout menus, a calendar still on the wrong month, magnets. Faces +z. */

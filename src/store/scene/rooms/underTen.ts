@@ -346,7 +346,7 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
     shell.push(box(GW * 2 + 0.6, 0.12, D + 0.4, L(0x3a3f48), 0, RY, GZ + D / 2));
     // Sam's garage: walls front to back, so the back wall's just inside the room's
     dress('garage-garage', room, [8.89, GARAGE.ridge, 6.09], [0, 0, GZ + 2.95], Math.PI, shell);
-    // the roll-up door, up in its tracks under the roof; it rattles down and up during a run
+    // the roll-up door, up in its tracks under the roof. It stays up: there's a car in the way
     garageDoor.position.set(0, GARAGE.doorH, GZ + 0.12);
     room.add(garageDoor);
     const rt = rollupTex();
@@ -825,11 +825,11 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
   });
 
   yield;
-  // ---- the run: spin the wheel. It ticks round and lands; the price gun fires a sticker onto the box; the garage
-  // door rattles down and up; the box's flaps pop and the game rises out of it. Pick: unchanged (best reviewed).
+  // ---- the run: spin the wheel. It ticks round and lands; the price gun fires a sticker onto the box; the
+  // box's flaps pop and the game rises out of it. Pick: unchanged (best reviewed).
   pedGate.on = true;
-  const RUN = 9.4;
-  const REVEAL = 8.6;
+  const RUN = 8.3;
+  const REVEAL = 7.5;
   const LAND = 4.0;
   let runT = -1;
   let given: StoreItem | undefined;
@@ -1222,13 +1222,7 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
           flyer.position.set(PX + 0.18, 0.62, PZ - BW / 2 - 0.02);
           sfx.thump();
         }
-        // the garage door rattles down and back up
-        if (r < 7.0 && now >= 7.0) sfx.garage();
-        if (now >= 7.0 && now < 8.2) {
-          const u = (now - 7.0) / 1.2;
-          garageDoor.rotation.x = Math.sin(u * Math.PI) * 0.35 + Math.sin(now * 40) * 0.02 * Math.sin(u * Math.PI);
-        } else garageDoor.rotation.x = 0;
-        if (r < 8.0 && now >= 8.0) {
+        if (r < 6.9 && now >= 6.9) {
           flapWant = 1;
           sfx.tear();
         }
