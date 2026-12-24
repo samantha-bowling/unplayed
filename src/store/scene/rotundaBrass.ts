@@ -95,20 +95,6 @@ export function faceBrass(o: FaceBrass) {
   return k.done();
 }
 
-/** An engraved plaque: a brass frame with a bead and four screws, for a dark plate `w` by `h` set in it. Faces -z. */
-export function plaqueFrame(w: number, h: number) {
-  const k = brassKit();
-  const f = 0.07;
-  [-1, 1].forEach((s) => {
-    k.box(w + f * 2, f, 0.06, 0, s * (h / 2 + f / 2), 0);
-    k.box(f, h, 0.06, s * (w / 2 + f / 2), 0, 0);
-    k.box(w, 0.018, 0.075, 0, s * (h / 2 - 0.004), 0);
-    k.box(0.018, h, 0.075, s * (w / 2 - 0.004), 0, 0);
-    [-1, 1].forEach((e) => k.put(new THREE.SphereGeometry(0.026, 8, 6), s * (w / 2 + f / 2), e * (h / 2 + f / 2), -0.03));
-  });
-  return k.done();
-}
-
 // ---------------------------------------------------------------------------------------------------------
 // The banners
 // ---------------------------------------------------------------------------------------------------------

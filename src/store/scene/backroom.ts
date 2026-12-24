@@ -12,7 +12,7 @@ import { BACKLOG_BOB, BACKLOG_ENTRY, backlogSpace, BACKLOG_LOBBY_D, BACKLOG_LIBR
 import { pizzaSliceLines, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
 import { speak } from '../engine/speech';
 import { handOver, readingHandout } from '../engine/readable';
-import { buildMembership } from '../lib/membership';
+import { buildMembership, type Membership } from '../lib/membership';
 import { BOB_WELCOME_BACK, bobRoomLines } from '../lib/bobLines';
 import { WHY_ROOMS } from '../lib/backlogRooms';
 import { HOP_SECONDS, hopHeight, type FoundFigure } from './moonSet';
@@ -894,6 +894,8 @@ export function createBackroom(deps: BackroomDeps) {
     pitch = -0.03;
     hall.sense(pos.x, pos.z); // the sensor by the door catches you straight away
   };
+  /** Whose library it is: kept for the Backlog's portrait, which is built later. */
+  let member: Membership | null = null;
   const enterBacklogRoom = () => {
     hall?.quiet(); // taps and the microwave don't follow you through the emergency exit
     const n = visits();
@@ -906,6 +908,7 @@ export function createBackroom(deps: BackroomDeps) {
     });
     place = 'backlog';
     deps.onArea?.('backlog');
+    stage.setMember(member);
     // the hatch in the Rotunda floor and the planetarium's stairs: a blink, and you're at the other end
     stage.onStairs = (down) => {
       if (swapping || !stage) return;
@@ -1315,6 +1318,10 @@ export function createBackroom(deps: BackroomDeps) {
       if (editing || swapping || hopT >= 0 || !stage?.moonwalk()) return;
       hopT = 0;
       sfx.hop(0);
+    },
+    setMember(m: Membership | null) {
+      member = m;
+      stage?.setMember(m);
     },
     /** What's been found through the planetarium's viewer. */
     setFound(found: FoundFigure[], total: number) {
