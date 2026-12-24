@@ -24,6 +24,7 @@ const AdminAccountDeletionsPage = lazy(() => import("./pages/AdminAccountDeletio
 const QueueManagerPage = lazy(() => import("./pages/QueueManagerPage"));
 
 const LeaderboardPage = lazy(() => import("./pages/LeaderboardPage"));
+const MostUnplayedPage = lazy(() => import("./pages/MostUnplayedPage"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
@@ -76,6 +77,7 @@ const App = () => {
           <Route path="/auth/steam-callback" element={<SteamAuthHandler />} />
           <Route path="/login-error" element={<LoginErrorPage />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
+          <Route path="/most-unplayed-steam-games" element={<MostUnplayedPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/terms" element={<TermsPage />} />

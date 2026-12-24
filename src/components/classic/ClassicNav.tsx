@@ -20,6 +20,8 @@ export function useClassicTabs() {
     );
   }
   tabs.push({ to: '/leaderboard', label: 'Leaderboard', match: (p) => p.startsWith('/leaderboard') });
+  // signed out only: members' tabs are about their own library, and the footer links it for everyone
+  if (!user) tabs.push({ to: '/most-unplayed-steam-games', label: 'Most unplayed', match: (p) => p === '/most-unplayed-steam-games' });
   if (user) tabs.push({ to: `/u/${user.id}`, label: 'Member', match: (p) => p === `/u/${user.id}` || p === `/profile/${user.id}` });
   return tabs;
 }

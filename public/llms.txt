@@ -17,5 +17,6 @@ Members sign in with Discord or Twitch, then link their Steam account. Unplayed 
 
 - [Home](https://unplayed.wtf/): What Unplayed is, live totals from members, and a try-it picker on real games members own.
 - [Leaderboard](https://unplayed.wtf/leaderboard): The dustiest shelves on Unplayed.
+- [The most unplayed Steam games](https://unplayed.wtf/most-unplayed-steam-games): The well-reviewed Steam games the most Unplayed members own and haven't played, with counts, recounted every hour.
 - [About & FAQ](https://unplayed.wtf/about): How the numbers work, what counts as played, and what Unplayed reads from Steam.
 - [Join](https://unplayed.wtf/auth): Sign in with Discord or Twitch, then link Steam.

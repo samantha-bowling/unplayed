@@ -41,6 +41,7 @@ const MobileMenu = ({ isOpen, onToggle }: MobileMenuProps) => {
               </>
             )}
             <NavLink href="/leaderboard" label="Leaderboard" onClick={onToggle} />
+            {!user && <NavLink href="/most-unplayed-steam-games" label="Most unplayed" onClick={onToggle} />}
             {user && <NavLink href={`/u/${user.id}`} label="Member" onClick={onToggle} />}
             {user && isAdmin && (
               <div className="mt-2 flex flex-col gap-1 border-t-2 border-dashed border-[#2E352F] pt-2">

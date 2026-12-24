@@ -5,10 +5,11 @@ import { supabase } from '@/integrations/supabase/client';
 import { buildInventory, type StoreItem } from '@/store/data/inventory';
 import { demoLibrary } from '@/store/data/demo';
 import { pickPool, pickTonight, releaseYear, SHUFFLE_QUIPS } from '@/lib/today-picker';
-import { floorFigures, tickAt, type FloorFigure, type FloorTotals } from '@/lib/floor-totals';
+import { floorFigures, tickAt, type FloorFigure } from '@/lib/floor-totals';
 import StorefrontHero from './StorefrontHero';
 import TonightsPick, { type PickVisitor } from '../today/TonightsPick';
-import { MIN_SHELF, ownersLine, shelfAsLibrary, type ShelfRow } from '@/lib/floor-shelf';
+import { useFloorShelf, useFloorTotals } from '@/hooks/use-floor';
+import { MIN_SHELF, ownersLine, shelfAsLibrary } from '@/lib/floor-shelf';
 
 /**
  * The front page for everyone signed out (phones, computers, search engines and link previews): the
@@ -56,17 +57,7 @@ function JoinButton({ label = "JOIN · IT'S FREE" }: { label?: string }) {
 }
 
 function Floor() {
-  const { data } = useQuery({
-    queryKey: ['floor-totals'],
-    queryFn: async (): Promise<FloorTotals | null> => {
-      const { data, error } = await supabase.rpc('get_floor_totals');
-      if (error) throw error;
-      const row = Array.isArray(data) ? data[0] : data;
-      return row ? { members: Number(row.members), sealed: Number(row.sealed), valueCents: Number(row.value_cents) } : null;
-    },
-    staleTime: 10 * 60 * 1000,
-    retry: 1,
-  });
+  const { data } = useFloorTotals();
   const figures = data ? floorFigures(data) : null;
   // nothing to show yet (or the function isn't there): leave the band out rather than show zeros
   if (!figures) return null;
@@ -260,16 +251,7 @@ function SamplePick() {
  * while the function is missing or the shelf is thin.
  */
 function FrontPick() {
-  const { data, isPending } = useQuery({
-    queryKey: ['floor-shelf'],
-    queryFn: async (): Promise<ShelfRow[]> => {
-      const { data, error } = await supabase.rpc('get_floor_shelf');
-      if (error) throw error;
-      return (data ?? []) as ShelfRow[];
-    },
-    staleTime: 60 * 60 * 1000,
-    retry: 1,
-  });
+  const { data, isPending } = useFloorShelf();
   const rows = useMemo(() => data ?? [], [data]);
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const inv = useMemo(() => buildInventory(shelfAsLibrary(rows)), [rows]);
@@ -296,7 +278,14 @@ function FrontPick() {
     );
   }
   if (inv.counted.length < MIN_SHELF) return <SamplePick />;
-  return <TonightsPick inv={inv} visitor={visitor} />;
+  return (
+    <div className="flex flex-col gap-3">
+      <TonightsPick inv={inv} visitor={visitor} />
+      <Link to="/most-unplayed-steam-games" className="flex min-h-[44px] items-center self-start text-sm font-bold text-unplayed-mint hover:text-unplayed-amber">
+        THE MOST UNPLAYED STEAM GAMES ▸
+      </Link>
+    </div>
+  );
 }
 
 const GETS: Array<[string, string]> = [

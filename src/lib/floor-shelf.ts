@@ -47,11 +47,28 @@ export function shelfAsLibrary(rows: ShelfRow[]): UserGame[] {
   }));
 }
 
+/** The share of owners who haven't played it, as a whole percent (never rounds a real one down to 0). */
+export function sealedPercent(row: Pick<ShelfRow, 'owners' | 'sealed'>): number {
+  if (row.owners <= 0 || row.sealed <= 0) return 0;
+  return Math.max(1, Math.round((100 * row.sealed) / row.owners));
+}
+
+export type ShelfSort = 'most' | 'share';
+
+/** By share, a game needs this many owners, so one impulse buy can't win. */
+export const SHARE_MIN_OWNERS = 100;
+
+/** The shelf ranked for /most-unplayed-steam-games: by how many members haven't played it, or by what share. */
+export function rankShelf(rows: ShelfRow[], sort: ShelfSort): ShelfRow[] {
+  const bySealed = (a: ShelfRow, b: ShelfRow) => b.sealed - a.sealed || b.owners - a.owners || a.id - b.id;
+  if (sort === 'most') return [...rows].sort(bySealed);
+  return rows.filter((r) => r.owners >= SHARE_MIN_OWNERS).sort((a, b) => b.sealed / b.owners - a.sealed / a.owners || bySealed(a, b));
+}
+
 /** "412 members own it. 81% haven't played it." */
 export function ownersLine(row: Pick<ShelfRow, 'owners' | 'sealed'> | undefined): string | null {
   if (!row || row.owners <= 0) return null;
   const n = row.owners.toLocaleString('en-US');
   if (row.sealed >= row.owners) return `${n} members own it. Not one of them has played it.`;
-  const pct = Math.max(1, Math.round((100 * row.sealed) / row.owners));
-  return `${n} members own it. ${pct}% haven't played it.`;
+  return `${n} members own it. ${Math.max(1, sealedPercent(row))}% haven't played it.`;
 }
