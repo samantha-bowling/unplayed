@@ -3,6 +3,7 @@ import { canvasTexture, px } from '../engine/textures';
 import { seeded } from '../lib/picker';
 import type { Phase } from '../engine/timeOfDay';
 import { SKY, skyColor } from '../engine/sky';
+import { buildPaintedCar } from './lotLife';
 
 /**
  * What grounds the front store: shade where furniture meets the carpet, printed spines on the filler
@@ -139,7 +140,6 @@ export function buildLot() {
   const skyM = mat();
   const mallM = mat(true);
   const groundM = mat();
-  const carMs = [mat(true), mat(true), mat(true)];
   const lampM = mat(true);
   const roadM = mat(true);
   // the wide ones repeat past the edges of what's painted, so there's no end to them from the far corner
@@ -147,15 +147,29 @@ export function buildLot() {
   const mall = flat(128, 8, mallM, 0, 3.9, 27);
   mall.renderOrder = -5;
   flat(128, 27, groundM, 0, -0.16, 0.2 + 13.5, true);
-  // the hatchback where it's parked out front (exterior.ts), the rest behind where you'd stand to look at the store
-  const cars = [flat(4.6, 1.75, carMs[0], 7.5, 0.68, 6.8), flat(4.6, 1.75, carMs[1], 3.4, 0.68, 12.6), flat(4.6, 1.75, carMs[2], -5.6, 0.68, 13.6)];
-  cars.forEach((c, i) => (c.renderOrder = -3 + (2 - i) * 0.1));
+  // the hatchback where it's parked out front (exterior.ts), the rest in the row across the way, behind where you'd stand
+  // to look at the store: every one of them between its lines, end on to us
+  const carM = new THREE.MeshBasicMaterial({ fog: false, vertexColors: true });
+  ([[0x3fa08c, 7.5, 6.8, -0.05], [0xc8503a, 4.5, 16.6, 0.03], [0x5a6ab8, -4.5, 16.5, Math.PI - 0.04]] as const).forEach(([color, x, z, turn]) => {
+    const c = buildPaintedCar(color, carM);
+    c.position.set(x, -0.16, z);
+    c.rotation.y = turn;
+    c.traverse((o) => (o.userData.outside = true));
+    group.add(c);
+  });
+  // a concrete stop at the head of each stall in the near row, as out front
+  const stopM = new THREE.MeshBasicMaterial({ fog: false });
+  const stops = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.12, 0.2), stopM, 10);
+  for (let i = 0; i < 10; i++) stops.setMatrixAt(i, new THREE.Matrix4().makeTranslation(-13.5 + i * 3, -0.1, 4.75));
+  stops.userData.outside = true;
+  group.add(stops);
   flat(3, 6, lampM, -5.8, 2.85, 4.2).renderOrder = -2;
   // now and then somebody drives by, on the road past the lot
   const passing = flat(4.6, 1.75, roadM, -40, 0.75, 21);
   passing.renderOrder = -4;
 
-  const car = (g: CanvasRenderingContext2D, w: number, h: number, body: string, dark: boolean, wagon: boolean, moving = false) => {
+  /** The one driving by, side on. */
+  const car = (g: CanvasRenderingContext2D, w: number, h: number, body: string, dark: boolean) => {
     g.clearRect(0, 0, w, h);
     const base = new THREE.Color(body);
     const shade = (k: number) => '#' + base.clone().multiplyScalar(k * (dark ? 0.4 : 1)).getHexString();
@@ -164,7 +178,7 @@ export function buildLot() {
     g.ellipse(w / 2, h - 5, w * 0.46, 4.5, 0, 0, 7);
     g.fill();
     // cabin
-    const roof = wagon ? [30, 24, 40, 7, 104, 7, 116, 24] : [36, 24, 50, 7, 86, 7, 102, 24];
+    const roof = [36, 24, 50, 7, 86, 7, 102, 24];
     g.fillStyle = shade(0.8);
     g.beginPath();
     for (let i = 0; i < 8; i += 2) g.lineTo(roof[i], roof[i + 1]);
@@ -174,7 +188,6 @@ export function buildLot() {
     g.lineTo(roof[0] + 5, 23); g.lineTo(roof[2] + 3, 10); g.lineTo(roof[4] - 3, 10); g.lineTo(roof[6] - 5, 23);
     g.fill();
     px(g, shade(0.8), 72, 8, 4, 16);
-    if (wagon) px(g, shade(0.8), 96, 8, 3, 16);
     // body
     g.fillStyle = shade(1);
     g.beginPath();
@@ -186,8 +199,8 @@ export function buildLot() {
     px(g, dark ? '#4a4858' : '#d8d6e0', 78, 30, 7, 2);
     px(g, dark ? '#5a5868' : '#c8c6d0', 3, 39, 11, 4);
     px(g, dark ? '#5a5868' : '#c8c6d0', w - 14, 39, 11, 4);
-    px(g, moving ? '#fff6c8' : dark ? '#6a6478' : '#f4f1e2', w - 13, 28, 6, 5);
-    px(g, moving ? '#ff3c38' : dark ? '#7a2028' : '#d83c38', 7, 28, 5, 6);
+    px(g, '#fff6c8', w - 13, 28, 6, 5);
+    px(g, '#ff3c38', 7, 28, 5, 6);
     [31, w - 33].forEach((x) => {
       g.fillStyle = '#0c0a12';
       g.beginPath(); g.arc(x, 46, 11, 0, 7); g.fill();
@@ -196,7 +209,7 @@ export function buildLot() {
       g.fillStyle = '#2a2836';
       g.beginPath(); g.arc(x, 46, 2, 0, 7); g.fill();
     });
-    if (moving && dark) {
+    if (dark) {
       const b = g.createLinearGradient(w - 8, 0, w, 0);
       b.addColorStop(0, 'rgba(255,240,190,.7)'); b.addColorStop(1, 'rgba(255,240,190,0)');
       g.fillStyle = b;
@@ -272,7 +285,12 @@ export function buildLot() {
       px(g, '#' + new THREE.Color(L.walk).multiplyScalar(1.25).getHexString(), 0, h - 17, w, 2);
       px(g, '#' + new THREE.Color(L.walk).multiplyScalar(0.6).getHexString(), 0, h - 18, w, 1);
       for (let x = 0; x < w; x += 12) px(g, '#' + new THREE.Color(L.walk).multiplyScalar(0.8).getHexString(), x, h - 15, 1, 15);
-      for (let x = 4; x < w; x += 22) px(g, L.line, x, h - 58, 1, 38);
+      // the stalls, where they're painted out front (exterior.ts), and the row that backs on to the road
+      for (let x = (w / 2) % 24; x < w; x += 24) {
+        px(g, L.line, x, h - 66, 1, 34);
+        px(g, L.line, x, 67, 1, 34);
+      }
+      px(g, L.line, 0, h - 67, w, 1);
       // the road, with its center line
       px(g, '#' + base.clone().multiplyScalar(0.75).getHexString(), 0, 18, w, 46);
       px(g, L.walk, 0, 64, w, 3);
@@ -289,8 +307,9 @@ export function buildLot() {
         for (let x = 30; x < w; x += 70) pool(x, 4, 30, 'rgba(255,200,120,.3)');
       }
     }));
-    ['#3fa08c', '#c8503a', '#5a6ab8'].forEach((c, i) => set(carMs[i], canvasTexture(144, 56, (g, w, h) => car(g, w, h, c, L.dark, i === 1))));
-    set(roadM, canvasTexture(144, 56, (g, w, h) => car(g, w, h, '#d8c070', L.dark, false, true)));
+    carM.color.setScalar(L.dark ? (phase === 'night' ? 0.34 : 0.5) : 1);
+    stopM.color.set(L.walk).multiplyScalar(1.15);
+    set(roadM, canvasTexture(144, 56, (g, w, h) => car(g, w, h, '#d8c070', L.dark)));
     set(lampM, canvasTexture(72, 144, (g, w, h) => {
       g.clearRect(0, 0, w, h);
       if (SKY[phase].lamp) {
