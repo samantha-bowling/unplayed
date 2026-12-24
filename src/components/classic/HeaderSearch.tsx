@@ -62,7 +62,7 @@ export default function HeaderSearch() {
   return (
     <div className="relative">
       <label className="flex min-h-[38px] items-center gap-2 border-2 border-[#2E352F] bg-[#0B0C0B] px-3 text-[13px] text-[#A8B2A8] focus-within:border-unplayed-mint">
-        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 7 7" shapeRendering="crispEdges">
+        <svg aria-hidden="true" className="flex-none" width="14" height="14" viewBox="0 0 7 7" shapeRendering="crispEdges">
           <path fill="currentColor" d="M1 0h3v1h1v3h-1v1h-3v-1h-1v-3h1zM1 1v3h3v-3zM4 4h1v1h1v1h1v1h-1v-1h-1v-1h-1z" />
         </svg>
         <span className="sr-only">Find a game in your library</span>
@@ -98,9 +98,9 @@ export default function HeaderSearch() {
               input.current?.blur();
             }
           }}
-          className="w-[110px] bg-transparent text-[#E8EDE8] outline-none placeholder:text-[#7A837A] 2xl:w-[170px]"
+          className="w-full min-w-0 flex-1 bg-transparent text-[#E8EDE8] outline-none placeholder:text-[#7A837A]"
         />
-        <span aria-hidden="true" className="classic-key text-[11px]">
+        <span aria-hidden="true" className="classic-key flex-none text-[11px]">
           /
         </span>
       </label>

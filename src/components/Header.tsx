@@ -76,11 +76,12 @@ const Header = ({ phoneBare = false, overlay = false }: { phoneBare?: boolean; o
           <HeaderStats compact />
         </div>
       </div>
-      <nav aria-label="Main" className="mx-auto hidden max-w-[1240px] flex-wrap items-center gap-x-7 gap-y-3 px-8 pb-3 md:flex">
+      {/* one line from lg up: the search box takes the space the tabs and the sync status leave */}
+      <nav aria-label="Main" className="mx-auto hidden max-w-[1240px] flex-wrap items-center gap-x-4 gap-y-3 px-8 pb-3 md:flex lg:flex-nowrap xl:gap-x-7">
         <ClassicNav />
-        <div className="ml-auto flex items-center gap-5">
+        <div className="ml-auto flex min-w-0 items-center justify-end gap-5 lg:flex-1">
           {user && (
-            <div className="hidden lg:block">
+            <div className="hidden min-w-0 max-w-[250px] flex-1 lg:block">
               <HeaderSearch />
             </div>
           )}
