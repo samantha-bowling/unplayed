@@ -1,6 +1,6 @@
 /**
  * Who's talking, and a channel for the characters the store's scenes run (Bob, Madame Poussière, the inchworm, SAM when
- * she's in the back) to speak through the HUD's speech bubble, bottom left, like SAM does on the sales floor.
+ * she's in the back) to speak through the HUD's speech bubble, bottom center, like SAM does on the sales floor.
  * Scenes emit; the store UI listens and shows the line with that speaker's portrait and name.
  */
 export type Speaker = 'sam' | 'bob' | 'madame' | 'worm';

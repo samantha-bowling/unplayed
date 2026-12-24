@@ -223,7 +223,7 @@ export function createBackroom(deps: BackroomDeps) {
   let bobPokes = 0;
   const roomPokes = WHY_ROOMS.map(() => 0);
 
-  // ---- speech: Bob and SAM talk through the HUD's bubble, bottom left (portrait and name), like SAM on the
+  // ---- speech: Bob and SAM talk through the HUD's bubble, bottom center (portrait and name), like SAM on the
   // sales floor. (They used to talk in paper slips over their heads; small, and lost behind the furniture.)
   const say = (who: Speaker, text: string) => speak([text], who);
 

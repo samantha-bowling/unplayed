@@ -337,7 +337,7 @@ export function LibraryTalk({
 
   if (!line) return null;
   return (
-    <div data-store-panels className="pointer-events-auto flex max-w-[min(90vw,440px)] flex-col gap-2" role="dialog" aria-label="Talking to SAM">
+    <div data-store-panels className="pointer-events-auto flex w-[min(92vw,480px)] flex-col gap-2" role="dialog" aria-label="Talking to SAM">
       <div className="flex items-end gap-2">
         <div className="relative shrink-0">
           <img src={SAM.portrait} alt="" width={64} height={64} className="block h-16 w-16 border-2 border-black shadow-[3px_3px_0_#000] [image-rendering:pixelated]" style={{ background: SAM.bg }} />
@@ -346,15 +346,18 @@ export function LibraryTalk({
         <p
           aria-live="polite"
           onClick={() => setChars(line.length)}
-          className="cursor-pointer border-2 border-black bg-[#f6f3ea] px-3 py-2 font-mono text-sm text-[#1b1c22] shadow-[4px_4px_0_#000]"
+          className="min-w-0 flex-1 cursor-pointer border-2 border-black bg-[#f6f3ea] px-3 py-2 font-mono text-sm text-[#1b1c22] shadow-[4px_4px_0_#000]"
         >
           {line.slice(0, chars)}
+          <span aria-hidden className="invisible">{line.slice(chars)}</span>
           <span className="sr-only">{line}</span>
         </p>
       </div>
-      {typed && (beat.choices.length > 0 || beat.input) && (
-        <div className="ml-[72px] flex flex-wrap gap-1">
-          {beat.input && (
+      {/* the prompts hold their place while she talks, so the box doesn't jump up when they arrive */}
+      {(beat.choices.length > 0 || beat.input) && (
+        <div className={`ml-[72px] flex flex-wrap gap-1 ${typed ? '' : 'invisible'}`}>
+          {beat.input && !typed && <div className="h-6 w-full" />}
+          {beat.input && typed && (
             <form
               className="flex w-full gap-1"
               onSubmit={(e) => {
@@ -376,7 +379,7 @@ export function LibraryTalk({
               </button>
             </form>
           )}
-          {beat.input && pad && keys && (
+          {beat.input && typed && pad && keys && (
             <div className="grid w-full gap-0.5" style={{ gridTemplateColumns: `repeat(${KCOLS}, minmax(0, 1fr))` }} aria-hidden>
               {KEYS.map((k, i) => (
                 <span

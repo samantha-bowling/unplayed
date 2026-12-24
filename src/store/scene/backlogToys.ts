@@ -415,7 +415,7 @@ export function addBacklogToys(o: ToyOptions) {
       else [bx, by] = [-0.42, -0.075 + (d - 0.8)];
       bulbs.push(mesh(new THREE.BoxGeometry(0.022, 0.022, 0.02), new THREE.MeshBasicMaterial({ color: bulbOff }), holder, bx, 2.1 + by, 0.2));
     }
-    // her speech: in the HUD's bubble, bottom left, with her portrait (like SAM), where it can't be lost behind
+    // her speech: in the HUD's bubble, bottom center, with her portrait (like SAM), where it can't be lost behind
     // the cabinet or the camera
     const speak = (line: string) => {
       speakHud([line], 'madame');
