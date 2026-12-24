@@ -83,6 +83,8 @@ export interface BacklogOptions {
   library?: boolean | 'sample';
   /** Which games are yours, for the library (a visit passes the visitor's own; default: the inventory). */
   owns?: (appId: number) => boolean;
+  /** When the player's Steam account was made, once it's known (the party room's cake). */
+  steamSince?: () => string | null;
   /** Get things ready to draw (shaders, textures) a little at a time: PixelRenderer.prepare. */
   prepare?: (roots: THREE.Object3D[], scene: THREE.Scene) => Generator<void>;
 }
@@ -3902,6 +3904,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       inHand: (fn) => void (carriers[ri] = fn),
       blockedAt: (wx: number, wz: number, r = 0.25) => blocked(wx, wz, r),
       bobHere: () => bobIn === ri,
+      steamSince: opts.steamSince ?? (() => null),
       labelFn,
       prop,
       propStart,

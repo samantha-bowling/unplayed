@@ -198,7 +198,7 @@ async function finishLink(userId: string, raw: unknown): Promise<Response> {
   }
 
   // Public profile is required, since the library import needs it.
-  let player: { personaname?: string; avatarfull?: string; communityvisibilitystate?: number } | undefined;
+  let player: { personaname?: string; avatarfull?: string; communityvisibilitystate?: number; timecreated?: number } | undefined;
   try {
     const res = await fetch(
       `https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/?key=${STEAM_API_KEY}&steamids=${steamId}`,
@@ -234,6 +234,14 @@ async function finishLink(userId: string, raw: unknown): Promise<Response> {
     console.error("[steam-auth] saving the link failed:", error.message);
     return fail("server_error");
   }
+
+  // When the Steam account was made (the party room's cake has a candle for each year). On its own, so linking
+  // still works if the column isn't there yet; null when Steam doesn't say, so an old account's date never stays.
+  const { error: createdError } = await admin
+    .from("users")
+    .update({ steam_created_at: player.timecreated ? new Date(player.timecreated * 1000).toISOString() : null })
+    .eq("id", userId);
+  if (createdError) console.warn("[steam-auth] saving the Steam account's date skipped:", createdError.message);
 
   // Switched to a different Steam account: the old account's games stop counting
   // (marked removed, kept with notes and hidden state). The next import un-marks

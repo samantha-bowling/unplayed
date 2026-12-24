@@ -4,6 +4,25 @@ import { PARTY_TRIO } from '../partyArt';
 import type { RoomKit } from './kit';
 import { joinStill } from './solid';
 
+/** How many when we don't know the player's Steam account's age (signed out, visiting, or not synced yet). */
+const PLAIN = 9;
+
+/**
+ * The cake is for the player's Steam account (Sam, 2026-12-23: "instead of an arbitrary number of candles, can we use the
+ * number of years old the player's Steam account is?"): its whole years, whether today's its birthday, how many
+ * candles that makes (one in its first year), and what Bob says about them.
+ */
+export function steamBirthday(since: string | null, now = new Date()): { candles: number; line: string | null } {
+  const born = since ? new Date(since) : null;
+  if (!born || Number.isNaN(born.getTime()) || born > now) return { candles: PLAIN, line: null };
+  const had = now.getMonth() - born.getMonth() || now.getDate() - born.getDate();
+  const years = now.getFullYear() - born.getFullYear() - (had < 0 ? 1 : 0);
+  if (years < 1) return { candles: 1, line: "One candle! Your Steam account's still in its first year. Make a wish!" };
+  const n = `${years} ${years === 1 ? 'candle' : 'candles'}`;
+  if (had === 0) return { candles: years, line: `${n}! It's your Steam account's birthday TODAY! Make it a big wish!` };
+  return { candles: years, line: `${n}! ${years === 1 ? 'Your Steam account is one year old' : "One for every year you've been on Steam"}. Make a wish!` };
+}
+
 /** How tall they stand out of the frosting, more or less. */
 const TALL = 0.16;
 const THICK = 0.0095;
@@ -34,11 +53,11 @@ const softTex = () => {
 };
 
 /**
- * The birthday cake's candles (Sam, 2026-12-23: the old ones "look like little towers"): nine thin twisted ones in a
+ * The birthday cake's candles (Sam, 2026-12-23: the old ones "look like little towers"): `count` thin twisted ones in a
  * ring, none quite the same height or quite straight, each with a wick, a teardrop flame and a thread of smoke when
  * it's blown out. `at`: the middle of the cake's top.
  */
-export function buildCandles(kit: Pick<RoomKit, 'L' | 'rnd' | 'reduce'>, room: THREE.Object3D, at: [number, number, number], ring: number) {
+export function buildCandles(kit: Pick<RoomKit, 'L' | 'rnd' | 'reduce'>, room: THREE.Object3D, at: [number, number, number], ring: number, count: number) {
   const { L, rnd } = kit;
   const root = new THREE.Group();
   root.position.set(...at);
@@ -56,9 +75,9 @@ export function buildCandles(kit: Pick<RoomKit, 'L' | 'rnd' | 'reduce'>, room: T
   const outerM = new THREE.MeshBasicMaterial({ color: 0xff9a2a, transparent: true, opacity: 0.82, depthWrite: false, fog: false });
   const innerM = new THREE.MeshBasicMaterial({ color: 0xfff3b8, fog: false });
   const soft = softTex();
-  const haloM = new THREE.SpriteMaterial({ map: soft, color: 0xffa040, transparent: true, opacity: 0.42, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+  const haloM = new THREE.SpriteMaterial({ map: soft, color: 0xffa040, transparent: true, opacity: 0.42 * Math.min(1, Math.sqrt(9 / Math.max(1, count))), depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
 
-  const N = 9;
+  const N = Math.max(1, count);
   const candles = Array.from({ length: N }, (_, i) => {
     const a = (i / N) * Math.PI * 2 + 0.4 + (rnd() - 0.5) * 0.12;
     const h = TALL * (0.9 + rnd() * 0.2);
@@ -105,11 +124,25 @@ export function buildCandles(kit: Pick<RoomKit, 'L' | 'rnd' | 'reduce'>, room: T
   joinStill(still);
 
   return {
+    count,
+    remove() {
+      root.removeFromParent();
+      const mats = new Set<THREE.Material>();
+      root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) m.geometry.dispose();
+        if (m.material) mats.add(m.material as THREE.Material);
+      });
+      mats.forEach((m) => {
+        (m as THREE.SpriteMaterial).map?.dispose();
+        m.dispose();
+      });
+    },
     /** `outT`: seconds since they were blown out (under 0: lit). They go one after another round the ring, and so they light again. */
     tick(outT: number, t: number, relit: number) {
       candles.forEach((c, i) => {
-        const since = outT < 0 ? -1 : outT - (0.15 + i * 0.05);
-        const back = outT < 0 ? 1 : Math.min(1, Math.max(0, (outT - relit - i * 0.07) / 0.25));
+        const since = outT < 0 ? -1 : outT - (0.15 + (i / N) * 0.5);
+        const back = outT < 0 ? 1 : Math.min(1, Math.max(0, (outT - relit - (i / N) * 0.65) / 0.25));
         const lit = since < 0 ? 1 : back;
         c.flame.visible = lit > 0;
         const sway = kit.reduce ? 0 : 1;

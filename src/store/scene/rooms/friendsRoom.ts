@@ -10,7 +10,7 @@ import { PARTY, PARTY_HEX, PARTY_TRIO, PARTY_TRIO_HEX, sunburstTex, trainStopTex
 import { clothTex, crt, foldingChair, keysAndMouse, kidsChair, pcTower } from './partyFurniture';
 import { seeded } from '../campArt';
 import { GIFT_RIBBON, giftGeo, type GiftKind, giftPapers } from './partyGifts';
-import { buildCandles } from './partyCandles';
+import { buildCandles, steamBirthday } from './partyCandles';
 import { buildJackBox } from './partyJack';
 import { lanGame, type LanScreen, lanScreen } from './partyLan';
 import { buildPartyLight, PARTY_DIM, partyWash, screenGlow } from './partyLights';
@@ -1422,7 +1422,12 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
     kit.dress('party-cake', room, [0.7, CAKE_H, 0.7], [TX, top + 0.03, TZ], 0.4, cakeStand, { uniform: true, tint: 0xffffff });
     // candles round the cherry, on the frosting (about three quarters of the way up Sam's cake)
     const cakeTop = Math.max(cakeTop0, top + 0.03 + CAKE_H * 0.74);
-    const candles = buildCandles(kit, room, [TX, cakeTop, TZ], 0.185);
+    // one for each year of the player's Steam account, counted again if we hear its age (or it has a birthday) later
+    const count = () => steamBirthday(kit.steamSince()).candles;
+    const cakeG = group(0, 0, 0, 0); // (with the table, wherever it's moved to)
+    const light = () => buildCandles(kit, cakeG, [TX, cakeTop, TZ], 0.185, count());
+    let candles = light();
+    let counted = 0;
     const RELIT = 7;
     let outT = -1;
     const cakeHit = new THREE.Group();
@@ -1436,6 +1441,8 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
       act: () => {
         outT = 0;
         sfx.rustle();
+        const { line } = steamBirthday(kit.steamSince());
+        if (line) speak([line], 'bob');
       },
     });
     roomTicks.push({
@@ -1446,6 +1453,13 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
           if (outT > RELIT + 1) {
             outT = -1;
             sfx.twinkle();
+          }
+        }
+        if ((counted += dt) > 1) {
+          counted = 0;
+          if (count() !== candles.count) {
+            candles.remove();
+            candles = light();
           }
         }
         candles.tick(outT, t, RELIT);

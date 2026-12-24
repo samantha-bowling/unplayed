@@ -134,6 +134,8 @@ export function createBackroom(deps: BackroomDeps) {
   const { keys } = walk;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 140); // the Backlog's rotunda is 26 m across and 22 m high
   let stage: BacklogStage | null = null;
+  /** When the player's Steam account was made: the party room's cake reads it. */
+  let steamSince: string | null = null;
   let hall: HallStage | null = null;
   let place: 'hall' | 'backlog' | null = null;
   let swapping = false;
@@ -964,7 +966,7 @@ export function createBackroom(deps: BackroomDeps) {
     const n = visits();
     countVisit(n + 1);
     // the whole chain of years, newest first; it looks the same at any hour
-    stage = buildBacklog({ inventory, seed: Date.now(), controlled: true, reduce: deps.reduce, owns: deps.owns, prepare: deps.prepare && ((roots, sc) => deps.prepare!(roots, sc, camera)) });
+    stage = buildBacklog({ inventory, seed: Date.now(), controlled: true, reduce: deps.reduce, owns: deps.owns, steamSince: () => steamSince, prepare: deps.prepare && ((roots, sc) => deps.prepare!(roots, sc, camera)) });
     stage.scene.traverse((o) => {
       // (one on no layer at all only lends its settings to the real ones, engine/lightPool)
       if ((o as THREE.Light).isLight && o.layers.mask) o.layers.enable(HI_RES_LAYER);
@@ -1389,6 +1391,9 @@ export function createBackroom(deps: BackroomDeps) {
     /** What's been found through the planetarium's viewer. */
     setFound(found: FoundFigure[], total: number) {
       stage?.setFound(found, total);
+    },
+    setSteamSince(iso: string | null) {
+      steamSince = iso;
     },
     look(dx: number, dy: number) {
       if (editing) return;

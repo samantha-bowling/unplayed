@@ -85,7 +85,7 @@ export interface StoreExperienceProps {
     /** Walk through a new member's first visit: no Steam yet, Steam but nothing imported, or a private library. */
     newMember?: 'new' | 'linked' | 'private';
     /** Who's on the membership card (there's no profile in a preview): Steam name, avatar url, tagline. */
-    member?: { name?: string; photoUrl?: string; tagline?: string };
+    member?: { name?: string; photoUrl?: string; tagline?: string; steamSince?: string };
   };
   /** Someone else's store (/u/<id>/store): their shelf and card, nothing personal, nothing of yours changes. */
   visit?: StoreVisit;
@@ -1107,6 +1107,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           sales={sales}
           wishlist={wishlist}
           membership={membership}
+          steamSince={guest || isDemo ? null : (fixture?.member?.steamSince ?? profile?.steam_created_at ?? null)}
           status={status}
           retry={stock.refetch}
         />
@@ -1516,6 +1517,7 @@ function GameCanvas({
   sales,
   wishlist,
   membership,
+  steamSince,
   status,
   retry,
   highScores,
@@ -1594,6 +1596,8 @@ function GameCanvas({
   wishlist: StoreWishlist;
   /** The member's card, for the stand on the counter. */
   membership: Membership | null;
+  /** When the player's Steam account was made, if we know. */
+  steamSince: string | null;
   status: string;
   retry: () => void;
 }) {
@@ -1693,8 +1697,8 @@ function GameCanvas({
   // a visitor's own games, read when the library asks (a ref: a new map mustn't rebuild the store)
   const mineRef = useRef(visitorMine);
   mineRef.current = visitorMine;
-  const latest = useRef({ onSay, onHit, inputBlocked, deals, wishlist, membership, highScores, onEntered });
-  latest.current = { onSay, onHit, inputBlocked, deals, wishlist, membership, highScores, onEntered };
+  const latest = useRef({ onSay, onHit, inputBlocked, deals, wishlist, membership, steamSince, highScores, onEntered });
+  latest.current = { onSay, onHit, inputBlocked, deals, wishlist, membership, steamSince, highScores, onEntered };
   const builtTotal = useRef<number | null>(null);
   useEffect(() => apiRef.current?.setHighScores(highScores), [highScores, apiRef]);
   useEffect(() => apiRef.current?.setStats(libraryStats), [libraryStats, apiRef]);
@@ -1779,6 +1783,7 @@ function GameCanvas({
     exteriorRef.current = null;
     apiRef.current = interior;
     interior.setMembership(latest.current.membership);
+    interior.setSteamSince(latest.current.steamSince);
     setArea('floor'); // a rebuilt store starts you on the sales floor
     interior.setHighScores(latest.current.highScores);
     r.setStage(interior);
@@ -1815,6 +1820,10 @@ function GameCanvas({
   useEffect(() => {
     apiRef.current?.setMembership(membership);
   }, [membership, apiRef]);
+
+  useEffect(() => {
+    apiRef.current?.setSteamSince(steamSince);
+  }, [steamSince, apiRef]);
 
   // walking: keys go to the interior when nothing is typing
   useEffect(() => {
