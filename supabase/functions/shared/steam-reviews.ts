@@ -46,6 +46,33 @@ export const RATING_LABELS: Record<number, string> = {
   1: 'Overwhelmingly Negative',
 };
 
+const GET_REVIEWS_URL = 'https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/';
+
+/**
+ * Where to ask for a game's positive reviews. Keyless. Valve retired store.steampowered.com/appreviews on
+ * 2026-10-22; this is its replacement (partner.steamgames.com/doc/webapi/IUserReviewsService), which takes
+ * numbers where the old one took words and silently ignores the words.
+ *
+ * Level 0: the newest in their language; 1: the most helpful ever in their language; 2: the most helpful
+ * ever in English. No language means English.
+ */
+export function reviewsUrl(appId: number, level: number, language: string | null): string {
+  const params = new URLSearchParams({
+    appid: String(appId),
+    review_type: '1', // positive
+    purchase_type: '1', // bought anywhere
+    num_per_page: '10',
+    'languages[0]': level === 2 ? 'english' : (language ?? 'english'),
+  });
+  if (level === 0) {
+    params.set('filter', '1'); // recent
+  } else {
+    params.set('filter', '0'); // helpful
+    params.set('day_range', '0'); // no limit
+  }
+  return `${GET_REVIEWS_URL}?${params}`;
+}
+
 /** One review, with only what the site shows: no reviewer's id, no owned-games count. */
 export interface PublicReview {
   review: string;
@@ -58,7 +85,7 @@ export interface PublicReview {
 /** The site quotes a few sentences; Steam allows 8,000 characters. */
 const REVIEW_MAX = 2000;
 
-/** The reviews in a store appreviews reply, trimmed to what the site uses. */
+/** The reviews in a GetAppReviews reply, trimmed to what the site uses. */
 export function publicReviews(raw: unknown): PublicReview[] {
   if (!Array.isArray(raw)) return [];
   return raw
