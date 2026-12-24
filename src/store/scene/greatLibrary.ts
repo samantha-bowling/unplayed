@@ -11,6 +11,7 @@ import { loadLibrary, openLibrary, type LibBook, type LibraryPlan, type LibraryS
 import { BEAM_UNDERSIDE, buildLibraryCeiling, type Ceiling } from './libraryCeiling';
 import { woodGrain } from './woodGrain';
 import { bindings, lampLit, lampsAlong, shelfLamps } from './libraryBooks';
+import { gatherStill, shelvedBooks, type ShelvedBook } from './libraryStill';
 import { sectionColor, sectionShort, shelfHash, shelfMark, whereSaid, type ShelfKind, type ShelfLevel } from '../lib/greatLibrary';
 
 /**
@@ -57,6 +58,8 @@ export const LIBRARY_ANTEROOM_D = 5.4;
 const ANTE_Z1 = 0.75 + LIBRARY_ANTEROOM_D;
 const ANTE_HW = 3.5;
 const ANTE_H = 7.6;
+/** The potted plants there, one at each end of both benches: [x, z]. */
+const ANTE_PLANTS: Array<[number, number]> = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => [sx * 2.72, (0.75 + ANTE_Z1) / 2 + sz * 1.62] as [number, number]));
 const ARCH_HALF = 2.6;
 /** Half the Rotunda door's opening (it's the grand doors': 1.3). */
 const DOOR_HALF = 1.3;
@@ -417,10 +420,13 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     if (!shapes.has(k)) shapes.set(k, loadShape(k, k === 'chandelier' ? 0.55 : k === 'sconce' ? 0.6 : k === 'window' ? 0.95 : 0));
     return shapes.get(k)!;
   };
+  /** Pieces that move, hide or answer a click: everything else is drawn together once the hall is up (libraryStill.ts). */
+  const moving = new Set<THREE.Object3D>();
   /** One model, placed; `standIn` hides when it lands. Returns the holder (empty until then). */
   const put = (parent: THREE.Object3D, k: ModelKey, p: Put, standIn?: THREE.Object3D) => {
     const holder = new THREE.Group();
     parent.add(holder);
+    if (standIn) moving.add(standIn);
     void shape(k).then((s) => {
       if (!s || !alive) return;
       const m = new THREE.Mesh(s.geo, s.mat);
@@ -496,6 +502,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       ps.forEach((p, i) => im.setMatrixAt(i, putMatrix(s, p)));
       im.computeBoundingSphere();
       parent.add(im);
+      if (ready) landed.push(im);
     });
   };
 
@@ -612,6 +619,14 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     ante.add(faceMesh);
     // Sam's tufted leather benches, one along each wall
     [-1, 1].forEach((s) => put(ante, 'bench', { w: 1.5, x: s * (ANTE_HW - 0.45), z: zc, ry: Math.PI / 2 }));
+    // the 70s room's tallest plant at each end of them, sized up: there's a lot of wall to fill
+    ANTE_PLANTS.forEach(([x, z], k) => {
+      void loadProp(`${import.meta.env.BASE_URL}models/props/70s-plant1.glb`, { place: { at: [x, z], height: 3.1, rotateY: k * 2.3 }, tint: 0xffffff }).then((m) => {
+        if (!m || !alive) return;
+        ante.add(m);
+        if (ready) landed.push(m);
+      });
+    });
   }
 
   // ---- the front wall and its arch (always there, so the anteroom never looks into nothing) ----
@@ -651,7 +666,8 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   const curtain = box(group, ARCH_HALF * 2, 7, 0.05, lam('#3a0f14'), 0, 3.5, FRONT_Z - 0.2);
 
   // ---- the hall, once the shelf plan is in ----
-  let books: THREE.InstancedMesh | null = null;
+  /** Where each book stands, by its shelf place (library frame). */
+  let bookAts: THREE.Matrix4[] = [];
   const runs: Run[] = [];
   const bays: Array<{ z0: number; z1: number; first: number; last: number }> = [];
   let END = -28;
@@ -1076,36 +1092,41 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     // leather chairs turned to the fire, the square table behind them; nearer the way out a reading room,
     // rows of long tables either side of a middle aisle, green lamps and four chairs to a table; the globe on a fireside table
     {
+      const [tables, lamps, chairs, leathers]: Put[][] = [[], [], [], []];
       const tz = ZB - 2.1;
       [-1, 1].forEach((sx) => {
-        put(hall, 'table', { h: 0.78, x: sx * 0.53, z: tz, ry: Math.PI / 2 });
+        tables.push({ h: 0.78, x: sx * 0.53, z: tz, ry: Math.PI / 2 });
         [-0.6, 0.6].forEach((z2) => {
-          put(hall, 'lamp', { h: 0.42, x: sx * 0.53, y: 0.78, z: tz + z2, ry: (sx * Math.PI) / 2 });
-          put(hall, 'chair', { h: 1.0, x: sx * 1.5, z: tz + z2, ry: (-sx * Math.PI) / 2 });
+          lamps.push({ h: 0.42, x: sx * 0.53, y: 0.78, z: tz + z2, ry: (sx * Math.PI) / 2 });
+          chairs.push({ h: 1.0, x: sx * 1.5, z: tz + z2, ry: (-sx * Math.PI) / 2 });
         });
         put(hall, 'armchair', { h: 1.05, z: tz + sx * 1.58, ry: sx > 0 ? Math.PI : 0 });
       });
       colliders.push([-1.9, 1.9, tz - 2.0, tz + 2.0]);
       [-1, 1].forEach((s) => {
         const zf = FIRE_Z;
-        [-1, 1].forEach((sz) => put(hall, 'leather', { h: 1.05, x: s * 5.05, z: zf + sz * 1.05, ry: Math.atan2(s * 0.64, -sz * 0.77) }));
+        [-1, 1].forEach((sz) => leathers.push({ h: 1.05, x: s * 5.05, z: zf + sz * 1.05, ry: Math.atan2(s * 0.64, -sz * 0.77) }));
         put(hall, 'square', { h: 0.78, x: s * 4.15, z: zf });
         // the globe on the left fire's table (it's a desk globe), a green lamp on the right one's
         if (s < 0) spinGlobe = globe(hall, { h: 0.55, x: s * 4.15, y: 0.78, z: zf, ry: 0.5 });
-        else put(hall, 'lamp', { h: 0.4, x: s * 4.15, y: 0.78, z: zf, ry: (-s * Math.PI) / 2 });
+        else lamps.push({ h: 0.4, x: s * 4.15, y: 0.78, z: zf, ry: (-s * Math.PI) / 2 });
         colliders.push(s < 0 ? [-6.3, -3.65, zf - 1.55, zf + 1.55] : [3.65, 6.3, zf - 1.55, zf + 1.55]);
       });
       READING.forEach((rz) =>
         [-1, 1].forEach((s) => {
           const cx = s * 2.42;
-          put(hall, 'table', { h: 0.78, x: cx, z: rz });
+          tables.push({ h: 0.78, x: cx, z: rz });
           [-0.55, 0.55].forEach((dx, k) => {
-            put(hall, 'lamp', { h: 0.42, x: cx + dx, y: 0.78, z: rz, ry: k ? Math.PI : 0 });
-            [-1, 1].forEach((sz) => put(hall, 'chair', { h: 1.0, x: cx + dx, z: rz + sz * 0.83, ry: sz > 0 ? Math.PI : 0 }));
+            lamps.push({ h: 0.42, x: cx + dx, y: 0.78, z: rz, ry: k ? Math.PI : 0 });
+            [-1, 1].forEach((sz) => chairs.push({ h: 1.0, x: cx + dx, z: rz + sz * 0.83, ry: sz > 0 ? Math.PI : 0 }));
           });
           colliders.push(s < 0 ? [-3.7, -1.15, rz - 1.2, rz + 1.2] : [1.15, 3.7, rz - 1.2, rz + 1.2]);
         }),
       );
+      putMany(hall, 'table', tables);
+      putMany(hall, 'lamp', lamps);
+      putMany(hall, 'chair', chairs);
+      putMany(hall, 'leather', leathers);
       if (READING.length) carpet(READING[READING.length - 1] + 1.6, END + 0.9, 1.4);
     }
 
@@ -1363,8 +1384,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       }
       return p.runs[lo];
     };
-    const mats: THREE.Matrix4[] = [];
-    const cols: THREE.Color[] = [];
+    const shelved: ShelvedBook[] = [];
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const filler = new THREE.Color('#4a4238');
@@ -1398,11 +1418,11 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
             const h = run.rh * (0.6 + shelfHash(i, 2) * 0.3);
             const zz = run.two ? f * 0.17 : -run.d / 2 + 0.18;
             m4.compose(V(s + w / 2, r * run.rh + 0.03 + h / 2, zz), q, V(w, h, 0.22)).premultiply(run.g.matrix);
-            mats.push(m4.clone());
+            const front = f > 0 ? 1 : -1;
             if (real) {
               const c = clothColor(sectionOf(i).section, i);
-              cols.push(lampLit(c, lamps, s + w / 2, caseTop - (r + 0.5) * run.rh));
-            } else cols.push(lampLit(filler.clone().offsetHSL(0, 0, (shelfHash(mats.length, 4) - 0.5) * 0.05), lamps, s + w / 2, caseTop - (r + 0.5) * run.rh));
+              shelved.push({ at: m4.clone(), front, color: lampLit(c, lamps, s + w / 2, caseTop - (r + 0.5) * run.rh) });
+            } else shelved.push({ at: m4.clone(), front, color: lampLit(filler.clone().offsetHSL(0, 0, (shelfHash(shelved.length + 1, 4) - 0.5) * 0.05), lamps, s + w / 2, caseTop - (r + 0.5) * run.rh) });
             row.xs.push(s);
             if (real) i++;
             s += w + 0.004;
@@ -1418,14 +1438,10 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     if (i < total) console.warn(`great library: ${total - i} books didn't fit`);
     const bookM = bindings(lam('#ffffff'));
     disposables.push(bookM);
-    books = new THREE.InstancedMesh(BOX, bookM, mats.length);
-    mats.forEach((m, k) => {
-      books!.setMatrixAt(k, m);
-      books!.setColorAt(k, cols[k]);
-    });
-    books.computeBoundingSphere();
-    books.raycast = () => {}; // clicks go to the runs' faces (bookAt), not 24k boxes
-    hall.add(books);
+    bookAts = shelved.map((b) => b.at);
+    const { meshes, shapes: bookShapes } = shelvedBooks(shelved, bookM);
+    disposables.push(...bookShapes);
+    hall.add(...meshes);
     if (bookends.length) {
       const be = new THREE.InstancedMesh(BOX, gold, bookends.length);
       bookends.forEach((m, k) => be.setMatrixAt(k, m));
@@ -1546,8 +1562,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
         if (run.kind === 'back' || run.first < 0) return;
         for (const pos of [run.first, run.last]) {
           const key = `${sectionOf(pos).section}:${run.side}`;
-          books!.getMatrixAt(pos, m4);
-          e.setFromMatrixPosition(m4);
+          e.setFromMatrixPosition(bookAts[pos]);
           const z = e.z;
           const cur = span.get(key) ?? { name: sectionOf(pos).section, s: run.side, a: z, b: z };
           cur.a = Math.max(cur.a, z);
@@ -1751,6 +1766,10 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       addToy({ obj: board, hit: { kind: 'lib-directory' }, active: () => ready });
     }
 
+    // everything that stays put, drawn together: its doors showed 2,200 separate pieces at once, a stutter
+    [pocket, glowBox, spinners, ladders, toys.map((t) => t.obj), fires.map((f) => f.m)].flat().forEach((q) => q && moving.add(q));
+    gatherStill(group, moving);
+
     ready = true;
     landed.push(group);
   };
@@ -1885,12 +1904,10 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   }
 
   function spotOf(pos: number): LibrarySpot | null {
-    if (!books || !plan || pos < 0 || pos >= plan.total) return null;
+    if (!bookAts.length || !plan || pos < 0 || pos >= plan.total) return null;
     const sl = slotOf(pos);
     if (!sl) return null;
-    const m = new THREE.Matrix4();
-    books.getMatrixAt(pos, m);
-    const local = new THREE.Vector3().setFromMatrixPosition(m);
+    const local = new THREE.Vector3().setFromMatrixPosition(bookAts[pos]);
     const at = local.clone().add(o.origin);
     const section = sectionFor(pos);
     const side: -1 | 1 = sl.run.side === 0 ? (local.x < 0 ? -1 : 1) : (sl.run.side as -1 | 1);
@@ -2062,17 +2079,15 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     picks: (kind, section) => source?.picks(kind, section) ?? Promise.resolve([]),
     owns: o.owned,
     glow(pos) {
-      if (!glowBox || !books) return;
+      if (!glowBox || !bookAts.length) return;
       if (pos == null || pos < 0) {
         glowBox.visible = false;
         return;
       }
-      const m = new THREE.Matrix4();
-      books.getMatrixAt(pos, m);
       const p = new THREE.Vector3();
       const qq = new THREE.Quaternion();
       const sc = new THREE.Vector3();
-      m.decompose(p, qq, sc);
+      bookAts[pos].decompose(p, qq, sc);
       glowBox.matrix.compose(p, qq, sc.multiply(V(1.25, 1.06, 1.08)));
       glowBox.visible = true;
     },
@@ -2138,6 +2153,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       if (Math.abs(x) > ANTE_HW - r) return true;
       // the benches along the walls
       if (Math.abs(x) > ANTE_HW - 0.8 - r && Math.abs(z - (0.75 + ANTE_Z1) / 2) < 0.8 + r) return true;
+      if (ANTE_PLANTS.some(([px, pz]) => Math.hypot(x - px, z - pz) < 0.42 + r)) return true;
       if (z > ANTE_Z1 - 0.15 - r && Math.abs(x) > DOOR_HALF - 0.12 - r) return true;
       return false;
     }

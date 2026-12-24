@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { quickPointing } from './pointing';
+
+quickPointing();
 
 /**
  * One WebGL context for the whole store. Scenes ("stages") render into a low-res target that is
@@ -175,6 +178,8 @@ export class PixelRenderer {
   *prepare(roots: THREE.Object3D[], scene: THREE.Scene, camera: THREE.Camera): Generator<void> {
     const textures = new Set<THREE.Texture>();
     const shapes = new Set<THREE.BufferGeometry>();
+    // where each copy of a many-at-once thing stands: megabytes, for the library's books
+    const crowds = new Set<THREE.InstancedMesh>();
     // one thing for each shader it could need: the same material drawn the same way needs making ready only once
     const low = new Map<string, THREE.Object3D>();
     const high = new Map<string, THREE.Object3D>();
@@ -184,6 +189,7 @@ export class PixelRenderer {
         const mats = mesh.material ? (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) : [];
         if (!mats.length) return;
         if (mesh.geometry?.attributes.position && !Object.keys(mesh.geometry.morphAttributes).length) shapes.add(mesh.geometry);
+        if (mesh.isInstancedMesh) crowds.add(mesh);
         const kind = [o.type, mesh.isInstancedMesh, !!mesh.instanceColor, !!mesh.geometry?.morphAttributes.position, mats.map((m) => m.uuid)].join();
         low.set(kind, o);
         if (o.layers.isEnabled(HI_RES_LAYER)) high.set(kind, o);
@@ -212,24 +218,61 @@ export class PixelRenderer {
       bytes = 0;
       yield;
     }
+    for (const c of crowds) {
+      this.sendCrowd(c);
+      bytes += c.instanceMatrix.array.byteLength + (c.instanceColor?.array.byteLength ?? 0);
+      if (bytes < 1e6) continue;
+      bytes = 0;
+      yield;
+    }
+    // and what each shader asks for, which three.js looks up the first time it draws with one: a wait for each, all at
+    // once as a door opens. Only the ones the card has finished with (the rest would stop everything until it had)
+    for (const p of [...(this.renderer.info.programs ?? [])] as unknown as Array<{ isReady(): boolean; getUniforms(): unknown; getAttributes(): unknown }>) {
+      for (let wait = 0; wait < 60 && !p.isReady(); wait++) yield;
+      if (!p.isReady()) continue;
+      const t = performance.now();
+      p.getUniforms();
+      p.getAttributes();
+      if (performance.now() - t > 1) yield;
+    }
   }
 
   /** Sends a shape to the graphics card. three.js only does that as it draws, so it's drawn once, too small to see. */
   private sendShape(g: THREE.BufferGeometry) {
+    const { mesh, blank } = this.readySender();
+    mesh.geometry = g;
+    this.send(mesh);
+    mesh.geometry = blank; // (don't hold on to it)
+  }
+
+  /** The same for where every copy of a many-at-once thing stands, and its colors. */
+  private sendCrowd(c: THREE.InstancedMesh) {
+    const { mesh, blank } = this.readySender();
+    const probe = new THREE.InstancedMesh(blank, mesh.material, 0);
+    probe.instanceMatrix = c.instanceMatrix;
+    probe.instanceColor = c.instanceColor;
+    probe.frustumCulled = false;
+    this.send(probe);
+  }
+
+  private readySender() {
     if (!this.sender) {
       const scene = new THREE.Scene();
       const mesh = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial());
       mesh.frustumCulled = false;
       mesh.scale.setScalar(0);
-      scene.add(mesh);
       this.sender = { scene, mesh, blank: mesh.geometry, target: new THREE.WebGLRenderTarget(1, 1) };
     }
-    const { scene, mesh, blank, target } = this.sender;
-    mesh.geometry = g;
+    return this.sender;
+  }
+
+  private send(o: THREE.Object3D) {
+    const { scene, target } = this.readySender();
+    scene.add(o);
     this.renderer.setRenderTarget(target);
     this.renderer.render(scene, this.blitCam);
     this.renderer.setRenderTarget(null);
-    mesh.geometry = blank; // (don't hold on to it)
+    o.removeFromParent();
   }
 
   start() {

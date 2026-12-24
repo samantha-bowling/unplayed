@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { canvasTexture, px } from '../../engine/textures';
 import { seeded } from '../campArt';
 import type { RoomKit } from './kit';
+import { moodPatio, PATIO, PATIO_SHADE } from './moodPatio';
 
 /**
  * The 70s room's back wall (Sam, 2026-12-22: sunset picture windows, with the view from the glass house up in the
@@ -9,8 +10,8 @@ import type { RoomKit } from './kit';
  * down over the ocean to the right, the streets running away in long lines of lights. Out past the glass there's a
  * steel roof's overhang, a pool on the edge of the drop, and the hillside's palms and agaves.
  *
- * Nothing is built outside: the glass works out where each line of sight lands (roof, pool, garden, or city), so it
- * all shifts as you walk, the way a real view does.
+ * None of that is built: the glass works out where each line of sight lands (roof, paving, pool, garden, or city), so
+ * it all shifts as you walk, the way a real view does. What stands on the terrace is (moodPatio.ts).
  */
 const HORIZON = 2.2; // the horizon's height on the city's plane (m)
 const CITY = { w: 56, y0: -9, y1: 14, d: 14 }; // the city's plane: width, bottom, top, how far past the glass
@@ -253,6 +254,7 @@ export function cityView(kit: RoomKit, Z: number, runs: Array<[number, number]>,
   const { add, roomTicks, room } = kit;
   const { day, night } = cityTex();
   const mat = new THREE.ShaderMaterial({
+    depthWrite: false, // the terrace's things stand behind it (moodPatio.ts)
     uniforms: { t: { value: 0 }, day: { value: day }, night: { value: night }, garden: { value: gardenTex() } },
     vertexShader: `varying vec3 vP; varying vec3 vEye;
       void main(){
@@ -265,6 +267,7 @@ export function cityView(kit: RoomKit, Z: number, runs: Array<[number, number]>,
       const float Z = ${Z.toFixed(3)};
       const float DECK = ${deckY.toFixed(3)};
       const float ROOF = ${(y1 + 0.14).toFixed(3)};
+      const vec4 SHADE[${PATIO_SHADE.length}] = vec4[${PATIO_SHADE.length}](${PATIO_SHADE.map((q) => `vec4(${q.map((n) => n.toFixed(2)).join(', ')})`).join(', ')});
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       vec3 city(vec2 p){
         // (looking out, left is +x)
@@ -310,9 +313,19 @@ export function cityView(kit: RoomKit, Z: number, runs: Array<[number, number]>,
             float line = step(0.72, rip);
             col = mix(vec3(0.02, 0.33, 0.36) + line * vec3(0.05, 0.16, 0.15), sky, 0.18 + 0.72 * f);
           } else if (rim) col = vec3(0.44, 0.27, 0.19);
-          else if (out1 < 0.95 || (out1 < 1.6 && p.x >= 1.75)) {
-            float seam = step(0.985, fract(p.x / 1.4)) + step(0.97, fract(out1 / 0.95));
-            col = vec3(0.30, 0.18, 0.14) * (1.0 - 0.3 * min(1.0, seam));
+          else if (out1 < 0.95 || (out1 < ${PATIO.out.toFixed(2)} && p.x >= ${PATIO.x0.toFixed(2)} && p.x < ${PATIO.x1.toFixed(2)})) {
+            // big pale slabs, no two quite the same, dark joints between them
+            vec2 slab = vec2(p.x / 1.4, out1 / 0.95);
+            float seam = step(0.985, fract(slab.x)) + step(0.97, fract(slab.y));
+            col = vec3(0.30, 0.18, 0.14) * (0.9 + 0.22 * hash(floor(slab)) + 0.05 * hash(floor(p.xz * 22.0))) * (1.0 - 0.3 * min(1.0, seam));
+            for (int i = 0; i < ${PATIO_SHADE.length}; i++) {
+              vec2 q = (vec2(p.x + 0.12, out1 + 0.1) - SHADE[i].xy) / SHADE[i].zw;
+              col *= 1.0 - 0.5 * smoothstep(1.25, 0.45, max(length(q), 0.72 * max(abs(q.x), abs(q.y)) + 0.28));
+            }
+            // light on it: the room behind you, and the fire
+            col *= 1.0 + 0.55 * exp(-out1 / 1.6);
+            float f = length(vec2(p.x, out1) - vec2(${PATIO.fire.map((n) => n.toFixed(2)).join(', ')}));
+            col += vec3(0.50, 0.19, 0.05) * (0.9 + 0.1 * sin(t * 7.0) * sin(t * 4.3)) * smoothstep(0.35, 0.8, f) * exp(-f / 0.95);
           }
         }
         // up: the roof runs on out past the glass, ribbed steel with a pale edge, the low sun on its underside
@@ -333,8 +346,9 @@ export function cityView(kit: RoomKit, Z: number, runs: Array<[number, number]>,
     geo.setAttribute('position', new THREE.Float32BufferAttribute([b, y0, Z, a, y0, Z, a, y1, Z, b, y1, Z], 3));
     geo.setIndex([0, 1, 2, 0, 2, 3]);
     geo.computeVertexNormals();
-    add(geo, mat as unknown as THREE.Material, 0, 0, 0);
+    add(geo, mat as unknown as THREE.Material, 0, 0, 0).renderOrder = -10;
   });
+  moodPatio(kit, Z, deckY, y1 + 0.14);
   roomTicks.push({ room, tick: (_dt, t) => void (mat.uniforms.t.value = t) });
 }
 

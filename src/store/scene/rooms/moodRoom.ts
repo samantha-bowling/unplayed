@@ -587,6 +587,9 @@ export function* buildMoodRoom(kit: RoomKit): Generator<void> {
       box(w, 0.07, 0.14, steel, x, RH + 0.035, APOTHEM_OUT - 0.09);
       box(0.1, WEDGE_H - RH, 0.16, walnut, s * PIER, RH + (WEDGE_H - RH) / 2, APOTHEM_OUT - 0.1);
     });
+    // the last hand's width at each end, and under the glass: there's no wall behind it, just the terrace (cityView.ts)
+    [-1, 1].forEach((s) => box(0.3, WEDGE_H, 0.1, walnut, s * GLASS_W + s * 0.13, WEDGE_H / 2, APOTHEM_OUT - 0.06));
+    box(outW, RH + 0.04, 0.05, walnut, 0, RH / 2, APOTHEM_OUT - 0.03);
     box(outW - 0.1, WEDGE_H - GT, 0.18, walnut, 0, GT + (WEDGE_H - GT) / 2, APOTHEM_OUT - 0.1);
     for (let z = SHOP_Z + 1.2; z < APOTHEM_OUT - 0.5; z += 2.6) box(2 * halfAt(z) - 0.1, 0.16, 0.22, walnut, 0, WEDGE_H - 0.08, z);
   }
