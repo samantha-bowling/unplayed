@@ -12,6 +12,8 @@ export type UserProfile = {
   steam_id?: string;
   steam_name?: string;
   steam_avatar?: string;
+  /** When the Steam account was made (the party room's cake counts its years); missing before the runbook ran or the next sync. */
+  steam_created_at?: string | null;
   role?: string; // ⚠️ DEPRECATED - kept for backward compatibility
   roles?: string[]; // ✅ NEW - from user_roles table
   onboarding_complete?: boolean;

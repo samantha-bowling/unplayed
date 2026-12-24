@@ -188,6 +188,8 @@ export interface InteriorStage extends Stage {
   setWishlist(list: StoreWishlist): void;
   /** The member's card, shown in the stand on the counter (null: keep the blank one). */
   setMembership(m: Membership | null): void;
+  /** When the player's Steam account was made (null: not known, or someone else's store). */
+  setSteamSince(iso: string | null): void;
   /** You're carrying a box (one of yours, or one off the wishlist rack): the security towers notice. */
   setCarrying(on: boolean): void;
   /** Play an easter egg's in-world bit (a flicker, a sway, a channel change). */
@@ -3276,6 +3278,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     setBargains,
     setWishlist,
     setMembership,
+    setSteamSince: (iso) => backroom.setSteamSince(iso),
     setCarrying(on: boolean) {
       carrying = on;
     },

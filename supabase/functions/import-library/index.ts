@@ -260,7 +260,7 @@ serve(async (req) => {
       });
     }
     
-    // Keep the Steam name and avatar current (they go on the membership card): a rename or new avatar
+    // Keep the Steam name and avatar current (they go on the membership card), and note when the account was made: a rename or new avatar
     // on Steam shows up at the next sync. Best effort, in the background; it never holds up the import.
     const refreshSteamProfile = async () => {
       try {
@@ -274,6 +274,14 @@ serve(async (req) => {
         if (player.personaname) next.steam_name = player.personaname;
         if (player.avatarfull) next.steam_avatar = player.avatarfull;
         if (Object.keys(next).length) await supabase.from("users").update(next).eq("id", userId);
+        // when the Steam account was made, on its own: the name and avatar still save if the column isn't there yet
+        if (player.timecreated) {
+          const { error } = await supabase
+            .from("users")
+            .update({ steam_created_at: new Date(player.timecreated * 1000).toISOString() })
+            .eq("id", userId);
+          if (error) console.warn("Steam account date skipped:", error.message);
+        }
       } catch (err) {
         console.warn("Steam profile refresh skipped:", getErrorMessage(err));
       }

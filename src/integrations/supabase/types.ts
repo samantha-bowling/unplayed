@@ -1083,6 +1083,7 @@ export type Database = {
           show_library_value_on_leaderboard: boolean
           show_mint_glow: boolean
           steam_avatar: string | null
+          steam_created_at: string | null
           steam_id: string
           steam_name: string
           store_show_backlog: boolean
@@ -1117,6 +1118,7 @@ export type Database = {
           show_library_value_on_leaderboard?: boolean
           show_mint_glow?: boolean
           steam_avatar?: string | null
+          steam_created_at?: string | null
           steam_id: string
           steam_name: string
           store_show_backlog?: boolean
@@ -1150,6 +1152,7 @@ export type Database = {
           show_library_value_on_leaderboard?: boolean
           show_mint_glow?: boolean
           steam_avatar?: string | null
+          steam_created_at?: string | null
           steam_id?: string
           steam_name?: string
           store_show_backlog?: boolean

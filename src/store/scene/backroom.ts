@@ -957,12 +957,14 @@ export function createBackroom(deps: BackroomDeps) {
     pitch = -0.03;
     hall.sense(pos.x, pos.z); // the sensor by the door catches you straight away
   };
+  /** When the player's Steam account was made: the party room's cake reads it. */
+  let steamSince: string | null = null;
   const enterBacklogRoom = () => {
     hall?.quiet(); // taps and the microwave don't follow you through the emergency exit
     const n = visits();
     countVisit(n + 1);
     // the whole chain of years, newest first; it looks the same at any hour
-    stage = buildBacklog({ inventory, seed: Date.now(), controlled: true, reduce: deps.reduce, owns: deps.owns, prepare: deps.prepare && ((roots, sc) => deps.prepare!(roots, sc, camera)) });
+    stage = buildBacklog({ inventory, seed: Date.now(), controlled: true, reduce: deps.reduce, owns: deps.owns, steamSince: () => steamSince, prepare: deps.prepare && ((roots, sc) => deps.prepare!(roots, sc, camera)) });
     stage.scene.traverse((o) => {
       // (one on no layer at all only lends its settings to the real ones, engine/lightPool)
       if ((o as THREE.Light).isLight && o.layers.mask) o.layers.enable(HI_RES_LAYER);
@@ -1378,6 +1380,9 @@ export function createBackroom(deps: BackroomDeps) {
       if (editing || swapping || hopT >= 0 || !stage?.moonwalk()) return;
       hopT = 0;
       sfx.hop(0);
+    },
+    setSteamSince(iso: string | null) {
+      steamSince = iso;
     },
     /** What's been found through the planetarium's viewer. */
     setFound(found: FoundFigure[], total: number) {

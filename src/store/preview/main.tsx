@@ -12,6 +12,7 @@
  *   gitignored (*.local): real libraries never go in the repo.
  *   ?member=new|linked|private (with a fixture) walks through a new member's first visit: the application,
  *   the delivery and a pretend import that fills the shelves with the fixture, or a private library.
+ *   ?steam=2009-06-10 (with a fixture): when the Steam account was made (the party room's cake).
  * Signed in on the same origin? You'll see your own library.
  */
 import { Suspense } from 'react';
@@ -46,7 +47,7 @@ async function loadFixture() {
   if (counts) setLibraryCountsSource(async (ids) => new Map(ids.filter((id) => counts[id]).map((id) => [id, counts[id]])));
   const member = params.get('member');
   const newMember = member === 'new' || member === 'linked' || member === 'private' ? (member as 'new' | 'linked' | 'private') : undefined;
-  return rows ? { rows, sales: await get('sales'), arcade: await get('arcade'), newMember, member: await get('member') } : undefined;
+  return rows ? { rows, sales: await get('sales'), arcade: await get('arcade'), newMember, member: { ...(await get('member')), steamSince: params.get('steam') ?? undefined } } : undefined;
 }
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false } } });

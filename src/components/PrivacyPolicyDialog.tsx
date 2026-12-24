@@ -30,8 +30,8 @@ export const PrivacyBody = () => (
           browser.
         </li>
         <li>
-          <B>Your Steam data.</B> When you link Steam (through Steam's own sign-in page), we store your SteamID, Steam name and avatar, the games you own,
-          your total playtime and when you last played each one. After that we ask Steam again about once a day when you visit, or when you press SYNC. Steam
+          <B>Your Steam data.</B> When you link Steam (through Steam's own sign-in page), we store your SteamID, Steam name and avatar, the date your Steam
+          account was made, the games you own, your total playtime and when you last played each one. After that we ask Steam again about once a day when you visit, or when you press SYNC. Steam
           only shares this if your profile and its game details are public. We never see your Steam password.
         </li>
         <li>
