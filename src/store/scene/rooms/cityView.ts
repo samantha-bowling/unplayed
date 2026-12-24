@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { canvasTexture, px } from '../../engine/textures';
 import { seeded } from '../campArt';
 import type { RoomKit } from './kit';
-import { moodPatio, PATIO, PATIO_SHADE } from './moodPatio';
+import { moodPatio, PATIO, PATIO_SHADE, POOL } from './moodPatio';
 
 /**
  * The 70s room's back wall (Sam, 2026-12-22: sunset picture windows, with the view from the glass house up in the
@@ -250,7 +250,7 @@ const gardenTex = () => {
 };
 
 /** The view, seen through a wall of glass at z = `Z`, from `x0` to `x1` and `y0` to `y1` (one per pane run). */
-export function cityView(kit: RoomKit, Z: number, runs: Array<[number, number]>, y0: number, y1: number, deckY: number) {
+export function* cityView(kit: RoomKit, Z: number, runs: Array<[number, number]>, y0: number, y1: number, deckY: number): Generator<void> {
   const { add, roomTicks, room } = kit;
   const { day, night } = cityTex();
   const mat = new THREE.ShaderMaterial({
@@ -301,7 +301,7 @@ export function cityView(kit: RoomKit, Z: number, runs: Array<[number, number]>,
         if (dir.y < -0.001) {
           vec3 p = vP + dir * ((DECK - vP.y) / dir.y);
           float out1 = p.z - Z;
-          bool pool = out1 > 1.15 && out1 < 5.2 && p.x < 1.5 && p.x > -10.5;
+          bool pool = out1 > ${POOL.near.toFixed(2)} && out1 < ${POOL.far.toFixed(2)} && p.x < ${POOL.x1.toFixed(2)} && p.x > ${POOL.x0.toFixed(2)};
           bool rim = out1 > 0.95 && out1 < 5.45 && p.x < 1.75 && p.x > -10.75;
           if (pool) {
             vec2 q = floor(p.xz * 14.0) / 14.0;
@@ -309,6 +309,9 @@ export function cityView(kit: RoomKit, Z: number, runs: Array<[number, number]>,
             vec3 up = vec3(dir.x, -dir.y, dir.z);
             vec3 m = p + up / max(up.z, 0.05) * 12.0;
             vec3 sky = city(vec2(m.x + rip * 0.25, max(m.y, ${HORIZON.toFixed(1)}) + 0.25 + rip * 0.18));
+            // the wall along the far side stands in the water upside down, tiles and all
+            float high = (${POOL.far.toFixed(2)} - out1) * up.y / max(up.z, 0.05) + rip * 0.03;
+            sky = mix(sky, high < 0.2 ? vec3(0.10, 0.34, 0.36) : vec3(0.36, 0.22, 0.17), 0.7 * smoothstep(${(POOL.wall + 0.16).toFixed(2)}, 0.1, high));
             float f = pow(1.0 - clamp(-dir.y, 0.0, 1.0), 3.0);
             float line = step(0.72, rip);
             col = mix(vec3(0.02, 0.33, 0.36) + line * vec3(0.05, 0.16, 0.15), sky, 0.18 + 0.72 * f);
@@ -318,6 +321,23 @@ export function cityView(kit: RoomKit, Z: number, runs: Array<[number, number]>,
             vec2 slab = vec2(p.x / 1.4, out1 / 0.95);
             float seam = step(0.985, fract(slab.x)) + step(0.97, fract(slab.y));
             col = vec3(0.30, 0.18, 0.14) * (0.9 + 0.22 * hash(floor(slab)) + 0.05 * hash(floor(p.xz * 22.0))) * (1.0 - 0.3 * min(1.0, seam));
+            // the rug under the seats: flat-woven bands, one inside the next, with a fringe at each end
+            vec2 rq = vec2(p.x, out1) - vec2(${PATIO.fire.map((n) => n.toFixed(2)).join(', ')});
+            vec2 rh = vec2(${PATIO.rug.map((n) => n.toFixed(2)).join(', ')});
+            float ends = abs(rq.x) - rh.x;
+            if (abs(rq.y) < rh.y && ends < 0.1) {
+              vec2 thread = floor(rq * vec2(42.0, 60.0));
+              float knot = 0.86 + 0.2 * hash(thread) + 0.06 * mod(thread.x + thread.y, 2.0);
+              if (ends > 0.0) { if (fract(rq.y * 14.0) < 0.55) col = vec3(0.42, 0.29, 0.19) * knot; }
+              else {
+                float in1 = min(rh.x - abs(rq.x), rh.y - abs(rq.y));
+                float round1 = length(max(vec2(0.55) - (rh - abs(rq)), 0.0));
+                float band = floor((round1 > 0.0 ? 0.55 - round1 : in1) / 0.13);
+                float k1 = mod(band, 5.0);
+                vec3 dye = band < 0.0 ? vec3(0.13, 0.05, 0.03) : k1 < 1.0 ? vec3(0.20, 0.07, 0.035) : k1 < 2.0 ? vec3(0.42, 0.15, 0.04) : k1 < 3.0 ? vec3(0.45, 0.27, 0.08) : k1 < 4.0 ? vec3(0.44, 0.31, 0.20) : vec3(0.05, 0.16, 0.15);
+                col = dye * knot;
+              }
+            }
             for (int i = 0; i < ${PATIO_SHADE.length}; i++) {
               vec2 q = (vec2(p.x + 0.12, out1 + 0.1) - SHADE[i].xy) / SHADE[i].zw;
               col *= 1.0 - 0.5 * smoothstep(1.25, 0.45, max(length(q), 0.72 * max(abs(q.x), abs(q.y)) + 0.28));
@@ -348,7 +368,8 @@ export function cityView(kit: RoomKit, Z: number, runs: Array<[number, number]>,
     geo.computeVertexNormals();
     add(geo, mat as unknown as THREE.Material, 0, 0, 0).renderOrder = -10;
   });
-  moodPatio(kit, Z, deckY, y1 + 0.14);
+  yield;
+  yield* moodPatio(kit, Z, deckY, y1 + 0.14);
   roomTicks.push({ room, tick: (_dt, t) => void (mat.uniforms.t.value = t) });
 }
 

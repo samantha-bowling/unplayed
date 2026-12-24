@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { StoreItem } from '../../data/inventory';
 import { type CrowdCounts, libraryCounts } from '../../data/libraryCounts';
 import type { Readable } from '../../engine/readable';
-import { canvasTexture } from '../../engine/textures';
+import { canvasTexture, px } from '../../engine/textures';
 import { sfx } from '../../engine/sfx';
 import { speak } from '../../engine/speech';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
@@ -235,12 +235,47 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       if (c.twinkle) twinkles.push(mat);
     });
 
-    // a crescent moon, cut as one shape so the sky behind shows through its hollow
-    const crescent = new THREE.Shape();
-    crescent.absarc(0, 0, 0.6, Math.PI * 0.2, Math.PI * 1.8, false);
-    crescent.absarc(0.25, 0.08, 0.52, Math.PI * 1.62, Math.PI * 0.38, true);
-    const moon = add(new THREE.ShapeGeometry(crescent, 24), new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false, side: THREE.DoubleSide }), -5.0, WEDGE_H - 0.02, 21.0);
-    moon.rotation.x = Math.PI / 2;
+    // a full moon: a ball hung under the ceiling, so it's round from wherever you stand (Sam, 2026-12-23: a flat
+    // crescent went thin from the side), with its light on the sky around it
+    const moonTex = canvasTexture(128, 64, (g) => {
+      px(g, '#fff6d8', 0, 0, 128, 64);
+      const blot = (hex: string, x: number, y: number, w: number, h: number) => {
+        g.fillStyle = hex;
+        g.beginPath();
+        g.ellipse(x, y, w, h, 0, 0, 7);
+        g.fill();
+      };
+      // seas, then craters with a bright rim, all the way round
+      for (let i = 0; i < 26; i++) blot(i % 3 ? '#e6d8b4' : '#d8c8a4', r() * 128, 12 + r() * 40, 4 + r() * 9, 3 + r() * 5);
+      for (let i = 0; i < 34; i++) {
+        const [x, y, s] = [r() * 128, 8 + r() * 48, 0.8 + r() * 1.8];
+        blot('#fffdf0', x, y, s + 1, s + 1);
+        blot('#cdbc98', x + 0.4, y + 0.4, s, s);
+      }
+    });
+    const MOON_R = 0.52;
+    add(new THREE.SphereGeometry(MOON_R, 28, 18), new THREE.MeshBasicMaterial({ map: moonTex, fog: false }), MOON[0], WEDGE_H - MOON_R - 0.06, MOON[1], 0.6);
+    // the glow round it always faces you. It's drawn a little nearer than it is, the same size to the eye, or the ceiling would cut its top off
+    const glow = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec2 q;
+        void main(){
+          q = position.xy;
+          vec4 v = viewMatrix * modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          v.xy += q;
+          gl_Position = projectionMatrix * vec4(v.xyz * 0.75, 1.0);
+        }`,
+      fragmentShader: `varying vec2 q;
+        void main(){
+          float d = length(q);
+          float k = smoothstep(1.5, ${MOON_R.toFixed(2)}, d) * step(${(MOON_R * 0.98).toFixed(3)}, d);
+          gl_FragColor = vec4(vec3(0.24, 0.25, 0.32) * k * k, 1.0);
+        }`,
+    });
+    const around = add(new THREE.PlaneGeometry(3, 3), glow as unknown as THREE.Material, MOON[0], WEDGE_H - MOON_R - 0.06, MOON[1]);
+    around.frustumCulled = false;
   }
   // a shooting star: a bright head and a tail that thins to nothing, flat against the sky. One crosses during a run,
   // and one every so often while you're lying in the hammock (Sam, 2026-12-23)
