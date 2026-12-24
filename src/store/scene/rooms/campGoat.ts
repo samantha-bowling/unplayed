@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sfx } from '../../engine/sfx';
+import { CAMPSITE } from '../campArt';
 import type { RoomKit } from './kit';
 
 /**
@@ -151,13 +152,13 @@ export function buildGoat(kit: RoomKit, mountain: THREE.Group) {
         });
         const p = mid;
         const up = n.copy(b).sub(a).cross(c.sub(a)).normalize().y;
-        if (up > 0.4 && p.y > 1.4 && p.y < kit.WEDGE_H - TALL - 0.05 && p.z < kit.APOTHEM_OUT - 0.12 && (Math.abs(p.x - mast.x) > 0.46 || Math.abs(p.z - mast.z) > 0.26)) flat.push({ p: p.clone(), up });
+        if (up > 0.4 && p.y > 1.4 && p.y < CAMPSITE.sky.height - TALL - 0.05 && p.z < kit.APOTHEM_OUT - 0.12 && (Math.abs(p.x - mast.x) > 0.46 || Math.abs(p.z - mast.z) > 0.26)) flat.push({ p: p.clone(), up });
       }
     });
     // flattest first, each a stride from the others
     flat.sort((q, r) => r.up - q.up);
     ledges = [];
-    for (const { p } of flat) if (ledges.length < 34 && ledges.every((l) => l.distanceTo(p) > 0.5) && seen(p)) ledges.push(p);
+    for (const { p } of flat) if (ledges.length < 60 && ledges.every((l) => l.distanceTo(p) > 0.5) && seen(p)) ledges.push(p);
     route = [];
     air = -1;
     goat.visible = ledges.length > 4;
@@ -222,7 +223,7 @@ export function buildGoat(kit: RoomKit, mountain: THREE.Group) {
         if (air >= 1) {
           air = -1;
           land = 1;
-          sfx.hoof(Math.max(0.15, 1 - Math.hypot(goat.position.x, goat.position.z - 20) / 12));
+          sfx.hoof(Math.max(0.15, 1 - Math.hypot(goat.position.x, goat.position.z - (kit.APOTHEM_OUT - 7)) / 12));
           idle = route.length ? 0.12 + Math.random() * 0.25 : sent ? 5 : 2.5 + Math.random() * 5;
           pose = route.length ? 0 : sent ? 2 : Math.random() < 0.55 ? 1 : 0;
           if (!route.length) sent = false;

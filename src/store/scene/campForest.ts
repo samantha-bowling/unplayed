@@ -146,14 +146,14 @@ export function forestEntryTex(w: number, h: number, openW: number, openH: numbe
 
 // ---- the ground: one painting of the whole floor
 const Z0 = 12;
-const DEEP = 15.4;
-const WIDE = 23;
+const DEEP = 22.4;
+const WIDE = 28.6;
 /** The path's middle at depth z: it wanders from the gate to the fire. */
-export const pathX = (z: number) => Math.sin((z - 12.4) * 1.05) * 0.34 * Math.min(1, Math.max(0, (18 - z) / 2));
+export const pathX = (z: number) => Math.sin((z - 12.4) * 1.05) * 0.34 * Math.min(1, Math.max(0, (CAMPSITE.fire[1] - 0.8 - z) / 2));
 /** Two footpaths off the clearing, to the outhouse's door and the hollow stump. */
 const TRAILS: Array<Array<[number, number]>> = [
-  [[2.2, 17.2], [3.5, 16.35], [4.9, 15.4]],
-  [[-2.2, 17.2], [-3.3, 16.1], [-4.4, 15.75], [-5.5, 15.15]],
+  [[1.9, 18.6], [3.3, 16.8], [4.9, 15.4]],
+  [[-1.9, 18.6], [-3.1, 16.7], [-4.4, 15.75], [-5.5, 15.15]],
 ];
 const offTrail = (x: number, z: number) =>
   Math.min(
@@ -170,8 +170,8 @@ export const offPath = (x: number, z: number) => {
   const [FX, FZ] = CAMPSITE.fire;
   const ring = Math.hypot((x - FX) * 0.92, z - FZ - 0.25) - 2.75;
   const path = z < FZ ? Math.abs(x - pathX(z)) - 0.62 : 9;
-  // a side trail to the board and the mountain's foot
-  const side = z > FZ + 2 ? Math.abs(x - Math.sin(z) * 0.3) - 0.5 : 9;
+  // the trail goes on past the board to the lookout at the mountain's foot
+  const side = z > FZ + 2 && z < 31.4 ? Math.abs(x + 2.2 * Math.exp(-(((z - 26.2) / 2.1) ** 2)) - Math.sin(z) * 0.3) - 0.5 : 9;
   return Math.min(ring, path, side, offTrail(x, z) - 0.34);
 };
 export function* groundTexSteps(): Generator<void, THREE.CanvasTexture> {

@@ -95,9 +95,9 @@ export function buildCampScenery(kit: RoomKit, free: (x: number, z: number) => b
     const s = 0.05 + Math.pow(r(), 2.5) * most;
     return [s * 1.3, s * 0.75, s];
   }, 0.35, hex);
-  scatter(420, cards, grassM(['#1c3a2e', '#2c5442', '#4a7a5a']), (x, z, w) => wild(x, z) * (w < 2 ? 1 : 0.4), () => [0.34 + r() * 0.2, 0.16 + r() * 0.16, 0.34]);
-  scatter(90, cards, fernM(['#2a5a3e', '#1e4430']), (x, z, w) => wild(x, z) * (w < 2.2 ? 1 : 0.05), () => [0.7 + r() * 0.4, 0.4 + r() * 0.2, 0.7]);
-  rocks(90, [0x5a6470, 0x6a7480, 0x485058], 0.2);
+  scatter(680, cards, grassM(['#1c3a2e', '#2c5442', '#4a7a5a']), (x, z, w) => wild(x, z) * (w < 2 ? 1 : 0.4), () => [0.34 + r() * 0.2, 0.16 + r() * 0.16, 0.34]);
+  scatter(150, cards, fernM(['#2a5a3e', '#1e4430']), (x, z, w) => wild(x, z) * (w < 2.2 ? 1 : 0.05), () => [0.7 + r() * 0.4, 0.4 + r() * 0.2, 0.7]);
+  rocks(150, [0x5a6470, 0x6a7480, 0x485058], 0.2);
   // mist lying among the trunks, drifting
   const mistT = canvasTexture(128, 24, (g, W, H) => {
     const q = seeded(8);
@@ -119,7 +119,7 @@ export function buildCampScenery(kit: RoomKit, free: (x: number, z: number) => b
   const sheets: THREE.Texture[] = [];
   [-1, 1].forEach((sd) =>
     [0.6, 1.7].forEach((off, i) => {
-      const [z0, z1] = i ? [18.4, 26.4] : [17.2, 27];
+      const [z0, z1] = i ? [18.4, 33] : [17.2, 34];
       const len = (z1 - z0) / Math.cos(Math.PI / 8);
       const t = mistT.clone();
       t.repeat.set(len / 7, 1);
