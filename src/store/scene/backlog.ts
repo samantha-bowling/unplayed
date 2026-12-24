@@ -5,7 +5,7 @@ import { canvasTexture, coverTexture, px } from '../engine/textures';
 import { aisleSignTexture, carpetTexture, laminateTexture, pegboardTexture, repeatOf, wainscotTexture, wallPaintTexture } from '../engine/surfaces';
 import { loadCover } from '../engine/shelfArt';
 import { CRT_GLASS, loadProp } from '../engine/props';
-import { sfx } from '../engine/sfx';
+import { hushed, sfx } from '../engine/sfx';
 import type { SoundSpot } from '../engine/roomSound';
 import { seeded } from '../lib/picker';
 import { dustGrade } from '../lib/dustGrade';
@@ -20,6 +20,7 @@ import { buildStarter } from './rooms/starters';
 import { bays, hallTrim } from './longHall';
 import { bobGallery } from './bobGallery';
 import { roomShade } from './backOfHouse';
+import { ticketDispenser } from './ticketDispenser';
 import { beadMaze, fishTank, lobbyFloor, lobbyLights, lobbyMoldings, loungeRug, magazines, tankNotice, wallClock } from './lobbyDetail';
 import { sunPools, type SunPool } from './sunPools';
 import type { Membership } from '../lib/membership';
@@ -1026,47 +1027,14 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
       bellPin.position.y = 0.072;
       bellGroup.add(bellPin);
 
-      // TAKE A NUMBER: a red dispenser at the end of the ledge, a ticket tongue out when there's one to take
-      const disp = new THREE.Group();
-      disp.position.set(winX0 + 0.2, 0.97, fz + 0.17);
+      // TAKE A NUMBER: the red dispenser at the end of the ledge, its ticket out when there's one to take
+      const { group: disp, ticket } = ticketDispenser('07');
+      disp.position.set(winX0 + 0.2, 0.97, fz + 0.14);
+      disp.rotation.y = 0.62; // its cheek to the way in, its beak to the window's middle
       lobby.add(disp);
-      const dispBody = new THREE.Mesh(boxGeo(0.13, 0.17, 0.1), lam(0xc0262b));
-      dispBody.position.y = 0.085;
-      disp.add(dispBody);
-      const dispLabel = new THREE.Mesh(
-        planeGeo(0.11, 0.06),
-        lam(0xffffff, {
-          map: canvasTexture(48, 26, (g, w, h) => {
-            px(g, '#c0262b', 0, 0, w, h);
-            g.fillStyle = '#fff6dc';
-            g.font = 'bold 8px monospace';
-            g.textAlign = 'center';
-            g.fillText('TAKE A', w / 2, 10);
-            g.fillText('NUMBER', w / 2, 21);
-          }),
-        }),
-      );
-      dispLabel.position.set(0, 0.12, 0.051);
-      disp.add(dispLabel);
-      const tongue = new THREE.Mesh(
-        planeGeo(0.05, 0.07),
-        lam(0xffffff, {
-          map: canvasTexture(20, 28, (g, w, h) => {
-            px(g, '#f6efd6', 0, 0, w, h);
-            g.fillStyle = '#c0262b';
-            g.font = 'bold 9px monospace';
-            g.textAlign = 'center';
-            g.fillText('07', w / 2, 18);
-          }),
-        }),
-      );
-      tongue.position.set(0, 0.03, 0.052);
-      tongue.rotation.x = -0.5;
-      tongue.visible = false;
-      disp.add(tongue);
-      ticketTongue = tongue;
-      const dispHit = new THREE.Mesh(boxGeo(0.2, 0.26, 0.2), new THREE.MeshBasicMaterial({ visible: false }));
-      dispHit.position.y = 0.11;
+      ticketTongue = ticket;
+      const dispHit = new THREE.Mesh(boxGeo(0.2, 0.42, 0.24), new THREE.MeshBasicMaterial({ visible: false }));
+      dispHit.position.set(0, 0.21, 0.03);
       disp.add(dispHit);
       heroToys.push({ obj: dispHit, hit: { kind: 'note', label: 'Take a number', lines: [] }, act: () => (playClip('paper', 0.7), reception.on?.({ type: 'ticket' })) });
 
@@ -3935,6 +3903,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
       },
       lampLevel: () => lampK,
       you: () => [playerX, playerZ],
+      youIn: () => roomOf(playerX, playerZ) === ri,
       wormNear: (x: number, z: number, d: number) => toyBox?.wormNear(x, z, d) ?? false,
       sharedFlagGeo,
       signStyle,
@@ -5266,7 +5235,9 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
           lp.l.intensity = lp.base * k * fl * ((lp.l.userData.mult as number | undefined) ?? 1);
         }
       }
-      for (const rt of roomTicks) if (rt.room.visible) rt.tick(dt, t);
+      // a room you can see into goes on, but its sounds stay in it (Sam, 2026-12-23: the 70s room's phone rang outside)
+      const inside = roomOf(playerX, playerZ);
+      for (const rt of roomTicks) if (rt.room.visible) hushed(rt.room !== rooms[inside], () => rt.tick(dt, t));
       spinners.forEach((m) => {
         if (m.parent?.parent?.visible ?? m.parent?.visible) m.rotation.y += 0.004;
       });

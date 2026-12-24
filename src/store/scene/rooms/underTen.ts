@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { StoreItem } from '../../data/inventory';
+import { buildTagger } from './priceTagger';
 import { type CrowdCounts, libraryCounts } from '../../data/libraryCounts';
 import type { Readable } from '../../engine/readable';
 import { sfx } from '../../engine/sfx';
@@ -42,8 +43,6 @@ const smooth = (k: number) => {
   return c * c * (3 - 2 * c);
 };
 const priceOf = (item: StoreItem) => (item.priceCents === null ? '?' : `$${(item.priceCents / 100).toFixed(2)}`);
-/** What the price gun writes on things. Never a real price. */
-const GUN_PRICES = ['PRICELESS', '3 FOR $1', 'OR BEST OFFER', 'ASK BOB', '25¢', 'MAKE AN OFFER', 'FREE-ISH', 'A HUG', '2¢', 'NOT FOR SALE', 'AS IS', '50¢'];
 /** The haggle wheel's segments (jokes: the room is about list price, not what you paid). */
 const WHEEL = ['50¢', 'A HUG', '$2', 'FREE', 'MAKE AN OFFER', '$5', 'TWO FOR ONE', 'SOLD!'];
 const WHEEL_COLS = [YARD.red, YARD.yellow, YARD.blue, YARD.green, YARD.orange, '#ffffff', YARD.pink, '#7cc6f0'];
@@ -53,8 +52,8 @@ const WHEEL_COLS = [YARD.red, YARD.yellow, YARD.blue, YARD.green, YARD.orange, '
  * garage at the back with the board over its door, a concrete driveway down the middle, lawn either side, a
  * wooden fence along the walls and sky above it. Machine: the haggle wheel on a card table (the game comes out of a
  * big cardboard box on the driveway). Browse: games laid out on folding tables, each with its list price on a dot
- * sticker; the rest in a box to dig through. Readout: the price tag on its string. Toys: the price gun on the SALE
- * sign's post, the sprinkler, the lemonade stand. The way in (a picket gate under a heap of sale finds) and the two side
+ * sticker; the rest in a box to dig through. Readout: the price tag on its string. Toys: the price tagger on the
+ * wheel's table (priceTagger.ts), the sprinkler, the lemonade stand. The way in (a picket gate under a heap of sale finds) and the two side
  * doors (a doghouse, a playhouse) are in backlog.ts.
  */
 export function* buildUnderTen(kit: RoomKit): Generator<void> {
@@ -703,7 +702,7 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
   }
 
   yield;
-  // ---- the machine: the haggle wheel on a card table in the middle of the drive, the price gun beside it
+  // ---- the machine: the haggle wheel on a card table in the middle of the drive, the price tagger in front of it
   const WZ = 17.2;
   propStart('haggle-wheel', 'the haggle wheel');
   const wheelTable = group(0, 0, WZ, 0);
@@ -766,12 +765,7 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
   wheelTable.add(clicker);
   box(0.05, 0.14, 0.02, L(0x7a4a2a), 0, -0.07, 0, 0, clicker);
   box(0.04, 0.12, 0.04, L(0x6b6458), 0, 0.02, 0.08, 0, clicker);
-  // the price gun, lying on the table, pointing at the box on the drive
-  const gun = group(0.34, 0.74, -0.1, 0);
-  wheelTable.add(gun);
-  box(0.2, 0.1, 0.06, L(C.orange), 0, 0.08, 0, 0, gun);
-  box(0.05, 0.12, 0.05, L(C.orange), -0.06, 0.0, 0, 0, gun).rotation.z = 0.3;
-  add(new THREE.CylinderGeometry(0.04, 0.04, 0.06, 12), L(0xffffff), 0.04, 0.1, 0, 0, gun).rotation.x = Math.PI / 2;
+  const tagger = buildTagger(kit, wheelTable, [0.33, 0.74, -0.16]);
   propEnd();
 
   yield;
@@ -814,7 +808,7 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
   });
   let flapOpen = 0;
   let flapWant = 0;
-  // the sticker the gun fires: flies from the table to the box's front
+  // the sticker the tagger fires: flies from wherever it is to the box's front
   const flyer = add(new THREE.CircleGeometry(0.07, 14), new THREE.MeshBasicMaterial({ map: stickerTex('SOLD!', YARD.orange), transparent: true, side: THREE.DoubleSide }), 0, -5, 0, Math.PI);
   flyer.visible = false;
   // a puff of dot stickers when the game comes up
@@ -825,7 +819,7 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
   });
 
   yield;
-  // ---- the run: spin the wheel. It ticks round and lands; the price gun fires a sticker onto the box; the
+  // ---- the run: spin the wheel. It ticks round and lands; the price tagger fires a sticker onto the box; the
   // box's flaps pop and the game rises out of it. Pick: unchanged (best reviewed).
   pedGate.on = true;
   const RUN = 8.3;
@@ -861,12 +855,10 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
   };
 
   yield;
-  // ---- toys: the SALE sign by the gate with the price gun on its post
+  // ---- the SALE sign by the gate
   const SIGN: [number, number] = [-2.9, 13.7];
   const SIGN_RY = 0.9;
-  /** A point on something's front (local x, y, z in its group at (gx, gz) turned ry), for a sticker. */
-  const front = (gx: number, gz: number, ry: number, lx: number, y: number, lz: number) => ({ x: gx + Math.cos(ry) * lx + Math.sin(ry) * lz, y, z: gz - Math.sin(ry) * lx + Math.cos(ry) * lz, ry });
-  propStart('sale-sign', 'the SALE sign and price gun');
+  propStart('sale-sign', 'the SALE sign');
   {
     const g = group(SIGN[0], 0, SIGN[1], SIGN_RY);
     box(0.06, 1.3, 0.06, L(0x8a6a3a), 0, 0.65, 0, 0, g);
@@ -874,49 +866,10 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
     card.rotation.z = -0.05;
     block(SIGN[0], SIGN[1], 0.2, 0.2);
   }
-  const handGun = group(SIGN[0] + Math.sin(SIGN_RY) * 0.06 + Math.cos(SIGN_RY) * 0.1, 0.9, SIGN[1] + Math.cos(SIGN_RY) * 0.06 - Math.sin(SIGN_RY) * 0.1, SIGN_RY);
-  box(0.18, 0.09, 0.05, L(C.orange), 0, 0, 0, 0, handGun);
-  box(0.05, 0.12, 0.05, L(C.orange), -0.05, -0.08, 0, 0, handGun).rotation.z = 0.3;
-  add(new THREE.CylinderGeometry(0.035, 0.035, 0.055, 12), L(0xffffff), 0.04, 0.02, 0, 0, handGun).rotation.x = Math.PI / 2;
   propEnd();
-  // what it can hit: spots on things round the yard (the furthest last)
-  /** `on`: the thing it's on, so it follows it when Sam moves it (arrange mode). */
-  type Spot = { x: number; y: number; z: number; ry: number; on?: THREE.Object3D };
-  /** Where a spot is now: as built, moved with its thing. */
-  const spotNow = (sp: Spot): Spot => {
-    let g: THREE.Object3D | null = sp.on ?? null;
-    while (g && !g.name.startsWith('arrange:')) g = g.parent;
-    if (!g) return sp;
-    g.updateMatrix();
-    const p = new THREE.Vector3(sp.x, sp.y, sp.z).applyMatrix4(g.matrix);
-    return { x: p.x, y: p.y, z: p.z, ry: sp.ry + new THREE.Euler().setFromQuaternion(g.quaternion, 'YXZ').y };
-  };
-  const spots: Spot[] = [];
   /** Bob's chair, and where he puts the cash box when he sits in it. */
   let bobChair = new THREE.Group();
   const boxSpot = new THREE.Group();
-  const stuck: Array<{ m: THREE.Mesh; t: number; from: THREE.Vector3; to: THREE.Vector3 }> = [];
-  let shots = 0;
-  heroToys.push({
-    obj: handGun,
-    hit: { kind: 'note', label: 'The price gun', lines: [] },
-    act: () => {
-      const order = [...spots].sort((a, b) => Math.hypot(a.x - SIGN[0], a.z - SIGN[1]) - Math.hypot(b.x - SIGN[0], b.z - SIGN[1]));
-      const sp = spotNow(order[shots % order.length]);
-      const text = GUN_PRICES[shots % GUN_PRICES.length];
-      const m = add(new THREE.CircleGeometry(0.11, 16), new THREE.MeshBasicMaterial({ map: stickerTex(text, STICKERS[shots % STICKERS.length]), transparent: true, side: THREE.DoubleSide }), 0, 0, 0, sp.ry);
-      m.rotation.z = (rnd() - 0.5) * 0.6;
-      stuck.push({ m, t: 0, from: room.worldToLocal(handGun.getWorldPosition(new THREE.Vector3())), to: new THREE.Vector3(sp.x, sp.y, sp.z) });
-      // twelve at most: the oldest peels off
-      if (stuck.length > 12) {
-        const old = stuck.shift()!;
-        room.remove(old.m);
-      }
-      shots++;
-      sfx.tick(1.6);
-      window.setTimeout(() => sfx.thump(), 300);
-    },
-  });
 
   yield;
   // ---- the lemonade stand by the gate: pour a cup; five and it's sold out
@@ -960,7 +913,6 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
         }
       },
     });
-    spots.push({ ...front(LEM[0], LEM[1], LEM_RY, -0.25, 0.3, 0.27), on: g });
   }
   propEnd();
 
@@ -1068,7 +1020,6 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
     propStart('flamingo', 'lawn flamingo');
     const fl = group(-6.1, 0, 16.9, 0.4);
     flamingo(kit, fl);
-    spots.push({ x: -5.9, y: 0.7, z: 16.9, ry: Math.PI / 2, on: fl });
     propEnd();
     // the garden gnome (Sam's garage-gardengnome), looking out over the lawn
     propStart('gnome', 'garden gnome');
@@ -1079,7 +1030,6 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
       add(new THREE.ConeGeometry(0.08, 0.2, 8), L(C.red), 0, 0.37, 0, 0, gn),
     ], { uniform: true });
     block(6.0, 16.5, 0.16, 0.14, -0.9);
-    spots.push({ x: 5.86, y: 0.25, z: 16.5, ry: -Math.PI / 2, on: gn });
     propEnd();
     // a kids' bike on its stand
     propStart('bike', "kids' bike");
@@ -1091,14 +1041,12 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
     bikeStand.push(bars);
     dress('garage-bike', bk, [1.2, 0.72, 0.47], [0, 0, 0], 0, bikeStand, { uniform: true });
     block(6.6, 18.0, 0.4, 0.2, -0.6);
-    spots.push({ x: 6.55, y: 0.4, z: 18.0, ry: -Math.PI / 2, on: bk });
     propEnd();
     // a cooler, and a lawn chair just inside the garage with the cash box by it (Bob's spot)
     propStart('cooler', 'cooler');
     const co = group(-6.0, 0, 17.8, 0.4);
     dress('garage-cooler', co, [0.5, 0.48, 0.36], [0, 0, 0], 0, [box(0.5, 0.36, 0.32, L(C.blue), 0, 0.18, 0, 0, co), box(0.52, 0.06, 0.34, white, 0, 0.39, 0, 0, co)], { uniform: true });
     block(-6.0, 17.8, 0.28, 0.2, 0.4);
-    spots.push({ x: -5.73, y: 0.22, z: 17.9, ry: Math.PI / 2 + 0.4, on: co });
     propEnd();
     // Sam's yard things: a lawnmower left out by the garage, a trash can round its side, a shade tree in the back
     // corner; the flower planters either side of the drive, the vegetable beds on the left-hand lawn at the back, an
@@ -1128,7 +1076,6 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
       const stub = [add(new THREE.CylinderGeometry(0.82, 0.82, 0.42, 20), L(0x7cc6f0), 0, 0.21, 0, 0, g)];
       dress('garage-abovegroundpool', g, [1.64, 0.44, 1.64], [0, 0, 0], 0, stub);
       block(PL[0], PL[1], 0.82, 0.82);
-      spots.push({ x: PL[0] - 0.84, y: 0.3, z: PL[1], ry: -Math.PI / 2, on: g });
       propEnd();
     }
     const CH: [number, number] = [2.1, 22.6];
@@ -1144,14 +1091,7 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
     boxSpot.position.set(TX + 0.02, 0.72, TZ + 0.1);
     room.add(boxSpot);
     block(TX, TZ, 0.32, 0.28);
-    spots.push({ x: TX, y: 0.79, z: TZ - 0.11, ry: Math.PI, on: cashTop });
     propEnd();
-    // the SALE sign and the doghouse's roof, the garage's side
-    spots.push({ ...front(SIGN[0], SIGN[1], SIGN_RY, 0.3, 1.1, 0.065), on: handGun });
-    spots.push({ x: GH + 0.05, y: 1.4, z: GZ + 1.6, ry: Math.PI / 2, on: garageDoor });
-    spots.push({ x: -GH - 0.05, y: 1.2, z: GZ + 2.2, ry: -Math.PI / 2, on: garageDoor });
-    spots.push({ x: 0.3, y: 0.95, z: WZ - 0.36, ry: Math.PI, on: wheelTable });
-    spots.push({ x: PX + 0.2, y: 0.4, z: PZ - BW / 2 - 0.02, ry: Math.PI });
   }
 
   yield;
@@ -1208,10 +1148,10 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
           sfx.tick(1.2 + (1 - k) * 0.6);
         }
         if (r < LAND && now >= LAND) sfx.ding();
-        // the price gun fires: a sticker arcs over to the box and sticks
+        // the price tagger fires: a sticker arcs over to the box and sticks
         if (now >= 5.5 && now < 6.1) {
           const u = (now - 5.5) / 0.6;
-          const from = new THREE.Vector3(0.38, 0.86, WZ - 0.1);
+          const from = tagger.nose();
           const to = new THREE.Vector3(PX + 0.18, 0.62, PZ - BW / 2 - 0.02);
           flyer.visible = true;
           flyer.position.lerpVectors(from, to, u);
@@ -1284,13 +1224,7 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
           l.g.position.y = 0.76 + l.up * 0.12;
         }
       });
-      // price gun stickers in flight
-      stuck.forEach((s) => {
-        if (s.t >= 1) return;
-        s.t = Math.min(1, s.t + d * 2.2);
-        s.m.position.lerpVectors(s.from, s.to, s.t);
-        s.m.position.y += Math.sin(s.t * Math.PI) * 0.6;
-      });
+      tagger.tick(d);
       // the lemonade sells out, and comes back after a while
       if (soldOutT >= 0) {
         soldOutT += d;

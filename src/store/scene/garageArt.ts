@@ -313,7 +313,8 @@ export function stickerTex(text: string, bg: string): THREE.CanvasTexture {
   const key = `${bg}|${text}`;
   const hit = stickerCache.get(key);
   if (hit) return hit;
-  const t = canvasTexture(64, 64, (g) => {
+  const t = canvasTexture(128, 128, (g) => {
+    g.scale(2, 2);
     g.clearRect(0, 0, 64, 64);
     g.fillStyle = bg;
     g.beginPath();
@@ -332,8 +333,10 @@ export function stickerTex(text: string, bg: string): THREE.CanvasTexture {
       if (last && (last + ' ' + w).length <= 7) lines[lines.length - 1] = last + ' ' + w;
       else lines.push(w);
     });
-    const size = lines.length > 2 ? 11 : lines.length > 1 ? 14 : text.length > 4 ? 15 : 20;
-    g.font = `bold ${size}px "Comic Sans MS", "Marker Felt", sans-serif`;
+    let size = lines.length > 2 ? 11 : lines.length > 1 ? 14 : text.length > 4 ? 15 : 20;
+    // the longest line stays inside the circle
+    do g.font = `bold ${size}px "Comic Sans MS", "Marker Felt", sans-serif`;
+    while (Math.max(...lines.map((ln) => g.measureText(ln).width)) > 52 && --size > 6);
     lines.forEach((ln, i) => g.fillText(ln, 32, 33 + (i - (lines.length - 1) / 2) * (size + 1)));
   });
   stickerCache.set(key, t);
@@ -367,6 +370,17 @@ export function handSignTex(lines: string[], bg = '#ffffff', fg = YARD.red, w = 
  * The inside of the entry wall: the street. The road, two neighbors' houses, a telephone pole with a flyer, sky.
  * Sized w x h meters, with the gate's opening (openW x openH, centered at the bottom) left clear.
  */
+/** The flyer's lettering, 4 by 6, a row of bits at a time ('>' is an arrow). */
+const FLYER_LETTERS: Record<string, number[]> = {
+  A: [0b0110, 0b1001, 0b1001, 0b1111, 0b1001, 0b1001],
+  E: [0b1111, 0b1000, 0b1110, 0b1000, 0b1000, 0b1111],
+  G: [0b0111, 0b1000, 0b1011, 0b1001, 0b1001, 0b0111],
+  L: [0b1000, 0b1000, 0b1000, 0b1000, 0b1000, 0b1111],
+  R: [0b1110, 0b1001, 0b1001, 0b1110, 0b1010, 0b1001],
+  S: [0b0111, 0b1000, 0b0110, 0b0001, 0b0001, 0b1110],
+  T: [0b1110, 0b0100, 0b0100, 0b0100, 0b0100, 0b0100],
+  '>': [0b0000, 0b0010, 0b1111, 0b1111, 0b0010, 0b0000],
+};
 export function streetWallTex(w: number, h: number, openW: number, openH: number): THREE.CanvasTexture {
   const S = 48; // pixels per meter
   const W = Math.round(w * S);
@@ -474,12 +488,19 @@ export function streetWallTex(w: number, h: number, openW: number, openH: number
     px(g, '#927551', x(-3.2), y(4.4), 2, 4.4 * S);
     for (let k = 0; k < 60; k++) px(g, 'rgba(50,34,18,0.35)', x(-3.19 + r() * 0.13), y(r() * 4.3), 1, 5 + Math.floor(r() * 12));
     px(g, '#7a5a2e', x(-3.8), y(4.1), 1.3 * S, 0.1 * S);
-    px(g, '#ffffff', x(-3.3), y(1.9), 0.36 * S, 0.46 * S);
-    g.fillStyle = YARD.red;
-    g.font = `bold ${Math.round(0.1 * S)}px sans-serif`;
-    g.fillText('GARAGE', x(-3.28), y(1.75));
-    g.fillText('SALE', x(-3.28), y(1.62));
-    g.fillText('SAT →', x(-3.28), y(1.5));
+    // (drawn a pixel at a time: at this size a font's letters smear, and they ran off the paper)
+    const flyer = { x: Math.round(x(-3.12)) - 17, y: Math.round(y(1.95)), w: 34, h: 31 };
+    px(g, 'rgba(50,34,18,0.35)', flyer.x + 1, flyer.y + 1, flyer.w, flyer.h);
+    px(g, '#ffffff', flyer.x, flyer.y, flyer.w, flyer.h);
+    px(g, '#8a8f96', flyer.x + flyer.w / 2 - 1, flyer.y + 1, 2, 2);
+    ['GARAGE', 'SALE', 'SAT>'].forEach((line, i) => {
+      const x0 = flyer.x + Math.floor((flyer.w - line.length * 5 + 1) / 2);
+      [...line].forEach((ch, k) =>
+        FLYER_LETTERS[ch].forEach((bits, j) => {
+          for (let c = 0; c < 4; c++) if (bits & (8 >> c)) px(g, YARD.red, x0 + k * 5 + c, flyer.y + 5 + i * 8 + j, 1, 1);
+        }),
+      );
+    });
     // the privacy fence turns the corner at each end, then steps down to the pickets: a post at the step
     const fw = 0.9;
     const boards = fenceTex().image as HTMLCanvasElement;

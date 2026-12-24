@@ -137,9 +137,21 @@ function audio(): { ctx: AudioContext; out: GainNode } | null {
   }
 }
 
+/** While something out of earshot takes its turn (hushed): the notes it asks for aren't played. */
+let hush = false;
+/** Runs `fn`, silently if `quiet`: a Backlog room goes on moving while you can see into it, but it's only heard from inside. */
+export function hushed(quiet: boolean, fn: () => void) {
+  hush = quiet;
+  try {
+    fn();
+  } finally {
+    hush = false;
+  }
+}
+
 /** One enveloped oscillator note. */
 function tone(freq: number, dur: number, opts: { type?: OscillatorType; gain?: number; at?: number; slide?: number; attack?: number } = {}) {
-  const a = audio();
+  const a = hush ? null : audio();
   if (!a) return;
   const t = a.ctx.currentTime + (opts.at ?? 0);
   const o = a.ctx.createOscillator();
@@ -158,7 +170,7 @@ function tone(freq: number, dur: number, opts: { type?: OscillatorType; gain?: n
 
 /** A burst of filtered noise. */
 function noise(dur: number, opts: { at?: number; gain?: number; freq?: number; q?: number; type?: BiquadFilterType } = {}) {
-  const a = audio();
+  const a = hush ? null : audio();
   if (!a) return;
   const t = a.ctx.currentTime + (opts.at ?? 0);
   const len = Math.ceil(a.ctx.sampleRate * dur);
