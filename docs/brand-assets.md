@@ -35,6 +35,6 @@ picture for days; a new address makes them fetch it again.
 - `src/lib/site-meta.ts` has the same text for the code; `site-meta.test.ts` fails if the two drift
   apart or if a file the head points at is missing.
 - Each page sets its own tab title with `<PageMeta>` (`src/components/PageMeta.tsx`): public pages
-  add their canonical address, pages behind sign-in add `noindex`.
+  add their canonical address, pages behind sign-in, members' pages and their stores add `noindex`.
 - Member pages (`/u/<id>`) still show the site-wide card in chat apps. A per-member card needs a
   server function that serves those tags; not built yet.
