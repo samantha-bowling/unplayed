@@ -37,7 +37,7 @@ export function SpeechBubble({ lines, nonce, who = 'sam' }: { lines: string[]; n
   const talking = chars < line.length;
   if (!visible || !line) return null;
   return (
-    <div aria-live="polite" className="pointer-events-none flex max-w-[min(90vw,440px)] items-end gap-2">
+    <div aria-live="polite" className="pointer-events-none flex w-[min(92vw,480px)] items-end gap-2">
       {/* a close-up of whoever's talking, rendered from their in-store model; it bobs a little while they talk */}
       <div className="relative shrink-0">
         <img
@@ -51,8 +51,10 @@ export function SpeechBubble({ lines, nonce, who = 'sam' }: { lines: string[]; n
         <div className={`absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap border-2 border-black px-1.5 py-0.5 font-vt text-lg leading-none text-black ${look.tag}`}>{look.name}</div>
         <style>{'@keyframes sam-talk{from{transform:translateY(0)}to{transform:translateY(-2px)}}'}</style>
       </div>
-      <p className="border-2 border-black bg-[#f6f3ea] px-3 py-2 font-mono text-sm text-[#1b1c22] shadow-[4px_4px_0_#000]">
+      <p className="min-w-0 flex-1 border-2 border-black bg-[#f6f3ea] px-3 py-2 font-mono text-sm text-[#1b1c22] shadow-[4px_4px_0_#000]">
         {line.slice(0, chars)}
+        {/* the rest holds its place, so the box is full size from the first letter */}
+        <span aria-hidden className="invisible">{line.slice(chars)}</span>
         <span className="sr-only">{line}</span>
       </p>
     </div>
