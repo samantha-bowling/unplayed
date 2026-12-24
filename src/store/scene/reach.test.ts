@@ -1,5 +1,6 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { inReach, type RoomPlan } from './reach';
+import { areaShown, inReach, type RoomPlan } from './reach';
 
 // two rooms side by side: room 0 straight out along +z, room 1 an eighth of a turn round from it
 const A = [0, Math.PI / 4];
@@ -44,5 +45,23 @@ describe('what can be clicked from where', () => {
     expect(ask(world(0, 0, 10), world(0, 0.5, 12.1))).toBe(true);
     expect(ask(world(0, 0, 14), world(0, 0.5, 12.4))).toBe(true);
     expect(ask(world(0, 0, 10), world(0, 1.5, 13.4), true)).toBe(true);
+  });
+});
+
+describe('what is there to be clicked at all', () => {
+  const scene = new THREE.Scene();
+  const room = new THREE.Group();
+  const toy = new THREE.Group();
+  const part = new THREE.Mesh();
+  scene.add(room.add(toy.add(part)));
+  it("isn't anything in a room that isn't being drawn (it hasn't been put in its place yet)", () => {
+    room.visible = false;
+    expect(areaShown(part, scene)).toBe(false);
+    room.visible = true;
+    expect(areaShown(part, scene)).toBe(true);
+  });
+  it('still counts a hidden click box in a room that is', () => {
+    part.visible = false;
+    expect(areaShown(part, scene)).toBe(true);
   });
 });
