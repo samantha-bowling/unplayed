@@ -597,6 +597,16 @@ body.fullscreen-mode {
     transform-style: preserve-3d;
     transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
+  /* shuffled and waiting: the case under the pointer (or focus) lifts */
+  .classic-case-ready:hover .classic-case-flip,
+  .classic-case-ready:focus-within .classic-case-flip {
+    transform: translateY(-8px) rotate(-2deg);
+    transition-duration: 0.15s;
+  }
+  .classic-case-ready:hover .classic-case-face,
+  .classic-case-ready:focus-within .classic-case-face {
+    border-color: #ffd866;
+  }
   .classic-case-face {
     position: absolute;
     inset: 0;
@@ -638,7 +648,7 @@ body.fullscreen-mode {
 
 /*
  * Classic v2: the shell game while the cases shuffle. Three swaps (A↔B, B↔C, A↔C, then home), so
- * the middle case is back in the middle when one opens. --case-gap is the gap between cases.
+ * every case is back in its own place when the player gets to open one. --case-gap is the gap between cases.
  */
 @keyframes classic-shell-0 {
   0% { transform: translateX(0) rotate(0deg); }

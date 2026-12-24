@@ -117,17 +117,27 @@ export function optionCounts(inv: Inventory, rules: PoolRules, group: FilterGrou
 /** NO REPEATS keeps this many recent picks out of the draw. */
 export const NO_REPEAT_WINDOW = 10;
 
-/**
- * One pick from the pool, leaning toward dustier games like the store's PICK FOR ME. With NO REPEATS,
- * recent picks sit out, unless that would empty the pool (a tiny library still gets a pick).
- */
-export function pickTonight(pool: StoreItem[], opts: { noRepeats: boolean; recent: number[]; not?: number | null }, rand: () => number = Math.random): StoreItem | null {
+/** cases on the table */
+export const CASES = 3;
+
+interface DrawOpts {
+  noRepeats: boolean;
+  recent: number[];
+  /** the game on the table, left out of the next draw */
+  not?: number | null;
+}
+
+/** The games a draw can land on. With NO REPEATS, recent picks sit out, unless that would empty the pool (a tiny library still gets a pick). */
+function drawable(pool: StoreItem[], opts: DrawOpts): StoreItem[] {
   const recent = new Set(opts.noRepeats ? opts.recent.slice(0, NO_REPEAT_WINDOW) : []);
   if (opts.not != null) recent.add(opts.not);
   const fresh = pool.filter((i) => !recent.has(i.appId));
   const draw = fresh.length ? fresh : pool.filter((i) => i.appId !== opts.not);
-  const from = draw.length ? draw : pool;
-  if (!from.length) return null;
+  return draw.length ? draw : pool;
+}
+
+/** One game, leaning toward dustier ones like the store's PICK FOR ME. */
+function drawOne(from: StoreItem[], rand: () => number): StoreItem {
   const weights = from.map((i) => 0.25 + i.dust);
   let r = rand() * weights.reduce((s, w) => s + w, 0);
   for (let k = 0; k < from.length; k++) {
@@ -135,6 +145,23 @@ export function pickTonight(pool: StoreItem[], opts: { noRepeats: boolean; recen
     if (r <= 0) return from[k];
   }
   return from[from.length - 1];
+}
+
+/**
+ * Tonight's three cases, in table order: a different game in each, and the player opens one. Every place
+ * is equally likely to hold the dusty ones. With fewer games to draw from than cases, games double up.
+ */
+export function dealCases(pool: StoreItem[], opts: DrawOpts, rand: () => number = Math.random): StoreItem[] {
+  const from = drawable(pool, opts);
+  if (!from.length) return [];
+  const dealt: StoreItem[] = [];
+  while (dealt.length < Math.min(CASES, from.length)) dealt.push(drawOne(from.filter((i) => !dealt.includes(i)), rand));
+  for (let k = 0; dealt.length < CASES; k++) dealt.push(dealt[k]);
+  for (let k = dealt.length - 1; k > 0; k--) {
+    const j = Math.floor(rand() * (k + 1));
+    [dealt[k], dealt[j]] = [dealt[j], dealt[k]];
+  }
+  return dealt;
 }
 
 export type Rarity = { label: 'LEGENDARY' | 'EPIC' | 'DUSTY' | 'COMMON'; color: string };

@@ -14,10 +14,10 @@ import { useClaimMusicKeys } from '@/context/AudioPlayerContext';
 import {
   FILTER_GROUPS,
   MOODS,
+  dealCases,
   firstLine,
   optionCounts,
   pickPool,
-  pickTonight,
   SHUFFLE_QUIPS,
   rarityOf,
   readPicks,
@@ -31,10 +31,10 @@ import {
 } from '@/lib/today-picker';
 
 const REROLLS = 3;
-/** how long the cases shuffle before one opens (the shell game in index.css runs this long) */
+/** how long the cases shuffle before the player picks one (the shell game in index.css runs this long) */
 const SHUFFLE_MS = 1300;
 const RULES_KEY = 'unplayed:house-rules';
-type Phase = 'sealed' | 'shuffling' | 'open';
+type Phase = 'sealed' | 'shuffling' | 'choosing' | 'open';
 interface ReasonState {
   appId: number | null;
   status: 'idle' | 'loading' | 'ok' | 'none' | 'error';
@@ -86,14 +86,17 @@ export interface PickVisitor {
 }
 
 /**
- * Tonight's pick: three sealed cases, one opens. Desktop sets the roll on one line across the top (MOOD
+ * Tonight's pick: three sealed cases, a different game in each, and the player opens one. Desktop sets the roll on one line across the top (MOOD
  * menu, pick any; HOUSE RULES; how many fit); phones get the filter grid. HOUSE RULES (whole library, no
  * repeats) are remembered in this browser. Three rerolls, and the LAST PICK strip with a line from a Steam review.
  */
 export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory; userId?: string; visitor?: PickVisitor }) {
   const queryClient = useQueryClient();
   const [phase, setPhase] = useState<Phase>('sealed');
-  const [pick, setPick] = useState<StoreItem | null>(null);
+  const [dealt, setDealt] = useState<StoreItem[]>([]);
+  /** the case the player opened (its place on the table) */
+  const [chosen, setChosen] = useState<number | null>(null);
+  const pick = chosen === null ? null : (dealt[chosen] ?? null);
   const [moods, setMoods] = useState<string[]>([]);
   const [filters, setFilters] = useState<FilterSel>({});
   const [rules, setRules] = useState(() => (visitor ? { whole: false, noRepeats: true } : readRules()));
@@ -152,32 +155,44 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
   const unsettle = () => {
     window.clearTimeout(timer.current);
     setPhase('sealed');
-    setPick(null);
+    setChosen(null);
   };
 
   const shuffle = useCallback(
     (not: number | null = null) => {
-      const next = pickTonight(pool, { noRepeats: rules.noRepeats, recent: history.map((h) => h.appId), not });
-      if (!next) return;
+      const next = dealCases(pool, { noRepeats: rules.noRepeats, recent: history.map((h) => h.appId), not });
+      if (!next.length) return;
       setMenu(null);
       setQuip(SHUFFLE_QUIPS[Math.floor(Math.random() * SHUFFLE_QUIPS.length)]);
       setPhase('shuffling');
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(
         () => {
-          setPick(next);
-          setPhase('open');
-          if (visitor || !userId) {
-            setHistory((h) => [{ appId: next.appId, at: new Date().toISOString() }, ...h].slice(0, 20));
-          } else {
-            setHistory(recordPick(userId, next.appId, new Date(), next.playtimeMinutes));
-            void savePick(next.appId, queryClient, userId);
-          }
+          setDealt(next);
+          setChosen(null);
+          setPhase('choosing');
         },
         reducedMotion() ? 0 : SHUFFLE_MS,
       );
     },
-    [pool, rules.noRepeats, history, userId, queryClient, visitor],
+    [pool, rules.noRepeats, history],
+  );
+
+  // the player's choice: only the opened game counts as a pick
+  const openCase = useCallback(
+    (n: number) => {
+      const it = dealt[n];
+      if (phase !== 'choosing' || !it) return;
+      setChosen(n);
+      setPhase('open');
+      if (visitor || !userId) {
+        setHistory((h) => [{ appId: it.appId, at: new Date().toISOString() }, ...h].slice(0, 20));
+      } else {
+        setHistory(recordPick(userId, it.appId, new Date(), it.playtimeMinutes));
+        void savePick(it.appId, queryClient, userId);
+      }
+    },
+    [dealt, phase, userId, queryClient, visitor],
   );
 
   const again = useCallback(() => {
@@ -186,7 +201,7 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
     shuffle(pick.appId);
   }, [rerolls, pick, shuffle]);
 
-  // SPACE shuffles, ENTER plays, R rerolls (not while typing or on a focused control)
+  // SPACE shuffles, 1 to 3 open a case, ENTER plays, R rerolls (not while typing or on a focused control)
   // the header music leaves Space alone here (it used to start the music as well as the shuffle)
   useClaimMusicKeys([' '], !visitor);
   useEffect(() => {
@@ -197,6 +212,8 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
       if (e.key === ' ' && phase === 'sealed' && pool.length) {
         e.preventDefault();
         shuffle();
+      } else if (phase === 'choosing' && ['1', '2', '3'].includes(e.key)) {
+        openCase(Number(e.key) - 1);
       } else if (e.key === 'Enter' && phase === 'open') {
         playRef.current?.click();
       } else if ((e.key === 'r' || e.key === 'R') && phase === 'open') {
@@ -205,7 +222,7 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, pool.length, shuffle, again, visitor]);
+  }, [phase, pool.length, shuffle, openCase, again, visitor]);
 
   // the last pick that isn't the one on the table, and its review line (fetched once, then remembered)
   const last = visitor ? null : (history.find((h) => h.appId !== pick?.appId) ?? null);
@@ -239,7 +256,7 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
 
   const none = pool.length === 0;
   const rarity = pick ? rarityOf(pick) : null;
-  useSteamRating(pick && pick.steamRating === undefined ? pick.appId : null); // floor shelf: start the lookup during the shuffle, so the stamp lands with the cover
+  useSteamRating(pick && pick.steamRating === undefined ? pick.appId : null);
   const open = phase === 'open' && pick && rarity;
 
   const shuffling = phase === 'shuffling' && !reducedMotion();
@@ -249,18 +266,18 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
       className={`flex justify-center gap-[var(--case-gap)] ${size === 'lg' ? '[--case-gap:14px] xl:[--case-gap:18px]' : '[--case-gap:12px]'}`}
     >
       {[0, 1, 2].map((n) => {
-        const winner = open && n === 1;
+        const winner = open && n === chosen;
         return (
           <div
             key={n}
-            className={`classic-case ${size === 'lg' ? 'h-[188px] w-[132px] xl:h-[228px] xl:w-[160px]' : 'h-[110px] w-[78px]'} transition-opacity duration-300`}
+            className={`classic-case ${size === 'lg' ? 'h-[188px] w-[132px] xl:h-[228px] xl:w-[160px]' : 'h-[110px] w-[78px]'} ${phase === 'choosing' ? 'classic-case-ready' : ''} transition-opacity duration-300`}
             style={{
               opacity: open && !winner ? 0.35 : 1,
               animation: shuffling ? `classic-shell-${n} ${SHUFFLE_MS}ms ease-in-out both` : undefined,
-              zIndex: n === 1 ? 2 : 1,
+              zIndex: winner || (!open && n === 1) ? 2 : 1,
             }}
           >
-            <div className="classic-case-flip" style={{ transform: winner ? 'scale(1.1) rotateY(180deg)' : 'none' }}>
+            <div className="classic-case-flip" style={{ transform: winner ? 'scale(1.1) rotateY(180deg)' : undefined }}>
               <div className="classic-case-face flex flex-col items-center justify-center gap-2.5 bg-[repeating-linear-gradient(0deg,#1C1F1C_0_7px,#222622_7px_14px)]">
                 <span className={`font-pixel text-unplayed-pink [text-shadow:3px_3px_0_#000] ${size === 'lg' ? 'text-4xl xl:text-5xl' : 'text-2xl'}`}>?</span>
                 <span className={`font-pixel text-[#A8B2A8] ${size === 'lg' ? 'text-[8px]' : 'text-[7px]'}`}>SEALED</span>
@@ -280,6 +297,7 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
                 )}
               </div>
             </div>
+            {phase === 'choosing' && <button onClick={() => openCase(n)} aria-label={`Open case ${n + 1}`} className="absolute inset-0 z-10 cursor-pointer bg-transparent" />}
           </div>
         );
       })}
@@ -349,22 +367,22 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
       setTranslations((t) => ({ ...t, [key]: { status: 'failed', text: '', showing: false } }));
     }
   };
-  // ANOTHER REASON sits on the review's line (beside it on desktop, under it on phones)
+  // the reason sits under the cases on desktop, under the pick on phones; there the button stays put over the review
   const askable = !myReason || myReason.status === 'error' || (myReason.status === 'ok' && myReason.list.length > 1) || myReason.status === 'loading';
   const reasonButton = (
     <button
       onClick={askReason}
       disabled={myReason?.status === 'loading'}
-      className="min-h-[44px] flex-none self-start whitespace-nowrap md:self-center border-[3px] border-unplayed-amber bg-transparent px-3.5 text-sm font-bold tracking-wide text-unplayed-amber hover:bg-unplayed-amber hover:text-[#0B0C0B] disabled:cursor-wait disabled:opacity-60"
+      className="min-h-[44px] flex-none self-start whitespace-nowrap border-[3px] md:order-first md:self-center border-unplayed-amber bg-transparent px-3.5 text-sm font-bold tracking-wide text-unplayed-amber hover:bg-unplayed-amber hover:text-[#0B0C0B] disabled:cursor-wait disabled:opacity-60"
     >
       {myReason?.status === 'loading' ? 'ASKING THE REVIEWERS…' : shown ? 'ANOTHER REASON ▸' : 'GIVE ME A REASON'}
     </button>
   );
   const reasonBlock = open && (
-    <div className="flex flex-col gap-2 pt-1">
+    <div className="flex flex-col gap-2 pt-1 md:gap-3">
       {shown && (
-        <figure className="m-0 flex flex-col gap-3 border-l-4 border-unplayed-amber bg-[#0B0C0B] px-3.5 py-3 md:flex-row md:items-center md:gap-5">
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <figure className="m-0 flex flex-col gap-3 border-l-4 border-unplayed-amber bg-[#0B0C0B] px-3.5 py-3">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <blockquote className="m-0 text-[15px] leading-snug text-[#E8EDE8]" lang={translated?.showing && translated.status === 'done' ? undefined : bcp47(shown.language)}>
               “{translated?.showing && translated.status === 'done' ? translated.text : shown.text}”
             </blockquote>
@@ -392,12 +410,11 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
               </div>
             )}
           </div>
-          {askable && reasonButton}
         </figure>
       )}
-      {myReason?.status === 'none' && <p className="m-0 text-sm text-[#A8B2A8]">The reviewers are quiet on this one. You'll have to be the first.</p>}
-      {myReason?.status === 'error' && <p className="m-0 text-sm text-[#A8B2A8]">Couldn't reach Steam's reviews. Try again in a moment.</p>}
-      {!shown && askable && reasonButton}
+      {myReason?.status === 'none' && <p className="m-0 text-sm text-[#A8B2A8] md:text-center">The reviewers are quiet on this one. You'll have to be the first.</p>}
+      {myReason?.status === 'error' && <p className="m-0 text-sm text-[#A8B2A8] md:text-center">Couldn't reach Steam's reviews. Try again in a moment.</p>}
+      {askable && reasonButton}
     </div>
   );
 
@@ -410,7 +427,18 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
       </span>
       <h2 className="m-0 font-vt text-[42px] font-normal leading-[0.9] text-white [text-shadow:4px_4px_0_#000] md:text-[64px]">{pick.title}</h2>
       <p className="m-0 max-w-[46ch] text-[#E8EDE8]">{visitor ? visitor.line(pick) : pickLine(pick)}</p>
-      <SteamRatingStamp appId={pick.appId} rating={pick.steamRating} />
+      <div className="flex flex-wrap items-stretch gap-x-2.5 gap-y-2.5 md:gap-x-4">
+        <SteamRatingStamp appId={pick.appId} rating={pick.steamRating} />
+        {!pick.played && (pick.dustScore ?? 0) > 0 && (
+          <span
+            className="flex rotate-[1.5deg] items-center gap-2 border-[3px] border-unplayed-amber bg-[#0B0C0B] px-2.5 py-2 text-unplayed-amber shadow-[4px_4px_0_#000]"
+            title="Dust this game stops gathering once you play it"
+          >
+            <b className="font-vt text-[36px] font-normal leading-[0.85] md:text-[46px]">-{Math.round(pick.dustScore!)}</b>
+            <i className="font-pixel text-[8px] not-italic md:text-[10px]">DUST</i>
+          </span>
+        )}
+      </div>
       {pick.tags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {pick.tags.slice(0, 5).map((t) => (
@@ -420,13 +448,6 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
           ))}
         </div>
       )}
-      <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm font-bold">
-        {!pick.played && (pick.dustScore ?? 0) > 0 && (
-          <span className="text-unplayed-amber" title="Dust this game stops gathering once you play it">
-            -{Math.round(pick.dustScore!)} DUST
-          </span>
-        )}
-      </div>
       <div className="grid grid-cols-[2fr_1fr_1fr] gap-2 pt-1.5 md:flex md:flex-wrap md:gap-3.5">
         {visitor ? (
           <Link to={visitor.join} className="classic-btn justify-center bg-unplayed-mint px-2 text-sm md:px-5 md:text-[17px]">
@@ -709,21 +730,27 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
         </span>
       </div>
 
-      {/* the cases */}
+      {/* the cases, and on desktop the reason under them */}
       <div className="flex flex-none flex-col items-center gap-4 md:pt-2">
         <div className="md:hidden">{cases('sm')}</div>
         <div className="hidden md:block">{cases('lg')}</div>
         {phase === 'shuffling' && <div className="md:hidden">{quipLine}</div>}
-        <div className="hidden min-h-[40px] md:block">{phase === 'shuffling' && quipLine}</div>
+        <div className="hidden min-h-[40px] w-full md:block">{phase === 'shuffling' ? quipLine : reasonBlock}</div>
       </div>
 
       {/* phone: shuffle + last line, or the pick */}
       <div className="flex flex-col gap-3 md:hidden">
         {phase !== 'open' ? (
           <>
-            <button onClick={() => shuffle()} disabled={none || phase === 'shuffling'} className="classic-btn w-full bg-unplayed-pink text-base">
-              SHUFFLE &amp; OPEN ONE
-            </button>
+            {phase === 'choosing' ? (
+              <p role="status" className="m-0 flex min-h-[52px] items-center justify-center text-base font-bold text-unplayed-amber">
+                YOUR MOVE. TAP A CASE.
+              </p>
+            ) : (
+              <button onClick={() => shuffle()} disabled={none || phase === 'shuffling'} className="classic-btn w-full bg-unplayed-pink text-base">
+                SHUFFLE THE CASES
+              </button>
+            )}
             {last && lastItem && (
               <>
                 <button
@@ -765,7 +792,19 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
 
       {/* desktop: the copy + shuffle + house rules, or the pick */}
       <div className="hidden min-w-0 flex-col gap-3.5 md:flex">
-        {phase !== 'open' ? (
+        {phase === 'choosing' ? (
+          <div role="status" className="flex flex-col gap-3.5">
+            <h2 className="m-0 font-vt text-[56px] font-normal leading-[0.9] text-white [text-shadow:4px_4px_0_#000]">Your move. Open one.</h2>
+            <p className="m-0 text-[#C9D1C9]">One of these is tonight. The other two never happened.</p>
+            {!visitor && (
+              <p className="m-0 flex items-center gap-2 text-sm font-bold text-unplayed-amber">
+                CLICK A CASE, OR PRESS <span className="classic-key">1</span>
+                <span className="classic-key">2</span>
+                <span className="classic-key">3</span>
+              </p>
+            )}
+          </div>
+        ) : phase !== 'open' ? (
           <>
             <h2 className="m-0 font-vt text-[56px] font-normal leading-[0.9] text-white [text-shadow:4px_4px_0_#000]">Three cases. One tonight.</h2>
             <p className="m-0 text-[#C9D1C9]">
@@ -775,10 +814,10 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
                   : 'Nothing sealed on your shelves. Turn on WHOLE LIBRARY for a rematch.'
                 : visitor
                   ? visitor.pulled(pool.length, moods.length > 0)
-                  : `Pulled from your ${rules.whole ? 'whole library' : 'unplayed shelf'}: ${pool.length.toLocaleString()} ${pool.length === 1 ? 'game' : 'games'}${moods.length ? ' in the mood' : ''}. The covers stay sealed until one lands.`}
+                  : `Pulled from your ${rules.whole ? 'whole library' : 'unplayed shelf'}: ${pool.length.toLocaleString()} ${pool.length === 1 ? 'game' : 'games'}${moods.length ? ' in the mood' : ''}. The covers stay sealed until you open one.`}
             </p>
             <button onClick={() => shuffle()} disabled={none || phase === 'shuffling'} className="classic-btn self-start bg-unplayed-pink">
-              SHUFFLE &amp; OPEN ONE {!visitor && <span className="classic-key">SPACE</span>}
+              SHUFFLE THE CASES {!visitor && <span className="classic-key">SPACE</span>}
             </button>
           </>
         ) : (
@@ -786,7 +825,7 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
         )}
       </div>
 
-      {reasonBlock && <div className="md:col-span-2">{reasonBlock}</div>}
+      {reasonBlock && <div className="md:hidden">{reasonBlock}</div>}
       {lastStrip}
     </section>
   );
