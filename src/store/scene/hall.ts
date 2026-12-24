@@ -17,6 +17,7 @@ import { blockWall, checkerFloor, concreteFloor, partsKit, roomShade } from './b
 import { ceilingVent, drain, fridgeSide, handDryer, rollDoor, safetyBoard, stallDoorHardware, stallHardware, vanityLight, wallCupboards } from './backRooms';
 import { BEACH_DEPTH, BEACH_LEN, beachCorner } from './beachCorner';
 import { buildPizza, PIE_R, type Pizza } from './pizza';
+import { coffeeMaker, doorSwing, fileAway, fridgeInside, toaster } from './breakCounter';
 import { cloneSnack, loadSnackModels, SNACK_FILES } from './snackModels';
 
 /**
@@ -1693,10 +1694,72 @@ export function buildHall(opts: HallOptions): HallStage {
       if (line) click(g, note(line[0], line[1]));
       return g;
     };
-    onTop('toaster', CX - 0.82, 0.3, 0.2, 0.19, Math.PI / 2, ['Toaster', "(intercom) That's Bob's toaster. Don't ask what he toasts."]);
+    const toasterProp = onTop('toaster', CX - 0.82, 0.3, 0.2, 0.19, Math.PI / 2, null);
     const microwave = onTop('microwave', CX - 0.38, 0.5, 0.27, 0.34, 0, null);
-    onTop('coffeemaker', CX + 0.08, 0.28, 0.35, 0.26, 0, ['Coffee maker', "(intercom) It's been on since we opened. Don't touch it."], 0x2a2a2a);
+    const coffeeProp = onTop('coffeemaker', CX + 0.08, 0.28, 0.35, 0.26, 0, null, 0x2a2a2a);
     onTop('mug1', CX + 0.3, 0.135, 0.1, 0.1, -0.5, null, 0x2a2a2a);
+
+    // the toaster: two of your sealed games, lightly toasted. They stay in it, and a click on one opens it
+    {
+      const toast = toaster();
+      toasterProp.add(toast.group);
+      const sealed = inventory.shelved.filter((i) => !i.played && !i.extra);
+      const loaf = sealed.length ? sealed : inventory.shelved;
+      const onPlate = toast.slices.map((obj) => {
+        const hit = { kind: 'item' as const, item: loaf[0] };
+        if (loaf.length) clickables.push({ obj, hit });
+        return hit;
+      });
+      let busy = false;
+      let rounds = 0;
+      let next = loaf.length ? Math.floor(rnd() * loaf.length) : 0;
+      egg(toasterProp, 'Toaster', () => {
+        if (busy) return ["(intercom) It'll pop when it pops."];
+        if (!loaf.length) return ["(intercom) That's Bob's toaster. Nothing to toast."];
+        busy = true;
+        const pair = [0, 1].slice(0, loaf.length).map((i) => loaf[(next + i * Math.ceil(loaf.length / 2)) % loaf.length]);
+        next = (next + 1) % loaf.length;
+        const round = rounds++;
+        const run = toast.play(
+          pair.map((item) => coverTexture(item, colorFor(item.genre), 40, 60)),
+          opts.reduce,
+          () => {
+            pair.forEach((item, i) => (onPlate[i].item = item));
+            const name = pair[0].title;
+            speak([[`(intercom) ${name}. Lightly toasted.`], [`(intercom) ${name}. Golden brown. Still sealed.`], [`(intercom) That's one way to warm up to ${name}.`]][round % 3], 'sam');
+            talking = Math.max(talking, 2.5);
+          },
+        );
+        anims.push((dt) => (busy = run(dt)));
+        return round ? [] : ["(intercom) That's Bob's toaster. Don't ask what he toasts."];
+      });
+    }
+
+    // the coffee maker: it overflows, and it stays that way until somebody wipes it up
+    {
+      const coffee = coffeeMaker({ edge: 0.28, floor: TOP });
+      coffeeProp.add(coffee.group);
+      let state: 'ready' | 'busy' | 'spilt' = 'ready';
+      let pots = 0;
+      egg(coffeeProp, 'Coffee maker', () => {
+        if (state === 'busy') return ["(intercom) It doesn't have an off."];
+        const spilt = state === 'spilt';
+        state = 'busy';
+        const run = spilt
+          ? coffee.wipe(opts.reduce)
+          : coffee.brew(opts.reduce, () => {
+              speak([pots > 1 ? '(intercom) Again.' : "(intercom) I said don't touch it."], 'sam');
+              talking = Math.max(talking, 2.5);
+            });
+        anims.push((dt) => {
+          const on = run(dt);
+          if (!on) state = spilt ? 'ready' : 'spilt';
+          return on;
+        });
+        if (spilt) return [pots > 1 ? '(intercom) You missed a spot. You missed 2019.' : '(intercom) That was the last paper towel.'];
+        return pots++ ? ['(intercom) You know what it does now.'] : ["(intercom) It's been on since we opened. Don't touch it."];
+      });
+    }
 
     // ---- easter eggs: the counter's tap, and the microwave (it runs, it dings, it remembers the fish)
     tap(counter, 0.67, -0.09, 1.1, 0.72, 'Sink', [["(intercom) Bob's mug is in there. Don't wash it.", "(intercom) It's a science project."], [], ['(intercom) Off. Off. Turn it off.'], []]);
@@ -1845,8 +1908,8 @@ export function buildHall(opts: HallOptions): HallStage {
       return ["(intercom) That one doesn't close.", '(intercom) Yes, those are all ketchup.'];
     });
 
-    // the fridge: built here (Sam's models are static, and it's never opening anyway)
-    // Sam's fridge (it came untextured, so it's painted appliance off-white here), never opening
+    // Sam's fridge (it came untextured, so it's painted appliance off-white here). The model is one piece, so its
+    // lower door is cut off and hung on a hinge once it loads: inside is where Bob files your sealed games
     // 30% bigger than it came: a proper break-room fridge
     const FW = 0.72 * 1.3;
     const FH = 1.5 * 1.3;
@@ -1855,7 +1918,9 @@ export function buildHall(opts: HallOptions): HallStage {
     const fz = BREAK.z0 + FD / 2 + 0.02;
     const fridgeStand = new THREE.Group();
     box(FW, FH, FD, lam(0xe9e6dc), 0, FH / 2, 0, 0, fridgeStand);
-    const fridge = prop('fridge', fx, 0, fz, FW, FH, FD, 0, fridgeStand, scene, false, 0xf4f0e2);
+    const cold = fridgeInside(fileAway(inventory.shelved.filter((i) => !i.played && !i.extra).map((i) => i.title)));
+    const fridge = prop('fridge', fx, 0, fz, FW, FH, FD, 0, fridgeStand, scene, false, 0xf4f0e2, (m) => cold.fit(m, fridge));
+    fridge.add(...cold.parts);
     block(fx, fz, FW + 0.02, FD + 0.02);
     const oldestSealed = [...inventory.shelved]
       .filter((i) => !i.played && !i.extra && i.releaseDate)
@@ -1880,14 +1945,67 @@ export function buildHall(opts: HallOptions): HallStage {
       st(38, 78, '#a3f7bf', recent[0] ? ['LAST PLAYED', recent[0].title.split(':')[0].toUpperCase().slice(0, 11), shortDate(recent[0].lastPlayed!)] : secret ? ['LAST PLAYED:', 'NONE OF', 'YOUR', 'BUSINESS'] : ['NOBODY', 'PLAYS', 'ANYTHING'], -0.07);
       st(20, 120, '#f2eedd', ['LABEL YOUR', 'FOOD.', '-MGMT'], 0.03);
     });
-    const stickies = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 1.28), new THREE.MeshLambertMaterial({ map: stickyTex, transparent: true, alphaTest: 0.3 }));
-    stickies.position.set(0.02, FH / 2 + 0.02, FD / 2 + 0.008);
-    fridge.add(stickies);
+    // the notes above the gap are on the freezer; the ones below go with the door
+    const stickyM = new THREE.MeshLambertMaterial({ map: stickyTex, transparent: true, alphaTest: 0.3 });
+    const NOTES = { y0: FH / 2 + 0.02 - 0.64, h: 1.28 };
+    const noteAt = (y0: number, y1: number, parent: THREE.Object3D) => {
+      const geo = new THREE.PlaneGeometry(0.56, y1 - y0);
+      const uv = geo.getAttribute('uv');
+      for (let i = 0; i < uv.count; i++) uv.setY(i, (y0 + uv.getY(i) * (y1 - y0) - NOTES.y0) / NOTES.h);
+      const m = new THREE.Mesh(geo, stickyM);
+      m.position.set(0.02, (y0 + y1) / 2, FD / 2 + 0.008).sub(parent.position);
+      parent.add(m);
+    };
+    const freezer = new THREE.Group();
+    fridge.add(freezer);
+    noteAt(cold.seam, NOTES.y0 + NOTES.h, freezer);
+    noteAt(NOTES.y0, cold.seam, cold.door);
     const side = fridgeSide(FD * 0.92, FH * 0.8);
-    side.position.set(-FW / 2 - 0.012, FH * 0.56, 0);
+    side.position.set(-FW / 2 - 0.012, FH * 0.56, -0.055); // on the side of the body, clear of the door
+    side.scale.x = 0.92;
     side.rotation.y = -Math.PI / 2;
     fridge.add(side);
-    click(fridge, note('Fridge', "(intercom) Don't open the fridge.", "(intercom) It's been unplugged for years. Bob files things in it."));
+    {
+      const hinge = cold.door.getWorldPosition(new THREE.Vector3());
+      let at = 0;
+      let want = 0;
+      let angle = 0;
+      let left = 0;
+      let moving = false;
+      let visits = 0;
+      const swing = (to: 0 | 1) => {
+        want = to;
+        playClip('fridge', 1, to ? [0, 1.2] : [1.24, 2.15]);
+        if (moving) return;
+        moving = true;
+        anims.push((dt) => {
+          if (want && at >= 1) {
+            // it doesn't stay open: the floor isn't level
+            if ((left -= dt) <= 0) swing(0);
+            return true;
+          }
+          at = Math.max(0, Math.min(1, at + (want ? 1 : -1) * dt * (opts.reduce ? 10 : want ? 1.5 : 2.6)));
+          cold.open(ease(at), angle);
+          moving = want === 1 || at > 0;
+          return moving;
+        });
+      };
+      egg(fridge, 'Fridge', () => {
+        if (want) {
+          swing(0);
+          return [];
+        }
+        if (!cold.ready()) return ["(intercom) Don't open the fridge."];
+        if (!at) angle = doorSwing(hinge, lastSeen);
+        left = 14;
+        swing(1);
+        return [
+          ["(intercom) Don't open the fridge.", '(intercom) Bob files your sealed games in there. So they keep.'],
+          ["(intercom) It's been unplugged for years. Don't ask about the light."],
+          ["(intercom) The yogurt's mine. Leave it. It's been through enough."],
+        ][visits++ % 3];
+      });
+    }
 
     // height marks on the wall by the door, like a kid growing up: one marker line per played game,
     // height by hours (square root, so the short ones don't all sit on the floor); the top few named.

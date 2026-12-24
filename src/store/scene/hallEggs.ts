@@ -151,6 +151,7 @@ export function mirrorReflection(scene: THREE.Scene, glass: { x: number; y: numb
     }),
   );
   you.visible = false;
+  you.raycast = () => undefined; // it's left standing where you stood: clicks go through it
   scene.add(you);
 
   const box = new THREE.Mesh(
