@@ -1,5 +1,5 @@
 import type { WhyRoomId } from '../lib/backlogRooms';
-import { ambienceOut, loadSound, LOOP_PAD } from './roomSound';
+import { ambienceOut, loadSound, LOOP_PAD, ROOM_SOUND, spotMix } from './roomSound';
 import { storeAudio } from './sfx';
 
 /**
@@ -200,7 +200,79 @@ export function updatePlaceSound(place: Place | null, frame: number) {
   }
 }
 
+// ---- the library's fires (Sam, 2026-12-23: "a crackling fireplace sound for the two fireplaces in the library")
+
+/** The 70s room's fireplace recording; these two hearths are bigger, in a much bigger room. */
+const HEARTH = { ...ROOM_SOUND.mood.spots!.fireplace, gain: 0.95, reach: 2.8 };
+interface Hearth {
+  voices: Array<{ level: GainNode; pan: StereoPannerNode; src: AudioBufferSourceNode | null }>;
+  gone: boolean;
+  idle: number;
+}
+let hearth: Hearth | null = null;
+let hearthSince = STEP;
+
+function openHearth(ctx: AudioContext, n: number): Hearth {
+  const h: Hearth = { voices: [], gone: false, idle: 0 };
+  for (let i = 0; i < n; i++) {
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    const pan = ctx.createStereoPanner();
+    level.connect(pan).connect(ambienceOut(ctx));
+    h.voices.push({ level, pan, src: null });
+  }
+  loadSound(ctx, `rooms/${HEARTH.file}`)
+    .then((buffer) => {
+      if (h.gone) return;
+      // one recording, a different stretch of it at each, so they don't pop together
+      h.voices.forEach((v, i) => {
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.loop = true;
+        src.loopStart = LOOP_PAD;
+        src.loopEnd = LOOP_PAD + HEARTH.length;
+        src.connect(v.level);
+        src.start(0, LOOP_PAD + ((Math.random() + i) / n) * HEARTH.length);
+        v.src = src;
+      });
+    })
+    .catch(() => undefined);
+  return h;
+}
+function closeHearth() {
+  if (!hearth) return;
+  hearth.gone = true;
+  hearth.voices.forEach((v) => {
+    v.src?.stop();
+    v.level.disconnect();
+    v.pan.disconnect();
+  });
+  hearth = null;
+}
+
+/** Every frame back there: where you are and which way you face, and the fires you can hear (none: you're elsewhere). */
+export function updateHearths(you: { x: number; z: number; yaw: number }, fires: Array<[number, number]>, frame: number) {
+  hearthSince += frame;
+  if (hearthSince < STEP) return;
+  const dt = hearthSince;
+  hearthSince = 0;
+  const a = storeAudio();
+  const on = !!a && fires.length > 0;
+  if (on && !hearth) hearth = openHearth(a.ctx, fires.length);
+  if (!hearth) return;
+  hearth.idle = on ? 0 : hearth.idle + dt;
+  if (hearth.idle > 8) return closeHearth();
+  hearth.voices.forEach((v, i) => {
+    const t = v.level.context.currentTime;
+    const at = on ? fires[i] : undefined;
+    const mix = at ? spotMix(at[0] - you.x, at[1] - you.z, you.yaw, HEARTH.reach) : null;
+    v.level.gain.setTargetAtTime(mix ? HEARTH.gain * mix.gain : 0, t, on ? 0.12 : 0.3);
+    if (mix) v.pan.pan.setTargetAtTime(mix.pan, t, 0.12);
+  });
+}
+
 /** The store's closing: no frames are coming to fade it. */
 export function stopPlaceSound() {
   for (const [id, tone] of [...tones]) closeTone(id, tone);
+  closeHearth();
 }

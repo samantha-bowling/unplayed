@@ -82,6 +82,12 @@ export function createInchworm(segs: WormSegment[], opts: { reduce?: boolean } =
       idx.push(a, b, a + 1, b, b + 1, a + 1);
     }
   geo.setIndex(idx);
+  // what never changes along the wire: its turn round the center line, its genre, its width, and the wire's own ring
+  const spinCos = Float32Array.from({ length: ringN + 1 }, (_, i) => Math.cos((i / ringN) * TURNS * Math.PI * 2));
+  const spinSin = Float32Array.from({ length: ringN + 1 }, (_, i) => Math.sin((i / ringN) * TURNS * Math.PI * 2));
+  const genre = Uint8Array.from({ length: ringN + 1 }, (_, i) => at(i / ringN));
+  const ringCos = Float32Array.from({ length: RAD + 1 }, (_, j) => Math.cos((j / RAD) * Math.PI * 2));
+  const ringSin = Float32Array.from({ length: RAD + 1 }, (_, j) => Math.sin((j / RAD) * Math.PI * 2));
   const skinMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80, specular: 0x777777, side: THREE.DoubleSide });
   const skin = new THREE.Mesh(geo, skinMat);
   skin.frustumCulled = false; // its shape moves, its bounds don't
@@ -236,6 +242,18 @@ export function createInchworm(segs: WormSegment[], opts: { reduce?: boolean } =
 
   const baseR = R + 0.02;
 
+  /** The colors, with whatever dust is on them: they only change while it's shaking it off, or it's settling again. */
+  let painted = -1;
+  const paint = () => {
+    painted = clean;
+    for (let i = 0; i <= ringN; i++) {
+      const g = genre[i];
+      tint.copy(colors[g]).lerp(DUST, sealed[g] * 0.6 * (1 - clean) * smooth(0.5, 1, spinSin[i]));
+      for (let j = 0; j <= RAD; j++) tint.toArray(col, (i * (RAD + 1) + j) * 3);
+    }
+    geo.attributes.color.needsUpdate = true;
+  };
+
   const draw = (track: Track) => {
     const t = clock;
     for (let k = 0; k <= N; k++) {
@@ -254,37 +272,36 @@ export function createInchworm(segs: WormSegment[], opts: { reduce?: boolean } =
     // the tube
     for (let i = 0; i <= ringN; i++) {
       const s = i / ringN;
-      const g = at(s);
       lerpAt(P, s, v);
       lerpAt(side, s, a1).normalize();
       lerpAt(up, s, a2).normalize();
       lerpAt(fwd, s, a3).normalize();
       const o = openAt(s);
       // a wire wound round the center line: its own ring lies between outward and forward
-      const spin = s * TURNS * Math.PI * 2;
-      const cR = Math.cos(spin);
-      const sR = Math.sin(spin);
+      w.copy(a1).multiplyScalar(spinCos[i]).addScaledVector(a2, spinSin[i]); // outward
       const wide = R * (1 - 0.12 * s) * o;
       const thick = WIRE * o;
-      w.copy(a1).multiplyScalar(cR).addScaledVector(a2, sR); // outward
-      tint.copy(colors[g]).lerp(DUST, sealed[g] * 0.6 * (1 - clean) * smooth(0.5, 1, sR));
-      for (let j = 0; j <= RAD; j++) {
-        const q = (i * (RAD + 1) + j) * 3;
-        const th = (j / RAD) * Math.PI * 2;
-        const ct = Math.cos(th);
-        const st = Math.sin(th);
-        nor[q] = w.x * ct + a3.x * st;
-        nor[q + 1] = w.y * ct + a3.y * st;
-        nor[q + 2] = w.z * ct + a3.z * st;
-        pos[q] = v.x + w.x * wide + nor[q] * thick;
-        pos[q + 1] = v.y + w.y * wide + nor[q + 1] * thick;
-        pos[q + 2] = v.z + w.z * wide + nor[q + 2] * thick;
-        tint.toArray(col, q);
+      const cx = v.x + w.x * wide;
+      const cy = v.y + w.y * wide;
+      const cz = v.z + w.z * wide;
+      let q = i * (RAD + 1) * 3;
+      for (let j = 0; j <= RAD; j++, q += 3) {
+        const ct = ringCos[j];
+        const st = ringSin[j];
+        const nx = w.x * ct + a3.x * st;
+        const ny = w.y * ct + a3.y * st;
+        const nz = w.z * ct + a3.z * st;
+        nor[q] = nx;
+        nor[q + 1] = ny;
+        nor[q + 2] = nz;
+        pos[q] = cx + nx * thick;
+        pos[q + 1] = cy + ny * thick;
+        pos[q + 2] = cz + nz * thick;
       }
     }
     geo.attributes.position.needsUpdate = true;
     geo.attributes.normal.needsUpdate = true;
-    geo.attributes.color.needsUpdate = true;
+    if (painted !== clean) paint();
 
     const orient = (o3: THREE.Object3D, s: number) => {
       lerpAt(side, s, a1).normalize();

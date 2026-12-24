@@ -422,6 +422,30 @@ export const sfx = {
     for (let i = 0; i < 9; i++) tone(190 + ((i * 5) % 4) * 45, 0.09, { type: 'sine', gain: 0.06, at: 1.5 + i * 0.17 + ((i * 3) % 4) * 0.03, slide: 1.7 });
     noise(1.1, { at: 2, gain: 0.03, freq: 700, q: 3 });
   },
+  /** A cat's paw, and what he thinks of you. */
+  swipe: () => {
+    noise(0.09, { gain: 0.12, freq: 1500, q: 0.6 });
+    noise(0.045, { at: 0.07, gain: 0.2, freq: 420, q: 0.9 });
+  },
+  hiss: () => {
+    noise(0.55, { gain: 0.11, freq: 4300, q: 0.7 });
+    noise(0.4, { at: 0.05, gain: 0.07, freq: 2100, q: 1.1 });
+  },
+  /** One key on an old keyboard, `k` how near (0 to 1). The big ones (space, enter) are lower and looser. */
+  key: (k: number, big = false) => {
+    noise(0.012, { gain: 0.15 * k, freq: (big ? 1700 : 2700) + Math.random() * 900, q: 1.8 });
+    noise(0.02, { at: 0.006, gain: 0.1 * k, freq: big ? 380 : 620, q: 1.2 });
+    noise(0.01, { at: 0.055 + Math.random() * 0.03, gain: 0.06 * k, freq: 3400, q: 2 }); // coming back up
+  },
+  /** A desk globe given a shove: the pin rubbing, quicker and then slower. */
+  globe: () => {
+    noise(1.6, { gain: 0.05, freq: 900, q: 0.8 });
+    let at = 0;
+    for (let i = 0; i < 22; i++) {
+      noise(0.012, { at, gain: 0.05 * (1 - i / 26), freq: 1900, q: 3 });
+      at += 0.055 + i * i * 0.0011;
+    }
+  },
   /** A squeeze bottle, mostly air. */
   squirt: () => {
     noise(0.16, { gain: 0.16, freq: 900, q: 1.6 });

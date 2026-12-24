@@ -13,6 +13,7 @@ import { dustGrade } from '../lib/dustGrade';
 import type { Inventory, StoreItem } from '../data/inventory';
 import { cleanLog, dustJars, heightMarks, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
 import type { Readable, ReadableDraw } from '../engine/readable';
+import { owed, wouldSay } from '../engine/chatter';
 import { speak } from '../engine/speech';
 import { blockWall, checkerFloor, concreteFloor, partsKit, roomShade } from './backOfHouse';
 import { ceilingVent, drain, fridgeSide, handDryer, rollDoor, safetyBoard, stallDoorHardware, stallHardware, vanityLight, wallCupboards } from './backRooms';
@@ -180,14 +181,14 @@ export function buildHall(opts: HallOptions): HallStage {
     clickables.push({ obj, hit });
     return hit;
   };
-  /** A tap on a sink model's group `g`: click it on, click it off. */
-  const tap = (g: THREE.Object3D, spec: TapSpec, label: string, lines: string[][]) => {
+  /** A tap on a sink model's group `g`: click it on, click it off. `only`: the part of it that's the sink, if it's more than that. */
+  const tap = (g: THREE.Object3D, spec: TapSpec, label: string, lines: string[][], only: THREE.Object3D = g) => {
     const water = tapWater(spec, opts.reduce);
     g.add(water.group);
     let on: Running | null = null;
     let wet = false; // still running, or still draining
     let turns = 0;
-    return egg(g, label, () => {
+    return egg(only, label, () => {
       sfx.tick(0.45); // the handle
       if (on) {
         on.off();
@@ -660,8 +661,8 @@ export function buildHall(opts: HallOptions): HallStage {
           () => (busy = false),
         ),
       );
-      if (turn % 2) return ['(intercom) Clocked out. Good shift.', secret ? '(intercom) The rest of that card is private.' : recentDays ? `(intercom) ${recentDays} game${recentDays === 1 ? '' : 's'} this month. Bob's says "?".` : '(intercom) Bob’s card says "?". Yours says less.'];
-      if (turn) return ["(intercom) Back in. That still isn't playing."];
+      if (turn % 2) return owed(['(intercom) Clocked out. Good shift.', secret ? '(intercom) The rest of that card is private.' : recentDays ? `(intercom) ${recentDays} game${recentDays === 1 ? '' : 's'} this month. Bob's says "?".` : '(intercom) Bob’s card says "?". Yours says less.']);
+      if (turn) return owed(["(intercom) Back in. That still isn't playing."]);
       return ['(intercom) Clocked in. That counts as standing here.', secret ? '(intercom) The rest of that card is private.' : plays.length ? `(intercom) Last time you played was ${plays[0].slice(0, 3)} ${Number(plays[0].slice(3))}.` : '(intercom) Your card was blank before that.'];
     });
     [rack, ...cards].forEach((o) => click(o, punch));
@@ -746,6 +747,7 @@ export function buildHall(opts: HallOptions): HallStage {
   ];
   let icPresses = 0;
   const icHit = { kind: 'note' as const, label: 'Intercom', lines: IC_LINES[0], act: () => (icHit.lines = IC_LINES[icPresses++ % IC_LINES.length]) };
+  IC_LINES.forEach(owed); // it's an intercom: press it and you get an answer
   click(intercom, icHit);
 
   // ---- the breaker panel (Sam's; its directory is this store's circuits, down to BACKLOG (?)). Flip
@@ -767,7 +769,7 @@ export function buildHall(opts: HallOptions): HallStage {
     label: 'Breaker panel',
     lines: BRK_LINES[0],
     act: () => {
-      brkHit.lines = BRK_LINES[Math.min(flips++, BRK_LINES.length - 1)];
+      brkHit.lines = owed(BRK_LINES[Math.min(flips++, BRK_LINES.length - 1)]);
       sfx.knock();
       zones.forEach((zn) => {
         zn.on = false;
@@ -931,9 +933,10 @@ export function buildHall(opts: HallOptions): HallStage {
   carton(wire[0], ['HOLIDAY', 'DECOR'], true, '#3a2a1a');
   const ob = wire[1];
   prop('box-open', ob.x, ob.y, ob.z, 0.5, 0.36, 0.42, 0.2);
-  // more clutter on the floor: an open box by the cage
-  prop('box-open', -2.95, 0, -4.15, 0.55, 0.4, 0.55, 0.5, box(0.55, 0.4, 0.55, cartonM, 0, 0.2, 0));
-  block(-2.95, -4.15, 0.6, 0.6);
+  // more clutter on the floor: an open box in the far corner past the receiving door (by the cage it shut off the way
+  // round the pallet)
+  prop('box-open', -5.88, 0, -6.12, 0.55, 0.4, 0.55, 0.3, box(0.55, 0.4, 0.55, cartonM, 0, 0.2, 0));
+  block(-5.88, -6.12, 0.6, 0.6);
 
   // ---- the cage: the games you hid
   const meshTex = canvasTexture(16, 16, (g, w, h) => {
@@ -1069,7 +1072,7 @@ export function buildHall(opts: HallOptions): HallStage {
           out = null;
           return false;
         });
-        sliced.lines = [`(intercom) ${item.title}. Sealed since ${item.releaseDate ? item.releaseDate.slice(0, 4) : 'forever'}.`, "(intercom) Look all you want. It's going back in the box."];
+        sliced.lines = owed([`(intercom) ${item.title}. Sealed since ${item.releaseDate ? item.releaseDate.slice(0, 4) : 'forever'}.`, "(intercom) Look all you want. It's going back in the box."]);
       },
     };
     // until you've got the cutter (or once it's open), the carton says what it always said
@@ -1605,7 +1608,7 @@ export function buildHall(opts: HallOptions): HallStage {
     egg(towels, 'Paper towels', () => {
       if (pulled >= 6) {
         sfx.tick(0.6);
-        return pulled++ === 6 ? ["(intercom) That was the last one.", "(intercom) There's a box in the stockroom. There is not a box in the stockroom."] : [];
+        return pulled++ === 6 ? owed(["(intercom) That was the last one.", "(intercom) There's a box in the stockroom. There is not a box in the stockroom."]) : [];
       }
       pulled++;
       sfx.tear();
@@ -1625,7 +1628,7 @@ export function buildHall(opts: HallOptions): HallStage {
     egg(roll, 'Toilet roll', () => {
       if (squares >= 4) {
         sfx.spin();
-        return squares++ === 4 ? ["(intercom) That's the last roll.", '(intercom) There is no other roll.'] : [];
+        return squares++ === 4 ? owed(["(intercom) That's the last roll.", '(intercom) There is no other roll.']) : [];
       }
       squares++;
       sfx.tear();
@@ -1716,7 +1719,8 @@ export function buildHall(opts: HallOptions): HallStage {
           () => {
             pair.forEach((item, i) => (onPlate[i].item = item));
             const name = pair[0].title;
-            speak([[`(intercom) ${name}. Lightly toasted.`], [`(intercom) ${name}. Golden brown. Still sealed.`], [`(intercom) That's one way to warm up to ${name}.`]][round % 3], 'sam');
+            const done = [[`(intercom) ${name}. Lightly toasted.`], [`(intercom) ${name}. Golden brown. Still sealed.`], [`(intercom) That's one way to warm up to ${name}.`]][round % 3];
+            if (wouldSay('Toast', done)) speak(done, 'sam');
             talking = Math.max(talking, 2.5);
           },
         );
@@ -1731,19 +1735,23 @@ export function buildHall(opts: HallOptions): HallStage {
       coffeeProp.add(coffee.group);
       let state: 'ready' | 'busy' | 'spilt' = 'ready';
       let pots = 0;
-      egg(coffeeProp, 'Coffee maker', () => {
+      const hit = egg(coffeeProp, 'Coffee maker', () => {
         if (state === 'busy') return ["(intercom) It doesn't have an off."];
         const spilt = state === 'spilt';
         state = 'busy';
         const run = spilt
           ? coffee.wipe(opts.reduce)
           : coffee.brew(opts.reduce, () => {
-              speak([pots > 1 ? '(intercom) Again.' : "(intercom) I said don't touch it."], 'sam');
+              const again = [pots > 1 ? '(intercom) Again.' : "(intercom) I said don't touch it."];
+              if (wouldSay('Coffee', again)) speak(again, 'sam');
               talking = Math.max(talking, 2.5);
             });
         anims.push((dt) => {
           const on = run(dt);
-          if (!on) state = spilt ? 'ready' : 'spilt';
+          if (!on) {
+            state = spilt ? 'ready' : 'spilt';
+            hit.label = spilt ? 'Coffee maker' : 'Wipe up the coffee';
+          }
           return on;
         });
         if (spilt) return [pots > 1 ? '(intercom) You missed a spot. You missed 2019.' : '(intercom) That was the last paper towel.'];
@@ -1752,7 +1760,11 @@ export function buildHall(opts: HallOptions): HallStage {
     }
 
     // ---- easter eggs: the counter's tap, and the microwave (it runs, it dings, it remembers the fish)
-    tap(counter, { spout: [0.671, 1.105, -0.071], floor: 0.704, pool: { x: 0.66, z: 0, rx: 0.2, rz: 0.19, rise: 0.055, square: 0.8 } }, 'Sink', [["(intercom) Bob's mug is in there. Don't wash it.", "(intercom) It's a science project."], [], ['(intercom) Off. Off. Turn it off.'], []]);
+    // (the counter's one piece with its sink, so the sink's a box round the basin and the faucet: clicking the drawers,
+    // or the spilt coffee, used to turn the water on)
+    const basin = box(0.56, 0.5, 0.5, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0.68, 0.95, 0, 0, counter);
+    basin.renderOrder = -1;
+    tap(counter, { spout: [0.671, 1.105, -0.071], floor: 0.704, pool: { x: 0.66, z: 0, rx: 0.2, rz: 0.19, rise: 0.055, square: 0.8 } }, 'Sink', [["(intercom) Bob's mug is in there. Don't wash it.", "(intercom) It's a science project."], [], ['(intercom) Off. Off. Turn it off.'], []], basin);
     // lit from the top right through the door's mesh, on an empty turntable (fitted to microwave.glb's own window)
     const glowTex = canvasTexture(96, 64, (g, w, h) => {
       const lamp = g.createRadialGradient(w * 0.7, h * 0.2, 2, w * 0.5, h * 0.5, w * 0.62);
@@ -1840,7 +1852,8 @@ export function buildHall(opts: HallOptions): HallStage {
         me.off();
         sfx.ding();
         // the intercom has opinions once it's done
-        speak(MW_DONE[Math.min(mwUses++, MW_DONE.length - 1)], 'sam');
+        const done = MW_DONE[Math.min(mwUses++, MW_DONE.length - 1)];
+        if (wouldSay('Microwave, done', done)) speak(done, 'sam');
         talking = Math.max(talking, 3);
         return false;
       });
@@ -1887,12 +1900,28 @@ export function buildHall(opts: HallOptions): HallStage {
       swinging = true;
       sfx.tick(0.5);
       let t = 0;
+      let landed = false;
+      const REST = 0.704 - 1.5 + 0.012; // the bottom of the sink it hangs over, from the cupboard's foot
+      const FALL = Math.sqrt((cup.lip.y - REST) / 4.9);
       anims.push((dt) => {
         t += dt;
         // shut, a beat, and it swings back open
         const k = t < 0.22 ? 1 - t / 0.22 : t < 1.5 ? 0 : ease(Math.min(1, (t - 1.5) / 1.1));
         cup.door.rotation.y = cup.hinge * 0.5 * k;
-        swinging = t < 2.6;
+        // and a packet slides out as it opens, drops in the sink, and is never seen again
+        const f = t - 1.9;
+        cup.loose.visible = !opts.reduce && f > 0 && f < 3;
+        if (cup.loose.visible) {
+          const out = Math.min(1, f / 0.3);
+          const fall = Math.max(0, Math.min(f, 0.3 + FALL) - 0.3);
+          cup.loose.position.set(cup.lip.x, Math.max(REST, cup.lip.y - 4.9 * fall * fall), cup.lip.z + out * 0.07 + fall * 0.12);
+          cup.loose.rotation.set(fall * 9 * (f < 0.3 + FALL ? 1 : 0), 0.5 + fall * 3, 0);
+          if (!landed && f >= 0.3 + FALL) {
+            landed = true;
+            sfx.tick(0.35);
+          }
+        }
+        swinging = t < 4.9;
         return swinging;
       });
       return ["(intercom) That one doesn't close.", '(intercom) Yes, those are all ketchup.'];
@@ -2134,7 +2163,7 @@ export function buildHall(opts: HallOptions): HallStage {
           return [['(intercom) Best before 2004.'], ["(intercom) That's Bob's. He'll pretend it isn't."], ["(intercom) Don't eat that in the restroom."]][coins % 3];
         });
       }, 300);
-      return ['(intercom) Wait. It worked?', '(intercom) Nobody tell Bob.'];
+      return owed(['(intercom) Wait. It worked?', '(intercom) Nobody tell Bob.']);
     });
 
     // the water cooler, moved back here off the sales floor: front corner by Employee of the Month, turned to

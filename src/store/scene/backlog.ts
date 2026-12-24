@@ -288,6 +288,8 @@ export interface BacklogStage extends Stage {
   letGo(): void;
   /** The space bar: true if whatever ride you're on used it. */
   hop(): boolean;
+  /** Is the space bar spoken for: you're bouncing on something? */
+  bouncing(): boolean;
   /** The view's set for this frame, from room `ri`: whatever you're carrying in there goes with it. */
   carry(camera: THREE.Camera, ri: number, dt: number): void;
   /** The library's spiral stairs take your step while you're on one (null: walk as usual). */
@@ -4981,6 +4983,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     library,
     carry: (camera, ri, dt) => carriers.forEach((fn, i) => fn?.(i === ri ? camera : null, dt)),
     hop: () => walkers.some((w) => w?.hop?.()),
+    bouncing: () => walkers.some((w) => w?.bouncing?.()),
     letGo: () => {
       library?.off();
       walkers.forEach((w) => w?.off?.());

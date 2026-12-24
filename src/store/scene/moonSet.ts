@@ -232,44 +232,140 @@ export function* buildMoonSet(o: MoonSetOptions): Generator<void, MoonSet> {
     }
     return g;
   };
+  // everything's built from where it joins on (Sam, 2026-12-23: "Some of the parts aren't attached"): a strut runs
+  // between two points, and each of them is on, or just inside, something else
+  const at3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const strut = (a: THREE.Vector3, b: THREE.Vector3, r: number, paint: Paint, n = 6) => {
+    const d = b.clone().sub(a);
+    const m = a.clone().addScaledVector(d, 0.5);
+    lander.put(cyl(r, r, d.length(), n), paint, m.x, m.y, m.z, 0, 0, 0, d);
+  };
+  const TIMBER: Paint = (n) => (n.y > 0.5 ? PLY : PLY2);
+  const FOIL = 0xf2b840;
+  const FOIL_DARK = 0x9a6c1c;
+  // the bottom half: an eight-sided box in crumpled foil between two trim rings, the engine bell under it
+  const DECK = 1.72;
   lander
-    .put(crumple(new THREE.CylinderGeometry(1.24, 1.32, 0.85, 16, 3), 0.13), foil, 0, 1.25, 0, 0, Math.PI / 8)
-    .put(cyl(1.32, 1.32, 0.07, 8), (n) => (seen(n) ? 0x8a6018 : PLY2), 0, 1.72, 0, 0, Math.PI / 8)
-    .put(cyl(0.24, 0.5, 0.42, 12), DARK, 0, 0.66, 0)
-    .put(cyl(0.74, 1.0, 0.9), card, 0, 2.2, 0, 0, Math.PI / 8)
+    .put(crumple(new THREE.CylinderGeometry(1.26, 1.3, 0.85, 16, 3), 0.11), foil, 0, 1.25, 0, 0, Math.PI / 8)
+    .put(cyl(1.36, 1.36, 0.08, 8), (n) => (seen(n) ? 0x8a6018 : PLY2), 0, DECK, 0, 0, Math.PI / 8)
+    .put(cyl(1.34, 1.3, 0.07, 8), (n) => (seen(n) ? FOIL_DARK : PLY2), 0, 0.84, 0, 0, Math.PI / 8)
+    .put(cyl(0.3, 0.34, 0.12, 12), 0x55586c, 0, 0.78, 0)
+    .put(cyl(0.2, 0.46, 0.42, 14), DARK, 0, 0.55, 0);
+  // the top half: silver card, two storeys, sitting on the deck. `cabinAt` is how far out its flat sides are at height y
+  const flatOf = Math.cos(Math.PI / 8);
+  const cabinAt = (y: number) => (y < 2.65 ? 1.0 - (0.26 * (y - 1.75)) / 0.9 : 0.74 - (0.32 * (y - 2.65)) / 0.42) * flatOf;
+  const LEAN = Math.atan((0.26 * flatOf) / 0.9);
+  lander
+    .put(cyl(0.74, 1.0, 0.92), card, 0, 2.19, 0, 0, Math.PI / 8)
+    .put(cyl(0.77, 0.77, 0.05), (n) => (seen(n) ? 0x7d8194 : PLY2), 0, 2.65, 0, 0, Math.PI / 8)
     .put(cyl(0.42, 0.74, 0.42), card, 0, 2.86, 0, 0, Math.PI / 8)
-    .put(cyl(0.3, 0.3, 0.12, 10), DARK, 0, 3.1, 0)
-    .put(box(0.62, 0.72, 0.1), 0x15161e, 0, 2.08, 0.86, -0.18)
-    .put(box(0.74, 0.07, 0.14), STEEL, 0, 2.47, 0.8)
-    .put(cyl(0.2, 0.2, 0.36, 8), 0xb9bdce, -0.72, 2.3, 0.42, Math.PI / 2, 0, 0.5)
-    .put(cyl(0.2, 0.2, 0.36, 8), 0xb9bdce, 0.72, 2.3, 0.42, Math.PI / 2, 0, -0.5)
-    .put(cyl(0.025, 0.025, 0.9, 5), STEEL, 0.42, 3.3, 0)
-    .put(new THREE.SphereGeometry(0.36, 12, 5, 0, Math.PI * 2, 0, 1.1), 0xe8ebf6, 0.42, 3.72, 0.1, 0.8)
-    .put(box(0.05, 0.05, 1.0), PLY2, -0.5, 0.88, -1.35, 0.9)
-    .put(box(0.05, 0.05, 1.0), PLY2, 0.5, 0.88, -1.35, 0.9)
-    .put(box(1.5, 0.08, 0.08), PLY2, 0, 1.55, -1.25)
-    .put(box(0.08, 1.2, 0.08), PLY2, -0.35, 2.3, -0.92, 0.2)
-    .put(box(0.08, 1.2, 0.08), PLY2, 0.35, 2.3, -0.92, 0.2);
-  // two windows, like eyebrows
-  [-1, 1].forEach((k) => lander.put(box(0.3, 0.26, 0.05), 0x9fe4ff, k * 0.46, 2.72, 0.42, -0.6, k * 0.5));
+    .put(cyl(0.31, 0.33, 0.16, 12), DARK, 0, 3.12, 0)
+    .put(cyl(0.24, 0.24, 0.04, 12), 0x7d8194, 0, 3.21, 0);
+  // the hatch, let into the front, with a handle; over it a visor, and a window either side of the front
+  const HATCH = 2.12;
+  lander
+    .put(box(0.6, 0.66, 0.06), 0x7d8194, 0, HATCH, cabinAt(HATCH), -LEAN)
+    .put(box(0.5, 0.56, 0.08), 0x15161e, 0, HATCH, cabinAt(HATCH) + 0.006, -LEAN)
+    .put(box(0.05, 0.12, 0.05), STEEL, 0.17, HATCH, cabinAt(HATCH) + 0.055, -LEAN)
+    .put(box(0.7, 0.05, 0.16), STEEL, 0, 2.5, cabinAt(2.5) + 0.05);
+  [-1, 1].forEach((k) => {
+    const pane = (r: number, thick: number) => new THREE.CylinderGeometry(r, r, thick, 3).rotateZ(k * 0.3).rotateX(Math.PI / 2).rotateZ(k * 0.35).rotateX(-LEAN);
+    const [y, d] = [2.32, cabinAt(2.32)];
+    lander.put(pane(0.23, 0.05), 0x15161e, k * d * Math.SQRT1_2, y, d * Math.SQRT1_2, 0, (k * Math.PI) / 4);
+    lander.put(pane(0.16, 0.08), 0x9fe4ff, k * d * Math.SQRT1_2, y, d * Math.SQRT1_2, 0, (k * Math.PI) / 4);
+    // the little thrusters: four nozzles round a hub, on an arm out of each side
+    const hub = 1.02;
+    strut(at3(k * (cabinAt(2.3) - 0.06), 2.3, 0), at3(k * hub, 2.3, 0), 0.05, STEEL);
+    lander.put(box(0.15, 0.15, 0.15), 0x7d8194, k * hub, 2.3, 0);
+    [at3(0, 1, 0), at3(0, -1, 0), at3(0, 0, 1), at3(0, 0, -1)].forEach((d3) => lander.put(cyl(0.025, 0.075, 0.13, 8), DARK, k * hub + d3.x * 0.12, 2.3 + d3.y * 0.12, d3.z * 0.12, 0, 0, 0, d3.clone().negate()));
+  });
+  // the big dish: a bracket off the top cone, a mast, and the dish on the end of it looking at the Earth
+  {
+    const root = at3(0.36, 2.92, 0.05);
+    const top = at3(0.62, 3.56, 0.08);
+    strut(root, top, 0.032, STEEL);
+    lander.put(box(0.12, 0.12, 0.12), 0x7d8194, root.x, root.y, root.z).put(box(0.1, 0.1, 0.1), 0x7d8194, top.x, top.y, top.z);
+    strut(at3(0.2, 3.02, 0.05), root.clone().lerp(top, 0.55), 0.018, STEEL);
+    const aim = at3(0.35, 0.55, 1).normalize();
+    // (turned inside out: it's the hollow side that faces you, and gets the light)
+    // the bowl's pole sits on the mast's end, its mouth toward `aim`
+    lander.put(new THREE.SphereGeometry(0.36, 14, 5, 0, Math.PI * 2, 0, 1.1).scale(-1, 1, 1).translate(0, -0.36, 0), 0xe8ebf6, top.x, top.y, top.z, 0, 0, 0, aim.clone().negate());
+    const horn = top.clone().addScaledVector(aim, 0.27);
+    strut(top, horn, 0.014, STEEL, 5);
+    lander.put(box(0.06, 0.06, 0.06), DARK, horn.x, horn.y, horn.z);
+  }
+  // a whip aerial at the back of the roof, and a small round radar on the brow
+  strut(at3(-0.3, 2.95, -0.1), at3(-0.46, 3.85, -0.16), 0.014, STEEL, 5);
+  strut(at3(0, 2.86, 0.5), at3(0, 2.98, 0.72), 0.03, STEEL);
+  lander.put(new THREE.SphereGeometry(0.15, 10, 4, 0, Math.PI * 2, 0, 1.1).scale(-1, 1, 1).translate(0, -0.15, 0), 0xe8ebf6, 0, 2.98, 0.72, 0, 0, 0, at3(0, -0.25, -1));
+  // four legs: a main strut from under the deck to a ball on the pad, two braces from the bottom ring, a knuckle where they meet
   const feet: Array<[number, number]> = [];
+  const HIP = at3(1.22, 1.56, 0);
+  const BALL = at3(2.12, 0.15, 0);
+  /** How much higher the ground is under a spot on it than under its middle. */
+  const groundUnder = (v: THREE.Vector3) => {
+    const w = v.clone().applyAxisAngle(at3(0, 1, 0), landerRy).add(lander.holder.position);
+    return ground(w.x, w.z) - lander.holder.position.y - 0.04;
+  };
+  const round = (v: THREE.Vector3, a: number) => at3(v.x * Math.cos(a) - v.z * Math.sin(a), v.y, v.x * Math.sin(a) + v.z * Math.cos(a));
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
-    const [fx, fz] = [Math.cos(a), Math.sin(a)];
-    feet.push([fx, fz]);
-    const leg = new THREE.Vector3(-fx * 0.62, 1, -fz * 0.62);
-    lander.put(cyl(0.06, 0.06, 1.5, 6), 0xf2b840, fx * 1.68, 0.78, fz * 1.68, 0, 0, 0, leg);
-    [-1, 1].forEach((k) => lander.put(cyl(0.025, 0.025, 1.0, 4), STEEL, fx * 1.55 - fz * k * 0.3, 0.86, fz * 1.55 + fx * k * 0.3, 0, 0, 0, new THREE.Vector3(-fx * 0.45 - fz * k * 0.62, 0.32, -fz * 0.45 + fx * k * 0.62)));
-    lander.put(cyl(0.34, 0.4, 0.09, 10), 0xe0a52e, fx * 2.12, 0.07, fz * 2.12);
+    feet.push([Math.cos(a), Math.sin(a)]);
+    // each pad stands on the ground where it is, which isn't level
+    const pad = BALL.clone().setY(BALL.y + groundUnder(round(BALL, a)));
+    const [hip, ball, knee] = [HIP, pad, HIP.clone().lerp(pad, 0.6)].map((v) => round(v, a));
+    strut(hip, ball, 0.05, FOIL);
+    strut(hip, knee, 0.075, FOIL);
+    [-1, 1].forEach((k) => {
+      strut(round(at3(1.16, 0.88, k * 0.46), a), knee, 0.03, STEEL);
+      strut(round(at3(1.2, 1.56, k * 0.3), a), hip.clone().lerp(ball, 0.3), 0.022, STEEL);
+    });
+    lander.put(box(0.18, 0.16, 0.18), FOIL_DARK, knee.x, knee.y, knee.z, 0, -a);
+    lander.put(box(0.16, 0.2, 0.3), FOIL_DARK, hip.x, hip.y, hip.z, 0, -a);
+    lander.put(new THREE.SphereGeometry(0.085, 8, 6), STEEL, ball.x, ball.y, ball.z);
+    lander.put(cyl(0.3, 0.4, 0.1, 12), 0xe0a52e, ball.x, ball.y - 0.08, ball.z);
   }
-  // the ladder's on the front leg
-  [-1, 1].forEach((k) => lander.put(box(0.035, 1.75, 0.035), STEEL, k * 0.2, 0.98, 1.92, -0.42));
-  for (let i = 0; i < 6; i++) lander.put(box(0.4, 0.035, 0.035), STEEL, 0, 0.3 + i * 0.27, 2.2 - i * 0.12);
+  // the porch outside the hatch, held up off the hull, and the ladder down the front leg from it
+  {
+    const leg = at3(0, BALL.y - HIP.y, BALL.x - HIP.x).normalize();
+    const out = at3(0, leg.z, -leg.y); // square off the leg, away from the hull
+    const PORCH = 1.62; // how far out it goes
+    lander.put(box(0.78, 0.05, 0.62), FOIL_DARK, 0, DECK + 0.05, PORCH - 0.31);
+    for (let i = 0; i < 5; i++) lander.put(box(0.74, 0.02, 0.05), 0xd99a28, 0, DECK + 0.08, PORCH - 0.56 + i * 0.12);
+    [-1, 1].forEach((k) => {
+      strut(at3(k * 0.32, 1.4, 1.17), at3(k * 0.32, DECK + 0.03, PORCH - 0.08), 0.022, STEEL);
+      // a handrail each side
+      strut(at3(k * 0.36, DECK + 0.05, PORCH - 0.04), at3(k * 0.36, 2.16, PORCH - 0.04), 0.018, STEEL, 5);
+      strut(at3(k * 0.36, 2.16, PORCH - 0.04), at3(k * 0.36, 2.2, cabinAt(2.2) - 0.05), 0.018, STEEL, 5);
+    });
+    const top = at3(0, DECK + 0.04, PORCH - 0.02);
+    // down beside the leg till it's a big step off the ground, like the real one
+    const foot = at3(0, 0.42, HIP.x + ((HIP.y - 0.42) / -leg.y) * leg.z).addScaledVector(out, 0.13);
+    const along = (u: number, x: number) => top.clone().lerp(foot, u).setX(x);
+    [-1, 1].forEach((k) => {
+      strut(along(0, k * 0.19), along(1, k * 0.19), 0.02, STEEL);
+      // tied back to the leg at the bottom
+      strut(along(0.93, k * 0.19), along(0.93, 0).addScaledVector(out, -0.13), 0.016, STEEL, 5);
+    });
+    for (let i = 1; i < 7; i++) strut(along(i / 6.6, -0.2), along(i / 6.6, 0.2), 0.016, STEEL, 5);
+  }
+  // round the back it's all timber: a rail across the hull, a frame up the cabin, two props to the ground and a sandbag on each
+  {
+    lander.put(box(1.5, 0.09, 0.09), TIMBER, 0, 1.5, -1.24).put(box(1.2, 0.09, 0.09), TIMBER, 0, 1.0, -1.25);
+    lander.put(box(0.86, 0.08, 0.06), TIMBER, 0, 1.95, -cabinAt(1.95) - 0.01).put(box(0.6, 0.08, 0.06), TIMBER, 0, 2.5, -cabinAt(2.5) - 0.01);
+    [-1, 1].forEach((k) => {
+      const low = groundUnder(at3(k * 0.87, 0, -2.12));
+      strut(at3(k * 0.28, DECK, -cabinAt(1.76) - 0.03), at3(k * 0.24, 2.6, -cabinAt(2.6) - 0.03), 0.04, TIMBER, 4);
+      strut(at3(k * 0.62, 1.52, -1.26), at3(k * 0.86, 0.06 + low, -2.1), 0.045, TIMBER, 4);
+      strut(at3(k * 0.56, 0.98, -1.25), at3(k * 0.62, 1.52, -1.26).lerp(at3(k * 0.86, 0.06 + low, -2.1), 0.72), 0.035, TIMBER, 4);
+      lander.put(new THREE.SphereGeometry(1, 10, 6).scale(0.26, 0.1, 0.17), 0xb8a888, k * 0.87, 0.14 + low, -2.12, 0, k * 0.3);
+    });
+  }
   const landerObj = lander.done();
   // a hatch that's a light bulb's idea of a spaceship
-  const cabin = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.5, 0.6)), keepM(new THREE.MeshBasicMaterial({ color: 0xffb84a, transparent: true, opacity: 0, fog: false })));
-  cabin.position.set(0, 2.08, 0.93);
-  cabin.rotation.x = -0.18;
+  const cabin = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.46, 0.52)), keepM(new THREE.MeshBasicMaterial({ color: 0xffb84a, transparent: true, opacity: 0, fog: false })));
+  cabin.position.set(0, HATCH, cabinAt(HATCH) + 0.05);
+  cabin.rotation.x = -LEAN;
   landerObj.add(cabin);
   stands(...LANDER, 1.42);
   feet.forEach(([fx, fz]) => {

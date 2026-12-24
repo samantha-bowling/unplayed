@@ -1084,7 +1084,7 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
   const SIT = 0.9;
   const STAND = 1.1;
   /** Bouncing: how high you are and how fast, how high the next one goes, when you last pressed, where you're standing (the model's own x and z), and whether you've let go of the keys that walked you in. */
-  const hop = { y: 0, v: 0, aim: 0.3, press: -1, mx: 0, mz: -0.25, best: 0, free: false };
+  const hop = { y: 0, v: 0, aim: 0.3, press: -1, mx: 0, mz: -0.25, best: 0, free: false, down: -1 };
   const HOP_G = 7.5;
   const HOP_IDLE = 0.24;
   const HOP_MAX = kit.reduce ? 0.3 : 1.25;
@@ -1140,7 +1140,12 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
   const inHouse = () => ride.on && ride.phase === 'bounce';
   kit.walk.hop = () => {
     if (!inHouse()) return false;
-    hop.press = ride.t;
+    // a touch late still counts: the floor's still giving
+    if (ride.t - hop.down < 0.13) {
+      hop.aim = Math.min(HOP_MAX, hop.aim + 0.27);
+      hop.v = Math.max(hop.v, Math.sqrt(2 * HOP_G * hop.aim));
+      hop.down = -1;
+    } else hop.press = ride.t;
     return true;
   };
   kit.walk.off = () => {
@@ -1178,9 +1183,9 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
         if (Math.floor(k * 6) !== Math.floor((k - 0.02) * 6)) sfx.blip();
         if (k >= 1) {
           next('bounce', 1);
-          Object.assign(hop, { y: 0, v: Math.sqrt(2 * HOP_G * HOP_IDLE), aim: HOP_IDLE, press: -1, mx: 0, mz: 0.3, best: 0, free: false });
+          Object.assign(hop, { y: 0, v: Math.sqrt(2 * HOP_G * HOP_IDLE), aim: HOP_IDLE, press: -1, mx: 0, mz: 0.3, best: 0, free: false, down: -1 });
           sfx.bounce(0);
-          if (!hinted) speak(['Hit space right as you land! You go higher!', 'Walk out the front when your legs give up.'], 'bob');
+          if (!hinted) speak(['Jump right as you land! Space, or A! You go higher!', 'Walk out the front when your legs give up.'], 'bob');
           hinted = true;
         }
         return frame(pt.x, y + Math.sin(k * Math.PI * 6) * 0.03, pt.z, lerpAngle(ride.th, IN, smooth(k * 2)), 0.05);
@@ -1218,6 +1223,7 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
           hop.y = 0;
           hop.v = Math.sqrt(2 * HOP_G * hop.aim);
           hop.press = -1;
+          hop.down = timed ? -1 : ride.t;
           sfx.bounce(hop.aim / 1.25);
           if (hop.aim >= HOP_MAX && hop.best < HOP_MAX && !kit.reduce && kit.bobHere()) speak(["You're so high up! Say hi to the train!"], 'bob');
           hop.best = Math.max(hop.best, hop.aim);
@@ -1264,6 +1270,7 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
   };
   const houseHit = { kind: 'note' as const, label: 'Bounce in the bounce house', lines: [] as string[] };
   rideObjs.forEach((obj) => heroToys.push({ obj, hit: houseHit, active: () => (!ride.on || inHouse()) && !trainRiding(), act: () => (inHouse() ? leaveHouse() : startRide()) }));
+  kit.walk.bouncing = inHouse;
   roomTicks.push({ room, tick: () => (houseHit.label = inHouse() ? 'Slide out into the balls' : 'Bounce in the bounce house') });
 
   yield;

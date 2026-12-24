@@ -217,11 +217,13 @@ export function coffeeMaker(at: Counter) {
     }
     return new THREE.ShapeGeometry(s);
   };
+  // (a click on the puddle is a click on the coffee maker: that's how it gets wiped up)
   const pool = (seed: number, x: number, y: number, z: number) => {
-    const m = untouchable(new THREE.Mesh(puddleGeo(seed), coffee));
+    const m = new THREE.Mesh(puddleGeo(seed), coffee);
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, y, z);
     m.visible = false;
+    m.scale.set(0, 0, 1); // nothing to click till it spills
     group.add(m);
     return (k: number, rx: number, rz: number) => {
       m.visible = k > 0.01;
