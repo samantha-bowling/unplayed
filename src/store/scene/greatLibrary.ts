@@ -191,6 +191,8 @@ export interface GreatLibrary {
   /** Where its fires are, for their crackle (world x, z). */
   fires(): Array<[number, number]>;
   update(dt: number, t: number): void;
+  /** What's gone up since you last asked, still to be got ready to draw. */
+  fresh(): THREE.Object3D[];
   /** A scripted move in progress (walking you to a shelf, the stairs, a ladder): where you are this frame. */
   drive(dt: number, interrupt: boolean): DriveFrame | null;
   /** Forget any walk or ladder you're on: the jump bar is taking you somewhere else. */
@@ -372,6 +374,8 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
   const disposables: Array<{ dispose(): void }> = [];
   let alive = true;
   let ready = false;
+  /** Up, but not on the graphics card yet: seeing it all for the first time as the doors open is a stutter. */
+  const landed: THREE.Object3D[] = [];
   let plan: LibraryPlan | null = null;
   let source: LibrarySource | null = null;
 
@@ -419,6 +423,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
       m.matrixAutoUpdate = false;
       m.matrix.copy(putMatrix(s, p));
       holder.add(m);
+      if (ready) landed.push(m);
       if (standIn) standIn.visible = false;
     });
     return holder;
@@ -1766,6 +1771,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     }
 
     ready = true;
+    landed.push(group);
   };
 
   // the fire: four frames of a pixel-art flame side by side, three copies a frame apart so no two flames match
@@ -2174,6 +2180,7 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     controls,
     exitPoint,
     fires: () => firesAt,
+    fresh: () => landed.splice(0),
     claims: (x, z) => claimsLocal(x - o.origin.x, z - o.origin.z),
     blocked: (x, z, r) => blockedLocal(x - o.origin.x, z - o.origin.z, r),
     focus(x, z, env) {

@@ -27,6 +27,17 @@ export type Slot = { parent: THREE.Object3D; x: number; y: number; z: number; ry
  * What a Backlog room is built with: the room's own group and helpers (backlog.ts's buildWhyRoom makes them, one
  * set per room) and the Backlog's shared ones. Each room's file (rooms/<room>.ts) takes this and builds its scene.
  */
+/** A room's own door, just behind the Rotunda's grand ones: backlog.ts opens and shuts it on a click. */
+export interface OwnDoor {
+  /** Where it stands across the way in while it's shut (z; a way in with a door at each end has two). */
+  at: number[];
+  /** What you click on it. */
+  hits: THREE.Object3D[];
+  /** 0 shut, 1 open. */
+  apply: (e: number) => void;
+  sound: () => void;
+}
+
 export interface RoomKit {
   APOTHEM_OUT: number;
   DOOR_SIZE: Record<WhyRoomId, [number, number]>;

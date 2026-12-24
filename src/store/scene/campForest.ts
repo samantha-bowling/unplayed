@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { canvasTexture, px } from '../engine/textures';
+import { canvasTexture, canvasTextureSteps, px } from '../engine/textures';
 import { CAMP, CAMPSITE, seeded } from './campArt';
 
 /**
@@ -174,7 +174,7 @@ export const offPath = (x: number, z: number) => {
   const side = z > FZ + 2 ? Math.abs(x - Math.sin(z) * 0.3) - 0.5 : 9;
   return Math.min(ring, path, side, offTrail(x, z) - 0.34);
 };
-export function groundTex(): THREE.CanvasTexture {
+export function* groundTexSteps(): Generator<void, THREE.CanvasTexture> {
   const S = 30;
   const W = WIDE * S;
   const H = Math.round(DEEP * S);
@@ -190,9 +190,10 @@ export function groundTex(): THREE.CanvasTexture {
   const DIRT = ['#4a3c2c', '#5c4a34', '#6e5a40', '#80694c'];
   const LITTER = ['#5a4a30', '#6a5638', '#1c332a'];
   const [floor, dirt] = [FLOOR.map(rgb), DIRT.map(rgb)];
-  const t = canvasTexture(W, H, (g) => {
+  const t = yield* canvasTextureSteps(W, H, function* (g) {
     const img = g.createImageData(W, H);
-    for (let y = 0; y < H; y++)
+    for (let y = 0; y < H; y++) {
+      if (y % 24 === 23) yield;
       for (let x = 0; x < W; x++) {
         const mx = x / S - WIDE / 2;
         const mz = Z0 + y / S;
@@ -209,6 +210,8 @@ export function groundTex(): THREE.CanvasTexture {
         const i = (y * W + x) * 4;
         img.data.set([c[0], c[1], c[2], 255], i);
       }
+    }
+    yield;
     g.putImageData(img, 0, 0);
     // needles, twigs and leaves; pebbles on the path
     for (let i = 0; i < 5200; i++) {

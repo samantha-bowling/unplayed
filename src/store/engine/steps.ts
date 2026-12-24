@@ -7,3 +7,11 @@ export function runUntil(steps: Iterator<unknown>, done: () => boolean): boolean
   while (!done()) if (steps.next().done) return !!done();
   return true;
 }
+
+/** All of it, now: what the steps come to. */
+export function finish<T>(steps: Iterator<unknown, T>): T {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { canvasTexture, px } from '../engine/textures';
+import { canvasTexture, canvasTextureSteps, px } from '../engine/textures';
 import { seeded } from './campArt';
 import { GARAGE } from './garageArt';
 
@@ -31,10 +31,10 @@ function noise(seed: number) {
 }
 
 /** The whole floor, and its geometry (room-local, flat on the ground). `bare`: spots where grass gives up (x, z, radius). */
-export function yardGround(bare: Array<[number, number, number]>): { geo: THREE.BufferGeometry; map: THREE.CanvasTexture } {
+export function* yardGroundSteps(bare: Array<[number, number, number]>): Generator<void, { geo: THREE.BufferGeometry; map: THREE.CanvasTexture }> {
   const W = Math.round(2 * HALF * YARD_PX);
   const H = Math.round((Z1 - Z0) * YARD_PX);
-  const map = canvasTexture(W, H, (g) => {
+  const map = yield* canvasTextureSteps(W, H, function* (g) {
     const img = g.createImageData(W, H);
     const r = seeded(611);
     const big = noise(1);
@@ -42,6 +42,7 @@ export function yardGround(bare: Array<[number, number, number]>): { geo: THREE.
     const fine = noise(3);
     const DR = GARAGE.drive;
     for (let j = 0; j < H; j++) {
+      if (j % 24 === 23) yield;
       for (let i = 0; i < W; i++) {
         const x = i / YARD_PX - HALF;
         const z = Z0 + j / YARD_PX;
@@ -71,6 +72,7 @@ export function yardGround(bare: Array<[number, number, number]>): { geo: THREE.
       }
     }
     g.putImageData(img, 0, 0);
+    yield;
     const X = (x: number) => Math.round((x + HALF) * YARD_PX);
     const Y = (z: number) => Math.round((z - Z0) * YARD_PX);
     // blades: short strokes of light and dark over the lawn

@@ -8,7 +8,7 @@ import type { FortuneStep, ToyHit } from './backlogToys';
 import { sfx } from '../engine/sfx';
 import { ROOM_SURFACE, updateHearths, updatePlaceSound, walkedOn, type Place, type Surface } from '../engine/placeSound';
 import { stopRoomSound, updateRoomSound } from '../engine/roomSound';
-import { BACKLOG_BOB, BACKLOG_ENTRY, backlogSpace, BACKLOG_LOBBY_D, BACKLOG_LIBRARY, BACKLOG_ROTUNDA, buildBacklog, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
+import { BACKLOG_BOB, BACKLOG_ENTRY, backlogSpace, BACKLOG_LOBBY_D, BACKLOG_LIBRARY, BACKLOG_ROTUNDA, backlogSteps, type BacklogStage, type BobBeat, type LobbySeat, type ReceptionEvent } from './backlog';
 import { pizzaSliceLines, pizzaSlices, type LibraryStats } from '../lib/libraryStats';
 import { speak } from '../engine/speech';
 import { handOver, readingHandout } from '../engine/readable';
@@ -17,6 +17,7 @@ import { BOB_WELCOME_BACK, bobRoomLines } from '../lib/bobLines';
 import { WHY_ROOMS } from '../lib/backlogRooms';
 import { HOP_SECONDS, hopHeight, type FoundFigure } from './moonSet';
 import { memberFile } from './memberFile';
+import { finish } from '../engine/steps';
 import { openLibrary } from '../data/library';
 import { BREAK, buildHall, LOO, STOCK, HALL_BOB, HALL_ENTRY, HALL_FROM_EXIT, HALL_STOPS, type HallHit, type HallStage } from './hall';
 
@@ -943,6 +944,7 @@ export function createBackroom(deps: BackroomDeps) {
   const enterHall = (at: { x: number; z: number; yaw: number }) => {
     hall ??= buildHall({ inventory, reduce: deps.reduce, stats: deps.stats });
     place = 'hall';
+    hallFor = 0;
     deps.onArea?.('hall');
     // the Great Library's a door away: ask for its shelves now, while nothing's being built
     if (deps.backlogOpen !== false) void openLibrary();
@@ -964,16 +966,48 @@ export function createBackroom(deps: BackroomDeps) {
   };
   /** Whose library it is: kept for the Backlog's portrait, which is built later. */
   let member: Membership | null = null;
+  /**
+   * The Backlog, got ready while you're still in the back hall, so the emergency exit has it waiting: built a step at a
+   * time, then its shaders and textures sent to the graphics card. (Its six rooms wait till you're in there.)
+   */
+  function* backlogAhead(): Generator<void, BacklogStage> {
+    const built = yield* backlogSteps({ inventory, seed: Date.now(), controlled: true, reduce: deps.reduce, owns: deps.owns, steamSince: () => steamSince, prepare: deps.prepare && ((roots, sc) => deps.prepare!(roots, sc, camera)) });
+    aheadStage = built;
+    built.scene.traverse((o) => {
+      // (one on no layer at all only lends its settings to the real ones, engine/lightPool)
+      if ((o as THREE.Light).isLight && o.layers.mask) o.layers.enable(HI_RES_LAYER);
+    });
+    // (as from the Rotunda's floor: its lamps are lit from there on, and how many are lit is part of every shader)
+    built.focus(BACKLOG_ROTUNDA[1], BACKLOG_ROTUNDA[0]);
+    yield;
+    if (!hurry) yield* deps.prepare?.([...built.scene.children], built.scene, camera) ?? [];
+    return built;
+  }
+  let ahead: Generator<void, BacklogStage> | null = null;
+  /** Seconds in the hall this time. */
+  let hallFor = 0;
+  /** It, once it's built: ours to clear away if you never go in. */
+  let aheadStage: BacklogStage | null = null;
+  /** You're on your way through: no time left for a little each frame. */
+  let hurry = false;
+  let aheadDone = false;
+  /** Get on with it for about `ms`. */
+  const workAhead = (ms: number) => {
+    if (deps.backlogOpen === false || aheadDone) return;
+    ahead ??= backlogAhead();
+    const until = performance.now() + ms;
+    do aheadDone = !!ahead.next().done;
+    while (!aheadDone && performance.now() < until);
+  };
   const enterBacklogRoom = () => {
     hall?.quiet(); // taps and the microwave don't follow you through the emergency exit
     const n = visits();
     countVisit(n + 1);
     // the whole chain of years, newest first; it looks the same at any hour
-    stage = buildBacklog({ inventory, seed: Date.now(), controlled: true, reduce: deps.reduce, owns: deps.owns, steamSince: () => steamSince, prepare: deps.prepare && ((roots, sc) => deps.prepare!(roots, sc, camera)) });
-    stage.scene.traverse((o) => {
-      // (one on no layer at all only lends its settings to the real ones, engine/lightPool)
-      if ((o as THREE.Light).isLight && o.layers.mask) o.layers.enable(HI_RES_LAYER);
-    });
+    hurry = true;
+    stage = aheadDone && aheadStage ? aheadStage : finish(ahead ?? backlogAhead());
+    ahead = aheadStage = null;
+    hurry = aheadDone = false;
     place = 'backlog';
     deps.onArea?.('backlog');
     stage.setMember(member);
@@ -1415,6 +1449,9 @@ export function createBackroom(deps: BackroomDeps) {
       if (place) hearPlace(dt);
       if (place === 'hall' && hall) {
         hall.update(dt, t);
+        // (once the hall itself is up and drawn)
+        hallFor += dt;
+        if (hallFor > 0.6 && !swapping) workAhead(4);
         // the lid takes about half a second; you lean over as it finishes
         if (pizzaT !== pizzaTarget) pizzaT = pizzaTarget > pizzaT ? Math.min(1, pizzaT + dt * (deps.reduce ? 10 : 1.25)) : Math.max(0, pizzaT - dt * (deps.reduce ? 10 : 2.2));
         fwd.set(Math.sin(yaw), 0, -Math.cos(yaw));
@@ -1600,6 +1637,8 @@ export function createBackroom(deps: BackroomDeps) {
     },
     dispose() {
       leaveAll();
+      aheadStage?.dispose();
+      ahead = aheadStage = null;
       bob?.dispose();
     },
   };

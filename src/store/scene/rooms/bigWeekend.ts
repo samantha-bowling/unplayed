@@ -8,7 +8,7 @@ import { speak } from '../../engine/speech';
 import { pedestalPick, WHY_ROOMS } from '../../lib/backlogRooms';
 import type { DriveFrame } from '../greatLibrary';
 import { CAMP_HEX as C, CAMPSITE, canvasWeaveTex, drawSummitSign, seeded, type SummitSign, trailMapTex } from '../campArt';
-import { groundTex, TREELINE } from '../campForest';
+import { groundTexSteps, TREELINE } from '../campForest';
 import { buildEyes, buildRucksack, noticeBackTex, trailRegister } from './campGear';
 import { buildGate } from './campGate';
 import { APEX, buildCampTriangle } from './campTriangle';
@@ -70,7 +70,7 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     shape.lineTo(-halfAt(APOTHEM_OUT), -APOTHEM_OUT);
     shape.closePath();
     // (the path, the clearing and the soot round the fire are painted into it)
-    add(flat(new THREE.ShapeGeometry(shape)), L(0xffffff, { map: groundTex() }), 0, 0, 0);
+    add(flat(new THREE.ShapeGeometry(shape)), L(0xffffff, { map: yield* groundTexSteps() }), 0, 0, 0);
   }
 
   yield;

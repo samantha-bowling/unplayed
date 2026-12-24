@@ -723,7 +723,8 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
   const gameOf = new Map<number, StoreItem>();
   gameSlots.slice(0, games.length).forEach(({ i }, k) => gameOf.set(i, games[k]));
   let pk = 0;
-  HEAPS.forEach((hp, hi) => {
+  for (const [hi, hp] of HEAPS.entries()) {
+    yield;
     kit.prop(hp.id, hp.label, () => {
       const heapG = group(0, 0, 0, 0);
       // the ones without a game are all one mesh a paper; the ones with are their own, to unwrap
@@ -790,7 +791,7 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
       const ry = Math.atan2(-az, ax);
       [-0.6, 0, 0.6].forEach((f) => block(hp.c[0] + ax * f * hp.ru, hp.c[1] + az * f * hp.ru, hp.ru * 0.4, hp.rv * 0.85 * Math.sqrt(1 - f * f * 0.8), ry));
     });
-  });
+  }
   roomTicks.push({
     room,
     tick: (dt) => {

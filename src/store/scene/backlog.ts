@@ -26,7 +26,7 @@ import type { Membership } from '../lib/membership';
 import { memberPortrait } from './memberPortrait';
 import { libraryStatue, STATUE_R } from './libraryStatue';
 import { bannerCloth, bannerHardware, bannerTexture, faceBrass, type BannerCloth } from './rotundaBrass';
-import { buildOceanDome, buildRotundaCenter, type OceanDome, type RotundaCenter } from './rotundaCenter';
+import { oceanDomeSteps, rotundaCenterSteps, type OceanDome, type RotundaCenter } from './rotundaCenter';
 import { playClip, type Place, type Surface } from '../engine/placeSound';
 import { buildGreatLibrary, LIBRARY_ANTEROOM_D, type DriveFrame, type GreatLibrary, type StairStep } from './greatLibrary';
 import { sheetFor, STAMP_TILE } from './mailroomArt';
@@ -48,7 +48,7 @@ import { buildPresentPortal } from './rooms/partyPortals';
 import { buildCakeFront, forkHandle, sliceTex } from './rooms/partyCake';
 import { FOREST_FOOT, FOREST_TILE, forestEntryTex, forestWallTex } from './campForest';
 import { FENCE_TILE, fenceTex, GARAGE, gardenFrontTex, SKY_TILE, SKY_ZENITH, skyTex, streetWallTex, STICKERS, YARD, YARD_HEX } from './garageArt';
-import type { RoomKit, RoomWalk, Slot } from './rooms/kit';
+import type { OwnDoor, RoomKit, RoomWalk, Slot } from './rooms/kit';
 import { buildLaundromat } from './rooms/laundromat';
 import { buildMailRoom } from './rooms/mailroom';
 import { buildMoodRoom } from './rooms/moodRoom';
@@ -56,7 +56,7 @@ import { buildBigWeekend } from './rooms/bigWeekend';
 import { buildFriendsRoom } from './rooms/friendsRoom';
 import { buildUnderTen } from './rooms/underTen';
 import { createLightPool } from '../engine/lightPool';
-import { runUntil } from '../engine/steps';
+import { finish, runUntil } from '../engine/steps';
 import { createArrangeRegistry, type ArrangeRegistry, type FloorBox } from './arrange/registry';
 import { parseLayout, type RoomLayout } from './arrange/layout';
 
@@ -314,6 +314,11 @@ const wrapAngle = (a: number) => {
 };
 
 export function buildBacklog(opts: BacklogOptions): BacklogStage {
+  return finish(backlogSteps(opts));
+}
+
+/** The same, a step at a time: the back hall gets on with it while you walk to the emergency exit. */
+export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStage> {
   const rnd = seeded(opts.seed ?? Date.now());
   // counted games only: hidden ones stay in the stockroom, and extras aren't games
   const all = opts.inventory.counted;
@@ -572,6 +577,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     return face;
   };
 
+  yield;
   // ============================================================================
   // 1. NON-DESCRIPT 90s LIMINAL LOBBY (z = 0 to -BACKLOG_LOBBY_D, x = -4.2..+4.2)
   // ============================================================================
@@ -839,6 +845,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
     }
 
+    yield;
     // ---- Bob's reception: a recessed office behind a sliding-glass window, straight ahead on the far wall.
     // Bob isn't in it when you arrive: ring the bell and he comes in through the door at the back.
     {
@@ -1140,6 +1147,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       );
     }
 
+    yield;
     // ---- LEFT WALL (x = -4.2): Madame Poussière (front) | fish tank | Coffee Bar (back) | Hanging CRT TV!
     // Directory moved HIGH UP (y = 1.90, height = 0.96 -> bottom at 1.42m, well clear of the 0.95m wood wainscot trim!)
     const dirTex = canvasTexture(180, 200, (g, w, h) => {
@@ -1269,6 +1277,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     placeLobbyProp('mug2', -3.6, -4.45, 0.11, 0.9, 0.92); // white, both: a black one vanished on the dark counter (Sam)
     placeLobbyProp('mug2', -3.7, -4.72, 0.11, -0.5, 0.92);
 
+    yield;
     // ---- easter egg: the coffee bar pours, Bob approves
     {
       const ghost = () => new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
@@ -1348,6 +1357,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     // A full-size trash can in the back-left corner, under the hanging CRT (about counter height)
     placeLobbyProp('smalltrashcan', -3.82, -5.98, 0.85, 0.6, 0, [-4.2, -3.44, -6.4, -5.6]);
 
+    yield;
     // ---- something to do while you wait: a tank of fish named after your games, a bead maze, magazines, a clock
     {
       const put = (o: THREE.Object3D, x: number, y: number, z: number, ry = 0) => {
@@ -1441,6 +1451,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     lobby.add(roomShade([-LOBBY_W / 2, LOBBY_W / 2, -BACKLOG_LOBBY_D, 0], obstacles.filter(([, , z0]) => z0 > -BACKLOG_LOBBY_D - 0.05)));
   }
 
+  yield;
   // ============================================================================
   // 2. THE GRAND ROTUNDA (centered at (0, CZ)): marble octagon, 24 m across the flats, 9.5 m walls,
   //    an ocean mosaic dome on top (apex ~22.5 m), grand double doors into each year room, a hole in the
@@ -1450,7 +1461,28 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   rotunda.position.set(0, 0, CZ);
   scene.add(rotunda);
   /** One per year room: its grand double door (closed until you open it). */
-  const grandDoors: Array<{ yi: number; left: THREE.Group; right: THREE.Group | null; t: number; target: number; apply?: (e: number) => void }> = [];
+  const grandDoors: Array<{ yi: number; left?: THREE.Group; right?: THREE.Group | null; t: number; target: number; apply?: (e: number) => void }> = [];
+  const grandDoorSound = (open: number) => {
+    sfx.whirr();
+    window.setTimeout(() => sfx.knock(), open ? 900 : 700);
+  };
+  /**
+   * A room has two sets of doors, the Rotunda's grand ones and its own just behind them, and they only ever move on a
+   * click (Sam, 2026-12-23). Going in takes two, so its own door gets seen: the grand ones first, then that. From the
+   * inside one click opens both, and one on either shuts both.
+   */
+  const clickRoomDoors = (ri: number, from: 'grand' | 'own') => {
+    if (roomFailed[ri]) return sfx.knock();
+    const grand = grandDoors.find((d) => d.yi === ri);
+    const own = partitionDoors.find((d) => d.ri === ri);
+    const open = (from === 'grand' ? grand?.target : own?.door.target) === 1 ? 0 : 1;
+    if (grand && grand.target !== open) {
+      grand.target = open;
+      grandDoorSound(open);
+    }
+    if (!open) own?.close();
+    else if (from === 'own') own?.open();
+  };
   /** Light shafts falling through the stained glass (their glow breathes a little). */
   const shafts: Array<{ mat: THREE.MeshBasicMaterial; base: number; phase: number }> = [];
   /** Where they land. */
@@ -1627,6 +1659,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     });
     const eaveM = new THREE.MeshBasicMaterial({ map: eaveTex, transparent: true, depthWrite: false });
 
+    yield;
     // ---- the eight faces: marble walls, columns, a gold cornice, doors and arches
     const faceW = 2 * APOTHEM_IN * Math.tan(Math.PI / 8); // ~9.94m
     const doorW = GRAND_DOOR_HALF * 2;
@@ -1648,6 +1681,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const columnSlots: Array<{ face: THREE.Group; x: number; z: number; standIn: THREE.Group }> = [];
 
     for (let fi = 0; fi < 8; fi++) {
+      yield;
       const info = faceInfo[fi];
       const faceG = new THREE.Group();
       faceG.rotation.y = faceAngles[fi];
@@ -1902,20 +1936,14 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           obj: group,
           hit: { kind: 'note', label: info.yi === -2 ? 'The Rotunda' : info.yi === -3 ? 'The library doors' : `${info.label}: the doors`, lines: [] },
           act: () => {
-            if (roomFailed[info.yi]) return sfx.knock();
+            if (info.yi >= 0) return clickRoomDoors(info.yi, 'grand');
             door.target = door.target ? 0 : 1;
-            sfx.whirr();
-            window.setTimeout(() => sfx.knock(), door.target ? 900 : 700);
-            // the shop's own door behind it follows: opens once the grand door's out of the way, shuts with it
-            const shop = partitionDoors.find((p) => p.ri === info.yi);
-            if (shop) {
-              if (door.target) window.setTimeout(() => door.target && shop.open(), 1300);
-              else shop.close();
-            }
+            grandDoorSound(door.target);
           },
         });
       }
     }
+    yield;
     // Sam's grand door, split down the middle seam into two leaves hinged at the outer edges
     const astragalM = new THREE.MeshLambertMaterial({ color: 0x3a2818 });
     if (doorSlots.length) {
@@ -2029,10 +2057,11 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       });
     }
 
+    yield;
     // ---- the dome: a pebble mosaic of moving water, seen from below. A sun at the crown, ripples of light,
     // patches of blue drifting on slow currents; the whole dome cycles shallows -> open sea -> lagoon.
     const domeR = R_IN - 0.1;
-    oceanDome = buildOceanDome(domeR, 11);
+    oceanDome = yield* oceanDomeSteps(domeR, 11);
     oceanDome.mesh.position.set(0, ROT_H + 0.25, 0);
     rotunda.add(oceanDome.mesh);
     const footRing = new THREE.Mesh(new THREE.TorusGeometry(domeR - 0.2, 0.2, 6, 48), gold);
@@ -2072,8 +2101,9 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     pools = sunPools(feet, !!opts.reduce);
     rotunda.add(pools.mesh);
 
+    yield;
     // ---- the middle: a hole in the floor with the night sky underneath, the orrery over it, jellyfish above
-    center = buildRotundaCenter({
+    center = yield* rotundaCenterSteps({
       items: all,
       buckets,
       colorOf: (item) => aisleColorByGenre.get(item.genre?.trim() ?? '') ?? 0xc9b79c,
@@ -2098,6 +2128,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     statue = thinker;
   }
 
+  yield;
   // ============================================================================
   // 3. FUNNELING ENTRY WEDGE (Sector 0, angle = 0° South: wide at Lobby -> narrows to Rotunda!)
   // ============================================================================
@@ -2227,6 +2258,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     }
   }
 
+  yield;
   // ============================================================================
   // 4. NORTH PLANETARIUM WEDGE (Sector 4, angle = 180° North: connects Rotunda to Planetarium!)
   // ============================================================================
@@ -2270,6 +2302,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     }
   }
 
+  yield;
   // ============================================================================
   // 4b. THE GREAT UNPLAYED LIBRARY, past the north door: its own module (greatLibrary.ts). Its anteroom
   // runs from the Rotunda wall (outer face, APOTHEM_IN + 0.3) to the library's front wall; the hall goes on north.
@@ -2283,11 +2316,12 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         owned: opts.owns ?? ((id) => owned.has(id)),
         sample: opts.library === 'sample',
         reduce: opts.reduce,
-        addToy: (t) => stageRef?.toys.push(t),
+        addToy: (t) => heroToys.push(t), // (it can land before the stage is finished)
       })
     : null;
   if (library) scene.add(library.group);
 
+  yield;
   // ============================================================================
   // 5. SIX WEDGE ROOMS: WHY IT'S WAITING (Sectors 1,2,3 West & 5,6,7 East)
   // Front half (APOTHEM_IN..ZM): the Stacks, five release years to an aisle, in the room's own motif.
@@ -2303,7 +2337,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
    */
   const SHOP_Z = APOTHEM_IN + 0.3 + 0.12;
   /** Each room's shop-front door: closed, it blocks the doorway. */
-  const partitionDoors: Array<{ ri: number; half: number; door: { t: number; target: number }; open: () => void; close: () => void }> = [];
+  const partitionDoors: Array<{ ri: number; half: number; at: number[]; door: { t: number; target: number }; open: () => void; close: () => void }> = [];
   /** Where you are, for things that react to you (the letterbox flap). Kept up by focus(). */
   let playerX = 0;
   let playerZ = 0;
@@ -4086,26 +4120,35 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     const backTex = signTex(['BACK TO THE ROTUNDA'], signStyle[0], signStyle[1], 192, 24, 13);
     // (the others have it on the entrance itself)
     if (def.id === 'mood') buildMoodPorch({ L, add, box, SHOP_Z }, { archTop, archHalf: GRAND_DOOR_HALF, openW: OPEN_W, openH: OPEN_H, back: backTex });
-    // the room's own door (Sam: the Rotunda keeps its uniform grand doors). It opens a beat after the
-    // grand door, its own way, with its own sound; click it from either side too.
+    // the room's own door (Sam: the Rotunda keeps its uniform grand doors): its own way of opening, with its own
+    // sound, when you click it (clickRoomDoors)
+    const ownDoor = (o: OwnDoor) => {
+      const door = { yi: 100 + ri, t: 0, target: 0, apply: o.apply };
+      o.apply(0);
+      grandDoors.push(door);
+      const set = (to: number) => {
+        if (door.target === to) return;
+        door.target = to;
+        o.sound();
+      };
+      partitionDoors.push({ ri, half: OPEN_W / 2, at: o.at, door, open: () => set(1), close: () => set(0) });
+      const hit: Toy['hit'] = { kind: 'note', label: `${def.name}: the door`, lines: [] };
+      const act = () => clickRoomDoors(ri, 'own');
+      o.hits.forEach((obj) => heroToys.push({ obj, hit, act }));
+      // while it's shut the whole way in answers, over a low gate and between the beads too
+      const way = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
+      o.at.forEach((z) => heroToys.push({ obj: add(planeGeo(OPEN_W, OPEN_H), way, 0, OPEN_H / 2, z), hit, active: () => door.target === 0, act }));
+    };
     if (def.id === 'tried') {
-      buildLaundryGate({ L, add, box, group, block, dress, halfAt, heroToys, room, roomTicks, SHOP_Z }, { archTop, archHalf: GRAND_DOOR_HALF });
+      ownDoor(buildLaundryGate({ L, add, box, group, block, dress, halfAt, heroToys, room, roomTicks, SHOP_Z }, { archTop, archHalf: GRAND_DOOR_HALF }));
     } else if (def.id === 'free') {
-      // one giant overstuffed collection box (rooms/mailGate.ts); its doors open as you come up to it
+      // one giant overstuffed collection box (rooms/mailGate.ts)
       const jamb = L(BOX_MINT);
       const T = 0.16;
       box(OPEN_W + 2 * T, T, 0.34, jamb, 0, OPEN_H + T / 2, SHOP_Z);
       box(OPEN_W + 2 * T, 0.06, 0.34, jamb, 0, 0.0, SHOP_Z);
       [-1, 1].forEach((sd) => box(T, OPEN_H + T, 0.34, jamb, sd * (OPEN_W / 2 + T / 2), (OPEN_H + T) / 2, SHOP_Z));
-      const ca = Math.cos(ang);
-      const sa = Math.sin(ang);
-      const near = () => {
-        const dz = playerZ - CZ;
-        const lx = playerX * ca - dz * sa;
-        const lz = playerX * sa + dz * ca;
-        return Math.hypot(lx, lz - SHOP_Z - 0.4) < 3.4 && Math.abs(lx) < 2.4;
-      };
-      buildMailGate({ L, add, block, box, dress, group, heroToys, room, roomTicks, SHOP_Z }, { archTop, archHalf: GRAND_DOOR_HALF, openW: OPEN_W, openH: OPEN_H, near });
+      ownDoor(buildMailGate({ L, add, block, box, dress, group, heroToys, room, roomTicks, SHOP_Z }, { archTop, archHalf: GRAND_DOOR_HALF, openW: OPEN_W, openH: OPEN_H }));
     } else {
       const group = new THREE.Group();
       group.position.set(0, 0, SHOP_Z);
@@ -4201,7 +4244,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           window.setTimeout(() => sfx.knock(), 300);
         };
       } else if (def.id === 'bin') {
-        // a white picket gate (Sam picked A): it swings in as you come up, and the latch clicks shut behind you
+        // a white picket gate (Sam picked A): it swings in, and the latch clicks shut behind you
         right = null;
         const lw = W2 * 2 - 0.04;
         const white = L(YARD_HEX.white);
@@ -4245,19 +4288,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
           if (r) r.rotation.y = e * swing;
         };
       }
-      const door = { yi: 100 + ri, left, right, t: 0, target: 0, apply };
-      grandDoors.push(door);
-      const set = (to: number) => {
-        if (door.target === to) return;
-        door.target = to;
-        sound();
-      };
-      partitionDoors.push({ ri, half: W2, door, open: () => set(1), close: () => set(0) });
-      heroToys.push({
-        obj: group,
-        hit: { kind: 'note', label: `${def.name}: the door`, lines: [] },
-        act: () => set(door.target ? 0 : 1),
-      });
+      ownDoor({ at: [SHOP_Z], hits: [group], apply, sound: () => sound() });
     }
 
     // ---- the room
@@ -4568,6 +4599,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
 
   };
 
+  yield;
   // The rooms go up between frames, a step at a time, while you're checking in with Bob: all six at once is a couple of
   // seconds of a black screen, and more than half of all there is to download. One you get to first is finished on the
   // spot (needRoom).
@@ -4585,8 +4617,10 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
   const needRoom = (ri: number) => {
     runUntil(steps[ri], () => roomBuilt[ri]);
   };
-  /** What to get on with next: the nearest room that isn't up, then what's landed since, then the moon. */
+  /** What to get on with next: the library, if it's up (its doors show all of it at once), then the nearest room that isn't, then what's landed since, then the moon. */
   const nextSteps = (): Generator<void> | null => {
+    const shelves = library?.fresh() ?? [];
+    if (shelves.length && opts.prepare) return opts.prepare(shelves, scene);
     if (jobs.length) {
       const far = (ri: number) => Math.hypot(Math.sin(YEAR_ANGLES[ri]) * APOTHEM_IN - playerX, CZ + Math.cos(YEAR_ANGLES[ri]) * APOTHEM_IN - playerZ);
       const near = jobs.reduce((a, b) => (far(b.ri) < far(a.ri) ? b : a));
@@ -4608,6 +4642,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     } while (performance.now() < until);
   };
 
+  yield;
   // Toys: the Inchworm + Madame Poussière in Lobby + North Planetarium Dome!
   const toyBox = addBacklogToys({
     inventory: opts.inventory,
@@ -4655,6 +4690,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     },
   });
 
+  yield;
   // ============================================================================
   // 6. ANALYTIC POLAR COLLISION, NON-EUCLIDEAN SPACE-FOLD PORTAL & LIGHTING
   // ============================================================================
@@ -4701,7 +4737,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
       const dz = z - CZ;
       const lx = x * Math.cos(a) - dz * Math.sin(a);
       const lz = x * Math.sin(a) + dz * Math.cos(a);
-      if (Math.abs(lx) < pd.half + r && Math.abs(lz - SHOP_Z) < 0.14 + r && lz > APOTHEM_IN) return true;
+      if (Math.abs(lx) < pd.half + r && lz > APOTHEM_IN && pd.at.some((at) => Math.abs(lz - at) < 0.14 + r)) return true;
     }
     // 3. Liminal Lobby bounds (z >= -BACKLOG_LOBBY_D)
     if (z > -BACKLOG_LOBBY_D - 0.08) {
@@ -4974,8 +5010,7 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     },
     applyLayout: (roomId: string, layout: RoomLayout) => {
       const ri = WHY_ROOMS.findIndex((r) => r.id === roomId);
-      if (ri >= 0) needRoom(ri);
-      return ri >= 0 && ri < rooms.length ? arrange.apply(ri, layout) : Promise.resolve();
+      return ri >= 0 && ri < rooms.length ? isBuilt[ri].then(() => arrange.apply(ri, layout)) : Promise.resolve();
     },
     obstacles,
     exits,
@@ -5006,9 +5041,8 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
     openingRoom() {
       for (const grand of grandDoors) {
         if (grand.yi < 0 || grand.yi >= N || grand.target !== 1 || grand.t >= 1) continue;
-        // a room with no door of its own: only while the grand doors have hardly moved
-        const own = partitionDoors.find((p) => p.ri === grand.yi);
-        if (own ? own.door.t < 0.02 : grand.t < 0.12) return grand.yi;
+        // only while they've hardly moved
+        if (grand.t < 0.12) return grand.yi;
       }
       return -1;
     },
@@ -5030,9 +5064,13 @@ export function buildBacklog(opts: BacklogOptions): BacklogStage {
         const wall = APOTHEM_IN + 0.15;
         if (uz < wall !== vz < wall) {
           const x = ux + ((vx - ux) * (wall - uz)) / (vz - uz);
-          const shut = () => grandDoors.some((d) => d.yi === ri && d.t < 0.5) || partitionDoors.some((d) => d.ri === ri && d.door.t < 0.5);
+          const shut = () => grandDoors.some((d) => d.yi === ri && d.t < 0.5);
           if (Math.abs(x) < wall * slope && (Math.abs(x) > GRAND_DOOR_HALF || shut())) return true;
         }
+        // its own door while it's shut, wherever along the way in that stands
+        const own = partitionDoors.find((d) => d.ri === ri);
+        if (own && own.door.t < 0.5)
+          for (const at of own.at) if (uz < at !== vz < at && Math.abs(ux + ((vx - ux) * (at - uz)) / (vz - uz)) < own.half) return true;
         // its two side walls, running out from the front one
         for (const side of [-1, 1]) {
           const u = uz * slope - side * ux;
