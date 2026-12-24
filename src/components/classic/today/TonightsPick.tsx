@@ -220,7 +220,7 @@ export default function TonightsPick({ inv, userId, visitor }: { inv: Inventory;
         setHistory(saveReview(userId, last.appId, top ? { line: firstLine(top.text), score: (scoreDesc ?? '').toUpperCase() } : null));
       })
       .catch(() => {
-        if (!gone) setHistory(saveReview(userId, last.appId, null));
+        // Steam couldn't be reached: nothing saved, so the next visit asks again
       });
     return () => {
       gone = true;

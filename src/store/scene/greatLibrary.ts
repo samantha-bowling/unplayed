@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import globeBall from './globe-ball.webp';
 import { loadProp } from '../engine/props';
 import { canvasTexture } from '../engine/textures';
 import { sfx } from '../engine/sfx';
@@ -310,27 +311,30 @@ function putMatrix(s: Shape, o: Put): THREE.Matrix4 {
 }
 
 /** The globe, measured in its own width: the ball's center from the model's low corner, its radius, and its pin's tilt. */
-const GLOBE = { x: 0.5053, y: 0.9092, z: 0.5005, r: 0.502, pin: new THREE.Vector3(0.4504, 0.8928, 0).normalize() };
-/** Which of the globe's triangles are the ball (all three corners no further out than its skin), and which are the stand's. */
-export function dealGlobe(geo: THREE.BufferGeometry, box: THREE.Box3) {
+const GLOBE = { x: 0.5053, y: 0.9092, z: 0.5005, r: 0.506, pin: new THREE.Vector3(0.4504, 0.8928, 0).normalize() };
+/**
+ * What holds the globe up, without its ball: anything no further out than the ball's skin goes, and so do the bumps on
+ * the skin (it isn't quite round), which are out as far as the arc but not in line with it. The model's own ball can't
+ * turn: it has no skin behind the arc, and the bumps stick through it. A round one takes its place, below.
+ */
+export function globeStand(geo: THREE.BufferGeometry, box: THREE.Box3) {
   const w = box.max.z - box.min.z;
   const center = new THREE.Vector3(GLOBE.x, GLOBE.y, GLOBE.z).multiplyScalar(w).add(box.min);
   const p = geo.getAttribute('position');
   const v = new THREE.Vector3();
-  const isBall = Array.from({ length: p.count }, (_, i) => v.fromBufferAttribute(p, i).distanceTo(center) < GLOBE.r * w * 1.022);
+  const out = Array.from({ length: p.count }, (_, i) => v.fromBufferAttribute(p, i).distanceTo(center) / w);
   const n = geo.index?.count ?? p.count;
-  const [ballIdx, restIdx]: [number[], number[]] = [[], []];
+  const keep: number[] = [];
   for (let i = 0; i + 2 < n; i += 3) {
     const tri = [i, i + 1, i + 2].map((k) => geo.index?.getX(k) ?? k);
-    (tri.every((k) => isBall[k]) ? ballIdx : restIdx).push(...tri);
+    const far = Math.max(...tri.map((k) => out[k]));
+    const aside = Math.abs(tri.reduce((sum, k) => sum + p.getZ(k), 0) / 3 - center.z) / w;
+    if (far >= 0.56 || (far >= 0.513 && aside <= 0.05)) keep.push(...tri);
   }
-  const some = (idx: number[]) => {
-    const g = new THREE.BufferGeometry();
-    for (const [name, a] of Object.entries(geo.attributes)) g.setAttribute(name, a);
-    g.setIndex(idx);
-    return g;
-  };
-  return { ball: some(ballIdx), rest: some(restIdx), center };
+  const stand = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(geo.attributes)) stand.setAttribute(name, a);
+  stand.setIndex(keep);
+  return { stand, center, radius: GLOBE.r * w };
 }
 
 /** A book's cloth: its section's color, each its own shade (never down to black: the dark sections read as gaps). */
@@ -429,34 +433,37 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     return holder;
   };
   /**
-   * The desk globe, which spins when you give it a push (Sam, 2026-12-23). It came as one mesh, so its triangles are
-   * dealt out into the ball and what holds it, and the ball turns on the pin's own tilt. Returns its update.
+   * The desk globe, which spins when you give it a push (Sam, 2026-12-23). The stand is the model's; the ball is a round
+   * one wearing the model's own map (globe-ball.webp, drawn from its picture), turning on the pin's tilt. Returns its update.
    */
   const globe = (parent: THREE.Object3D, p: Put) => {
     const holder = new THREE.Group();
     parent.add(holder);
     const ball = new THREE.Mesh();
     const base = new THREE.Matrix4();
-    const [there, back, turn] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
+    const turn = new THREE.Matrix4();
     let angle = 0;
     let speed = 0;
     let told = false;
     const pose = () => {
-      ball.matrix.copy(base).multiply(there).multiply(turn.makeRotationAxis(GLOBE.pin, angle)).multiply(back);
+      ball.matrix.copy(base).multiply(turn.makeRotationY(angle));
       ball.matrixWorldNeedsUpdate = true;
     };
     void shape('globe').then((s) => {
       if (!s || !alive) return;
-      const { ball: ballGeo, rest, center } = dealGlobe(s.geo, s.box);
-      disposables.push(ballGeo, rest);
-      base.copy(putMatrix(s, p));
-      there.makeTranslation(center);
-      back.copy(there).invert();
-      const stand = new THREE.Mesh(rest, s.mat);
-      ball.geometry = ballGeo;
-      ball.material = s.mat;
+      const { stand: standGeo, center, radius } = globeStand(s.geo, s.box);
+      const map = new THREE.TextureLoader().load(globeBall);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const skin = new THREE.MeshLambertMaterial({ map, color: 0xeee6da });
+      const stand = new THREE.Mesh(standGeo, s.mat);
+      ball.geometry = new THREE.SphereGeometry(radius, 32, 20);
+      ball.material = skin;
+      disposables.push(standGeo, ball.geometry, map, skin);
       stand.matrixAutoUpdate = ball.matrixAutoUpdate = false;
-      stand.matrix.copy(base);
+      stand.matrix.copy(putMatrix(s, p));
+      // the ball's own up is the pin, and its middle is the ball's
+      const z = new THREE.Vector3(0, 0, 1);
+      base.makeBasis(new THREE.Vector3().crossVectors(GLOBE.pin, z), GLOBE.pin, z).setPosition(center).premultiply(stand.matrix);
       pose();
       holder.add(stand, ball);
       addToy({
@@ -603,32 +610,6 @@ export function buildGreatLibrary(o: GreatLibraryOptions): GreatLibrary {
     const faceMesh = new THREE.Mesh(faceGeo, marbleWall);
     faceMesh.position.z = ANTE_Z1 - 0.05;
     ante.add(faceMesh);
-    // the name over the arch, in gilt on a dark band
-    const nameTex = tex(1024, 96, (g, w, h) => {
-      g.fillStyle = '#26150a';
-      g.fillRect(0, 0, w, h);
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.font = `bold ${h * 0.5}px Georgia, serif`;
-      const text = 'THE GREAT UNPLAYED LIBRARY'.split('').join(String.fromCharCode(8202));
-      g.fillStyle = '#2a1608';
-      g.fillText(text, w / 2 + 3, h / 2 + 4, w - 30);
-      const gr = g.createLinearGradient(0, 10, 0, h - 10);
-      gr.addColorStop(0, '#fff8d8');
-      gr.addColorStop(0.5, '#f4cc66');
-      gr.addColorStop(1, '#c4902c');
-      g.fillStyle = gr;
-      g.fillText(text, w / 2, h / 2 + 1, w - 30);
-      g.strokeStyle = '#c9a24a';
-      g.lineWidth = 4;
-      g.strokeRect(4, 4, w - 8, h - 8);
-    });
-    nameTex.magFilter = THREE.LinearFilter;
-    nameTex.minFilter = THREE.LinearFilter;
-    const name = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 0.62), new THREE.MeshBasicMaterial({ map: nameTex }));
-    name.position.set(0, 7.15, 0.78);
-    ante.add(name);
-    disposables.push(name.geometry, name.material as THREE.Material);
     // Sam's tufted leather benches, one along each wall
     [-1, 1].forEach((s) => put(ante, 'bench', { w: 1.5, x: s * (ANTE_HW - 0.45), z: zc, ry: Math.PI / 2 }));
   }

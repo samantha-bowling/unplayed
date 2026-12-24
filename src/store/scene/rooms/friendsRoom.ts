@@ -1992,7 +1992,8 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
 
   yield;
   // ---- the machine: the piñata hangs from the ceiling over the jack-in-the-box (Sam, 2026-12-11: no frame, no pillars), a
-  // bat on a spring arm off a rod from the ceiling, and a rope to pull hanging down beside it. A run: the rope lowers
+  // bat on a spring arm off a rod from the ceiling. Winding the box starts it (it had a pull rope too, which did the same;
+  // Sam, 2026-12-23), and a click on the piñata only shakes a candy out. A run: the rope lowers
   // it, the bat bonks it four times and it swings back for more, it bursts (candy everywhere, the train races), the game springs
   // out of the box, and a new piñata comes down from the ceiling.
   pedGate.on = true;
@@ -2004,15 +2005,10 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
   // the board hangs from the ceiling, above where the piñata swings
   const rows = kit.purposeRows();
   const board = kit.flapBoard(rows, [0, 4.0, PZ - 0.6], { width: 3.0 });
-  // the rope: over the pulley, along under the ceiling and down to a handle you can reach
+  // the pulley its rope runs up to
   const pulley = add(new THREE.TorusGeometry(0.12, 0.04, 6, 12), L(0x8a6a42), 0, BEAM_Y - 0.12, 0, 0, rig);
   pulley.rotation.y = Math.PI / 2;
   const ropeM = L(0xe8d8b0);
-  box(POST, 0.03, 0.03, ropeM, -POST / 2, BEAM_Y - 0.14, 0.13, 0, rig);
-  box(0.03, WEDGE_H - BEAM_Y + 0.14, 0.03, steelM, -POST + 0.05, (WEDGE_H + BEAM_Y - 0.14) / 2, 0.16, 0, rig);
-  const ropeDown = box(0.03, 1, 0.03, ropeM, -POST + 0.05, 0, 0.16, 0, rig);
-  const handle = add(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 8), L(PARTY_HEX[0]), -POST + 0.05, 1.1, 0.16, 0, rig);
-  handle.rotation.z = Math.PI / 2;
   // the piñata: on a short rope from the pulley; a star in tissue-paper fringe
   const pivot = new THREE.Group();
   pivot.position.set(0, BEAM_Y - 0.12, 0);
@@ -2064,11 +2060,6 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
     hangRope.visible = rope > 0.02;
     knot.position.y = hook;
     star.position.y = -(len + STAR_TOP);
-    // the rope down the post takes up what the piñata gives
-    const down = Math.min(BEAM_Y - 0.14 - 0.3, BEAM_Y - 0.14 - 1.1 + (REST - len) * 0.8);
-    ropeDown.scale.y = down;
-    ropeDown.position.y = BEAM_Y - 0.14 - down / 2;
-    handle.position.y = BEAM_Y - 0.14 - down;
   };
   setRope(REST);
   /** The donkey's in: tie the rope to its back, wherever that is under the pulley. */
@@ -2177,8 +2168,21 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
   pedGate.start = startRun;
   // it's wound the whole time, and the lid goes at the end of it
   pedGate.stand = buildJackBox(kit, () => (runT < 0 || runT >= REVEAL ? 0 : 0.35 + 0.65 * (runT / REVEAL)));
-  heroToys.push({ obj: handle, hit: { kind: 'note', label: 'Pull the piñata rope', lines: [] }, active: () => runT < 0, act: startRun });
-  heroToys.push({ obj: star, hit: { kind: 'note', label: 'The piñata', lines: [] }, active: () => runT < 0, act: startRun });
+  /** A poke: it swings off and one candy drops out of it. Getting it open takes the box's crank. */
+  let poked = 0;
+  const poke = () => {
+    sw.vz -= 0.9;
+    sw.vs += (poked % 2 ? 1 : -1) * 2.2;
+    const c = candy[poked++ % candy.length];
+    star.getWorldPosition(c.m.position);
+    room.worldToLocal(c.m.position);
+    c.m.position.y -= 0.35;
+    c.m.visible = c.flying = true;
+    c.v.set((rnd() - 0.5) * 0.8, 0.2, -0.5 - rnd() * 0.5);
+    c.spin.set(rnd() * 10, rnd() * 10, rnd() * 10);
+    sfx.rustle();
+  };
+  heroToys.push({ obj: star, hit: { kind: 'note', label: 'Poke the piñata', lines: [] }, active: () => runT < 0, act: poke });
 
   // the board: what the room is; while the piñata goes, and then what came out of it. Its last line says how
   // your presents compare with everyone's copies.
@@ -2224,7 +2228,7 @@ export function* buildFriendsRoom(kit: RoomKit): Generator<void> {
           ? 'Waiting for friends! No games waiting, though! Just the cake. More cake for us!'
           : `Waiting for friends! ${items.length} ${items.length === 1 ? "game that's" : "games that are"} better with company, and not ${items.length === 1 ? 'launched yet' : 'one of them launched yet'}.`,
         "Everybody's invited. The piñata's for when they get here. Or now. Now's good!",
-        "Pull the rope. I'd hold the bat, but the bat's on a spring. Don't ask.",
+        "Turn the crank. I'd hold the bat, but the bat's on a spring. Don't ask.",
       ],
     };
   }

@@ -8,9 +8,9 @@ import type { RoomKit } from './kit';
 
 /**
  * The hungry sorting machine (Sam, 2026-12-22, over a street of booths and stacks of parcels: the middle was sparse and
- * the machine was spindly). A face three meters tall at the back eats the post and puts its tongue out at the parcel.
+ * the machine was spindly). A face three meters tall at the back eats the post.
  * The belts come out of its cheek and wind back and forth on two painted cabinets, either side of the way in, past
- * things that happen to a letter: a scanner that has opinions, a great big rubber stamp and a sorting wheel.
+ * things that happen to a letter: a scanner that has opinions, a great big rubber stamp and a wheel of tongues that licks the envelopes.
  */
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** Where the face stands, and where its mouth is. */
@@ -141,19 +141,6 @@ export function buildMailMachine(kit: RoomKit) {
   jaw.position.set(0, 0.36, Z - 0.07);
   head.add(jaw);
   add(flat([boxP(1.78, 0.1, 0.24, 0xc04a6c, 0, -0.06, 0.02), ...[-0.44, 0, 0.44].map((u) => boxP(0.34, 0.13, 0.1, 0xfffaf0, u, 0.03, 0))]), vc, 0, 0, 0, 0, jaw);
-  // the tongue: a belt of its own, down to the floor behind the parcel
-  const tongue = new THREE.Group();
-  face.add(tongue);
-  const lick = kit.L(MAIL.rose);
-  const tG = new THREE.Shape();
-  tG.moveTo(-0.5, 0);
-  tG.lineTo(0.5, 0);
-  tG.lineTo(0.5, 1.75);
-  tG.absarc(0, 1.75, 0.5, 0, Math.PI);
-  add(new THREE.ExtrudeGeometry(tG, { depth: 0.07, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.02, bevelSegments: 1, curveSegments: 10 }).rotateX(Math.PI / 2), lick, 0, 0, 0, 0, tongue);
-  const ridges = Array.from({ length: 6 }, () => box(0.72, 0.025, 0.07, L(MAIL.pink), 0, 0.02, 0, 0, tongue));
-  tongue.position.set(0, 0.5, Z - 0.35);
-  tongue.rotation.x = 0.17;
   block(FACE.x, FACE.z, w / 2 + 0.05, d / 2 + 0.05);
 
   // ---- the scanner: the post goes through its curtains, and it says what it saw
@@ -245,18 +232,50 @@ export function buildMailMachine(kit: RoomKit) {
     },
   });
 
-  // ---- the sorting wheel: paddles turning over the belt; spin it and it deals letters everywhere
+  // ---- the licking wheel: four tongues turning over the belt, each dragging over the letters as it comes round (the face had
+  // the tongue, in among its teeth; Sam, 2026-12-23). Spin it and it deals letters everywhere.
   const [WX, WY, WZ] = [3.6, 2.0, 19.7];
+  const TONGUE = 0.98;
   const wheel = group(WX, WY, WZ, 0);
   {
-    const bits = [part(new THREE.CylinderGeometry(0.15, 0.15, 0.44, 18).rotateX(Math.PI / 2), MAIL.pink, 0, 0, 0), part(new THREE.CylinderGeometry(0.07, 0.07, 0.6, 12).rotateX(Math.PI / 2), MAIL.steel, 0, 0, 0)];
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2;
-      bits.push(part(new THREE.BoxGeometry(0.6, 0.045, 0.3).translate(0.4, 0, 0).rotateZ(a), TRIO[k % 3], 0, 0, 0), part(new THREE.BoxGeometry(0.045, 0.24, 0.34).translate(0.7, 0.07, 0).rotateZ(a), MAIL.cream, 0, 0, 0));
-    }
+    const bits = [part(new THREE.CylinderGeometry(0.15, 0.15, 0.5, 18).rotateX(Math.PI / 2), MAIL.pink, 0, 0, 0), part(new THREE.CylinderGeometry(0.07, 0.07, 0.72, 12).rotateX(Math.PI / 2), MAIL.steel, 0, 0, 0)];
+    // a pair of lips round the root of each tongue
+    for (let k = 0; k < 4; k++) bits.push(part(new THREE.TorusGeometry(0.13, 0.035, 6, 14).rotateY(Math.PI / 2).scale(1, 0.62, 1.35).translate(0.17, 0, 0).rotateZ((k / 4) * Math.PI * 2), 0xc04a6c, 0, 0, 0));
     add(flat(bits), vc, 0, 0, 0, 0, wheel);
-    add(flat([-0.28, 0.28].flatMap((q) => [boxP(0.1, 1.2, 0.08, MAIL.mint, 0, 0.83, q), part(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 14).rotateX(Math.PI / 2), MAIL.mint, 0, WY, q)])), vc, WX, 0, WZ);
+    add(flat([-0.34, 0.34].flatMap((q) => [boxP(0.1, 1.2, 0.08, MAIL.mint, 0, 0.83, q), part(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 14).rotateX(Math.PI / 2), MAIL.mint, 0, WY, q)])), vc, WX, 0, WZ);
   }
+  const tongues = Array.from({ length: 4 }, (_, k) => {
+    // flat along x, rounder and wider toward the tip, with a crease down the middle
+    const geo = new THREE.BoxGeometry(TONGUE, 0.07, 0.44, 12, 1, 8).translate(TONGUE / 2, 0, 0);
+    const p = geo.getAttribute('position');
+    const cols = new Float32Array(p.count * 3);
+    const c = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) / TONGUE;
+      const wide = (0.72 + 0.36 * Math.min(1, u * 1.5)) * (u < 0.78 ? 1 : Math.sqrt(Math.max(0, 1 - ((u - 0.78) / 0.23) ** 2)));
+      const across = p.getZ(i) / 0.22;
+      c.set(0xf58aa2).multiplyScalar(Math.abs(across) < 0.1 && u < 0.85 ? 0.74 : 0.86 + 0.14 * u).toArray(cols, i * 3);
+      p.setXYZ(i, p.getX(i), p.getY(i) * (1 - u * 0.3) - (Math.abs(across) < 0.1 ? 0.024 : across * across * 0.02) * Math.sign(p.getY(i)), p.getZ(i) * wide);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    const m = add(geo, vc, 0, 0, 0, 0, wheel);
+    m.rotation.z = (k / 4) * Math.PI * 2;
+    return { m, geo, flat: Float32Array.from(p.array), bend: 9 };
+  });
+  /** Bends a tongue along its length: `k` is how far round its tip points, in radians. */
+  const curl = (o: (typeof tongues)[number], k: number) => {
+    if (Math.abs(k - o.bend) < 0.01) return;
+    o.bend = k;
+    const p = o.geo.getAttribute('position') as THREE.BufferAttribute;
+    const c = Math.abs(k) < 1e-3 ? 1e-3 : k;
+    for (let i = 0; i < p.count; i++) {
+      const [x, y] = [o.flat[i * 3], o.flat[i * 3 + 1]];
+      const a = (c * x) / TONGUE;
+      p.setXY(i, (Math.sin(a) * TONGUE) / c - Math.sin(a) * y, ((1 - Math.cos(a)) * TONGUE) / c + Math.cos(a) * y);
+    }
+    p.needsUpdate = true;
+    o.geo.computeVertexNormals();
+  };
   const r = seeded(77);
   const dealt = Array.from({ length: 14 }, (_, i) => {
     const m = box(0.24, 0.16, 0.012, L([MAIL.cream, 0xf8d0dc, 0xc8f0e4][i % 3]), 0, 0, 0);
@@ -268,7 +287,7 @@ export function buildMailMachine(kit: RoomKit) {
   let wheelV = 0.5;
   heroToys.push({
     obj: add(new THREE.BoxGeometry(1.6, 1.6, 0.6), hitM, WX, WY, WZ),
-    hit: note('Spin the sorter'),
+    hit: note('Spin the tongues'),
     act: () => {
       if (spinT < 4) return;
       spinT = 0;
@@ -318,9 +337,6 @@ export function buildMailMachine(kit: RoomKit) {
     jaw.position.y = 0.36 + bite * 0.36;
     head.position.x = run >= 1.4 && run < 2.4 ? Math.sin((run - 1.4) * 40) * 0.05 * (2.4 - run) : 0;
     cone.rotation.z = eating ? Math.sin(t * 13) * 0.012 : 0;
-    // the tongue rolls out as it runs, and the ridges run down it
-    tongue.position.y = 0.5 + bite * 0.04;
-    ridges.forEach((m, i) => (m.position.z = 0.25 + ((i / 6 + t * 0.05 * (1 + v * 2)) % 1) * 1.75));
     looks.forEach((look, i) => {
       if (eating) look(Math.cos(t * (6 + i)) * 0.9, Math.sin(t * (6 + i)) * 0.9);
       else if (gulp >= 0) look(0, gulp < 0.7 ? 0.5 - gulp * 1.6 : 0.9);
@@ -366,6 +382,12 @@ export function buildMailMachine(kit: RoomKit) {
     const want = spinT < 1.6 ? 9 : 0.5 + v * 0.8;
     wheelV += (want - wheelV) * Math.min(1, s * 3);
     wheel.rotation.z += wheelV * s;
+    tongues.forEach((o, k) => {
+      // it lolls under its own weight; hanging down it's on the letters, and trails behind
+      const a = wheel.rotation.z + o.m.rotation.z;
+      const drag = Math.max(0, (-Math.sin(a) - 0.55) / 0.45);
+      curl(o, -0.85 * Math.cos(a) - drag * drag * (3 - 2 * drag) * 1.3 - Math.min(0.5, wheelV * 0.05) + Math.sin(t * 2.1 + k * 1.7) * 0.12);
+    });
     if (spinT < 4.4)
       dealt.forEach((o) => {
         const q = (spinT - o.at) / 2.6;
