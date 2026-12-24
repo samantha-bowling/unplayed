@@ -1481,7 +1481,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
       grandDoorSound(open);
     }
     if (!open) own?.close();
-    else if (from === 'own') own?.open();
+    else if (from === 'own' || roomOf(playerX, playerZ) === ri) own?.open();
   };
   /** Light shafts falling through the stained glass (their glow breathes a little). */
   const shafts: Array<{ mat: THREE.MeshBasicMaterial; base: number; phase: number }> = [];
@@ -5050,7 +5050,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
       const a = YEAR_ANGLES[ri];
       const at = (lx: number, lz: number): [number, number] => [lx * Math.cos(a) + lz * Math.sin(a), CZ - lx * Math.sin(a) + lz * Math.cos(a)];
       const shut = grandDoors.some((d) => d.yi === ri && d.t < 0.9) || partitionDoors.some((d) => d.ri === ri && d.door.t < 0.9);
-      return { inside: at(0, SHOP_Z + 0.75), outside: at(0, APOTHEM_IN - 1.1), aside: at(3.6, APOTHEM_IN - 1.1), open: !shut };
+      return { inside: at(0, Math.max(SHOP_Z, ...(partitionDoors.find((d) => d.ri === ri)?.at ?? [])) + 0.75), outside: at(0, APOTHEM_IN - 1.1), aside: at(3.6, APOTHEM_IN - 1.1), open: !shut };
     },
     wallBetween(ax: number, az: number, bx: number, bz: number) {
       const slope = Math.tan(Math.PI / 8); // half a room's width, per meter out
