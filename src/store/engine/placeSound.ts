@@ -69,10 +69,7 @@ export function createStepper(land: (surface: Surface, speed: number) => void) {
 
 /** What a thing you click sounds like, by its label (the hall, the back rooms, the Lobby). */
 export const CLICK_SOUND: Record<string, string> = {
-  Fridge: 'fridge',
   'Water cooler': 'cooler',
-  Toaster: 'toaster',
-  'Coffee maker': 'knob',
   'Staff lockers': 'locker',
   Mop: 'bucket',
   'Hidden games': 'cage',
@@ -102,8 +99,8 @@ const clip = (ctx: AudioContext, name: string) => {
   return b;
 };
 
-/** A recorded one-off. `gain` 1 sits with the synthesized store sounds. */
-export function playClip(name: string, gain = 1) {
+/** A recorded one-off. `gain` 1 sits with the synthesized store sounds. `part` plays only [from, to] of it, in seconds. */
+export function playClip(name: string, gain = 1, part?: [number, number]) {
   const a = storeAudio();
   if (!a) return;
   const asked = a.ctx.currentTime;
@@ -116,7 +113,8 @@ export function playClip(name: string, gain = 1) {
     const g = a.ctx.createGain();
     g.gain.value = gain;
     src.connect(g).connect(a.out);
-    src.start();
+    if (part) src.start(0, part[0], part[1] - part[0]);
+    else src.start();
   });
 }
 

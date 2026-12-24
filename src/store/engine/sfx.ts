@@ -412,8 +412,22 @@ export const sfx = {
     tone(110, 1.3, { type: 'sawtooth', gain: 0.022 });
     for (let i = 0; i < 9; i++) noise(0.06, { at: 0.1 + i * 0.13, gain: 0.1, freq: 900, q: 2 });
   },
-  /** A tap running, until you turn it off: call the function it returns. */
-  water: () => noiseLoop({ gain: 0.07, freq: 2400, q: 0.5, fade: 0.2 }),
+  /** A tap running, until you turn it off: the hiss of the stream, and under it the drumming where it lands. */
+  water: (): SoundLoop => {
+    const parts = [noiseLoop({ gain: 0.075, freq: 2600, q: 0.5, fade: 0.2 }), noiseLoop({ gain: 0.11, freq: 520, q: 0.9, fade: 0.5 })];
+    return { level: (k) => parts.forEach((p) => p.level(k)), stop: () => parts.forEach((p) => p.stop()) };
+  },
+  /** The last of a sink going down the plughole. */
+  drain: () => {
+    for (let i = 0; i < 9; i++) tone(190 + ((i * 5) % 4) * 45, 0.09, { type: 'sine', gain: 0.06, at: 1.5 + i * 0.17 + ((i * 3) % 4) * 0.03, slide: 1.7 });
+    noise(1.1, { at: 2, gain: 0.03, freq: 700, q: 3 });
+  },
+  /** A squeeze bottle, mostly air. */
+  squirt: () => {
+    noise(0.16, { gain: 0.16, freq: 900, q: 1.6 });
+    tone(150, 0.2, { type: 'sawtooth', gain: 0.035, slide: 0.6 });
+    [0.19, 0.25].forEach((at) => noise(0.04, { at, gain: 0.1, freq: 1400, q: 2 }));
+  },
   /** Two waves coming in, and a gull. */
   surf: () => {
     const a = audio();
