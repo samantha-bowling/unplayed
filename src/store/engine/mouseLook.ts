@@ -53,9 +53,9 @@ export function setMouseSpeed(v: number) {
 }
 
 // The scene's look() is measured for dragging: 0.004 radians a pixel across and 0.003 up and down. A held mouse
-// travels much further than a drag, and wants both ways the same: 0.0022.
-const ACROSS = 0.0022 / 0.004;
-const UP = 0.0022 / 0.003;
+// travels much further than a drag, and wants both ways the same: 0.00165 (Sam, 2026-12-23: 0.0022 was "a LITTLE fast").
+const ACROSS = 0.00165 / 0.004;
+const UP = 0.00165 / 0.003;
 /** The most one mouse event can turn you, in pixels: now and then a browser reports a wild jump. */
 const JUMP = 160;
 /** Loose only: how near the window's edge (as a share of it) keeps you turning, and how fast, in drag pixels a second. */
