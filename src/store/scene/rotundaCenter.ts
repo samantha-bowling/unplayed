@@ -104,7 +104,8 @@ export interface OceanDome {
 }
 
 /** A hemisphere (radius r, pole up, open at the bottom) tiled with moving-water pebbles. */
-export function buildOceanDome(radius: number, seed = 11): OceanDome {
+/** Built a step at a time: working out which pebble each spot belongs to is the slow part. */
+export function* oceanDomeSteps(radius: number, seed = 11): Generator<void, OceanDome> {
   const TS = 512;
   const C = TS / 2;
   const R = C - 3;
@@ -138,6 +139,7 @@ export function buildOceanDome(radius: number, seed = 11): OceanDome {
   const ids = new Uint8Array(TS * TS * 4);
   const grout = 1.6;
   for (let py = 0; py < TS; py++) {
+    if (py % 64 === 63) yield;
     for (let pxx = 0; pxx < TS; pxx++) {
       const o = (py * TS + pxx) * 4;
       ids[o + 3] = 255;
@@ -396,7 +398,8 @@ type Jelly = {
   at: THREE.Vector3;
 };
 
-export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
+/** Built a step at a time (engine/steps.ts). */
+export function* rotundaCenterSteps(o: RotundaCenterOptions): Generator<void, RotundaCenter> {
   const group = new THREE.Group();
   const toys: Toy[] = [];
   const geos: THREE.BufferGeometry[] = [];
@@ -472,7 +475,9 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
   shell(160, 7, 14, 1.0, false, 0.012);
   shell(1100, 16, 30, 1.5, false, 0.009);
   shell(2000, 38, 66, 2.0, false, 0.006);
+  yield;
   shell(3600, 60, 88, 1.5, true, 0.004);
+  yield;
   const nebula = new THREE.Group();
   sky.add(nebula);
   skies.push({ obj: nebula, spin: 0.003 });
@@ -526,7 +531,9 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
     0,
   );
   glowRing.rotation.x = Math.PI / 2;
+  yield;
   add(pitRail(o.railR), o.gold, 0, 0, 0);
+  yield;
   // the count, inlaid round the floor just outside the rail (where you stand and look down)
   {
     const r0 = o.railR + 0.2;
@@ -566,6 +573,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
     group.add(band);
   }
 
+  yield;
   // ---- the orrery: the library in brass and stone (orrery.ts)
   const OY = 1.6;
   const machine = buildOrrery({ items: o.items, buckets: o.buckets, colorOf: o.colorOf, gold: o.gold });
@@ -577,6 +585,7 @@ export function buildRotundaCenter(o: RotundaCenterOptions): RotundaCenter {
   sunLight.position.y = OY;
   group.add(sunLight); // (not in the orrery: while you're downstairs it lights the viewer instead, setBelow)
 
+  yield;
   // ---- the jellyfish: your three most-played games
   const bellGeo = keep(new THREE.LatheGeometry(BELL_PROFILE.map(([x, y]) => new THREE.Vector2(x, y)), 48));
   const gonadGeo = keep(new THREE.TorusGeometry(0.2, 0.05, 6, 20, Math.PI * 1.35));

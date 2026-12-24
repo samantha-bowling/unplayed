@@ -83,6 +83,9 @@ export function webglAvailable(): boolean {
   }
 }
 
+/** How many things' shaders prepare() asks for in one step. */
+const COMPILE_AT_ONCE = 6;
+
 export class PixelRenderer {
   readonly renderer: THREE.WebGLRenderer;
   private target: THREE.WebGLRenderTarget;
@@ -91,6 +94,7 @@ export class PixelRenderer {
   private blit: THREE.ShaderMaterial | null = null;
   private stage: Stage | null = null;
   private raf = 0;
+  private sender: { scene: THREE.Scene; mesh: THREE.Mesh; blank: THREE.BufferGeometry; target: THREE.WebGLRenderTarget } | null = null;
   private last = 0;
   private ro: ResizeObserver | null = null;
   /** The canvas's shape, for whichever camera is drawing (a stage can swap cameras: sales floor, back of house). */
@@ -165,37 +169,67 @@ export class PixelRenderer {
   }
 
   /**
-   * warm() for a few things at a time, spread over as many frames as it takes: each step is one thing's shaders or one
-   * texture. For what's built or arrives while you're already walking about; it can all be hidden still.
+   * warm() for a few things at a time, spread over as many frames as it takes: each step is a few shaders, one texture
+   * or about a megabyte of shapes. For what's built or arrives while you're walking about; it can all be hidden still.
    */
   *prepare(roots: THREE.Object3D[], scene: THREE.Scene, camera: THREE.Camera): Generator<void> {
     const textures = new Set<THREE.Texture>();
-    for (const root of roots) {
-      let hiRes = false;
+    const shapes = new Set<THREE.BufferGeometry>();
+    // one thing for each shader it could need: the same material drawn the same way needs making ready only once
+    const low = new Map<string, THREE.Object3D>();
+    const high = new Map<string, THREE.Object3D>();
+    for (const root of roots)
       root.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-        if (m && o.layers.isEnabled(HI_RES_LAYER)) hiRes = true;
-        (Array.isArray(m) ? m : m ? [m] : []).forEach((mat) => {
+        const mesh = o as THREE.InstancedMesh;
+        const mats = mesh.material ? (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) : [];
+        if (!mats.length) return;
+        if (mesh.geometry?.attributes.position && !Object.keys(mesh.geometry.morphAttributes).length) shapes.add(mesh.geometry);
+        const kind = [o.type, mesh.isInstancedMesh, !!mesh.instanceColor, !!mesh.geometry?.morphAttributes.position, mats.map((m) => m.uuid)].join();
+        low.set(kind, o);
+        if (o.layers.isEnabled(HI_RES_LAYER)) high.set(kind, o);
+        mats.forEach((mat) => {
           for (const v of Object.values(mat)) if ((v as THREE.Texture)?.isTexture) textures.add(v as THREE.Texture);
         });
       });
-      this.renderer.setRenderTarget(this.target);
-      this.renderer.compile(root, camera, scene);
-      this.renderer.setRenderTarget(null);
-      yield;
-      if (hiRes) {
-        const own: THREE.Object3D[] = [];
-        root.traverse((o) => (o as THREE.Mesh).material && o.layers.isEnabled(HI_RES_LAYER) && own.push(o));
-        for (const o of own) {
-          this.renderer.compile(o, camera, scene);
-          yield;
-        }
+    for (const [things, target] of [[[...low.values()], this.target], [[...high.values()], null]] as const)
+      for (let i = 0; i < things.length; i += COMPILE_AT_ONCE) {
+        const few = new THREE.Object3D();
+        few.traverse = (visit) => things.slice(i, i + COMPILE_AT_ONCE).forEach(visit);
+        this.renderer.setRenderTarget(target);
+        this.renderer.compile(few, camera, scene);
+        this.renderer.setRenderTarget(null);
+        yield;
       }
-    }
     for (const t of textures) {
       this.renderer.initTexture(t);
       yield;
     }
+    let bytes = 0;
+    for (const g of shapes) {
+      this.sendShape(g);
+      for (const at of Object.values(g.attributes)) bytes += at.array?.byteLength ?? 0;
+      if (bytes < 1e6) continue;
+      bytes = 0;
+      yield;
+    }
+  }
+
+  /** Sends a shape to the graphics card. three.js only does that as it draws, so it's drawn once, too small to see. */
+  private sendShape(g: THREE.BufferGeometry) {
+    if (!this.sender) {
+      const scene = new THREE.Scene();
+      const mesh = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial());
+      mesh.frustumCulled = false;
+      mesh.scale.setScalar(0);
+      scene.add(mesh);
+      this.sender = { scene, mesh, blank: mesh.geometry, target: new THREE.WebGLRenderTarget(1, 1) };
+    }
+    const { scene, mesh, blank, target } = this.sender;
+    mesh.geometry = g;
+    this.renderer.setRenderTarget(target);
+    this.renderer.render(scene, this.blitCam);
+    this.renderer.setRenderTarget(null);
+    mesh.geometry = blank; // (don't hold on to it)
   }
 
   start() {
@@ -268,6 +302,7 @@ export class PixelRenderer {
   dispose() {
     this.stop();
     this.stage?.dispose();
+    this.sender?.target.dispose();
     this.stage = null;
     this.ro?.disconnect();
     document.removeEventListener('visibilitychange', this.onVis);

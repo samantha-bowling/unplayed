@@ -26,7 +26,7 @@ import {
 import { createLavaMotion, createLavaWax } from '../lavaWax';
 import { moodOutfit } from './bobGear';
 import { buildDanceFloor } from './danceFloor';
-import { buildMoodComputer, DESK_BLOCK, PAPER_Y, PC_BLOCKS } from './moodComputer';
+import { moodComputerSteps, DESK_BLOCK, PAPER_Y, PC_BLOCKS } from './moodComputer';
 import { moodPlants } from './moodPlants';
 import { buildMoodPlayer } from './moodPlayer';
 import { cityView, sunOnFloor } from './cityView';
@@ -638,7 +638,7 @@ export function* buildMoodRoom(kit: RoomKit): Generator<void> {
   });
   const faceTex = new THREE.CanvasTexture(faceCv);
   faceTex.colorSpace = THREE.SRGBColorSpace;
-  const { dial, returnKey, paper, tick: tickPc } = buildMoodComputer(kit, pc, group(0, RH, HZ - 1.35, 0), screenTex, faceTex);
+  const { dial, returnKey, paper, tick: tickPc } = yield* moodComputerSteps(kit, pc, group(0, RH, HZ - 1.35, 0), screenTex, faceTex);
   // the amber glow off the tube, in the haze
   halo(0xffb02e, 2.8, 0, 2.05, -0.7, pc, 0.45);
   PC_BLOCKS.forEach(([x, z, hw, hd]) => block(x, HZ + z, hw, hd));

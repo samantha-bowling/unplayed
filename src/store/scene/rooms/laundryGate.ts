@@ -3,7 +3,7 @@ import { canvasTexture, px } from '../../engine/textures';
 import { sfx } from '../../engine/sfx';
 import { seeded } from '../campArt';
 import { glowTex } from './partyCake';
-import type { RoomKit } from './kit';
+import type { OwnDoor, RoomKit } from './kit';
 
 /**
  * The way in to the laundromat: the whole arch is one tall washing machine (Sam's pick, 2026-12-22, over neon rings and
@@ -15,7 +15,7 @@ const R = 1.2;
 const CY = 1.28;
 const LEN = 1.0;
 
-export function buildLaundryGate(kit: Kit, o: { archTop: (u: number) => number; archHalf: number }) {
+export function buildLaundryGate(kit: Kit, o: { archTop: (u: number) => number; archHalf: number }): OwnDoor {
   const { L, add, box, group, block, dress, halfAt, heroToys, room, roomTicks, SHOP_Z } = kit;
   const chrome = L(0xd8dde0);
   const FRONT = SHOP_Z + 0.12 + LEN;
@@ -94,7 +94,7 @@ export function buildLaundryGate(kit: Kit, o: { archTop: (u: number) => number; 
   const ins = group(0, 0, FRONT, 0);
   mouth(out, 0.01);
   mouth(ins, 0.02);
-  // its glass door, swung wide
+  // its glass door: shut over the mouth till you click it, then swung wide
   const hinge = group(-(R + 0.12), CY, FRONT + 0.03, -2.0);
   add(new THREE.TorusGeometry(R * 0.94, 0.12, 10, 40), chrome, R * 0.94, 0, 0.06, 0, hinge);
   add(new THREE.CircleGeometry(R * 0.9, 40), new THREE.MeshLambertMaterial({ color: 0xbfe0f0, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false }), R * 0.94, 0, 0.06, 0, hinge);
@@ -194,4 +194,17 @@ export function buildLaundryGate(kit: Kit, o: { archTop: (u: number) => number; 
   machineFace(out, 'TRIED IT ONCE');
   machineFace(ins, 'ROTUNDA');
   hood(L(0xdfe3df));
+  return {
+    at: [FRONT],
+    hits: [hinge],
+    apply: (e) => {
+      hinge.rotation.y = -2.0 * e;
+      // (shut, it sits square over the mouth)
+      hinge.position.x = -(R * 0.94) - (R * 0.06 + 0.12) * e;
+    },
+    sound: () => {
+      sfx.clunk();
+      window.setTimeout(() => sfx.tick(0.7), 260);
+    },
+  };
 }

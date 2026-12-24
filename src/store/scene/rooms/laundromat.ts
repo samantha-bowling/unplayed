@@ -21,9 +21,13 @@ export function* buildLaundromat(kit: RoomKit): Generator<void> {
   const white = L(0xf2f2ee);
   const clothes = [0x5aa0d8, 0xd8604a, 0xe8c84a, 0x6ab87a, 0xb07ad8, 0xe89ab8];
   buildLaundryNight(kit);
+  yield;
   buildLaundryWashers(kit, rowWashers());
+  yield;
   buildLaundryRows(kit);
+  yield;
   buildLaundryMachines(kit);
+  yield;
   // laundry carts left wherever, Sam's model
   ([
     [1.7, 22.6, 0.5],

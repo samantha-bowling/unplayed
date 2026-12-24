@@ -58,6 +58,7 @@ import type { LibraryStats } from './lib/libraryStats';
 import { StoreLite } from './ui/StoreLite';
 import { FEATURE_FLAGS } from '@/lib/feature-flags';
 import { arrangeHost, arranging } from './scene/arrange/layout';
+import { WHY_ROOMS } from './lib/backlogRooms';
 import { bothOwn, possessive, steamStorePage, visitWelcome, type StoreVisit } from './lib/visit';
 import { createStoreRadio, radioStartsMuted, STORE_TRACKS, type RadioTrack, type StoreRadio } from './engine/storeRadio';
 
@@ -1654,9 +1655,10 @@ function GameCanvas({
     const target = area === 'backlog' ? apiRef.current?.arrangeTarget() : null;
     if (!target || !host.enabled || !host.load || layoutsFor.current.has(target.backlog)) return;
     layoutsFor.current.add(target.backlog);
-    [...target.backlog.arrange.rooms.values()].forEach((room) =>
-      host.load!(room.roomId).then((layout) => {
-        if (layout) void target.backlog.applyLayout(room.roomId, layout);
+    // (by name: asking the Backlog for its rooms would build all six on the spot)
+    WHY_ROOMS.forEach(({ id }) =>
+      host.load!(id).then((layout) => {
+        if (layout) void target.backlog.applyLayout(id, layout);
       }),
     );
   }, [area, apiRef]);

@@ -11,6 +11,19 @@ export function canvasTexture(w: number, h: number, draw: Draw): THREE.CanvasTex
   c.width = w;
   c.height = h;
   draw(c.getContext('2d')!, w, h);
+  return pixelTexture(c);
+}
+
+/** The same for a big one, painted a step at a time (engine/steps.ts). */
+export function* canvasTextureSteps(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => Generator<void>): Generator<void, THREE.CanvasTexture> {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  yield* draw(c.getContext('2d')!, w, h);
+  return pixelTexture(c);
+}
+
+function pixelTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.magFilter = THREE.NearestFilter;
   t.minFilter = THREE.NearestFilter;

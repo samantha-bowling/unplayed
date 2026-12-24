@@ -22,7 +22,7 @@ import {
   YARD,
   YARD_HEX as C,
 } from '../garageArt';
-import { yardGround } from '../yardPaint';
+import { yardGroundSteps } from '../yardPaint';
 import { hopscotch } from './hopscotch';
 import { yardSun } from './yardSun';
 import { leafy } from './yardGreens';
@@ -80,7 +80,7 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
   // ---- the ground: lawn all over, the driveway down the middle, the garage's slab, curbs along the drive
   {
     kit.lampLit({ depth: LOOK.dim, dark: LOOK.haze, house: LOOK.house, wash: (_t, c) => void c.setHex(LOOK.wash) });
-    const { geo, map } = yardGround([[6.6, 22.2, 1.6], [-6.6, 24.6, 1.5], [4.7, 17.3, 0.7], [-5.6, 19.0, 0.8]]);
+    const { geo, map } = yield* yardGroundSteps([[6.6, 22.2, 1.6], [-6.6, 24.6, 1.5], [4.7, 17.3, 0.7], [-5.6, 19.0, 0.8]]);
     const under = yardSun(kit, geo, { from: LOOK.sun, shade: LOOK.shade, strength: LOOK.strength });
     under.skip.add(under.shade);
     under.skip.add(add(geo, L(0xffffff, { map, color: new THREE.Color(...LOOK.lit) }), 0, 0.004, 0));
@@ -438,25 +438,25 @@ export function* buildUnderTen(kit: RoomKit): Generator<void> {
   const clouds: Array<{ m: THREE.Mesh; mat: THREE.MeshBasicMaterial; z: number; sp: number; w: number; a: number }> = [];
   {
     // soft uneven ones (yardSky.ts), big and small, with thin wisps higher up that hardly move
-    (
-      [
-        [2.5, 17.5, 9.5, 4.2, 0.02, 31, 'wisp'],
-        [-4.5, 23.0, 11, 4.6, 0.025, 47, 'wisp'],
-        [-3.4, 14.8, 4.6, 2.5, 0.07, 3, 'puff'],
-        [3.8, 16.2, 3.0, 1.6, 0.055, 12, 'puff'],
-        [-6.2, 19.4, 5.6, 3.0, 0.06, 21, 'puff'],
-        [3.2, 21.2, 6.4, 3.4, 0.05, 8, 'puff'],
-        [-1.6, 24.6, 4.0, 2.2, 0.065, 17, 'puff'],
-        [7.0, 25.6, 5.2, 2.6, 0.06, 5, 'puff'],
-      ] as Array<[number, number, number, number, number, number, CloudKind]>
-    ).forEach(([x, z, w, deep, sp, seed, kind], k) => {
+    const drifting: Array<[number, number, number, number, number, number, CloudKind]> = [
+      [2.5, 17.5, 9.5, 4.2, 0.02, 31, 'wisp'],
+      [-4.5, 23.0, 11, 4.6, 0.025, 47, 'wisp'],
+      [-3.4, 14.8, 4.6, 2.5, 0.07, 3, 'puff'],
+      [3.8, 16.2, 3.0, 1.6, 0.055, 12, 'puff'],
+      [-6.2, 19.4, 5.6, 3.0, 0.06, 21, 'puff'],
+      [3.2, 21.2, 6.4, 3.4, 0.05, 8, 'puff'],
+      [-1.6, 24.6, 4.0, 2.2, 0.065, 17, 'puff'],
+      [7.0, 25.6, 5.2, 2.6, 0.06, 5, 'puff'],
+    ];
+    for (const [k, [x, z, w, deep, sp, seed, kind]] of drifting.entries()) {
+      yield;
       const mat = new THREE.MeshBasicMaterial({ map: softCloudTex(seed, kind), color: LOOK.cloud, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
       // flat overhead, seen from underneath
       const m = add(planeGeo(w, deep), mat, x, WEDGE_H - 0.06 - k * 0.02, z);
       m.rotation.x = Math.PI / 2;
       m.renderOrder = 2 + k;
       clouds.push({ m, mat, z, sp, w, a: kind === 'puff' ? 0.92 : 0.7 });
-    });
+    }
     // the sun: just clear of the left-hand fence, where the shadows say it is, a soft gold glow with no hard edge
     // (flat on the wall's sky: a sprite turns with the eye and gets cut off by the wall)
     const sun = new THREE.Mesh(

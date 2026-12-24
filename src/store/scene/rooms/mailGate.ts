@@ -5,7 +5,7 @@ import { sfx } from '../../engine/sfx';
 import { seeded } from '../campArt';
 import { boxP, part } from './garageClutter';
 import { css, MAIL, repaint, TRIO } from './mailPaint';
-import type { RoomKit } from './kit';
+import type { OwnDoor, RoomKit } from './kit';
 
 /**
  * The way in to the mail room: one enormous, overstuffed collection box, top to bottom (Sam, 2026-12-22: the entire
@@ -18,7 +18,7 @@ export const BOX_MINT = 0x4ab09a;
 const DARK = 0x3a9080;
 const PALE = 0x5ac0a8;
 
-export function buildMailGate(kit: Kit, o: { archTop: (u: number) => number; archHalf: number; openW: number; openH: number; near: () => boolean }) {
+export function buildMailGate(kit: Kit, o: { archTop: (u: number) => number; archHalf: number; openW: number; openH: number }): OwnDoor {
   const { L, add, block, box, dress, group, heroToys, room, roomTicks, SHOP_Z } = kit;
   const vc = L(0xffffff, { vertexColors: true });
   const flat = (bits: THREE.BufferGeometry[]) => mergeGeometries(bits.map((b) => (b.index ? b.toNonIndexed() : b)))!;
@@ -163,6 +163,8 @@ export function buildMailGate(kit: Kit, o: { archTop: (u: number) => number; arc
     [2, w / 2 + 2].forEach((x) => g.strokeRect(x + 5, 8, w / 2 - 14, h - 16));
   });
   const leaves: Array<{ pivot: THREE.Object3D; s: number; max: number }> = [];
+  /** What you can click on them: plain slabs (Sam's box is a whole box, cut, and would catch clicks where it isn't). */
+  const slabs: THREE.Object3D[] = [];
   /** One door of a pair, hinged on the outside: `s` the side it's on, looking from the room. */
   const leaf = (s: number, z: number, max: number) => {
     const pivot = group(s * HW, 0, z, 0);
@@ -175,7 +177,7 @@ export function buildMailGate(kit: Kit, o: { archTop: (u: number) => number; arc
     // (seen from the Rotunda, so the room's +x is the picture's left)
     const uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / 2 + (s > 0 ? 0 : 0.5));
-    box(HW - 0.02, HH - 0.04, 0.05, L(PALE), (-s * HW) / 2, HH / 2, 0, 0, p);
+    slabs.push(box(HW - 0.02, HH - 0.04, 0.05, L(PALE), (-s * HW) / 2, HH / 2, 0, 0, p));
     add(g, L(0xffffff, { map: painted }), (-s * HW) / 2, HH / 2, -0.028, Math.PI, p);
     box(0.06, 0.42, 0.07, L(MAIL.butter), -s * (HW - 0.14), 1.0, -0.08, 0, p);
     [0.35, 1.95].forEach((y) => box(0.08, 0.2, 0.05, L(MAIL.cream), -s * 0.05, y, -0.04, 0, p));
@@ -228,6 +230,7 @@ export function buildMailGate(kit: Kit, o: { archTop: (u: number) => number; arc
       p.rotation.y = turn;
     });
     box(0.07, 0.4, 0.08, L(MAIL.butter), -s * (HW - 0.14), 1.15, 0.05, 0, p);
+    slabs.push(box(HW - 0.02, HH - 0.04, 0.1, new THREE.MeshBasicMaterial({ visible: false }), (-s * HW) / 2, HH / 2, 0, 0, p));
   });
   // the way through it: steel sides and a ceiling
   [-1, 1].forEach((s) => {
@@ -241,14 +244,13 @@ export function buildMailGate(kit: Kit, o: { archTop: (u: number) => number; arc
   // its drop, jammed open with post
   stuff(ins, 2.94, 41);
 
-  // ---- they open as you walk up, the near pair a beat ahead
-  let t = 0;
-  roomTicks.push({
-    room,
-    tick: (dt) => {
-      t = Math.max(0, Math.min(1, t + (o.near() ? 1 : -0.7) * Math.min(dt, 0.1) * 1.7));
-      const e = t * t * (3 - 2 * t);
-      leaves.forEach(({ pivot, s, max }) => (pivot.rotation.y = s * max * e));
+  return {
+    at: [SHOP_Z, FRONT],
+    hits: slabs,
+    apply: (e) => leaves.forEach(({ pivot, s, max }) => (pivot.rotation.y = s * max * e)),
+    sound: () => {
+      sfx.clunk();
+      window.setTimeout(() => sfx.knock(), 380);
     },
-  });
+  };
 }

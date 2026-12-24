@@ -25,7 +25,7 @@ const PRINTER_X = 2.42;
 const STRIPES = [C.orange, C.mustard, C.avocado];
 const KEYS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
 
-export function buildMoodComputer(kit: RoomKit, pc: THREE.Group, desk: THREE.Group, screenTex: THREE.Texture, dialFace: THREE.Texture) {
+export function* moodComputerSteps(kit: RoomKit, pc: THREE.Group, desk: THREE.Group, screenTex: THREE.Texture, dialFace: THREE.Texture) {
   const { L } = kit;
   const { add, round, box, cyl, group } = solids(pc);
   const cream = glossy(0xf0e2c6, { spec: 0x8a8070, glow: 0.1 });
@@ -85,7 +85,8 @@ export function buildMoodComputer(kit: RoomKit, pc: THREE.Group, desk: THREE.Gro
     joinStill(spin);
     reels.push(spin);
   };
-  [-1.445, -2.32].forEach((x, i) => {
+  for (const [i, x] of [-1.445, -2.32].entries()) {
+    yield;
     cabinet(x, 0.86, 2.5, i ? [-1] : []);
     round(0.72, 1.56, 0.05, 0.03, dark, x, 1.57, -0.34);
     box(0.64, 1.26, 0.01, lit, x, 1.47, -0.368);
@@ -96,8 +97,9 @@ export function buildMoodComputer(kit: RoomKit, pc: THREE.Group, desk: THREE.Gro
     round(0.12, 0.09, 0.05, 0.012, brass, x - 0.25, 1.47, -0.4);
     box(0.66, 1.28, 0.008, smoke, x, 1.47, -0.455);
     jewels(5, 1, x, 2.24, 0.115, 0.1, -0.368);
-  });
+  }
 
+  yield;
   // ---- the lamp tower and the printer, on the other side
   cabinet(1.445, 0.86, 2.5, [1]);
   round(0.72, 1.56, 0.05, 0.03, dark, 1.445, 1.57, -0.34);
@@ -116,6 +118,7 @@ export function buildMoodComputer(kit: RoomKit, pc: THREE.Group, desk: THREE.Gro
   const [white, green] = [L(0xf4f1e8), L(0xd8ecd8)];
   for (let k = 0; k < 9; k++) box(0.62, 0.024, 0.36, k % 3 === 2 ? green : white, PRINTER_X + (k % 2 ? 0.02 : -0.02), 0.012 + k * 0.024, -0.72);
 
+  yield;
   // ---- the console in the middle, a little proud of the rest: the panel, and the tube standing on it
   round(2.02, 1.3, 0.86, 0.05, cream, 0, 0.71, 0);
   box(1.96, 0.08, 0.74, dark, 0, 0.04, 0.02);
