@@ -51,6 +51,9 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   const [FX, FZ] = CAMPSITE.fire;
   const [PX, PZ] = CAMPSITE.ped;
   const PEAK = CAMPSITE.peak;
+  const SKY = CAMPSITE.sky;
+  /** How high the sky is at depth z. */
+  const skyAt = (z: number) => (z < SKY.from ? WEDGE_H : SKY.height);
   const wood = L(C.wood);
   const woodDark = L(C.woodDark);
   const gapA = (R_RING - RING_DOOR_HALF - 0.4) * Math.cos(Math.PI / 8);
@@ -73,6 +76,20 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     add(flat(new THREE.ShapeGeometry(shape)), L(0xffffff, { map: yield* groundTexSteps() }), 0, 0, 0);
   }
 
+  // where the camp's things are: spread out round the fire and back toward the mountain (Sam, 2026-12-23)
+  /** x, z, which way its door faces, how tall. */
+  const TENTS: Array<[number, number, number, number]> = [
+    [7.0, 26.6, -0.75 + Math.PI, 1.6],
+    [-6.6, 22.6, 1.1 + Math.PI, 1.5],
+    [-5.2, 27.4, 0.55 + Math.PI, 1.45],
+  ];
+  const TABLE: [number, number] = [-5.0, 18.7];
+  const PACKS: [number, number] = [5.7, 23.6];
+  const TRI: [number, number] = [-2.9, 22.9];
+  const BOARD_Z = 26.2;
+  /** A log to sit on at the mountain's foot. */
+  const LOOKOUT: [number, number] = [0.4, 30.2];
+
   yield;
   // ---- the mountain: Sam's mountain (adventure-mountain) as a relief on the back wall (Sam, 2026-12-09: split in
   // half, a design on the wall). One mountain, its middle on the wall so only its front half is in the room, pressed
@@ -81,8 +98,8 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   mountain.position.set(0, 0, APOTHEM_OUT);
   room.add(mountain);
   /** Half its width along the wall, and how far its face stands out from the wall at the foot. */
-  const MT_HALF = 6.2;
-  const MT_DEPTH = 1.1;
+  const MT_HALF = 8.6;
+  const MT_DEPTH = 1.7;
   {
     const peakMesh = (r: number, h: number, depth: number, x: number, seed: number) => {
       const geo = new THREE.ConeGeometry(1, 1, 9, 5);
@@ -153,10 +170,10 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   /** What stands on the mountain, once it's known where its face is. */
   const onMountain = () => {
     // the mast stands a little to the station's side of the peak, close to the rock
-    const z = (onFace(0, 4.5)?.z ?? APOTHEM_OUT - 0.2) - 0.3;
-    let foot = 4.4;
-    while (foot > 3.4 && (onFace(0.2, foot)?.z ?? 99) > z + 0.14) foot -= 0.08;
-    gondola.summit(0.2, WEDGE_H - 0.12, z, foot);
+    const z = (onFace(0, PEAK - 0.25)?.z ?? APOTHEM_OUT - 0.2) - 0.3;
+    let foot = PEAK - 0.35;
+    while (foot > PEAK - 1.8 && (onFace(0.2, foot)?.z ?? 99) > z + 0.14) foot -= 0.08;
+    gondola.summit(0.2, PEAK + 0.13, z, foot);
     goat.settle(new THREE.Vector3(0.2, foot, z + 0.14));
   };
 
@@ -175,46 +192,58 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   const twinkles: THREE.PointsMaterial[] = [];
   {
     const r = seeded(3);
-    const MOON: [number, number] = [-5.0, 21.0];
+    const MOON: [number, number] = [-6.6, 27.6];
     const classes = [
-      { n: 520, size: 1.5, a: 0.75 },
-      { n: 150, size: 2.5, a: 0.9 },
+      { n: 900, size: 1.5, a: 0.75 },
+      { n: 260, size: 2.5, a: 0.9 },
       { n: 24, size: 2.0, a: 1, twinkle: true },
       { n: 24, size: 2.0, a: 1, twinkle: true },
       { n: 24, size: 2.0, a: 1, twinkle: true },
       { n: 28, size: 3.5, a: 1 },
       // the Milky Way: a drift of faint little ones across the ceiling
-      { n: 700, size: 1, a: 0.55, band: true },
+      { n: 1000, size: 1, a: 0.55, band: true },
     ];
     const tints = [new THREE.Color(0xffffff), new THREE.Color(0xfff1c8), new THREE.Color(0xd8e4ff), new THREE.Color(0xffe0b0)];
     /** A place for a star: most on the ceiling, the rest on the walls' strip of sky above the trees. */
     const spot = (): THREE.Vector3 | null => {
       const k = r();
-      if (k < 0.72) {
+      if (k < 0.12) {
+        // where the sky steps up, seen looking back from the mountain
+        const x = (r() * 2 - 1) * (halfAt(SKY.from) - 0.1);
+        return new THREE.Vector3(x, WEDGE_H + 0.05 + r() * (SKY.height - WEDGE_H - 0.1), SKY.from + 0.04);
+      }
+      if (k < 0.76) {
         const z = SHOP_Z + 0.3 + r() * (APOTHEM_OUT - SHOP_Z - 0.4);
         const x = (r() * 2 - 1) * (halfAt(z) - 0.1);
-        if (Math.hypot(x - MOON[0], z - MOON[1]) < 0.9) return null;
-        return new THREE.Vector3(x, WEDGE_H - 0.04, z);
+        if (Math.hypot(x - MOON[0], z - MOON[1]) < 1.3) return null;
+        return new THREE.Vector3(x, skyAt(z) - 0.04, z);
       }
-      const y = TREELINE + 0.15 + r() * (WEDGE_H - TREELINE - 0.2);
+      const up = r();
+      const high = (z: number) => TREELINE + 0.15 + up * (skyAt(z) - TREELINE - 0.2);
       if (k < 0.9) {
         // a side wall
         const z = SHOP_Z + 0.3 + r() * (APOTHEM_OUT - SHOP_Z - 0.4);
         const sd = r() < 0.5 ? -1 : 1;
-        return new THREE.Vector3(sd * (halfAt(z) - 0.04), y, z);
+        return new THREE.Vector3(sd * (halfAt(z) - 0.04), high(z), z);
       }
       // the back wall, where the mountain isn't
       const x = (r() * 2 - 1) * (halfAt(APOTHEM_OUT) - 0.1);
+      const y = high(APOTHEM_OUT);
       if (y < PEAK * (1 - Math.abs(x) / MT_HALF) + 0.35) return null;
       return new THREE.Vector3(x, y, APOTHEM_OUT - 0.04);
     };
     /** The Milky Way's line across the ceiling, and a place in its drift (thicker in the middle of the room). */
     const bandSpot = (): THREE.Vector3 | null => {
+      if (r() < 0.16) {
+        // carried up the step
+        const x = -5 + (SKY.from - SHOP_Z) * 0.55 + (r() + r() + r() - 1.5) * 2.4;
+        return new THREE.Vector3(x, WEDGE_H + r() * (SKY.height - WEDGE_H), SKY.from + 0.04);
+      }
       const z = SHOP_Z + 0.3 + r() * (APOTHEM_OUT - SHOP_Z - 0.4);
       const mid = Math.sin(((z - SHOP_Z) / (APOTHEM_OUT - SHOP_Z)) * Math.PI);
-      const x = -4 + (z - SHOP_Z) * 0.55 + (r() + r() + r() - 1.5) * (1.2 + 1.6 * mid);
-      if (Math.abs(x) > halfAt(z) - 0.1 || Math.hypot(x - MOON[0], z - MOON[1]) < 0.9) return null;
-      return new THREE.Vector3(x, WEDGE_H - 0.04, z);
+      const x = -5 + (z - SHOP_Z) * 0.55 + (r() + r() + r() - 1.5) * (1.2 + 1.6 * mid);
+      if (Math.abs(x) > halfAt(z) - 0.1 || Math.hypot(x - MOON[0], z - MOON[1]) < 1.3) return null;
+      return new THREE.Vector3(x, skyAt(z) - 0.04, z);
     };
     classes.forEach((c) => {
       const pos: number[] = [];
@@ -253,8 +282,8 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
         blot('#cdbc98', x + 0.4, y + 0.4, s, s);
       }
     });
-    const MOON_R = 0.52;
-    add(new THREE.SphereGeometry(MOON_R, 28, 18), new THREE.MeshBasicMaterial({ map: moonTex, fog: false }), MOON[0], WEDGE_H - MOON_R - 0.06, MOON[1], 0.6);
+    const MOON_R = 0.78;
+    add(new THREE.SphereGeometry(MOON_R, 28, 18), new THREE.MeshBasicMaterial({ map: moonTex, fog: false }), MOON[0], SKY.height - MOON_R - 0.1, MOON[1], 0.6);
     // the glow round it always faces you. It's drawn a little nearer than it is, the same size to the eye, or the ceiling would cut its top off
     const glow = new THREE.ShaderMaterial({
       transparent: true,
@@ -270,11 +299,11 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       fragmentShader: `varying vec2 q;
         void main(){
           float d = length(q);
-          float k = smoothstep(1.5, ${MOON_R.toFixed(2)}, d) * step(${(MOON_R * 0.98).toFixed(3)}, d);
+          float k = smoothstep(2.2, ${MOON_R.toFixed(2)}, d) * step(${(MOON_R * 0.98).toFixed(3)}, d);
           gl_FragColor = vec4(vec3(0.24, 0.25, 0.32) * k * k, 1.0);
         }`,
     });
-    const around = add(new THREE.PlaneGeometry(3, 3), glow as unknown as THREE.Material, MOON[0], WEDGE_H - MOON_R - 0.06, MOON[1]);
+    const around = add(new THREE.PlaneGeometry(4.4, 4.4), glow as unknown as THREE.Material, MOON[0], SKY.height - MOON_R - 0.1, MOON[1]);
     around.frustumCulled = false;
   }
   // a shooting star: a bright head and a tail that thins to nothing, flat against the sky. One crosses during a run,
@@ -294,8 +323,9 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     return {
       /** Off across the sky from (x, z), `len` meters heading `th` (0 is +x), in `s` seconds. */
       go: (x: number, z: number, th: number, len: number, s: number) => {
-        from.set(x, WEDGE_H - 0.12, z);
         way.set(Math.cos(th) * len, 0, -Math.sin(th) * len);
+        // (under the lower sky if it starts or ends there)
+        from.set(x, Math.min(skyAt(z), skyAt(z + way.z)) - 0.12, z);
         m.rotation.y = th;
         [k, secs] = [0, s];
       },
@@ -310,9 +340,9 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       },
     };
   })();
-  const flies = new THREE.InstancedMesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), new THREE.MeshBasicMaterial({ color: 0xe8ff8a, fog: false }), 24);
+  const flies = new THREE.InstancedMesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), new THREE.MeshBasicMaterial({ color: 0xe8ff8a, fog: false }), 40);
   room.add(flies);
-  const flySeeds = Array.from({ length: 24 }, (_, k) => ({ x: (rnd() - 0.5) * 10, y: 0.6 + rnd() * 1.6, z: 15 + rnd() * 7, p: rnd() * 6, s: 0.4 + rnd() * 0.5, k }));
+  const flySeeds = Array.from({ length: 40 }, (_, k) => ({ x: (rnd() - 0.5) * 13, y: 0.6 + rnd() * 1.6, z: 15 + rnd() * 16, p: rnd() * 6, s: 0.4 + rnd() * 0.5, k }));
 
   yield;
   // ---- Sam's pines (cut from her tree collection, adventure-treecollection: twelve kinds, adventure-pine0..11) along
@@ -364,8 +394,10 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       [
         [-1, 17.7, 2],
         [-1, 21.2, 2],
-        [-1, 24.4, 2],
-        [1, 23.3, 2],
+        [-1, 25.2, 3],
+        [-1, 29.6, 3],
+        [1, 26.0, 3],
+        [1, 30.2, 3],
       ] as Array<[number, number, number]>
     ).forEach(([sd, zc, n]) => {
       for (let i = 0; i < n; i++) {
@@ -377,8 +409,8 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       }
     });
   }
-  const HAM_A = new THREE.Vector3(6.3, 1.0, 18.3);
-  const HAM_B = new THREE.Vector3(7.2, 1.0, 20.9);
+  const HAM_A = new THREE.Vector3(7.0, 1.0, 20.2);
+  const HAM_B = new THREE.Vector3(7.9, 1.0, 22.8);
   // the hammock's two: slim ones, standing back past its ends so their branches stay off it
   const hamDir = HAM_B.clone().sub(HAM_A).normalize();
   const HAM_TREES = [HAM_A.clone().addScaledVector(hamDir, -0.55), HAM_B.clone().addScaledVector(hamDir, 0.55)];
@@ -387,11 +419,13 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   // small ones at the mountain's foot, and two dead evergreens
   (
     [
-      [-7.6, 25.7, 1.6, 2],
-      [-5.9, 26.0, 2.1, 6],
-      [-4.9, 25.5, 1.3, 11],
-      [5.4, 25.8, 1.8, 0],
-      [7.3, 25.4, 2.3, 8],
+      [-10.6, 32.4, 2.4, 2],
+      [-9.0, 33.0, 3.0, 6],
+      [-7.4, 32.3, 1.7, 11],
+      [-5.0, 32.2, 1.2, 0],
+      [5.6, 32.1, 1.4, 2],
+      [7.9, 32.6, 2.4, 0],
+      [9.8, 32.2, 3.1, 8],
     ] as Array<[number, number, number, number]>
   ).forEach(([x, z, h, kind], i) => pine(x, z, h, 20 + i, kind));
   // a second rank close to the walls, in the gaps (Sam, 2026-12-22: misty valley); none behind the hammock
@@ -400,8 +434,8 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     const KINDS = [0, 2, 1, 9, 2, 0];
     let k = 0;
     [-1, 1].forEach((sd) => {
-      for (let z = 13.3; z < 25.6; z += 1.5 + r() * 0.9) {
-        if (nearDoor(z) || (sd > 0 && z > 16.8 && z < 22.4)) continue;
+      for (let z = 13.3; z < 32.6; z += 1.5 + r() * 0.9) {
+        if (nearDoor(z) || (sd > 0 && z > 18.6 && z < 24.4)) continue;
         const kind = KINDS[k++ % KINDS.length];
         const h = 2.3 + r() * 1.3;
         pine(wallX(sd, z, (PINE_W[kind] * h) / 2 + 0.1), z, h, k, kind);
@@ -409,22 +443,23 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     });
   }
   deadTree(-(halfAt(19.6) - 0.9), 19.6, 4.3);
-  deadTree(9.0, 24.3, 3.8);
+  deadTree(9.9, 27.9, 3.8);
+  deadTree(-9.2, 27.2, 4.6);
 
   yield;
   // ---- the undergrowth and the mist, clear of what stands about and of the side doors' way through
   {
     const KEEP: Array<[number, number, number]> = [
-      [4.2, 22.0, 1.3],
-      [-4.6, 20.6, 1.3],
-      [-2.4, 22.6, 1.3],
-      [-4.4, 17.3, 1.1],
+      ...TENTS.map(([x, z]) => [x, z, 1.4] as [number, number, number]),
+      [...TABLE, 1.1],
+      [...PACKS, 0.8],
+      [...LOOKOUT, 1.0],
       [PX, PZ, 0.9],
       [PX + 1.05, PZ - 0.4, 0.8],
-      [-PX, PZ, 0.6],
+      [...TRI, 0.6],
       [-2.0, 14.5, 0.8],
       [-3.4, 15.2, 0.9],
-      [0, 22.7, 0.6],
+      [0, BOARD_Z, 1.2],
     ];
     const doorWay = (x: number, z: number) => Math.abs(x) > halfAt(z) - 1.3 && z > gapA - 0.3 && z < gapB + 0.3;
     buildCampScenery(kit, (x, z) => !doorWay(x, z) && !KEEP.some(([a, b, q]) => Math.hypot(x - a, z - b) < q));
@@ -447,13 +482,7 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   });
   yield;
   // ---- tents, a picnic table with the marshmallows on it, lantern posts round the camp
-  (
-    [
-      [4.2, 22.0, -0.5 + Math.PI, 1.45],
-      [-4.6, 20.6, 0.6 + Math.PI, 1.4],
-      [-2.4, 22.6, 0.2 + Math.PI, 1.3],
-    ] as Array<[number, number, number, number]>
-  ).forEach(([x, z, ry, h], i) => {
+  TENTS.forEach(([x, z, ry, h], i) => {
     kit.propStart(`tent-${i + 1}`, `tent ${i + 1}`);
     const g = group(x, 0, z, ry);
     const stand = add(new THREE.ConeGeometry(1.1, 1.4, 4), L(0xffffff, { map: canvasWeaveTex('#5a7a3a') }), 0, 0.7, 0, Math.PI / 4, g);
@@ -478,7 +507,7 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   kit.propStart('picnic-table', 'picnic table');
   let roast!: ReturnType<typeof buildRoast>;
   {
-    const g = group(-4.4, 0, 17.3, 0.35);
+    const g = group(TABLE[0], 0, TABLE[1], 0.35);
     const stand = [box(1.6, 0.06, 0.7, wood, 0, 0.74, 0, 0, g)];
     [-1, 1].forEach((s) => {
       stand.push(box(1.6, 0.05, 0.26, wood, 0, 0.44, s * 0.55, 0, g));
@@ -488,18 +517,19 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       stand.push(a, b);
     });
     dress('adventure-picnictable', g, [1.9, 0.86, 1.7], [0, 0, 0], 0, stand, { uniform: true });
-    block(-4.4, 17.3, 0.85, 0.7, 0.35);
+    block(TABLE[0], TABLE[1], 0.85, 0.7, 0.35);
     // the marshmallows, laid out along it
     roast = buildRoast(kit, g, 0.855, [FX, FZ], () => (flare = 1));
-    pool(-4.4, 17.3, 2.0, 0xffd27a, 0.22);
+    pool(TABLE[0], TABLE[1], 2.0, 0xffd27a, 0.22);
   }
   kit.propEnd();
   (
     [
       [2.6, 15.6],
       [-2.7, 16.0],
-      [3.3, 22.6],
-      [-3.9, 23.0],
+      [5.0, 25.6],
+      [-5.4, 24.6],
+      [2.3, 29.0],
     ] as Array<[number, number]>
   ).forEach(([x, z], i) => {
     kit.propStart(`lamp-post-${i + 1}`, `lamp post ${i + 1}`);
@@ -523,6 +553,7 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     kit.propEnd();
   });
 
+  const lookout = group(LOOKOUT[0], 0, LOOKOUT[1], Math.PI + 0.06);
   const logSeats: Array<{ g: THREE.Group; x: number; z: number; a: number }> = [];
   yield;
   // ---- the campfire: a ring of stones, logs, flames that lick, sparks going up; the triangle on its tripod
@@ -576,15 +607,21 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       block(x, z, 0.75, 0.22, a);
       logSeats.push({ g: seatG, x, z, a });
     });
+    // one more out past the board, facing the mountain
+    {
+      const seat = add(new THREE.CylinderGeometry(0.2, 0.2, 1.5, 8), wood, 0, 0.2, 0, 0, lookout);
+      seat.rotation.z = Math.PI / 2;
+      dress('adventure-log', lookout, [1.5, 0.4, 0.43], [0, 0, 0], 0, [seat], { uniform: true });
+      block(LOOKOUT[0], LOOKOUT[1], 0.75, 0.22, 0.06);
+    }
     // everybody's packs in a heap by the gondola, next to go up (Sam, 2026-12-23: by the map they
     // blocked the way to the stump)
-    const packs = group(4.55, 0, 20.1, -0.6);
+    const packs = group(PACKS[0], 0, PACKS[1], -0.6);
     const packStand = box(1.2, 0.6, 1.0, L(0x5a6a3a), 0, 0.3, 0, 0, packs);
     dress('adventure-hikinggear', packs, [1.3, 0.72, 1.4], [0, 0, 0], 0, [packStand], { uniform: true });
-    block(4.55, 20.1, 0.65, 0.6, -0.6);
+    block(PACKS[0], PACKS[1], 0.65, 0.6, -0.6);
   }
   // the camp triangle on its tripod: the machine
-  const TRI: [number, number] = [-CAMPSITE.ped[0], CAMPSITE.ped[1]];
   const triangle = new THREE.Group();
   const striker = new THREE.Group();
   kit.propStart('triangle', 'the camp triangle');
@@ -637,11 +674,11 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
   kit.propStart('board', 'the board');
   {
     // low, so the mountain shows over it
-    [-1.4, 1.4].forEach((x) => box(0.12, 1.6, 0.12, wood, x, 0.8, 22.7));
-    box(3.0, 0.12, 0.14, wood, 0, 1.6, 22.7);
-    [-1.4, 1.4].forEach((x) => block(x, 22.7, 0.1, 0.1));
+    [-1.4, 1.4].forEach((x) => box(0.12, 1.6, 0.12, wood, x, 0.8, BOARD_Z));
+    box(3.0, 0.12, 0.14, wood, 0, 1.6, BOARD_Z);
+    [-1.4, 1.4].forEach((x) => block(x, BOARD_Z, 0.1, 0.1));
   }
-  const board = kit.flapBoard(rows, [0, 1.15, 22.62], { width: 2.6, hang: false });
+  const board = kit.flapBoard(rows, [0, 1.15, BOARD_Z - 0.08], { width: 2.6, hang: false });
   kit.propEnd();
   const shortT = (t: string) => t.replace(/[^\x20-\x7e]/g, '').toUpperCase();
   let crowd: CrowdCounts | null = null;
@@ -865,6 +902,12 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       act: () => settle({ x, z, y: 1.12, th: a + Math.PI, pitch: -0.12, out: [FX + Math.sin(a) * (LOG_R - 0.62), FZ + Math.cos(a) * (LOG_R - 0.62)] }),
     }),
   );
+  heroToys.push({
+    obj: lookout,
+    hit: { kind: 'note', label: 'Watch the mountain', lines: [] },
+    active: () => !rest,
+    act: () => settle({ x: LOOKOUT[0], z: LOOKOUT[1], y: 1.12, th: 0, pitch: 0.42, out: [LOOKOUT[0], LOOKOUT[1] - 0.75] }),
+  });
   kit.walk.off = () => {
     if (rest?.sway) rest.sway.rotation.z = 0;
     rest = null;
@@ -914,7 +957,7 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     let lastGone = -1e9;
     buildEyes(
       kit,
-      ([[-1, 17.5, 0.7], [-1, 20.4, 1.5], [-1, 23.5, 0.9], [1, 22.7, 1.3], [1, 24.9, 0.7]] as Array<[number, number, number]>).map(([sd, z, y]) => [wallX(sd, z, 0.12), y, z]),
+      ([[-1, 17.5, 0.7], [-1, 20.4, 1.5], [-1, 26.8, 0.9], [1, 25.1, 1.3], [1, 29.0, 0.7], [-1, 31.4, 1.2]] as Array<[number, number, number]>).map(([sd, z, y]) => [wallX(sd, z, 0.12), y, z]),
       () => stood,
       () => {
         if (performance.now() - lastGone > 4000) sfx.rustle();
@@ -929,7 +972,7 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
     const prop = new THREE.Group();
     campOutfit(kit, prop);
     beats[ri] = {
-      path: ([[-0.6, 16.4], [1.6, 17.2], [2.4, 18.8], [1.0, 21.0], [-1.0, 21.2], [-2.6, 19.0], [-1.4, 16.8]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
+      path: ([[-0.6, 16.6], [1.8, 18.2], [2.9, 20.2], [1.6, 23.2], [2.4, 26.4], [1.2, 28.6], [-1.6, 28.4], [-2.4, 25.6], [-1.4, 23.0], [-2.9, 20.4], [-1.6, 17.6]] as Array<[number, number]>).map(([x, z]) => toWorld(x, z)),
       prop,
       machine: toWorld(TRI[0] - 0.5, TRI[1] - 0.7),
       run: () => runT,
@@ -981,7 +1024,7 @@ export function* buildBigWeekend(kit: RoomKit): Generator<void> {
       gondola.tick(d, t, runT);
       goat.tick(d, t, runT);
       // the shooting star: one during a run, and now and then for whoever's in the hammock
-      if (run && r < 8.0 && now >= 8.0) shooting.go(-4.5, 19, -0.12, 9, 0.9);
+      if (run && r < 8.0 && now >= 8.0) shooting.go(-6, 25.5, -0.12, 12, 1.0);
       if (rest?.sway && ride.phase === 'rest') {
         starIn -= d;
         if (starIn <= 0) {

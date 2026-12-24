@@ -47,12 +47,15 @@ export const CAMP_HEX = {
 /** Where things are, room-local (see rooms/bigWeekend.ts). */
 export const CAMPSITE = {
   /** The campfire's ring. */
-  fire: [0, 18.8] as [number, number],
+  fire: [0, 20.4] as [number, number],
   /** The pedestal: in a backpack by the fire. */
-  ped: [2.34, 20.15] as [number, number],
-  /** The mountain: its foot (front edge at the floor), its peak height. */
-  mountainFoot: 23.2,
-  peak: 4.75,
+  ped: [3.1, 22.5] as [number, number],
+  /** The mountain's peak height. */
+  peak: 7.1,
+  /** How much further back than the other rooms it goes (Sam, 2026-12-23: spread the camp out). */
+  deeper: 7,
+  /** Past `from` the night opens up over the camp: how high the sky is there. */
+  sky: { from: 19.6, height: 7.8 },
 };
 
 const wrap = (t: THREE.CanvasTexture) => {

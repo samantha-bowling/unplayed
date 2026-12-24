@@ -115,6 +115,9 @@ const APOTHEM_OUT = APOTHEM_IN + 2 * BAND; // 27.2: outer ring flat-wall distanc
 const R_IN = APOTHEM_IN / Math.cos(Math.PI / 8); // ~12.99m
 const R_OUT = APOTHEM_OUT / Math.cos(Math.PI / 8); // ~29.44m
 const R_RING = APOTHEM_IN - BAND_IN + 9.1; // 16.1: radial doorway & circular Inchworm ring radius (in band 0)
+/** How far out each room's back wall is: the campground goes further than the rest (there's nothing behind it to run into). */
+const outOf = (ri: number) => (WHY_ROOMS[ri]?.id === 'big' ? APOTHEM_OUT + CAMPSITE.deeper : APOTHEM_OUT);
+const FAR_OUT = APOTHEM_OUT + CAMPSITE.deeper;
 const RING_DOOR_HALF = 0.92; // 1.84m wide radial doorways
 const ROT_H = 9.5; // marble walls; the dome rises another R_IN above them
 const PIT_R = 4.6; // the round hole in the Rotunda floor (open sky below)
@@ -2455,6 +2458,22 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
     customGeos.push(g);
     return g;
   };
+  /** The campground's sky: past the first trees it goes up, high enough for the mountain, all one navy with the painted forest's. */
+  const openSky = (add: RoomKit['add'], ceilM: THREE.Material, out: number) => {
+    const { from, height } = CAMPSITE.sky;
+    const navy = new THREE.MeshBasicMaterial({ color: CAMP.sky });
+    const up = height - WEDGE_H;
+    if (from > ZM) add(zoneQuad(ZM, from, true), ceilM, 0, WEDGE_H, 0);
+    add(zoneQuad(from, out, true), ceilM, 0, height, 0);
+    // the walls above the trees, and the step up seen from the back
+    add(planeGeo(2 * halfAt(out), up), navy, 0, WEDGE_H + up / 2, out, Math.PI);
+    add(planeGeo(2 * halfAt(from), up), navy, 0, WEDGE_H + up / 2, from, 0);
+    const [r0, r1] = [from, out].map((z) => z / Math.cos(Math.PI / 8));
+    [-1, 1].forEach((sd) => {
+      const a = sd * (Math.PI / 8);
+      add(planeGeo(r1 - r0, up), navy, (Math.sin(a) * (r0 + r1)) / 2, WEDGE_H + up / 2, (Math.cos(a) * (r0 + r1)) / 2, a - sd * (Math.PI / 2));
+    });
+  };
   const stacksFloorGeo = zoneQuad(APOTHEM_IN, ZM);
   const stacksCeilGeo = zoneQuad(APOTHEM_IN, ZM, true);
   const backFloorGeo = zoneQuad(ZM, APOTHEM_OUT);
@@ -2815,9 +2834,11 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
       const o = addOBB(wx, wz, hw, hd, ang + ry, bigOnly);
       scope?.boxes.push({ box: o, base: { lx, lz, hw, hd, ry, bigOnly } });
     };
+    /** This room's back wall. */
+    const OUT = outOf(ri);
     // ---- arrange mode: a thing the room's code names (kit.prop) is built into its own group, with its collision
     // boxes and models, so Sam can move it as one. While one's being built, whatever's added to the room goes in it.
-    const arrangeRoom = arrange.roomApi({ ri, roomId: def.id, room, ang, toWorld, model: (file) => roomProp(file, fc(0xeee8dc, f)), z0: SHOP_Z, z1: APOTHEM_OUT, height: WEDGE_H, halfAt });
+    const arrangeRoom = arrange.roomApi({ ri, roomId: def.id, room, ang, toWorld, model: (file) => roomProp(file, fc(0xeee8dc, f)), z0: SHOP_Z, z1: OUT, height: WEDGE_H, halfAt });
     let scope: { group: THREE.Group; boxes: Parameters<typeof arrangeRoom.register>[3]; loads: Promise<unknown>[] } | null = null;
     let scopeId: [string, string] | null = null;
     const propStart = (id: string, label: string) => {
@@ -2982,12 +3003,13 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
     add(stacksCeilGeo, ceilM, 0, WEDGE_H, 0);
     // one room front to back (Sam): the Stacks' floor and ceiling run all the way
     if (!ownFloor) add(backFloorGeo, floorM, 0, 0, 0);
-    add(backCeilGeo, ceilM, 0, WEDGE_H, 0);
-    const outW = 2 * APOTHEM_OUT * Math.tan(Math.PI / 8);
+    if (!forest) add(backCeilGeo, ceilM, 0, WEDGE_H, 0);
+    else openSky(add, ceilM, OUT);
+    const outW = 2 * OUT * Math.tan(Math.PI / 8);
     // (the mood room's is glass, with a terrace beyond it: cityView.ts)
     if (def.id !== 'mood') {
-      add(planeGeo(outW, WEDGE_H - WAINSCOT), sky || forest || def.id === 'tried' ? wallPaint(outW, WEDGE_H - WAINSCOT) : L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, APOTHEM_OUT, Math.PI);
-      add(planeGeo(outW, WAINSCOT), walnut || stripes ? wallPaint(outW, WAINSCOT, 0) : wainsOf(M.wains), 0, WAINSCOT / 2, APOTHEM_OUT, Math.PI);
+      add(planeGeo(outW, WEDGE_H - WAINSCOT), sky || forest || def.id === 'tried' ? wallPaint(outW, WEDGE_H - WAINSCOT) : L(M.wall), 0, WAINSCOT + (WEDGE_H - WAINSCOT) / 2, OUT, Math.PI);
+      add(planeGeo(outW, WAINSCOT), walnut || stripes ? wallPaint(outW, WAINSCOT, 0) : wainsOf(M.wains), 0, WAINSCOT / 2, OUT, Math.PI);
     }
 
     // ---- side walls: Stacks colors up to the partition, the room's beyond; a framed side door on the ring
@@ -3014,7 +3036,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
       };
       seg(R_IN, d0, M.wall, M.wains);
       seg(d1, rMid, M.wall, M.wains);
-      seg(rMid, R_OUT, M.wall, M.wains);
+      seg(rMid, OUT / Math.cos(Math.PI / 8), M.wall, M.wains);
       const [mx, mz] = at(R_RING);
       add(planeGeo(d1 - d0, WEDGE_H - 2.15), wallPaint(d1 - d0, WEDGE_H - 2.15, 2.15, alongOf(d0, d1)), mx, 2.15 + (WEDGE_H - 2.15) / 2, mz, ry);
       // every side door is a TV set full of static (Sam): walk through and the channel changes.
@@ -3852,7 +3874,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
 
     // each room's scene is built in its own file (scene/rooms/), from the same kit
     const kit: RoomKit = {
-      APOTHEM_OUT,
+      APOTHEM_OUT: OUT,
       DOOR_SIZE,
       L,
       PALETTE_HEX,
@@ -4557,13 +4579,13 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
     }
 
     // dust: cobwebs and motes in the rooms games have waited longest in
-    if (era === 'archive')
+    if (era === 'archive' && !forest)
       [-1, 1].forEach((sd) => add(planeGeo(0.68, 0.68), cobwebMat, sd * (halfAt(APOTHEM_OUT) - 0.4), WEDGE_H - 0.34, APOTHEM_OUT - 0.04, Math.PI));
     const nMotes = Math.floor((0.15 + f) * 140);
     if (nMotes > 0) {
       const p = new Float32Array(nMotes * 3);
       for (let i = 0; i < nMotes; i++) {
-        const mz = APOTHEM_IN + 0.5 + rnd() * (APOTHEM_OUT - APOTHEM_IN - 1.0);
+        const mz = APOTHEM_IN + 0.5 + rnd() * (OUT - APOTHEM_IN - 1.0);
         const maxW = mz * Math.tan(Math.PI / 8) - 0.4;
         p[i * 3] = (rnd() - 0.5) * 2 * maxW;
         p[i * 3 + 1] = 0.3 + rnd() * (WEDGE_H - 0.5);
@@ -4678,10 +4700,10 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
     const dx = x;
     const dz = z - CZ;
     const dist = Math.hypot(dx, dz);
-    if (dist < APOTHEM_IN || dist > R_OUT) return -1;
+    if (dist < APOTHEM_IN || dist > FAR_OUT / Math.cos(Math.PI / 8)) return -1;
     const ang = Math.atan2(dx, dz);
     for (let i = 0; i < N; i++) {
-      if (Math.abs(wrapAngle(ang - YEAR_ANGLES[i])) <= Math.PI / 8 + 0.01) return i;
+      if (Math.abs(wrapAngle(ang - YEAR_ANGLES[i])) <= Math.PI / 8 + 0.01) return dist <= outOf(i) / Math.cos(Math.PI / 8) ? i : -1;
     }
     return -1;
   };
@@ -4735,9 +4757,6 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
       if (z < -BACKLOG_LOBBY_D - VESTIBULE_D + r && (Math.abs(x) > 0.42 || hall2T < 0.5)) return true;
       return false;
     }
-    // 4. Planetarium Dome beyond North outer wall (z < CZ - APOTHEM_OUT)
-    if (z < CZ - APOTHEM_OUT - 0.05) return false;
-
     // 5. Octagonal Wheel Polar Walls around (0, CZ)
     const dx = x;
     const dz = z - CZ;
@@ -4746,9 +4765,13 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
     const sector = Math.round(ang / (Math.PI / 4)); // -4..+4
     const localAng = wrapAngle(ang - sector * (Math.PI / 4));
     const apothemDist = dist * Math.cos(localAng);
+    const edge = outOf(YEAR_ANGLES.findIndex((ya) => Math.abs(wrapAngle(ya - sector * (Math.PI / 4))) < 0.01));
+
+    // 4b. Planetarium Dome beyond the North outer wall (the campground's corner reaches as far north)
+    if (z < CZ - APOTHEM_OUT - 0.05 && edge === APOTHEM_OUT) return false;
 
     // Outer octagonal ring wall (open only at the South hallway)
-    if (apothemDist > APOTHEM_OUT - r) {
+    if (apothemDist > edge - r) {
       const isSouthArch = sector === 0 && Math.abs(x) < 0.42 && hall2T >= 0.5;
       if (!isSouthArch) return true;
     }
@@ -4981,7 +5004,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
     camera,
     year: years[0],
     years,
-    bounds: [-R_OUT - 1, R_OUT + 1, CZ - APOTHEM_OUT - toyBox.extraDepth, 0],
+    bounds: [-FAR_OUT - 4, FAR_OUT + 4, CZ - FAR_OUT - 4 - toyBox.extraDepth, 0],
     exitPoint: library ? library.exitPoint : toyBox.exitPoint,
     get arrange() {
       rooms.forEach((_, i) => needRoom(i)); // (it moves things in any of them)
