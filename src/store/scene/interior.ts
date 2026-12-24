@@ -33,6 +33,7 @@ import {
 import { loadCover } from '../engine/shelfArt';
 import { phaseFor, prefersReducedMotion, type Phase } from '../engine/timeOfDay';
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
+import { aisleCount } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
 import { createTrailerPlayer, trailerCount, trailersFor } from '../engine/trailers';
 import { createBackroom, type BackArea } from './backroom';
@@ -856,7 +857,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         g.fillText(aisle.genre.toUpperCase().slice(0, 12), w / 2, 12);
         g.fillStyle = '#0b0c0b';
         g.font = 'bold 22px monospace';
-        g.fillText(String(aisle.items.length), w / 2, 46);
+        g.fillText(String(aisleCount(aisle)), w / 2, 46);
         g.font = '7px monospace';
         g.fillText('TITLES', w / 2, 56);
         if (dustiest) {
