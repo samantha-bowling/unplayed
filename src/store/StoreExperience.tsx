@@ -1636,9 +1636,12 @@ function GameCanvas({
   // whether that's how they're getting around (they've clicked in, whatever has the cursor just now)
   const mouseLooking = useRef(false);
   const leanUntil = useRef(0);
-  const turnView = ([dx, dy]: [number, number]) => {
-    if (performance.now() >= leanUntil.current) apiRef.current?.look(dx, dy);
-  };
+  const turnView = useCallback(
+    ([dx, dy]: [number, number]) => {
+      if (performance.now() >= leanUntil.current) apiRef.current?.look(dx, dy);
+    },
+    [apiRef],
+  );
   const [arrangeOn, setArrangeOn] = useState(false);
   const startArrangeMode = async () => {
     const target = apiRef.current?.arrangeTarget();
@@ -1992,7 +1995,7 @@ function GameCanvas({
       if (by) turnView(by);
     });
     return () => cancelAnimationFrame(raf);
-  }, [hold, place, apiRef]);
+  }, [hold, place, turnView]);
   /** After a click with a mouse: hold it, unless the click opened something (then when that closes). */
   const takeMouse = (e: { pointerType?: string }) => {
     if (e.pointerType !== 'mouse' || !mouseLookOn()) return;
@@ -2047,6 +2050,11 @@ function GameCanvas({
     const d = drag.current;
     drag.current = null;
     if (!d) return;
+    // a right click puts down what's in your hand: held low in the corner, the dot can't reach it
+    if (e.button === 2 && place === 'inside') {
+      if (d.moved <= 6) apiRef.current?.putDown();
+      return;
+    }
     if (e.pointerType === 'mouse' && hold !== 'free') {
       if (e.button !== 0 || place !== 'inside' || !apiRef.current) return;
       const h = hitNear(apiRef.current, CENTER);
@@ -2264,6 +2272,9 @@ function GameCanvas({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onContextMenu={(e) => {
+          if (place === 'inside') e.preventDefault(); // the right button's for putting things down
+        }}
         onPointerLeave={() => {
           mouseRef.current?.left();
           setHover(null);

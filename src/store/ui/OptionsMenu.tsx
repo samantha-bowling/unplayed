@@ -200,6 +200,7 @@ export function OptionsMenu({ onClose, onClassic, muted, onMuted, ambience, arca
               <span>Jog</span><span>Hold Shift</span><span>Click the left stick</span>
               <span>Look</span><span>{look ? 'Move the mouse, or drag the cursor' : 'Drag'}</span><span>Right stick</span>
               <span>Use</span><span>{look ? 'Click, or E' : 'Click, or E (the middle of the screen)'}</span><span>A</span>
+              <span>Put it down</span><span>Right click</span><span>Click it again</span>
               <span>Back</span><span>Esc</span><span>B</span>
               <span>Zoom</span><span>Scroll, + / -</span><span>Triggers</span>
               <span>Jump to</span><span>Bottom buttons</span><span>LB / RB</span>

@@ -1428,6 +1428,7 @@ export function createBackroom(deps: BackroomDeps) {
       hopT = 0;
       sfx.hop(0);
     },
+    putDown: () => place === 'backlog' && !editing && !!stage?.putDown(),
     setMember(m: Membership | null) {
       member = m;
       stage?.setMember(m);

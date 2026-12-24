@@ -318,7 +318,8 @@ export function buildRoast(kit: RoomKit, table: THREE.Group, top: number, fire: 
     grab.scale.setScalar(0.07 + e * 0.1);
     blaze.position.copy(to);
     blaze.rotation.y = Math.atan2(eye.x - to.x, eye.z - to.z);
-  });
+    // (not while it's on fire: that's to blow out)
+  }, () => held && burn < 0 && (putBack(), sfx.tick(0.8), true));
 
   const tick = (d: number, t: number) => {
     spare.visible = !held;

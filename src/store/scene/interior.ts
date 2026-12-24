@@ -203,6 +203,8 @@ export interface InteriorStage extends Stage {
   setHighScores(tables: AttractTables): void;
   /** A low-gravity hop, if you're on the planetarium's moon set (nothing anywhere else). */
   hop(): void;
+  /** Put down whatever's in your hand, back of house. True if there was something. */
+  putDown(): boolean;
   /** You're bouncing on something: A (or space) jumps, whatever you're looking at. */
   bouncing(): boolean;
   /** The constellations found through the planetarium's viewer, to hang on its wall, and how many there are. */
@@ -3317,6 +3319,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     hop: () => {
       if (backroom.active) backroom.hop();
     },
+    putDown: () => backroom.active && backroom.putDown(),
     bouncing: () => backroom.active && backroom.bouncing(),
     setFound: (found, total) => backroom.setFound(found, total),
     setSteamSince: (iso) => backroom.setSteamSince(iso),
