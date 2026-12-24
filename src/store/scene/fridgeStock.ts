@@ -175,15 +175,21 @@ export function fridgeStock() {
     return g;
   };
 
-  /** A game cartridge in a lunch tub. Leftovers. */
+  /** A floppy disk in a lunch tub. Leftovers. */
   const leftovers = () => {
     const g = new THREE.Group();
-    const k = partsKit();
-    k.box(0.1, 0.018, 0.09, 0x8f939c, 0, 0.018, 0, 0.12);
-    k.box(0.074, 0.002, 0.05, 0xf0b43c, 0, 0.028, -0.008, 0.12);
-    k.box(0.05, 0.002, 0.02, 0xc2321e, 0, 0.029, -0.012, 0.12);
-    [-1, 0, 1].forEach((i) => k.box(0.02, 0.019, 0.004, 0x6f737c, i * 0.03, 0.018, 0.044, 0.12));
-    g.add(k.done({ emissive: GLOW }));
+    // leaning on the back of the tub, so its label and shutter show from the door
+    const disk = new THREE.Group();
+    const d = partsKit();
+    d.box(0.098, 0.1, 0.008, 0x23262e, 0, 0.05, 0);
+    d.box(0.074, 0.046, 0.002, 0xf0ead8, 0, 0.026, 0.005);
+    [0.036, 0.026, 0.016].forEach((y) => d.box(0.06, 0.002, 0.001, 0xc2321e, 0, y, 0.0065));
+    d.box(0.052, 0.032, 0.002, 0xb4b8c0, 0.004, 0.084, 0.005);
+    d.box(0.012, 0.024, 0.001, 0x23262e, 0.016, 0.084, 0.0065);
+    disk.add(d.done({ emissive: GLOW }));
+    disk.position.set(0, 0.006, 0.02);
+    disk.rotation.x = -1.05;
+    g.add(disk);
     const tub = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.055, 0.13), new THREE.MeshLambertMaterial({ color: 0xcfe8f2, emissive: GLOW, transparent: true, opacity: 0.35, depthWrite: false }));
     tub.position.y = 0.029;
     const lid = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.01, 0.14), new THREE.MeshLambertMaterial({ color: 0x3f8fd6, emissive: GLOW, transparent: true, opacity: 0.6 }));

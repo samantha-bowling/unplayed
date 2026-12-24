@@ -3573,7 +3573,7 @@ const LEAVE_LIT = 1.5;
 function inventedPosters(): THREE.CanvasTexture[] {
   const P: Array<[string, string, string, string, (g: CanvasRenderingContext2D) => void]> = [
     ['DUST|KNIGHT', 'NOW RENTING', '#2b1e4a', '#ffd866', (g) => { px(g, '#c9d1c9', 22, 22, 4, 26); px(g, '#ffd866', 18, 44, 12, 3); px(g, '#8a5a2b', 22, 47, 4, 8); px(g, '#ef5dff', 8, 58, 32, 2); }],
-    ['BACKLOG|BLASTER', '2 PLAYER', '#0e2a3a', '#a3f7bf', (g) => { px(g, '#a3f7bf', 20, 30, 8, 14); px(g, '#ef5dff', 14, 40, 20, 4); px(g, '#ffd866', 22, 46, 4, 6); }],
+    ['BACKLOG|BLASTER', '8 PLAYER LAN', '#0e2a3a', '#a3f7bf', (g) => { px(g, '#a3f7bf', 20, 30, 8, 14); px(g, '#ef5dff', 14, 40, 20, 4); px(g, '#ffd866', 22, 46, 4, 6); }],
     ['TUTORIAL|ISLAND', 'NEVER FINISHED', '#1d4e5a', '#ffd866', (g) => { px(g, '#e9c46a', 10, 46, 28, 6); px(g, '#8a5a2b', 22, 30, 3, 16); px(g, '#2ed3b7', 14, 26, 20, 5); px(g, '#5ac8fa', 0, 52, 48, 8); }],
     ["SALE|SEASON '97", '90% OFF. 0% PLAYED', '#5a1420', '#f6f3ea', (g) => { px(g, '#ffd866', 14, 26, 20, 16); px(g, '#5a1420', 18, 30, 12, 2); px(g, '#f6f3ea', 22, 44, 4, 8); }],
     ['THE LONG|LOAD', 'PLEASE WAIT', '#22223a', '#9b8cff', (g) => { px(g, '#9b8cff', 16, 24, 16, 3); px(g, '#9b8cff', 16, 50, 16, 3); px(g, '#ffd866', 20, 30, 8, 6); px(g, '#ffd866', 20, 42, 8, 6); }],

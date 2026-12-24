@@ -61,16 +61,13 @@ function cap(g: Ctx) {
   g.strokeStyle = 'rgba(255,190,180,.35)';
   g.stroke(new Path2D('M50.2 23.8 C42.2 27.6 38.6 35 38.6 46 M58.4 27 C61.4 32 62.2 38 62.2 45.6'));
   blob(g, '#a01820', 51, 23, 2.2, 1.2);
-  // the badge: a little game pad
+  // the badge: W A S D, as keycaps
   g.fillStyle = '#fff6e6';
   g.beginPath();
   g.roundRect(43.8, 31, 14.6, 9.6, 2.4);
   g.fill();
   g.fillStyle = '#c8242c';
-  g.fillRect(46.6, 35, 4.6, 1.5);
-  g.fillRect(48.15, 33.4, 1.5, 4.6);
-  blob(g, '#c8242c', 54, 36.9, 0.95);
-  blob(g, '#c8242c', 56, 34.9, 0.95);
+  ([[49.6, 32.4], [46, 36], [49.6, 36], [53.2, 36]] as const).forEach(([x, y]) => g.fillRect(x, y, 3, 3));
   // the brim: curved down at both ends, a lit top edge and a dark underside
   g.fillStyle = '#5e0c14';
   g.fill(new Path2D('M31.4 49.6 C38 45.6 64 45.6 71.2 49.6 C70.8 51.6 69.8 52.6 68.6 53 C60 50.4 42.6 50.4 34 53 C32.6 52.6 31.6 51.6 31.4 49.6 Z'));

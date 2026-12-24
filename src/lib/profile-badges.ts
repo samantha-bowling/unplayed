@@ -6,7 +6,6 @@ import { cleanTier, dustLevel } from '@/store/lib/arcade';
  */
 
 import { 
-  Gamepad2, 
   Clock, 
   Tag, 
   Sparkles, 
@@ -43,7 +42,7 @@ export const PROFILE_BADGES: Record<ProfileBadgeType, ProfileBadge> = {
   total_games: {
     id: 'total_games',
     name: 'Titles',
-    icon: Gamepad2,
+    icon: Library,
     description: 'Games on your shelf',
     format: (metrics) => ({
       label: 'Titles',
