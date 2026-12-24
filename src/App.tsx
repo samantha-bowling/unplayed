@@ -13,6 +13,15 @@ import LibraryAutoImport from "@/components/LibraryAutoImport";
 import Index from "./pages/Index";
 import AuthPage from "./pages/AuthPage";
 
+// The rest of the public pages, eager too: search engines get a copy of each page as it looks moments after
+// it opens, and a page still waiting for its own file was saved as "Opening up…" (2026-12-23). They cost
+// little here, because the footer already brings in the About, Privacy and Terms text.
+import LeaderboardPage from "./pages/LeaderboardPage";
+import MostUnplayedPage from "./pages/MostUnplayedPage";
+import AboutPage from "./pages/AboutPage";
+import PrivacyPage from "./pages/PrivacyPage";
+import TermsPage from "./pages/TermsPage";
+
 // Lazy-loaded pages
 const NotFound = lazy(() => import("./pages/NotFound"));
 const LibraryPage = lazy(() => import("./pages/LibraryPage"));
@@ -23,11 +32,6 @@ const AdminDashboardPage = lazy(() => import("./pages/AdminDashboardPage"));
 const AdminAccountDeletionsPage = lazy(() => import("./pages/AdminAccountDeletionsPage"));
 const QueueManagerPage = lazy(() => import("./pages/QueueManagerPage"));
 
-const LeaderboardPage = lazy(() => import("./pages/LeaderboardPage"));
-const MostUnplayedPage = lazy(() => import("./pages/MostUnplayedPage"));
-const AboutPage = lazy(() => import("./pages/AboutPage"));
-const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
-const TermsPage = lazy(() => import("./pages/TermsPage"));
 const DustPage = lazy(() => import("./pages/DustPage"));
 const SpendPage = lazy(() => import("./pages/SpendPage"));
 const LoginErrorPage = lazy(() => import("./pages/LoginErrorPage"));

@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
 import { supabase } from '@/integrations/supabase/client';
 import { invalidateLibraryViews } from '@/lib/refresh-saved-numbers';
+import { followSyncDate } from '@/lib/follow-sync-date';
 import { getImportState, resetImport, resumeImport, startImport, subscribeImport } from '@/lib/library-import';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -64,7 +65,7 @@ export default function LibraryAutoImport() {
     handled.current = key;
     if (state.phase === 'done' || state.phase === 'late') {
       void invalidateLibraryViews(queryClient, userId);
-      void queryClient.invalidateQueries({ queryKey: ['profile'] });
+      void followSyncDate(queryClient, userId);
     }
     if (state.quiet) {
       // the daily sync: a toast only if it found something, then gone

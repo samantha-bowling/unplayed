@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
 import { HI_RES_LAYER, hiResUniforms } from './pixelRenderer';
 import { applyPS1Material } from './ps1Material';
 import { assetUrl } from './assets';
+import { gltfLoader } from './gltf';
 
 /**
  * Generated 3D props (Sam's models), blended into the store.
  *
  * Files are pre-optimized offline (a few thousand tris, one 512px color texture, origin at the
- * base center, front facing +Z). At load, every prop is pulled into the room's look:
+ * base center, front facing +Z; then scripts/shrink-models.mjs, which leaves out normals: `flat` works its own out). At load, every prop is pulled into the room's look:
  * - store lighting: faceted Lambert, so it lights and fogs like the code-built room
  * - the room's low-res pass (not SAM's full-res one), so it pixelates like the shelves
  * - hard-edged texture sampling, and a light PS1 touch: slight vertex snap + SAM's dither, no scanlines
@@ -68,8 +68,6 @@ export interface PropOptions {
   /** Multiplies the texture: generated models come out brighter and cleaner than the painted room. */
   tint?: number;
 }
-
-const loader = new GLTFLoader();
 
 /** Unlit, full-res CRT glass: scanlines, a soft edge vignette, hidden behind anything in the low-res scene. */
 /**
@@ -154,7 +152,7 @@ function screenDecal(model: THREE.Object3D, holder: THREE.Object3D, s: PropScree
   return decal;
 }
 
-/** Non-indexed position/normal/uv soups (what DecalGeometry makes), joined end to end. */
+/** Non-indexed position/uv soups (what DecalGeometry makes), joined end to end. */
 function mergeTriangles(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const join = (name: string, size: number) => {
     const arrays = parts.map((g) => g.getAttribute(name).array as Float32Array);
@@ -164,7 +162,6 @@ function mergeTriangles(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   };
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', join('position', 3));
-  g.setAttribute('normal', join('normal', 3));
   g.setAttribute('uv', join('uv', 2));
   parts.forEach((p) => p.dispose());
   return g;
@@ -172,7 +169,7 @@ function mergeTriangles(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
 
 export function loadProp(url: string, opts: PropOptions): Promise<THREE.Group | null> {
   return new Promise((resolve) => {
-    loader.load(
+    gltfLoader.load(
       assetUrl(url),
       (gltf) => {
         const model = gltf.scene;
