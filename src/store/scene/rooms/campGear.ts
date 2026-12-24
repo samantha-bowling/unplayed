@@ -216,6 +216,31 @@ export function trailRegister(waiting: StoreItem[]): Readable {
 }
 
 /** The back of the trail map: planks with the camp's notices pinned up, the register on its string among them. */
+/** The back of the flip board: which way camp is, painted on planks. */
+export function backToCampTex(): THREE.CanvasTexture {
+  return canvasTexture(270, 54, (g) => {
+    px(g, '#6b4a2e', 0, 0, 270, 54);
+    for (let i = 0; i < 60; i++) px(g, i % 2 ? '#5d3f26' : '#775336', (i * 67) % 262, (i * 23) % 54, 14 + ((i * 7) % 18), 1);
+    [17, 35].forEach((y) => px(g, '#3a2616', 0, y, 270, 2));
+    g.fillStyle = '#f4e8c8';
+    g.textAlign = 'center';
+    g.font = 'bold 22px monospace';
+    g.fillText('BACK TO CAMP', 135, 25);
+    g.font = 'bold 11px monospace';
+    g.fillText('FIRE, SNACKS, THE WAY OUT', 135, 45);
+    // an arrow each side: straight ahead
+    [22, 248].forEach((x) => {
+      g.beginPath();
+      g.moveTo(x, 9);
+      g.lineTo(x - 11, 24);
+      g.lineTo(x + 11, 24);
+      g.closePath();
+      g.fill();
+      g.fillRect(x - 4, 23, 8, 20);
+    });
+  });
+}
+
 export function noticeBackTex(): THREE.CanvasTexture {
   return canvasTexture(256, 160, (g: G, W, H) => {
     const r = seeded(31);

@@ -11,6 +11,8 @@ import { glossy, joinStill, solids } from './solid';
 const PRICES = ['PRICELESS', '3 FOR $1', 'OR BEST OFFER', 'ASK BOB', '25¢', 'MAKE AN OFFER', 'FREE-ISH', 'A HUG', '2¢', 'NOT FOR SALE', 'AS IS', '50¢'];
 /** As many stickers as the yard holds before the oldest peels off. */
 const MOST = 40;
+/** How near the tagger in your hand a click has to be to put it down (radians): all of it, and a little round it. */
+const GRAB = 0.24;
 /** How far it shoots, meters. */
 const RANGE = 9;
 
@@ -125,8 +127,9 @@ export function buildTagger(kit: RoomKit, table: THREE.Object3D, at: [number, nu
       room.add(hand, aim);
       lying.visible = false;
       sfx.tick(0.8);
-      if (!told) say("The tagger! Price anything you like! I did the hedge once. Nobody's made an offer.");
+      if (told || !kit.bobHere()) return;
       told = true;
+      say("The tagger! Price anything you like! I did the hedge once. Nobody's made an offer.", "All done? It goes back on the pink table! Right where I left it.");
     },
   });
 
@@ -184,7 +187,7 @@ export function buildTagger(kit: RoomKit, table: THREE.Object3D, at: [number, nu
       const dir = v.setFromMatrixPosition(aim.matrixWorld).negate().add(h.point).normalize().clone();
       ray.set(eye.setFromMatrixPosition(aim.matrixWorld), dir);
       // the tagger in your hand, or its place on the table: put it down
-      if (dir.angleTo(hand.getWorldPosition(v).sub(eye)) < 0.13) return putting;
+      if (dir.angleTo(hand.getWorldPosition(v).sub(eye)) < GRAB) return putting;
       ray.far = 4;
       if (ray.intersectObject(grab, false).length) return putting;
       // looking back at the way out: the doors work as ever
@@ -207,7 +210,9 @@ export function buildTagger(kit: RoomKit, table: THREE.Object3D, at: [number, nu
     room.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld));
     turn.copy(room.getWorldQuaternion(base).invert()).multiply(camera.getWorldQuaternion(q));
     aim.position.copy(eye);
-    hand.position.set(0.27, -0.23 + kick * 0.012, -0.5 + kick * 0.03).applyQuaternion(turn).add(eye);
+    // (a tall phone screen is narrow: it's held further in, so it's still there to tap)
+    const half = camera instanceof THREE.PerspectiveCamera ? Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect : 1;
+    hand.position.set(Math.min(0.27, half * 0.5 * 0.68), -0.23 + kick * 0.012, -0.5 + kick * 0.03).applyQuaternion(turn).add(eye);
     // its nose is +z and you look along -z; toed in a little toward where you're looking
     hand.quaternion.copy(turn).multiply(q.setFromEuler(new THREE.Euler(-0.06 - kick * 0.16, Math.PI + 0.2, 0)));
     aim.updateMatrixWorld();

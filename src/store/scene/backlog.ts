@@ -2736,7 +2736,8 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
     /**
      * A portal (Sam, 2026-12-14): no hole in the wall and no shrinking. Each face's own opening is its static; walk
      * into it while it's open and you come out of the other face's, full size. Face-local meters: u along the wall,
-     * w out into the room.
+     * w out into the room. A small one's `trig` is as wide as the whole prop, not just its static: you can walk
+     * through the prop's sides when you're small, and beside a narrower one you'd stop dead at the wall behind.
      */
     portal?: Array<{ face: THREE.Object3D; trig: [number, number, number, number]; exit: [number, number] }>;
     /** A portal behind a little door: click it and you shrink to fit first (Sam's rule: only at small doors). */
@@ -3174,7 +3175,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
           oval(0.8, makeStatic(), 0, PY, MD_ - 0.1, face);
           swing(pivot, 1.9);
           secret.small = true;
-          (secret.portal ??= []).push({ face, trig: [-0.24, 0.24, 0, MD_ - 0.08], exit: [0, MD_ + 0.45] });
+          (secret.portal ??= []).push({ face, trig: [-0.5, 0.5, 0, MD_ + 0.08], exit: [0, MD_ + 0.45] });
           heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'A washer door', lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'free' && WHY_ROOMS[next].id === 'tried') {
           // a stretch of P.O. boxes like the back wall's, one big box at the bottom whose door is the way through
@@ -3206,7 +3207,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
           // (a small portal, 2026-12-22: the static fills the box)
           add(planeGeo(BW + 0.02, BH), makeStatic(), 0, BH / 2, 0.01, 0, face);
           secret.small = true;
-          (secret.portal ??= []).push({ face, trig: [-0.32, 0.32, 0, 0.22], exit: [0, 0.6] });
+          (secret.portal ??= []).push({ face, trig: [-0.5, 0.5, 0, 0.22], exit: [0, 0.6] });
           heroToys.push({ obj: pivot, hit: { kind: 'note', label: 'A big P.O. box', lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'bin') {
           // the garage sale's lawn (Sam picked both, every door different): a doghouse against the fence to the party,
@@ -3267,7 +3268,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
             secret.swing.push((k) => (flap.rotation.x = -k * k * (3 - 2 * k) * 1.35));
             dress('garage-doghouse', face, [1.14, 1.0, D], [0, 0, D / 2], 0, [stand], { uniform: true });
             add(planeGeo(0.5, 0.56), makeStatic(), 0, 0.3, D - 0.26, 0, face);
-            (secret.portal ??= []).push({ face, trig: [-0.24, 0.24, 0, D - 0.2], exit: [0, D + 0.4] });
+            (secret.portal ??= []).push({ face, trig: [-0.62, 0.62, 0, D - 0.2], exit: [0, D + 0.4] });
             // the water bowl out front, nobody's name on it
             // (a real rim, the water sunk inside it: level with the top the two flickered)
             const bowl = [[0, 0], [0.1, 0], [0.12, 0.07], [0.104, 0.07], [0.098, 0.045], [0, 0.045]].map(([r, y]) => new THREE.Vector2(r, y));
@@ -3313,7 +3314,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
             const uv = glow.attributes.uv;
             for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * wide * 2, uv.getY(i) * tall * 1.7); // as fine as the other doors'
             add(glow, makeStatic(), 0, tall / 2 + 0.02, D - 0.2, 0, face);
-            (secret.portal ??= []).push({ face, trig: [-0.24, 0.24, 0, D - 0.2], exit: [0, D + 0.45] });
+            (secret.portal ??= []).push({ face, trig: [-0.78, 0.78, 0, D - 0.2], exit: [0, D + 0.45] });
             dress('garage-playhouse', face, [1.43, 1.7, D], [0, 0, D / 2], 0, [stand, ...standDoor], {
               uniform: true,
               onModel: (m) => carve(m, [{ test: (p) => p.z > D - 0.3 && Math.abs(p.x) < 0.21 && p.y < 0.76 && p.y > 0.045, into: pivot }]),
@@ -3384,14 +3385,14 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
             // static just in front of the hollow's back, a little bigger than the hollow so its own walls trim it
             add(planeGeo(0.84, 0.54), makeStatic(), 0.03, 0.33, 0.27, 0, face);
             secret.small = true;
-            (secret.portal ??= []).push({ face, trig: [-0.36, 0.42, 0, 0.36], exit: [0.03, D + 0.35] });
+            (secret.portal ??= []).push({ face, trig: [-0.55, 0.55, 0, 0.36], exit: [0.03, D + 0.35] });
             const [cx, cz] = onFace(0, D / 2);
             block(cx, cz, R + 0.04, D / 2, ry, true);
           } else {
             // a heap of presents, the big one at the bottom with its paper torn open: small, like the stump's hollow
             const { back, front } = buildPresentPortal({ L, add, box }, face, makeStatic());
             secret.small = true;
-            (secret.portal ??= []).push({ face, trig: [-HW, HW, 0, back], exit: [0, front + 0.4] });
+            (secret.portal ??= []).push({ face, trig: [-0.76, 0.76, 0, back], exit: [0, front + 0.4] });
             const [cx, cz] = onFace(0, front / 2);
             block(cx, cz, 0.72, front / 2, ry, true);
             label = 'A present';
@@ -3405,7 +3406,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
           const [cx, cz] = onFace(0, front / 2);
           block(cx, cz, 0.92, front / 2, ry, true);
           secret.small = true;
-          (secret.portal ??= []).push({ face, trig: [-0.27, 0.27, 0, back], exit: [0, front + 0.4] });
+          (secret.portal ??= []).push({ face, trig: [-0.96, 0.96, 0, back], exit: [0, front + 0.4] });
           heroToys.push({ obj: face, hit: { kind: 'note', label: 'The blanket fort', lines: [] }, act: () => openSecret(secret) });
         } else if (def.id === 'free' || def.id === 'tried') {
           // Sam: every door different. The mail room's other way (to the 70s room) is a parcel drop chute; the
@@ -3431,12 +3432,12 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
           if (kind === 'lost') {
             add(planeGeo(HW * 2 + 0.02, HH + 0.02), makeStatic(), 0, HH / 2 + 0.01, D - 0.16, 0, face);
             secret.small = true;
-            (secret.portal ??= []).push({ face, trig: [-0.24, 0.24, 0, D - 0.12], exit: [0, D + 0.45] });
+            (secret.portal ??= []).push({ face, trig: [-0.55, 0.55, 0, D - 0.12], exit: [0, D + 0.45] });
           } else if (kind === 'chute') {
             // (a portal too, 2026-12-22: the wall's whole, and static fills the hatch, set back inside it)
             add(planeGeo(HW * 2 + 0.02, HH + 0.02), makeStatic(), 0, HH / 2 + 0.01, D - 0.1, 0, face);
             secret.small = true;
-            (secret.portal ??= []).push({ face, trig: [-0.24, 0.24, 0, D - 0.06], exit: [0, D + 0.45] });
+            (secret.portal ??= []).push({ face, trig: [-0.55, 0.55, 0, D - 0.06], exit: [0, D + 0.45] });
           } else add(new THREE.CircleGeometry(HW, 18), makeStatic(), 0, HH / 2, 0.02, 0, face);
           // the thing itself: a body round the tunnel, open at the front where the hatch is
           const body = (w: number, h: number, mat: THREE.Material) => {
@@ -3536,7 +3537,7 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
           faceWall(0);
           add(planeGeo(CUBE - 0.03, CUBE - 0.03), makeStatic(), 0, 0.02 + CUBE / 2, ZC + DEPTH / 2 - 0.08, 0, face);
           secret.small = true;
-          (secret.portal ??= []).push({ face, trig: [-0.24, 0.24, 0, ZC + DEPTH / 2 - 0.04], exit: [0, ZC + DEPTH / 2 + 0.45] });
+          (secret.portal ??= []).push({ face, trig: [-0.5, 0.5, 0, ZC + DEPTH / 2 + 0.08], exit: [0, ZC + DEPTH / 2 + 0.45] });
           const wood = L(0x6b3e1e);
           const onFace = (u: number, w: number): [number, number] => [face.position.x + u * Math.cos(ry) + w * Math.sin(ry), face.position.z - u * Math.sin(ry) + w * Math.cos(ry)];
           const SPINE = [0x2a1a10, 0x5a3420, 0xa8460f, 0xe0a526, 0xefe0c2, 0x8a8f2c, 0x3a3a4a, 0x7a2a2a];
@@ -4443,8 +4444,8 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
         // empty until the room's machine has run; each run swaps in the game it hands over and pops it up
         heroBox.visible = false;
         badge.visible = false;
-        // the empty pedestal starts the machine too, so nobody is stuck wondering
-        const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Post a letter', friends: 'Turn the crank', mood: 'Drop the needle', bin: 'Spin the wheel', big: 'Ring the triangle' };
+        // the empty pedestal starts the machine too, so nobody is stuck wondering (each named for what it is)
+        const startLabel: Partial<Record<WhyRoomId, string>> = { tried: 'Start a load', free: 'Open the parcel', friends: 'Turn the crank', mood: 'Drop the needle', bin: 'Open the box', big: 'Open the backpack' };
         const pedToy: (typeof heroToys)[number] = { obj: standGroup, hit: { kind: 'note', label: startLabel[def.id] ?? 'Start it', lines: [] }, act: () => pedGate.start?.() };
         let popT = -1;
         /** Where the game starts, down inside what it comes out of. */
