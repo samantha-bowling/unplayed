@@ -153,7 +153,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const sim = fixture?.newMember;
   const [simLinked, setSimLinked] = useState(sim === 'linked' || sim === 'private');
   const [simStocked, setSimStocked] = useState(!sim);
-  const stock = useStoreInventory({ demo, rows: fixture ? (simStocked ? fixture.rows : []) : visit?.rows });
+  const stock = useStoreInventory({ demo, rows: fixture ? (simStocked ? fixture.rows : []) : visit?.rows, playtimeHidden: !!visit && !visit.show.playtime });
   // someone else's store: their shelf, and none of the signed-in player's own things (sales, wishlist, card, import)
   const guest = !!visit;
   const { inventory, status, isDemo } = stock;
@@ -236,6 +236,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     const line = (r: BoardRow, dust: boolean) => ({ name: r.name, score: dust && r.score >= 10000 ? `${(r.score / 1000).toFixed(1)}K` : String(r.score) }); // no commas: the cabinet's screen is narrow
     const dust = arcade.dust.rows.length >= 3
       ? { title: 'HIGH SCORES', rows: arcade.dust.rows.slice(0, 4).map((r) => line(r, true)), you: arcade.dust.you ? line(arcade.dust.you, true) : null }
+      : inventory.playtimeHidden
+      ? { title: 'DUSTIEST', rows: dustGrade(inventory).dustiest.slice(0, 4).map((i) => ({ name: arcadeName(i.title.split(' ')[0], 9), score: String(i.dustScore ?? 0) })), you: null }
       : {
           title: 'YOUR HOURS',
           rows: inventory.counted.filter((i) => i.played).sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, 4).map((i) => ({ name: arcadeName(i.title.split(' ')[0], 9), score: `${Math.round(i.playtimeMinutes / 60)}H` })),

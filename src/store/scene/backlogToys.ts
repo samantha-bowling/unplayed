@@ -141,7 +141,7 @@ export function addBacklogToys(o: ToyOptions) {
       worm = w;
       const top = w.genres[0];
       w.genres.forEach((sg, i) => {
-        const line = faint(`${sg.genre}: ${sg.games} game${sg.games === 1 ? '' : 's'}, ${sg.sealed} sealed, ${sg.hours} hour${sg.hours === 1 ? '' : 's'}.`);
+        const line = faint(`${sg.genre}: ${sg.games} game${sg.games === 1 ? '' : 's'}, ${sg.sealed} sealed${o.inventory.playtimeHidden ? '' : `, ${sg.hours} hour${sg.hours === 1 ? '' : 's'}`}.`);
         toys.push({
           obj: w.picks[i],
           active: () => w.group.visible,
@@ -151,7 +151,7 @@ export function addBacklogToys(o: ToyOptions) {
           },
           hit: i
             ? { kind: 'note', label: `Inchworm: ${sg.genre}`, lines: [line] }
-            : { kind: 'note', label: 'The inchworm', lines: [faint("Oh, the inchworm. It's measuring the rooms."), faint(`Its head is ${top.genre}. ${top.hours} hours. It knows where it's going.`), line] },
+            : { kind: 'note', label: 'The inchworm', lines: [faint("Oh, the inchworm. It's measuring the rooms."), faint(`Its head is ${top.genre}.${o.inventory.playtimeHidden ? '' : ` ${top.hours} hours.`} It knows where it's going.`), line] },
         });
       });
       // its footprint, moved with it, so you walk round it

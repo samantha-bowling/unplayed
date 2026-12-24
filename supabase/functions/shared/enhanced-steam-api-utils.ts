@@ -15,6 +15,26 @@ export interface SteamLibraryOptions {
 }
 
 /**
+ * One game as Steam sent it, with its name cleaned and the gaps filled. Steam's own fields go in first:
+ * spread last, they'd put the raw name back over the decoded one.
+ */
+// deno-lint-ignore no-explicit-any
+export function cleanOwnedGame(game: any) {
+  return {
+    ...game,
+    // Steam sends some titles with HTML entities ("Sex &amp; Coffee")
+    name: decodeHtmlEntities(game.name) || `Unknown Game ${game.appid}`,
+    playtime_forever: game.playtime_forever || 0,
+    img_icon_url: game.img_icon_url || '',
+    img_logo_url: game.img_logo_url || '',
+    playtime_windows_forever: game.playtime_windows_forever || 0,
+    playtime_mac_forever: game.playtime_mac_forever || 0,
+    playtime_linux_forever: game.playtime_linux_forever || 0,
+    rtime_last_played: game.rtime_last_played || null,
+  };
+}
+
+/**
  * Enhanced Steam library fetching with multiple API approaches
  * Handles large libraries (1000+ games) more reliably
  */
@@ -85,20 +105,7 @@ export async function fetchCompleteSteamLibrary(
   }
 
   // Validate and enhance game data
-  const processedGames = allGames.map(game => ({
-    appid: game.appid,
-    // Steam sends some titles with HTML entities ("Sex &amp; Coffee")
-    name: decodeHtmlEntities(game.name) || `Unknown Game ${game.appid}`,
-    playtime_forever: game.playtime_forever || 0,
-    img_icon_url: game.img_icon_url || '',
-    img_logo_url: game.img_logo_url || '',
-    playtime_windows_forever: game.playtime_windows_forever || 0,
-    playtime_mac_forever: game.playtime_mac_forever || 0,
-    playtime_linux_forever: game.playtime_linux_forever || 0,
-    rtime_last_played: game.rtime_last_played || null,
-    // Preserve any additional fields that might be useful
-    ...game
-  }));
+  const processedGames = allGames.map(cleanOwnedGame);
 
   console.log(`🎯 Processed ${processedGames.length} games with enhanced data`);
   

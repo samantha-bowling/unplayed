@@ -74,7 +74,7 @@ export default function VisitStorePage() {
 
   return (
     <>
-      <PageMeta title={`${visit.name}'s store`} path={`/u/${userId}/store`} />
+      <PageMeta title={`${visit.name}'s store`} description={`Walk into ${visit.name}'s store on Unplayed and browse their Steam library on the shelves.`} path={`/u/${userId}/store`} />
       <Suspense
         fallback={
           <Dark>

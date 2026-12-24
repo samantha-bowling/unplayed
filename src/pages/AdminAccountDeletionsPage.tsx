@@ -20,12 +20,9 @@ import AdminLayout from '@/layouts/AdminLayout';
 
 type AccountDeletion = {
   id: string;
-  user_id: string;
   deleted_at: string;
-  username: string | null;
   feedback: string | null;
   reason: string | null;
-  metadata: any;
 };
 
 const getReasonLabel = (reasonValue: string) => {
@@ -48,7 +45,7 @@ const AdminAccountDeletionsPage = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('account_deletions')
-        .select('*')
+        .select('id, deleted_at, reason, feedback')
         .order('deleted_at', { ascending: false });
       
       if (error) throw error;
@@ -84,7 +81,7 @@ const AdminAccountDeletionsPage = () => {
         <div className="mb-8">
           <h1 className="text-3xl font-bold mb-2">Account Deletions</h1>
           <p className="text-muted-foreground">
-            View feedback and analytics for users who have deleted their accounts.
+            When accounts were deleted, and why. No names or IDs are kept.
           </p>
         </div>
 
@@ -103,7 +100,6 @@ const AdminAccountDeletionsPage = () => {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Date</TableHead>
-                    <TableHead>Username</TableHead>
                     <TableHead>Reason</TableHead>
                     <TableHead>Feedback</TableHead>
                   </TableRow>
@@ -114,7 +110,6 @@ const AdminAccountDeletionsPage = () => {
                       <TableCell className="font-mono">
                         {format(new Date(deletion.deleted_at), 'yyyy-MM-dd HH:mm')}
                       </TableCell>
-                      <TableCell>{deletion.username || 'Unknown'}</TableCell>
                       <TableCell>
                         {deletion.reason ? (
                           <Badge variant="outline">

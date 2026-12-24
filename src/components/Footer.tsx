@@ -51,9 +51,9 @@ const Footer = () => {
           <span className="block text-[#4A524C]">© {new Date().getFullYear()} unplayed.wtf</span>
         </p>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs tracking-wide">
-          <FooterButton onClick={openAbout}>ABOUT &amp; FAQ</FooterButton>
-          <FooterButton onClick={openPrivacyPolicy}>PRIVACY</FooterButton>
-          <FooterButton onClick={openTermsOfService}>TERMS</FooterButton>
+          <FooterLink to="/about" onClick={openAbout}>ABOUT &amp; FAQ</FooterLink>
+          <FooterLink to="/privacy" onClick={openPrivacyPolicy}>PRIVACY</FooterLink>
+          <FooterLink to="/terms" onClick={openTermsOfService}>TERMS</FooterLink>
           {user && (
             <FooterButton onClick={openDeletionModal} danger>
               DELETE ACCOUNT
@@ -70,6 +70,23 @@ const Footer = () => {
     </footer>
   );
 };
+
+/**
+ * A real link to the page (so search engines can follow it, and it opens in a new tab like any link), that
+ * opens the dialog in place on a plain click.
+ */
+const FooterLink = ({ to, onClick, children }: { to: string; onClick: (e: React.MouseEvent) => void; children: React.ReactNode }) => (
+  <a
+    href={to}
+    onClick={(e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      onClick(e);
+    }}
+    className="inline-flex min-h-[44px] items-center text-[#9AA59C] hover:text-unplayed-mint"
+  >
+    {children}
+  </a>
+);
 
 const FooterButton = ({
   onClick,

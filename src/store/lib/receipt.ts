@@ -1,5 +1,6 @@
 import type { Inventory, StoreItem } from '../data/inventory';
 import { byRating, isPlayersPick } from '@/lib/steam-rating';
+import { formatReleaseDate } from '@/utils/date-only';
 
 export interface ReceiptLine {
   label: string;
@@ -9,7 +10,7 @@ export interface ReceiptLine {
 }
 
 const money = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const monthYear = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }).toUpperCase();
+const monthYear = (iso: string) => formatReleaseDate(iso, { month: 'short', year: 'numeric' }).toUpperCase();
 const short = (t: string, n = 22) => (t.length > n ? t.slice(0, n - 1) + '…' : t).toUpperCase();
 
 /**

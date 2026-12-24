@@ -152,7 +152,7 @@ export function createBackroom(deps: BackroomDeps) {
   // numbers for the talk
   const sealed = inventory.shelved.filter((i) => !i.played && !i.extra).length;
   const hidden = inventory.stockroom.length;
-  const top: StoreItem | undefined = [...inventory.counted].sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
+  const top: StoreItem | undefined = inventory.playtimeHidden ? undefined : [...inventory.counted].sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)[0];
   const topHours = top ? Math.round(top.playtimeMinutes / 60) : 0;
 
   const talks = (): Beat[][] => {
@@ -211,7 +211,7 @@ export function createBackroom(deps: BackroomDeps) {
     "The vending machine ate my dollar in 2004. I think it's saving up for something.",
     "Emergency exit's down the hall! The alarm doesn't work. Great door.",
     "Don't tell SAM I'm in here. She knows. She's the best.",
-    top ? `Employee of the Month: ${top.title}. Again! Good for them.` : 'Employee of the Month: vacant. Could be you!',
+    top ? `Employee of the Month: ${top.title}. Again! Good for them.` : inventory.playtimeHidden ? "Employee of the Month: it's a secret! They asked us not to say." : 'Employee of the Month: vacant. Could be you!',
   ];
   const oldestSealed = [...inventory.shelved]
     .filter((i) => !i.played && !i.extra && i.releaseDate)

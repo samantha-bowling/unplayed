@@ -2,7 +2,9 @@ import type { Inventory, StoreItem } from '@/store/data/inventory';
 import { fitsMood } from '@/store/lib/picker';
 import { MOODS as MOOD_RULES, type MoodId } from '@/lib/moods';
 import { safeStorage } from '@/lib/safe-storage';
-import { parseDateOnly } from '@/utils/date-only';
+import { releaseYear } from '@/utils/date-only';
+
+export { releaseYear };
 
 /**
  * Classic Today's picker ("Tonight's pick"): the pool, the filters, the house rules and the pick
@@ -35,12 +37,6 @@ const hasTag = (item: StoreItem, tag: string) => {
 export const eraOf = (item: Pick<StoreItem, 'releaseDate'>): string | null => {
   const y = releaseYear(item.releaseDate);
   return y === null ? null : `${Math.floor(y / 10) * 10}s`;
-};
-
-/** The release year as Steam lists it (date-only: no time-zone shift for Jan 1 releases). */
-export const releaseYear = (d: string | null | undefined): number | null => {
-  const y = parseDateOnly(d)?.getFullYear();
-  return y !== undefined && Number.isFinite(y) ? y : null;
 };
 
 /**

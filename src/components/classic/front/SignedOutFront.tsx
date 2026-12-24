@@ -78,20 +78,21 @@ const TICK_MS = 1400;
 /**
  * LIVE FROM THE FLOOR, out of the box: a band of three big numbers that tick up from zero the first time
  * they scroll into view (straight to the real numbers with reduced motion), and a blinking LIVE light.
+ * They hold the real numbers until the band reaches the screen, so a search engine that never scrolls
+ * doesn't read "0 members".
  */
 function FloorBand({ figures }: { figures: FloorFigure[] }) {
   const box = useRef<HTMLElement>(null);
-  const [t, setT] = useState(() => (reducedMotion() ? TICK_MS : 0));
+  const [t, setT] = useState(TICK_MS);
   useEffect(() => {
     const el = box.current;
-    if (!el || t >= TICK_MS || typeof IntersectionObserver === 'undefined') {
-      if (typeof IntersectionObserver === 'undefined') setT(TICK_MS);
-      return;
-    }
+    if (!el || reducedMotion() || typeof IntersectionObserver === 'undefined') return;
     let raf = 0;
     const io = new IntersectionObserver(
       ([e]) => {
         if (!e.isIntersecting) return;
+        setT(0); // its edge is on screen: back to zero, ready to count
+        if (e.intersectionRatio < 0.4) return;
         io.disconnect();
         const start = performance.now();
         const step = (now: number) => {
@@ -101,14 +102,14 @@ function FloorBand({ figures }: { figures: FloorFigure[] }) {
         };
         raf = requestAnimationFrame(step);
       },
-      { threshold: 0.4 },
+      { threshold: [0, 0.4] },
     );
     io.observe(el);
     return () => {
       io.disconnect();
       cancelAnimationFrame(raf);
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <section ref={box} aria-labelledby="floor-h" className="flex flex-col gap-5 border-y-2 border-dashed border-[#2E352F] py-8 md:gap-6 md:py-12">

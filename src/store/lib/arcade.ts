@@ -183,6 +183,8 @@ export interface BoardEntry {
   ranking: number | null;
   clean_ranking: number | null;
   previous_ranking: number | null;
+  /** Yesterday's clean rank; null when new. */
+  previous_clean_ranking?: number | null;
   dust_score: number;
   clean_score: number;
   username: string | null;
@@ -199,13 +201,17 @@ export function toBoard(
   kind: 'dust' | 'clean',
   show = 10,
 ): Board {
-  const rows: BoardRow[] = (entries ?? []).slice(0, show).map((e, i) => ({
-    rank: (kind === 'dust' ? e.ranking : e.clean_ranking) ?? i + 1,
-    name: e.is_anonymous || !e.username ? '???' : arcadeName(e.username),
-    score: kind === 'dust' ? e.dust_score : e.clean_score,
-    // the nightly snapshot keeps last time's dust rank; clean has no history
-    move: kind === 'dust' && e.previous_ranking != null && e.ranking != null ? e.previous_ranking - e.ranking : null,
-  }));
+  const rows: BoardRow[] = (entries ?? []).slice(0, show).map((e, i) => {
+    const rank = kind === 'dust' ? e.ranking : e.clean_ranking;
+    const before = kind === 'dust' ? e.previous_ranking : e.previous_clean_ranking;
+    return {
+      rank: rank ?? i + 1,
+      name: e.is_anonymous || !e.username ? '???' : arcadeName(e.username),
+      score: kind === 'dust' ? e.dust_score : e.clean_score,
+      // the nightly snapshot keeps yesterday's rank on both boards
+      move: before != null && rank != null ? before - rank : null,
+    };
+  });
   return { rows, you: own ? { rank: own.rank, name: 'YOU', score: own.score, move: own.move } : null };
 }
 
