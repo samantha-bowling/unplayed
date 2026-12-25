@@ -15,6 +15,7 @@ import { handOver, readingHandout } from '../engine/readable';
 import { buildMembership, type Membership } from '../lib/membership';
 import { BOB_WELCOME_BACK, bobRoomLines } from '../lib/bobLines';
 import { WHY_ROOMS } from '../lib/backlogRooms';
+import { BOB_MID, BOB_SPACE_HELLO, BOB_SPACE_LINES, BOB_SPACE_OUT, BOB_SPACE_THERE, bobInSpace, buildSpaceGear, OUT_SECONDS, type SpaceGear } from './moonBob';
 import { HOP_SECONDS, hopHeight, type FoundFigure } from './moonSet';
 import { memberFile } from './memberFile';
 import { finish } from '../engine/steps';
@@ -401,7 +402,7 @@ export function createBackroom(deps: BackroomDeps) {
    */
   const bobTurnsUp = (r: number, unseen: boolean) => {
     const next = stage?.bobBeat(r);
-    if (!next || !stage || !bob || visit || r === bobRoom) return;
+    if (!next || !stage || !bob || visit || space || r === bobRoom) return;
     // not while you're watching him in the room he's in
     if (bobRoom >= 0 && bob.holder.visible && canSee(bobAt.x, bobAt.y)) return;
     const far = (p: [number, number]) => Math.hypot(p[0] - pos.x, p[1] - pos.z);
@@ -565,6 +566,106 @@ export function createBackroom(deps: BackroomDeps) {
     desk = 'arriving';
     deskBack = true;
     deskT = 0;
+  };
+  // ---- Bob in space: find every constellation and he's floating up by the planetarium's ceiling (moonBob.ts)
+  let skyDone = false;
+  let spaceGear: SpaceGear | null = null;
+  /** While he's up there: seconds since he set off from behind the Earth, how far through a somersault, seconds till he says hello (0: he has), the way he's turned. */
+  let space: { out: number; flip: number; hello: number; found: boolean; turn: number } | null = null;
+  let spaceLine = 0;
+  /** The moon set's light is painted on, so he'd be a shadow up there: the film light's on him too. */
+  const SPACE_LIGHT = 2.6;
+  let spaceHello = 0;
+  /** The view goes with him as he comes out (any step gives it back). */
+  let watching = false;
+  const spaceAt = new THREE.Vector3();
+  /** The view's yours again, looking where it was. */
+  const stopWatching = () => {
+    watching = false;
+    if (focusK < 1) return;
+    yaw = Math.atan2(focusLook.x - pos.x, pos.z - focusLook.z);
+    pitch = Math.min(1.1, Math.atan2(focusLook.y - pos.y, Math.hypot(focusLook.x - pos.x, focusLook.z - pos.z)));
+    focusK = 0;
+  };
+  const spaceTilt = new THREE.Euler(0, 0, 0, 'YXZ');
+  /** `out`: you've just found the last one, so he makes an entrance. Otherwise he's already up there. */
+  const bobToSpace = (out: boolean) => {
+    if (!stage?.moonwalk() || !bob || space) return;
+    if (visit) endVisit();
+    placeBob(bobAt.x, bobAt.y, 0);
+    showWhenSafe = false;
+    // (he was on his way back to the desk: he isn't now)
+    deskBack = false;
+    desk = 'done';
+    talkFor = 0;
+    stage.reception.setDoor(false);
+    setBobRoom(-1);
+    spaceGear ??= buildSpaceGear();
+    bob.wear(spaceGear.costume);
+    bob.setMode('float');
+    const entrance = out && !deps.reduce;
+    space = { out: entrance ? 0 : OUT_SECONDS, flip: 1, hello: entrance ? 0 : out ? 0.4 : 1.8, found: out, turn: NaN };
+    watching = entrance;
+  };
+  /** Down he comes: his feet on the floor, his own clothes on, back at his desk. */
+  const bobFromSpace = () => {
+    if (!space || !stage || !bob) return;
+    space = null;
+    watching = false;
+    bob.wear(null);
+    bob.brighten(1);
+    bob.holder.rotation.set(0, 0, 0);
+    bob.setMode('counter');
+    sitBobDown(true);
+    bob.holder.visible = bob.loaded;
+    showWhenSafe = !bob.loaded;
+  };
+  const tickSpace = (dt: number, t: number) => {
+    const moon = stage?.moonwalk();
+    if (!space || !bob || !moon) return;
+    bob.holder.visible = bob.loaded;
+    if (!bob.loaded) return;
+    bob.brighten(SPACE_LIGHT);
+    const was = space.out;
+    space.out = Math.min(OUT_SECONDS, space.out + dt);
+    const passed = (s: number) => was < s && space!.out >= s;
+    if (passed(OUT_SECONDS * 0.3)) {
+      moon.nudgeEarth();
+      sfx.whoosh();
+      bobSays(BOB_SPACE_OUT[0]);
+      bob.react('happy');
+    }
+    if (passed(OUT_SECONDS * 0.8)) bobSays(BOB_SPACE_OUT[1]);
+    if (passed(OUT_SECONDS) && watching) stopWatching();
+    // already up there when you look: a word, once you've had a moment
+    if (space.hello > 0 && (space.hello -= dt) <= 0) {
+      bobSays(space.found ? BOB_SPACE_THERE : BOB_SPACE_HELLO[spaceHello++ % BOB_SPACE_HELLO.length]);
+      bob.react('happy');
+    }
+    const drift = deps.reduce ? 0 : t;
+    moon.toWorld(bobInSpace(drift, space.out, spaceAt));
+    // turned toward you, leaning down to look, rolling about a bit; a click sends him over in a slow somersault
+    const want = Math.atan2(pos.x - spaceAt.x, pos.z - spaceAt.z);
+    if (Number.isNaN(space.turn)) space.turn = want;
+    space.turn += Math.atan2(Math.sin(want - space.turn), Math.cos(want - space.turn)) * Math.min(1, dt * 1.2);
+    space.flip = Math.min(1, space.flip + dt / 3.4);
+    const over = space.flip * space.flip * (3 - 2 * space.flip);
+    const up = Math.min(1, space.out / OUT_SECONDS);
+    spaceTilt.set(0.42 * up + 0.12 * Math.sin(drift * 0.37) + over * Math.PI * 2, space.turn + 0.3 * Math.sin(drift * 0.23), 0.26 * Math.sin(drift * 0.29 + 1));
+    bob.holder.rotation.set(0, 0, 0);
+    bob.holder.quaternion.setFromEuler(spaceTilt);
+    // he turns about his middle, not his feet
+    bob.holder.position.set(0, -BOB_MID, 0).applyQuaternion(bob.holder.quaternion).add(spaceAt);
+    bobAt.set(spaceAt.x, spaceAt.z);
+    bob.lookAt(space.flip < 1 ? null : lookTo.copy(pos));
+    bob.update(dt, t);
+    spaceGear?.update(t); // (once he's moved: the hose reaches from his back to his head)
+  };
+  /** Down the hatch, or back up: Bob goes too, once you've found the lot. */
+  const goBelow = (down: boolean) => {
+    if (!down) bobFromSpace();
+    stage?.setBelow(down);
+    if (down && skyDone) bobToSpace(false);
   };
   /** The bell (or a word with Bob through the glass). */
   const deskBell = () => {
@@ -775,7 +876,7 @@ export function createBackroom(deps: BackroomDeps) {
   // ---- walking
   const blocked = (x: number, z: number) => {
     if (!stage) return true;
-    if (bob?.holder.parent === stage.scene && Math.hypot(x - bobAt.x, z - bobAt.y) < 0.45) return true;
+    if (!space && bob?.holder.parent === stage.scene && Math.hypot(x - bobAt.x, z - bobAt.y) < 0.45) return true;
     if (visit && Math.hypot(x - sam.position.x, z - sam.position.z) < 0.45) return true;
     return stage.blocked(x, z, R * shrink);
   };
@@ -791,6 +892,7 @@ export function createBackroom(deps: BackroomDeps) {
   /** Bob, wherever he is: back to what he was looking at, a glance round now and then, turns to whoever's close. */
   const tickBob = (dt: number, t: number) => {
     if (!bob || !bob.holder.parent) return;
+    if (space) return tickSpace(dt, t);
     if (showWhenSafe && bob.loaded && (place !== 'backlog' || !stage?.isCheckedIn() || !canSee(bobAt.x, bobAt.y))) {
       bob.holder.visible = true;
       showWhenSafe = false;
@@ -1019,7 +1121,7 @@ export function createBackroom(deps: BackroomDeps) {
       deps.blink(() => {
         swapping = false;
         if (!stage) return;
-        stage.setBelow(down);
+        goBelow(down);
         const at = stage.stairsTo(down);
         pos.set(at.x, EYE + at.floor, at.z);
         shrink = 1;
@@ -1056,6 +1158,7 @@ export function createBackroom(deps: BackroomDeps) {
   const leaveBacklogRoom = () => {
     if (!stage) return;
     if (visit) endVisit();
+    bobFromSpace();
     endBeat(); // his costume belongs to the room
     bob?.holder.removeFromParent(); // keep Bob (and his textures) for next time
     stopRoomSound();
@@ -1197,7 +1300,7 @@ export function createBackroom(deps: BackroomDeps) {
       stage.letGo();
       focusK = 0;
       shrink = 1; // full size again (you may have jumped from beside an open secret door)
-      stage.setBelow(false);
+      goBelow(false);
       const [x, z] = stop === 'lobby' ? BACKLOG_ENTRY : stop === 'library' && stage.library ? BACKLOG_LIBRARY : BACKLOG_ROTUNDA;
       pos.set(x, EYE, z);
       yaw = 0;
@@ -1322,6 +1425,14 @@ export function createBackroom(deps: BackroomDeps) {
       }
       // things out of arm's reach that still answer a click (the jellyfish up in the dome)
       const far = live.filter((t) => t.reach);
+      if (space && bob?.holder.visible) {
+        // (nothing down there but the Earth is ever in front of him)
+        raycaster.far = 18;
+        const b = hitsOf([bob.holder])[0];
+        const inFront = b && hitsOf(far.map((t) => t.obj))[0];
+        raycaster.far = 9;
+        if (b && !(inFront && inFront.distance < b.distance)) return { kind: 'bob' };
+      }
       if (far.length) {
         raycaster.far = Math.max(...far.map((t) => t.reach ?? 0));
         const objs = far.map((t) => t.obj);
@@ -1347,6 +1458,17 @@ export function createBackroom(deps: BackroomDeps) {
     },
     pokeBob() {
       if (!bob || !place) return;
+      if (space) {
+        if (space.out < OUT_SECONDS) return;
+        if (space.flip >= 1 && !deps.reduce) {
+          space.flip = 0;
+          sfx.whoosh();
+        }
+        space.hello = 0;
+        bob.react('happy');
+        bobSays(BOB_SPACE_LINES[spaceLine++ % BOB_SPACE_LINES.length]);
+        return;
+      }
       bobTurn = Math.atan2(pos.x - bobAt.x, pos.z - bobAt.y);
       if (place === 'backlog' && stage && (bobSeated || !stage.isCheckedIn())) {
         deskBell();
@@ -1436,6 +1558,10 @@ export function createBackroom(deps: BackroomDeps) {
     /** What's been found through the planetarium's viewer. */
     setFound(found: FoundFigure[], total: number) {
       stage?.setFound(found, total);
+      // (an empty sky is one that's being looked at through the viewer: it's counted when you step back)
+      if (!total) return;
+      skyDone = found.length >= total;
+      if (skyDone) bobToSpace(true);
     },
     setSteamSince(iso: string | null) {
       steamSince = iso;
@@ -1546,8 +1672,11 @@ export function createBackroom(deps: BackroomDeps) {
       // a toy that wants your attention (Madame Poussière reading): the view eases over to it;
       // any step breaks away and gives you the view back
       const holder = stage.toys.find((ty) => ty.focus?.());
-      const want = holder?.focus?.() ?? null;
-      if (want && move.lengthSq() && focusK > 0.5) holder?.release?.();
+      const want = holder?.focus?.() ?? (watching && space ? { eye: pos, look: spaceAt } : null);
+      if (want && move.lengthSq() && focusK > 0.5) {
+        holder?.release?.();
+        if (watching) stopWatching();
+      }
       // sitting in the waiting area: any step stands you back up
       if (seat && move.lengthSq()) {
         standUp();
@@ -1641,6 +1770,7 @@ export function createBackroom(deps: BackroomDeps) {
       aheadStage?.dispose();
       ahead = aheadStage = null;
       bob?.dispose();
+      spaceGear?.dispose();
     },
   };
 }

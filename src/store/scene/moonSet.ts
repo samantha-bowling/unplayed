@@ -27,6 +27,10 @@ export const MOON_H = 8.7;
 export const MOON_GRAVITY = 1.62;
 const HOP = 2.15;
 
+/** The Earth: how far out it hangs, how far round to the right of straight ahead (radians), and how high its middle is. */
+export const EARTH_AT: [r: number, round: number] = [7.2, THREE.MathUtils.degToRad(23)];
+export const EARTH_Y = 4.35;
+
 /** Craters: where, how wide. Everything's in the set's own terms: ahead of you as you come off the stairs, and to the right. */
 const CRATERS: Array<[ahead: number, right: number, r: number]> = [
   [-1.9, -3.9, 1.5],
@@ -71,6 +75,8 @@ export interface MoonSet {
   /** You came down from a hop. */
   land(x: number, z: number): void;
   setFound(found: FoundFigure[], total: number): void;
+  /** Something's brushed past the Earth. */
+  nudgeEarth(): void;
   update(dt: number, t: number): void;
   dispose(): void;
 }
@@ -831,12 +837,11 @@ export function* buildMoonSet(o: MoonSetOptions): Generator<void, MoonSet> {
 
   yield;
   // ---- the Earth: the real photograph (Apollo 17's), on real string
-  const EARTH_A = o.foot + THREE.MathUtils.degToRad(203);
+  const EARTH_A = o.foot + Math.PI + EARTH_AT[1];
   const EARTH_R = 1.55;
-  const EARTH_Y = 4.35;
   const earth = new THREE.Group();
   // hung from the ceiling, so it swings from up there
-  earth.position.set(Math.cos(EARTH_A) * 7.2, MOON_H, Math.sin(EARTH_A) * 7.2);
+  earth.position.set(Math.cos(EARTH_A) * EARTH_AT[0], MOON_H, Math.sin(EARTH_A) * EARTH_AT[0]);
   earth.rotation.y = Math.atan2(-Math.cos(EARTH_A), -Math.sin(EARTH_A));
   group.add(earth);
   const drop = EARTH_Y - MOON_H;
@@ -892,13 +897,16 @@ export function* buildMoonSet(o: MoonSetOptions): Generator<void, MoonSet> {
   });
   let swing = 0;
   let swingT = 0;
+  const swingEarth = (by: number) => {
+    swing = by;
+    swingT = 0;
+  };
   toy(
     earth,
     'The Earth',
     ["(intercom) That's a real photo. Apollo 17, 1972. The string's from the stockroom.", '(intercom) Everyone you know is on that. And they all have a backlog.'],
     () => {
-      swing = 0.16;
-      swingT = 0;
+      swingEarth(0.16);
       sfx.whirr();
     },
     16,
@@ -1007,7 +1015,7 @@ export function* buildMoonSet(o: MoonSetOptions): Generator<void, MoonSet> {
   const tallyLines: string[] = [];
   stands(-2.7, 1.15, 0.15);
   toy(tallyObj, 'Star chart', tallyLines, () => {
-    tallyLines.splice(0, 1, have >= total && total ? "(intercom) You found all of them. There's no prize. There's the wall." : '(intercom) Use the viewer. Find one, and Bob hangs it on the wall. In lights. He insists.');
+    tallyLines.splice(0, 1, have >= total && total ? "(intercom) You found all of them. The prize is Bob. He's on the ceiling. No returns." : '(intercom) Use the viewer. Find one, and Bob hangs it on the wall. In lights. He insists.');
   });
 
   const white = new THREE.Color(0xffffff);
@@ -1036,6 +1044,7 @@ export function* buildMoonSet(o: MoonSetOptions): Generator<void, MoonSet> {
         dustV.set([Math.cos(a) * v, 0.3 + Math.random() * 0.75, Math.sin(a) * v], i * 3);
       }
     },
+    nudgeEarth: () => swingEarth(0.07),
     setFound(found, n) {
       have = found.length;
       total = Math.max(n, have);

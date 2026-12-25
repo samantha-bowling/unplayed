@@ -10,6 +10,9 @@ import { hiResUniforms } from './pixelRenderer';
  * resolution exactly as in the handoff. `occludeBy: 'scene'` hides her where the low-res scene (the
  * counter) is in front of her, using the scene's depth.
  */
+const BEHIND = `#include <clipping_planes_fragment>
+if (gl_FragCoord.z > texture2D(uSceneDepth, gl_FragCoord.xy / uScreen).r + 0.00002) discard;`;
+
 export interface PS1Options {
   snapRes?: number;
   dither?: boolean;
@@ -20,6 +23,16 @@ export interface PS1Options {
   occludeBy?: 'scene';
   /** Faceted lighting, like the store's own boxes (props); SAM keeps smooth shading. */
   flat?: boolean;
+}
+
+/** Anything else drawn at full resolution alongside a character (what he's wearing): hidden where the low-res scene is in front. */
+export function hideBehindScene<T extends THREE.Material>(mat: T): T {
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, hiResUniforms);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uSceneDepth;\nuniform vec2 uScreen;').replace('#include <clipping_planes_fragment>', BEHIND);
+  };
+  mat.customProgramCacheKey = () => 'behind-scene';
+  return mat;
 }
 
 export function applyPS1Material(root: THREE.Object3D, options: PS1Options = {}) {
@@ -77,8 +90,7 @@ float ps1Bayer(vec2 p) {
         .replace(
           '#include <clipping_planes_fragment>',
           occludeBy
-            ? `#include <clipping_planes_fragment>
-if (gl_FragCoord.z > texture2D(uSceneDepth, gl_FragCoord.xy / uScreen).r + 0.00002) discard;`
+            ? BEHIND
             : '#include <clipping_planes_fragment>',
         )
         .replace(

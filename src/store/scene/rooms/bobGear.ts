@@ -15,7 +15,7 @@ type P3 = [number, number, number];
 const v3 = (p: P3) => new THREE.Vector3(...p);
 
 /** Webbing or leather laid along `pts`, flat against him: `out` says which way is away from him at a point. */
-function strap(pts: P3[], w: number, thick: number, out: (p: THREE.Vector3) => THREE.Vector3, closed = false): THREE.BufferGeometry {
+export function strap(pts: P3[], w: number, thick: number, out: (p: THREE.Vector3) => THREE.Vector3, closed = false): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(pts.map(v3), closed, 'centripetal');
   const N = pts.length * 5;
   const pos: number[] = [];
@@ -49,7 +49,7 @@ function strap(pts: P3[], w: number, thick: number, out: (p: THREE.Vector3) => T
   return g;
 }
 /** Away from his chest and back, and up at the shoulders. */
-const offBody = (p: THREE.Vector3) => new THREE.Vector3(p.x * 0.35, p.y - Math.min(p.y, 0.09), p.z);
+export const offBody = (p: THREE.Vector3) => new THREE.Vector3(p.x * 0.35, p.y - Math.min(p.y, 0.09), p.z);
 
 /** A grid of points turned into a surface: `at(u, v)`, both 0 to 1. */
 function sheet(nu: number, nv: number, at: (u: number, v: number) => P3): THREE.BufferGeometry {
@@ -61,7 +61,7 @@ function sheet(nu: number, nv: number, at: (u: number, v: number) => P3): THREE.
 }
 
 /** Leather or webbing: a grain, worn edges, a row of stitches down each side. */
-const strapTex = (base: string, dark: string, stitch: string, seed: number) => {
+export const strapTex = (base: string, dark: string, stitch: string, seed: number) => {
   const t = canvasTexture(16, 32, (g, W, H) => {
     const r = seeded(seed);
     px(g, base, 0, 0, W, H);
