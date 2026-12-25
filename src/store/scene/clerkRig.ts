@@ -29,8 +29,9 @@ const WALK_RATE = 0.8;
  * What she's doing when she isn't reacting: leaning on the counter, standing somewhere, or walking.
  * Bob also sits (at the reception desk): 'sit' lowers him into the chair, 'seated' is already there,
  * 'talk' is talking from the chair. Models without the sitting clips just keep their current loop.
+ * 'float' is standing with no floor (up in the planetarium): limbs adrift, and any reaction is a wave.
  */
-export type ClerkMode = 'counter' | 'stand' | 'walk' | 'sit' | 'seated' | 'talk';
+export type ClerkMode = 'counter' | 'stand' | 'walk' | 'sit' | 'seated' | 'talk' | 'float';
 const SIT_DOWN = 'sit-down';
 const SIT_IDLE = 'sit-idle';
 const SIT_TALK = 'sit-talk';
@@ -79,6 +80,8 @@ export interface ClerkController {
   update(dt: number, t: number): void;
   /** Put a costume on (its wornOn() parts each go where they're worn), or take it off (null). */
   wear(costume: THREE.Object3D | null): void;
+  /** How much of the light they give back (1: as anywhere). For a spot whose light is all painted on. */
+  brighten(k: number): void;
   /** Switch her base loop. Reactions play over it and return to it. */
   setMode(mode: ClerkMode): void;
   /** Ground speed of her walk, m/s, so the store can move her in step (0 on the stand-in). */
@@ -136,6 +139,25 @@ const twistOf = (q: THREE.Quaternion) => {
   const a = 2 * Math.atan2(q.y, q.w);
   return Math.atan2(Math.sin(a), Math.cos(a));
 };
+type Aim = [x: number, y: number, z: number];
+/** Where his limbs drift to with nothing under him: each bone, and which way it points (x to his left, y up, z forward). `wave`: 0 to 1. */
+const adrift = (t: number, wave: number): Array<[bone: string, to: Aim]> => {
+  const s = (rate: number, phase = 0) => Math.sin(t * rate + phase);
+  const mix = (a: Aim, b: Aim): Aim => [a[0] + (b[0] - a[0]) * wave, a[1] + (b[1] - a[1]) * wave, a[2] + (b[2] - a[2]) * wave];
+  return [
+    ['LeftArm', [0.9, 0.12 + 0.16 * s(0.8), 0.32]],
+    ['LeftForeArm', [0.6, 0.5 + 0.2 * s(0.8, -0.7), 0.55]],
+    ['RightArm', mix([-0.9, -0.08 + 0.16 * s(0.7, 2), 0.36], [-0.85, 0.5, 0.2])],
+    ['RightForeArm', mix([-0.55, 0.3 + 0.2 * s(0.7, 1.3), 0.7], [-0.15 + 0.5 * s(7.5), 1, 0.15])],
+    ['LeftUpLeg', [0.2, -0.9, 0.42 + 0.16 * s(0.6, 1)]],
+    ['LeftLeg', [0.14, -0.85, -0.5 + 0.16 * s(0.6, 0.2)]],
+    ['RightUpLeg', [-0.24, -1, 0.02 + 0.16 * s(0.55, 3.6)]],
+    ['RightLeg', [-0.16, -0.8, -0.62 + 0.14 * s(0.55, 2.8)]],
+  ];
+};
+/** How long he waves for. */
+const WAVE_SECONDS = 2.6;
+
 /** Bend an arm so its wrist gets to `to`, elbow out toward `pole`. */
 function reach(upper: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, to: THREE.Vector3, pole: THREE.Vector3) {
   const at = (o: THREE.Object3D) => (o.updateWorldMatrix(true, false), new THREE.Vector3().setFromMatrixPosition(o.matrixWorld));
@@ -361,6 +383,10 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
   const head = root.getObjectByName('mixamorigHead') ?? root.getObjectByName('mixamorig:Head');
   const fore = root.getObjectByName('mixamorigRightForeArm') ?? root.getObjectByName('mixamorig:RightForeArm');
   const skull = bone('Head');
+  const limbs = new Map(adrift(0, 0).map(([name]) => [name, bone(name)]));
+  let floating = false;
+  let waveFor = 0;
+  let wave = 0;
   const pressHair = skull && anchors.head ? hairPress(root, skull, anchors.head) : () => {};
   return {
     root,
@@ -368,9 +394,11 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
     pressHair,
     walkSpeed,
     setMode(mode, instant = false) {
+      floating = mode === 'float';
+      if (!floating) waveFor = wave = 0;
       if (instant) {
         // already there: 'sit' is the chair it ends in
-        const a = actions.get(mode === 'walk' ? WALK : mode === 'stand' ? STAND : mode === 'seated' || mode === 'sit' ? SIT_IDLE : mode === 'talk' ? SIT_TALK : idle) ?? actions.get(IDLE);
+        const a = actions.get(mode === 'walk' ? WALK : mode === 'stand' || mode === 'float' ? STAND : mode === 'seated' || mode === 'sit' ? SIT_IDLE : mode === 'talk' ? SIT_TALK : idle) ?? actions.get(IDLE);
         if (!a) return;
         mixer.stopAllAction();
         a.reset().setLoop(THREE.LoopRepeat, Infinity).setEffectiveWeight(1).play();
@@ -391,7 +419,7 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
         current = down;
         return;
       }
-      const next = actions.get(mode === 'walk' ? WALK : mode === 'stand' ? STAND : mode === 'seated' ? SIT_IDLE : mode === 'talk' ? SIT_TALK : idle) ?? actions.get(IDLE);
+      const next = actions.get(mode === 'walk' ? WALK : mode === 'stand' || mode === 'float' ? STAND : mode === 'seated' ? SIT_IDLE : mode === 'talk' ? SIT_TALK : idle) ?? actions.get(IDLE);
       if (!next || next === base) return;
       base = next;
       next.reset().setLoop(THREE.LoopRepeat, Infinity).play();
@@ -400,6 +428,10 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
       current = next;
     },
     react(name) {
+      if (floating) {
+        waveFor = WAVE_SECONDS;
+        return;
+      }
       const a = actions.get(name);
       if (!a || a === current) return;
       a.reset().setLoop(THREE.LoopOnce, 1);
@@ -408,8 +440,19 @@ async function modelRig(url: string, idle: string): Promise<Rig> {
       current?.crossFadeTo(a, 0.25, false);
       current = a;
     },
-    update(dt, _t, point, w, look, lw = 0) {
+    update(dt, t, point, w, look, lw = 0) {
       mixer.update(dt);
+      if (floating) {
+        waveFor = Math.max(0, waveFor - dt);
+        wave += ((waveFor > 0 ? 1 : 0) - wave) * Math.min(1, dt * 5);
+        root.updateMatrixWorld(true);
+        adrift(t, wave).forEach(([name, to]) => {
+          const b = limbs.get(name);
+          if (!b) return;
+          const dir = new THREE.Vector3(...to).transformDirection(root.matrixWorld);
+          aimBone(b, dir.add(b.getWorldPosition(new THREE.Vector3())), 1);
+        });
+      }
       if (point && w > 0.001 && arm && fore) {
         root.updateMatrixWorld(true);
         aimBone(arm, point, w);
@@ -558,6 +601,12 @@ export function createClerk(onLoaded?: () => void, opts: ClerkOptions = {}): Cle
     pointAt(target) {
       point = target ? target.clone() : null;
       if (point) lastPoint = point;
+    },
+    brighten(k) {
+      rig.root.traverse((o) => {
+        const m = (o as THREE.SkinnedMesh).isSkinnedMesh && ((o as THREE.SkinnedMesh).material as THREE.MeshLambertMaterial);
+        if (m) m.color.setScalar(k);
+      });
     },
     lookAt(target) {
       if (target) look = (look ?? new THREE.Vector3()).copy(target);

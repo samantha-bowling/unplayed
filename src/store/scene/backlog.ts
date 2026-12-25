@@ -230,6 +230,9 @@ export interface Moonwalk {
   floor(x: number, z: number): number;
   tread(x: number, z: number, yaw: number): void;
   land(x: number, z: number): void;
+  /** The set's own terms (x ahead of you off the stairs, y over its floor, z to the right), turned into the world's, in place. */
+  toWorld(p: THREE.Vector3): THREE.Vector3;
+  nudgeEarth(): void;
 }
 
 export interface BacklogStage extends Stage {
@@ -5136,6 +5139,11 @@ export function* backlogSteps(opts: BacklogOptions): Generator<void, BacklogStag
         floor: (x, z) => c.moonFloor + c.moon.ground(x, z - CZ),
         tread: (x, z, yaw) => c.moon.tread(x, z - CZ, yaw),
         land: (x, z) => c.moon.land(x, z - CZ),
+        toWorld: (p) => {
+          const [x, z] = c.moon.at(p.x, p.z);
+          return p.set(x, c.moonFloor + p.y, z + CZ);
+        },
+        nudgeEarth: c.moon.nudgeEarth,
       };
     },
     setFound: (found, total) => center?.setFound(found, total),
