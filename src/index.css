@@ -698,3 +698,24 @@ body.fullscreen-mode {
     min-height: 40px;
   }
 }
+
+/* The loader (SteamLoader.tsx) and the music button: plain CSS, so the first download needs no animation library. */
+@keyframes loader-steam {
+  0%, 100% { opacity: 0; transform: translate(-50%, 0) scale(0.7); }
+  40% { opacity: 0.7; transform: translate(-50%, -10px) scale(1.5); }
+  80% { opacity: 0; transform: translate(-50%, -20px) scale(0.2); }
+}
+@keyframes loader-dot {
+  0%, 100% { opacity: 0.7; transform: translate(-50%, -50%) scale(0.6); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+}
+@keyframes loader-words { from { opacity: 0; } }
+@keyframes loader-typing { from { width: 0; } to { width: 100%; } }
+@keyframes music-beat { 50% { transform: scale(1.1); } }
+@keyframes music-dot { 50% { opacity: 0.3; } }
+.loader-steam { animation: loader-steam 2.5s ease-out infinite; }
+.loader-dot { animation: loader-dot 2s ease-in-out infinite; }
+.loader-words { animation: loader-words 0.3s 0.2s backwards; }
+.loader-typing { animation: loader-typing 1.5s ease-in-out infinite alternate; }
+.music-beat { animation: music-beat 2s ease-in-out infinite; }
+.music-dot { animation: music-dot 2s ease-in-out infinite; }

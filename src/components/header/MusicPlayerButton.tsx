@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Music2 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAudioPlayer } from '@/context/AudioPlayerContext';
@@ -34,22 +33,11 @@ const MusicPlayerButton = () => {
                 onClick={handleClick}
                 aria-label={tooltipText}
               >
-                <motion.div
-                  animate={isPlaying ? { scale: [1, 1.1, 1] } : { scale: 1 }}
-                  transition={{ 
-                    repeat: isPlaying ? Infinity : 0, 
-                    duration: 2,
-                    ease: "easeInOut"
-                  }}
-                >
+                <div className={isPlaying ? 'music-beat' : undefined}>
                   <Music2 size={18} className={isPlaying ? 'text-unplayed-mint' : 'text-gray-400'} />
-                </motion.div>
+                </div>
                 {isPlaying && !isOpen && (
-                  <motion.div
-                    className="absolute top-1 right-1 w-2 h-2 bg-unplayed-mint rounded-full"
-                    animate={{ opacity: [1, 0.3, 1] }}
-                    transition={{ repeat: Infinity, duration: 2 }}
-                  />
+                  <div className="music-dot absolute right-1 top-1 h-2 w-2 rounded-full bg-unplayed-mint" />
                 )}
               </Button>
             </TooltipTrigger>

@@ -1,6 +1,5 @@
 
 import React from 'react';
-import { motion } from 'framer-motion';
 
 interface SteamLoaderProps {
   message?: string;
@@ -56,29 +55,12 @@ export const SteamLoader = ({
     <div className="flex flex-col items-center justify-center">
       <div className={`relative ${currentSize.wrapper}`}>
         {/* Steam particle animation */}
-        <motion.div 
-          className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full"
-          initial={{ opacity: 0, y: 0 }}
-          animate={{ 
-            opacity: [0, 0.7, 0],
-            y: [0, -20],
-            scale: [0.7, 1.5, 0.2],
-          }}
-          transition={{ 
-            duration: 2, 
-            repeat: Infinity,
-            repeatDelay: 0.5
-          }}
-        >
+        <div className="loader-steam absolute left-1/2 top-0">
           <div className={`h-2 w-2 rounded-full ${variant === 'primary' ? 'bg-unplayed-mint/40' : 'bg-unplayed-amber/40'}`}></div>
-        </motion.div>
+        </div>
 
         {/* Outer spinning circle */}
-        <motion.div
-          className="absolute inset-0"
-          animate={{ rotate: 360 }}
-          transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
-        >
+        <div className="absolute inset-0 animate-[spin_8s_linear_infinite]">
           <svg className="w-full h-full" viewBox="0 0 50 50">
             <circle
               className={`${currentColor.outer} fill-none`}
@@ -90,14 +72,10 @@ export const SteamLoader = ({
               strokeLinecap="round"
             />
           </svg>
-        </motion.div>
+        </div>
 
         {/* Inner spinning circle (opposite direction) */}
-        <motion.div
-          className="absolute inset-0"
-          animate={{ rotate: -360 }}
-          transition={{ duration: 4, repeat: Infinity, ease: "linear" }}
-        >
+        <div className="absolute inset-0 animate-[spin_4s_linear_infinite_reverse]">
           <svg className="w-full h-full" viewBox="0 0 50 50">
             <circle
               className={`${currentColor.inner} fill-none`}
@@ -109,40 +87,22 @@ export const SteamLoader = ({
               strokeLinecap="round"
             />
           </svg>
-        </motion.div>
+        </div>
 
         {/* Center pulsing dot */}
-        <motion.div
-          className={`absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 rounded-full ${variant === 'primary' ? 'bg-unplayed-mint' : 'bg-unplayed-amber'}`}
-          initial={{ scale: 0.6, opacity: 0.7 }}
-          animate={{ scale: [0.6, 1.1, 0.6], opacity: [0.7, 1, 0.7] }}
-          transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+        <div
+          className={`loader-dot absolute left-1/2 top-1/2 rounded-full ${variant === 'primary' ? 'bg-unplayed-mint' : 'bg-unplayed-amber'}`}
           style={{ width: `${currentSize.stroke * 2}px`, height: `${currentSize.stroke * 2}px` }}
         />
       </div>
       
       {/* Loading message with typing animation */}
       {message && (
-        <motion.div 
-          className={`${currentSize.text} ${currentColor.text} font-mono`}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.2 }}
-        >
-          <motion.span
-            initial={{ width: '0%' }}
-            animate={{ width: '100%' }}
-            transition={{ 
-              duration: 1.5, 
-              ease: "easeInOut", 
-              repeat: Infinity, 
-              repeatType: "reverse"
-            }}
-            className="inline-block overflow-hidden whitespace-nowrap"
-          >
+        <div className={`loader-words ${currentSize.text} ${currentColor.text} font-mono`}>
+          <span className="loader-typing inline-block overflow-hidden whitespace-nowrap">
             {message}
-          </motion.span>
-        </motion.div>
+          </span>
+        </div>
       )}
     </div>
   );
