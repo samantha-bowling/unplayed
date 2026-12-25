@@ -4,11 +4,11 @@ import { sfx } from '../engine/sfx';
 import { drawCard, H, SIGNATURE_FONT, W } from './cardArt';
 
 /** A 90s rental-store membership card, drawn on a canvas so the same pixels are the share image. */
-export function MembershipCard({ membership, onClose }: { membership: Membership; onClose: () => void }) {
+export function MembershipCard({ membership, storeUrl = null, onStoreCopied, onClose }: { membership: Membership; /** Your own store's link, while your page is public. */ storeUrl?: string | null; onStoreCopied?: () => void; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [side, setSide] = useState<'front' | 'back'>('front');
   const [flipping, setFlipping] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'store' | 'page' | null>(null);
   // the Steam avatar: Steam's image servers send Access-Control-Allow-Origin, so it can go on the
   // canvas without stopping Save Image. If it won't load (or would), the card says NO PHOTO ON FILE.
   const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
@@ -67,18 +67,19 @@ export function MembershipCard({ membership, onClose }: { membership: Membership
     }
     a.click();
   };
-  const copyLink = async () => {
-    if (!membership.profileUrl) return;
+  const copyLink = async (which: 'store' | 'page', url: string) => {
     try {
-      await navigator.clipboard.writeText(membership.profileUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
+      await navigator.clipboard.writeText(url);
+      setCopied(which);
+      window.setTimeout(() => setCopied((c) => (c === which ? null : c)), 1500);
+      if (which === 'store') onStoreCopied?.();
     } catch {
-      /* clipboard blocked: the link is printed on the back of the card anyway */
+      /* clipboard blocked: the page link is printed on the back of the card anyway */
     }
   };
 
-  const btn = 'border-2 border-black bg-[#f6f3ea] px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber';
+  const btnBase = 'border-2 border-black px-2 py-0.5 font-vt text-lg uppercase leading-none text-black shadow-[3px_3px_0_#000] hover:bg-unplayed-amber';
+  const btn = `${btnBase} bg-[#f6f3ea]`;
   return (
     <div role="dialog" aria-label="Your membership card" className="pointer-events-auto relative w-[min(92vw,520px)]">
       <canvas
@@ -97,9 +98,14 @@ export function MembershipCard({ membership, onClose }: { membership: Membership
         <button onClick={download} className={btn}>
           Save image
         </button>
+        {storeUrl && (
+          <button onClick={() => void copyLink('store', storeUrl)} className={`${btnBase} bg-unplayed-mint`}>
+            {copied === 'store' ? 'Copied' : 'Copy store link'}
+          </button>
+        )}
         {membership.profileUrl && (
-          <button onClick={copyLink} className={btn}>
-            {copied ? 'Copied' : 'Copy page link'}
+          <button onClick={() => void copyLink('page', membership.profileUrl!)} className={btn}>
+            {copied === 'page' ? 'Copied' : 'Copy page link'}
           </button>
         )}
         <button onClick={onClose} className={btn} aria-label="Put the card away">

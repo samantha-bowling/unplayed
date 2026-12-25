@@ -26,7 +26,7 @@ export const FEATURE_FLAGS = {
   BACKLOG_ROOMS: true,
 
   /**
-   * Member link previews (src/lib/share-card.ts): SHARE and COPY LINK hand out
+   * Member link previews (src/lib/share-card.ts): SHARE and COPY PAGE LINK hand out
    * card.unplayed.wtf/u/<id>, which chat apps preview with the member's card. Turn on once the
    * share address answers (runbook docs/runbooks/member-cards-2026-12.md, step 6).
    */

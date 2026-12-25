@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/hooks/use-profile';
 import { useMyMembership, useCardSnapshot } from '@/hooks/use-card-snapshot';
 import { useCardImage } from '@/hooks/use-card-image';
-import { memberShareUrl } from '@/lib/member-link';
+import { memberShareUrl, storeShareUrl } from '@/lib/member-link';
 import { StoreVisitorsPanel } from './StoreVisitorsPanel';
 import { isVisitEnabled } from '@/hooks/use-visitor-store';
 import { useStoreVisit } from '@/hooks/use-store-visit';
@@ -68,8 +68,8 @@ export default function ClassicMember() {
           title="MEMBER FILE"
           line={
             <>
-              Your card, your public page, and the account stuff.{' '}
-              {isPublic ? 'VIEW AS VISITOR shows the page other people see; COPY LINK grabs its address.' : 'Your page is private: visitors see a face-down card.'}
+              Your card, your public page, your store, and the account stuff.{' '}
+              {isPublic ? 'VIEW AS VISITOR shows the page other people see; SHARE has the links to your page and your store.' : 'Your page is private: visitors see a face-down card.'}
             </>
           }
           action={
@@ -77,7 +77,7 @@ export default function ClassicMember() {
               <Link to={`/u/${user.id}?as=visitor`} className="classic-btn min-h-[44px] bg-[#2E352F] px-4 text-sm !text-[#E8EDE8]">
                 VIEW AS VISITOR
               </Link>
-              <ShareMenu enabled={isPublic} name={name} dust={dust} url={url} />
+              <ShareMenu enabled={isPublic} name={name} dust={dust} url={url} storeUrl={isVisitEnabled() ? storeShareUrl(user.id) : null} />
             </div>
           }
         />
@@ -135,7 +135,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-/** The card on a canvas at 2x, front or back, with save (yours only), copy link and the Steam profile. */
+/** The card on a canvas at 2x, front or back, with save (yours only), copy page link and the Steam profile. */
 export function MemberCard({ membership, url, steamId, visitor = false }: { membership: Membership; url: string | null; steamId?: string | null; visitor?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [side, setSide] = useState<'front' | 'back'>('front');
@@ -222,7 +222,7 @@ export function MemberCard({ membership, url, steamId, visitor = false }: { memb
         )}
         {url && (
           <button className={chip()} onClick={copy}>
-            {copied ? 'COPIED' : 'COPY LINK'}
+            {copied ? 'COPIED' : 'COPY PAGE LINK'}
           </button>
         )}
         {steamId && (
@@ -235,7 +235,8 @@ export function MemberCard({ membership, url, steamId, visitor = false }: { memb
   );
 }
 
-function ShareMenu({ enabled, name, dust, url }: { enabled: boolean; name: string; dust: number; url: string }) {
+/** SHARE: the store link first (it opens your store on a computer), then the page link and the page's X and Reddit posts. */
+function ShareMenu({ enabled, name, dust, url, storeUrl }: { enabled: boolean; name: string; dust: number; url: string; storeUrl: string | null }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -251,6 +252,15 @@ function ShareMenu({ enabled, name, dust, url }: { enabled: boolean; name: strin
   }, [open]);
   const links = shareLinks(name, dust, url);
   const item = 'block w-full px-3 py-2.5 text-left text-[13px] font-bold text-[#E8EDE8] hover:bg-[#2E352F]';
+  const copy = async (link: string, done: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast(done);
+    } catch {
+      toast.error("Couldn't copy", { description: link });
+    }
+    setOpen(false);
+  };
   return (
     <div className="relative" data-share-menu>
       <button
@@ -264,21 +274,16 @@ function ShareMenu({ enabled, name, dust, url }: { enabled: boolean; name: strin
         SHARE ▾
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-30 w-[200px] border-[3px] border-[#2E352F] bg-[#0B0C0B] shadow-[6px_6px_0_#000]">
-          <button
-            role="menuitem"
-            className={item}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(url);
-                toast('Link copied');
-              } catch {
-                toast.error("Couldn't copy", { description: url });
-              }
-              setOpen(false);
-            }}
-          >
-            COPY LINK
+        <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-30 w-[268px] max-w-[calc(100vw-2rem)] border-[3px] border-[#2E352F] bg-[#0B0C0B] shadow-[6px_6px_0_#000]">
+          {storeUrl && (
+            <button role="menuitem" className={item} onClick={() => void copy(storeUrl, 'Store link copied')}>
+              <span className="block text-unplayed-mint">COPY STORE LINK</span>
+              <span className="mt-1 block text-xs font-normal text-[#C9D1C9]">Friends walk in on a computer.</span>
+            </button>
+          )}
+          <button role="menuitem" className={`${item} border-b-2 border-dotted border-[#2E352F]`} onClick={() => void copy(url, 'Page link copied')}>
+            <span className="block">COPY PAGE LINK</span>
+            <span className="mt-1 block text-xs font-normal text-[#A8B2A8]">Your card and your stats.</span>
           </button>
           <a role="menuitem" className={item} href={links.x} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
             SHARE TO X

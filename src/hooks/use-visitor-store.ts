@@ -26,6 +26,11 @@ export function canWalkIn(): boolean {
   return isVisitEnabled() && isStoreEnabled() && isDesktop();
 }
 
+/** Stores can be visited, but not from this device (a phone): store links land on the member's page. */
+export function storeNeedsComputer(): boolean {
+  return isVisitEnabled() && isStoreEnabled() && !isDesktop();
+}
+
 /**
  * A public member's shelf for visitors (get_visitor_store): only what their switches allow; null when the
  * page is private or the member doesn't exist. Works signed out (the function is open to everyone).

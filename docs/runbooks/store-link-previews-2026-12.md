@@ -12,7 +12,7 @@ Code: `src/lib/card-image.ts` (`drawStoreImage`), `src/hooks/use-card-image.ts` 
 both when the page goes private), `src/lib/share-card.ts` (`/u/<id>/store`: "Walk into <name>'s store ·
 Unplayed", the store picture, the site card while it's missing or the page is private),
 `src/lib/member-link.ts` (`storeShareUrl`), COPY STORE LINK in the Member file's "YOUR STORE, FOR
-VISITORS" panel, and `delete-account` (removes both files).
+VISITORS" panel, in the SHARE menu at the top of it and on the membership card in the store, and `delete-account` (removes both files).
 
 The share address (Vercel) deploys itself when this merges (`share-card.ts` changed).
 
