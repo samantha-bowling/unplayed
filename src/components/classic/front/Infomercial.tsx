@@ -5,7 +5,8 @@ import { useAudioPlayer } from '@/context/AudioPlayerContext';
  * The 1997 infomercial, between the storefront and the picker on the signed-out front page. It has sound
  * and the hero is already moving, so it never starts by itself: a still of its title card stands in until
  * someone presses play. Only then does the page contact YouTube (the no-cookie player), which is what the
- * Privacy Policy says; keep the two in step. The tape is 4:3, so the player is too.
+ * Privacy Policy says; keep the two in step. The tape is 4:3, so the player is too. On computers it sits on the
+ * right, to balance the picker's cases on the left below it; on phones it comes first.
  */
 
 const VIDEO_ID = '2dm9TElbozk';
@@ -29,12 +30,12 @@ export default function Infomercial() {
   return (
     <section
       aria-labelledby="infomercial-h"
-      className="classic-panel flex flex-col gap-4 px-3.5 pb-4 pt-7 md:grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:items-center md:gap-10 md:px-8 md:pb-8 md:pt-10"
+      className="classic-panel flex flex-col gap-4 px-3.5 pb-4 pt-7 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] md:items-center md:gap-10 md:px-8 md:pb-8 md:pt-10"
     >
       <h2 id="infomercial-h" className="classic-tab bg-unplayed-amber text-[10px] md:text-xs">
         AS SEEN ON TV
       </h2>
-      <div className="relative aspect-[4/3] w-full overflow-hidden border-[3px] border-black bg-black">
+      <div className="relative aspect-[4/3] w-full md:order-last overflow-hidden border-[3px] border-black bg-black">
         {playing ? (
           <iframe
             ref={player}
