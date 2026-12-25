@@ -3,14 +3,15 @@ import { hideBehindScene } from '../engine/ps1Material';
 import { setHiResLayer } from '../engine/pixelRenderer';
 import { canvasTexture, px } from '../engine/textures';
 import { wornOn } from './clerkRig';
+import { offBody, strap, strapTex } from './rooms/bobGear';
 import { EARTH_AT, EARTH_Y } from './moonSet';
 
 /**
  * Bob, floating up by the planetarium's ceiling once you've found every constellation (Sam's idea, 2026-12-25). He's in
- * his ordinary clothes and a space helmet: that's all of his space gear, and its hose isn't plugged into anything.
+ * his ordinary clothes, a space helmet and the oxygen on his back it's plugged into: that's all of his space gear.
  *
  * It's the one and only Bob (backroom.ts brings him down here from wherever he was). This is where he drifts, how he
- * comes out from behind the Earth the first time, what he says, and the helmet.
+ * comes out from behind the Earth the first time, what he says, and what he's got on.
  */
 
 /** His middle, up from his feet. */
@@ -59,8 +60,8 @@ export const BOB_SPACE_THERE = "You found all of them! Look up! I'm in space!";
 /** You've come down again, and he's still up there. */
 export const BOB_SPACE_HELLO = ["Up here! I'm still in space!", 'You came to space! I live here now!', "Look up! It's me! From the ground!"];
 export const BOB_SPACE_LINES = [
-  "It's just the helmet! The rest of me is holding its breath!",
-  "The hose doesn't go to anything! I looked!",
+  "It's just the helmet and the tanks! The rest of me is holding its breath!",
+  "The gauge says FULL! It's always said FULL! Great tanks.",
   "I can see my chair from up here! It's got my name on it!",
   "Nobody's told me how to get down! So I'm up!",
   'I let go of a sandwich earlier! It should be back around soon.',
@@ -68,15 +69,15 @@ export const BOB_SPACE_LINES = [
   'I tried waving at the Earth! You waved back! Great planet.',
 ];
 
-export interface SpaceHelmet {
+export interface SpaceGear {
   /** For the clerk's wear(). */
   costume: THREE.Group;
   update(t: number): void;
   dispose(): void;
 }
 
-/** A goldfish bowl on a steel collar, with a loose hose. Drawn at full resolution, like him, so his face shows through the glass. */
-export function buildSpaceHelmet(): SpaceHelmet {
+/** A goldfish bowl on a steel collar, and the oxygen it's plugged into, on his back. Drawn at full resolution, like him, so his face shows through the glass. */
+export function buildSpaceGear(): SpaceGear {
   const costume = new THREE.Group();
   const head = wornOn(costume, 'head');
   const geos: THREE.BufferGeometry[] = [];
@@ -146,54 +147,146 @@ void main() {
   const bowl = add(new THREE.SphereGeometry(R, 32, 20, 0, Math.PI * 2, 0, Math.PI - Math.asin(mouth / R)), glass, 0, MID, 0);
   bowl.renderOrder = 5;
 
-  // ---- the hose: out of the back of the collar, round, and away to nowhere
-  const hose = new THREE.Group();
-  hose.position.set(-0.09, COLLAR, -mouth - 0.01);
-  head.add(hose);
-  const run = new THREE.CatmullRomCurve3(
-    [
-      [0, 0, 0],
-      [-0.03, -0.02, -0.1],
-      [-0.16, 0.02, -0.2],
-      [-0.32, 0.14, -0.16],
-      [-0.4, 0.32, -0.06],
-      [-0.36, 0.5, -0.08],
-      [-0.46, 0.62, -0.04],
-    ].map(([x, y, z]) => new THREE.Vector3(x, y, z)),
-  );
-  // ribbed: every other ring of it a little fatter
-  const RINGS = 72;
-  const tube = new THREE.TubeGeometry(run, RINGS, 0.019, 8);
-  {
+  // ---- the pack: a tray against his back, two bottles strapped to it, and the regulator between their necks
+  const back = wornOn(costume, 'back');
+  const pack = new THREE.Group();
+  pack.position.set(0, -0.09, -0.2);
+  back.add(pack);
+  add(new THREE.BoxGeometry(0.34, 0.4, 0.045), white, 0, 0, 0, pack);
+  add(new THREE.BoxGeometry(0.36, 0.03, 0.055), steel, 0, 0.2, 0, pack);
+  add(new THREE.BoxGeometry(0.36, 0.03, 0.055), steel, 0, -0.2, 0, pack);
+  const label = canvasTexture(32, 64, (g, w, h) => {
+    px(g, '#3f8fe0', 0, 0, w, h);
+    px(g, '#f4ecd0', 0, 6, w, 3);
+    px(g, '#f4ecd0', 0, h - 9, w, 3);
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'center';
+    g.font = 'bold 21px sans-serif';
+    g.fillText('O', w / 2 - 4, 38);
+    g.font = 'bold 13px sans-serif';
+    g.fillText('2', w / 2 + 8, 43);
+  });
+  const wrap = solid(new THREE.MeshLambertMaterial({ map: label, emissive: 0x16385e }));
+  const BOTTLE = 0.072;
+  const BOTTLE_Z = -0.092;
+  [-1, 1].forEach((s) => {
+    const x = s * 0.088;
+    add(new THREE.CapsuleGeometry(BOTTLE, 0.27, 8, 20), lit(0x3f8fe0), x, -0.02, BOTTLE_Z, pack);
+    // (the picture's middle faces straight out behind him)
+    add(new THREE.CylinderGeometry(BOTTLE + 0.0015, BOTTLE + 0.0015, 0.2, 20, 1, true, Math.PI - 0.75, 1.5), wrap, x, -0.02, BOTTLE_Z, pack);
+    [0.1, -0.14].forEach((y) => add(new THREE.TorusGeometry(BOTTLE + 0.002, 0.007, 6, 24).rotateX(Math.PI / 2), steel, x, y, BOTTLE_Z, pack));
+    // its neck, and the pipe across to the regulator
+    add(new THREE.CylinderGeometry(0.018, 0.026, 0.04, 10), brass, x, 0.2, BOTTLE_Z, pack);
+    add(new THREE.CylinderGeometry(0.009, 0.009, 0.09, 8).rotateZ(Math.PI / 2), brass, s * 0.045, 0.212, BOTTLE_Z, pack);
+  });
+  const REG: [number, number, number] = [0, 0.212, BOTTLE_Z];
+  add(new THREE.BoxGeometry(0.05, 0.045, 0.05), steel, ...REG, pack);
+  // the gauge: it says FULL
+  const dial = canvasTexture(32, 32, (g) => {
+    g.fillStyle = '#f7f4e6';
+    g.fillRect(0, 0, 32, 32);
+    g.lineWidth = 4;
+    [['#d6452a', Math.PI, Math.PI * 1.35], ['#3aa05a', Math.PI * 1.35, Math.PI * 2]].forEach(([c, a, b]) => {
+      g.strokeStyle = c as string;
+      g.beginPath();
+      g.arc(16, 18, 10, a as number, b as number);
+      g.stroke();
+    });
+    g.strokeStyle = '#23242f';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(16, 18);
+    g.lineTo(24, 14);
+    g.stroke();
+  });
+  add(new THREE.CylinderGeometry(0.03, 0.03, 0.014, 16).rotateX(Math.PI / 2), brass, REG[0], REG[1], REG[2] - 0.032, pack);
+  add(new THREE.CircleGeometry(0.025, 16).rotateY(Math.PI), solid(new THREE.MeshBasicMaterial({ map: dial })), REG[0], REG[1], REG[2] - 0.0395, pack);
+  // straps: over each shoulder, down his chest and back under the arm (no lower: his waist bends away from them), with a buckled belt across
+  const web = strapTex('#e8e9ee', '#c2c5d2', '#f07a2a', 5);
+  const webbing = solid(new THREE.MeshLambertMaterial({ map: web, emissive: 0x3a3b42 }));
+  [-1, 1].forEach((s) => {
+    const run: Array<[number, number, number]> = [
+      [s * 0.12, 0.09, -0.18],
+      [s * 0.12, 0.17, -0.12],
+      [s * 0.127, 0.212, -0.02],
+      [s * 0.13, 0.17, 0.09],
+      [s * 0.128, 0.08, 0.135],
+      [s * 0.125, -0.04, 0.168],
+      [s * 0.14, -0.13, 0.172],
+      [s * 0.175, -0.2, 0.14],
+      [s * 0.218, -0.23, 0.06],
+      [s * 0.212, -0.24, -0.07],
+      [s * 0.15, -0.24, -0.18],
+    ];
+    add(strap(run, 0.045, 0.012, offBody), webbing, 0, 0, 0, back);
+  });
+  add(strap([[-0.12, -0.06, 0.174], [-0.06, -0.06, 0.182], [0, -0.06, 0.18], [0.06, -0.06, 0.182], [0.12, -0.06, 0.174]], 0.03, 0.009, offBody), webbing, 0, 0, 0, back);
+  add(new THREE.BoxGeometry(0.055, 0.042, 0.016), orange, 0, -0.06, 0.194, back);
+
+  // ---- the hose: up out of the regulator, over his left shoulder and into the side of the bowl. His head turns and
+  // the pack doesn't, so it's bent to fit every frame
+  const PORT = 1.2; // how far round from the front
+  const portOut = new THREE.Vector3(Math.sin(PORT), -0.38, Math.cos(PORT)).normalize();
+  const port = portOut.clone().multiplyScalar(R + 0.008);
+  port.y += MID;
+  const plug = add(new THREE.CylinderGeometry(0.025, 0.034, 0.035, 14), brass);
+  plug.position.copy(port);
+  plug.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), portOut);
+  const from = new THREE.Vector3(REG[0] + 0.035, REG[1], REG[2]).add(pack.position);
+  add(new THREE.CylinderGeometry(0.022, 0.022, 0.03, 12).rotateZ(Math.PI / 2), brass, from.x - 0.005, from.y, from.z, back);
+  const RINGS = 64;
+  const SIDES = 8;
+  const run = new THREE.CatmullRomCurve3(Array.from({ length: 6 }, () => new THREE.Vector3()), false, 'centripetal');
+  const tube = new THREE.TubeGeometry(new THREE.LineCurve3(from, port), RINGS, 0.017, SIDES);
+  const hose = add(tube, white, 0, 0, 0, back);
+  hose.frustumCulled = false;
+  const mid = new THREE.Vector3();
+  const along = new THREE.Vector3();
+  const sideways = new THREE.Vector3();
+  const over = new THREE.Vector3();
+  const spoke = new THREE.Vector3();
+  const bendHose = (t: number) => {
+    back.updateWorldMatrix(true, false);
+    head.updateWorldMatrix(true, false);
+    const p = run.points;
+    const bowlAt = (v: THREE.Vector3) => back.worldToLocal(head.localToWorld(v));
+    p[0].copy(from);
+    p[1].set(from.x + 0.09, from.y + 0.03, from.z);
+    p[2].set(0.21, 0.2 + 0.012 * Math.sin(t * 0.9), -0.2);
+    p[3].set(0.31, 0.27 + 0.015 * Math.sin(t * 0.9 + 0.6), -0.08);
+    bowlAt(p[4].copy(port).addScaledVector(portOut, 0.07));
+    bowlAt(p[5].copy(port));
     const P = tube.getAttribute('position') as THREE.BufferAttribute;
-    const c = new THREE.Vector3();
-    const v = new THREE.Vector3();
+    const normals = tube.getAttribute('normal') as THREE.BufferAttribute;
     for (let i = 0; i <= RINGS; i++) {
-      run.getPointAt(i / RINGS, c);
-      for (let j = 0; j <= 8; j++) {
-        v.fromBufferAttribute(P, i * 9 + j).sub(c).multiplyScalar(i % 2 ? 1.16 : 0.88).add(c);
-        P.setXYZ(i * 9 + j, v.x, v.y, v.z);
+      run.getPoint(i / RINGS, mid);
+      run.getTangent(i / RINGS, along);
+      sideways.set(-0.3, 1, 0.1).cross(along).normalize();
+      over.crossVectors(along, sideways);
+      // ribbed: every other ring of it a little fatter
+      const r = i % 2 ? 0.0215 : 0.015;
+      for (let k = 0; k <= SIDES; k++) {
+        const a = (k / SIDES) * Math.PI * 2;
+        spoke.copy(sideways).multiplyScalar(Math.cos(a)).addScaledVector(over, Math.sin(a));
+        const n = i * (SIDES + 1) + k;
+        normals.setXYZ(n, spoke.x, spoke.y, spoke.z);
+        P.setXYZ(n, mid.x + spoke.x * r, mid.y + spoke.y * r, mid.z + spoke.z * r);
       }
     }
-    tube.computeVertexNormals();
-  }
-  add(tube, white, 0, 0, 0, hose);
-  const end = add(new THREE.CylinderGeometry(0.026, 0.026, 0.055, 10), brass, 0, 0, 0, hose);
-  end.position.copy(run.getPointAt(1));
-  end.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), run.getTangentAt(1));
-  add(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 10).rotateX(Math.PI / 2), brass, 0, 0, 0, hose);
+    P.needsUpdate = normals.needsUpdate = true;
+  };
 
   setHiResLayer(costume);
   return {
     costume,
     update(t) {
-      hose.rotation.set(0.12 * Math.sin(t * 0.9), 0.14 * Math.sin(t * 0.7 + 1), 0.12 * Math.sin(t * 1.1 + 2));
+      bendHose(t);
       lamp.color.setHex(t % 1.6 < 0.8 ? 0xff3030 : 0x5a1010);
     },
     dispose() {
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
-      tape.dispose();
+      [tape, label, dial, web].forEach((x) => x.dispose());
     },
   };
 }

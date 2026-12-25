@@ -15,7 +15,7 @@ import { handOver, readingHandout } from '../engine/readable';
 import { buildMembership, type Membership } from '../lib/membership';
 import { BOB_WELCOME_BACK, bobRoomLines } from '../lib/bobLines';
 import { WHY_ROOMS } from '../lib/backlogRooms';
-import { BOB_MID, BOB_SPACE_HELLO, BOB_SPACE_LINES, BOB_SPACE_OUT, BOB_SPACE_THERE, bobInSpace, buildSpaceHelmet, OUT_SECONDS, type SpaceHelmet } from './moonBob';
+import { BOB_MID, BOB_SPACE_HELLO, BOB_SPACE_LINES, BOB_SPACE_OUT, BOB_SPACE_THERE, bobInSpace, buildSpaceGear, OUT_SECONDS, type SpaceGear } from './moonBob';
 import { HOP_SECONDS, hopHeight, type FoundFigure } from './moonSet';
 import { memberFile } from './memberFile';
 import { finish } from '../engine/steps';
@@ -569,7 +569,7 @@ export function createBackroom(deps: BackroomDeps) {
   };
   // ---- Bob in space: find every constellation and he's floating up by the planetarium's ceiling (moonBob.ts)
   let skyDone = false;
-  let helmet: SpaceHelmet | null = null;
+  let spaceGear: SpaceGear | null = null;
   /** While he's up there: seconds since he set off from behind the Earth, how far through a somersault, seconds till he says hello (0: he has), the way he's turned. */
   let space: { out: number; flip: number; hello: number; found: boolean; turn: number } | null = null;
   let spaceLine = 0;
@@ -600,8 +600,8 @@ export function createBackroom(deps: BackroomDeps) {
     talkFor = 0;
     stage.reception.setDoor(false);
     setBobRoom(-1);
-    helmet ??= buildSpaceHelmet();
-    bob.wear(helmet.costume);
+    spaceGear ??= buildSpaceGear();
+    bob.wear(spaceGear.costume);
     bob.setMode('float');
     const entrance = out && !deps.reduce;
     space = { out: entrance ? 0 : OUT_SECONDS, flip: 1, hello: entrance ? 0 : out ? 0.4 : 1.8, found: out, turn: NaN };
@@ -658,8 +658,8 @@ export function createBackroom(deps: BackroomDeps) {
     bob.holder.position.set(0, -BOB_MID, 0).applyQuaternion(bob.holder.quaternion).add(spaceAt);
     bobAt.set(spaceAt.x, spaceAt.z);
     bob.lookAt(space.flip < 1 ? null : lookTo.copy(pos));
-    helmet?.update(t);
     bob.update(dt, t);
+    spaceGear?.update(t); // (once he's moved: the hose reaches from his back to his head)
   };
   /** Down the hatch, or back up: Bob goes too, once you've found the lot. */
   const goBelow = (down: boolean) => {
@@ -1770,7 +1770,7 @@ export function createBackroom(deps: BackroomDeps) {
       aheadStage?.dispose();
       ahead = aheadStage = null;
       bob?.dispose();
-      helmet?.dispose();
+      spaceGear?.dispose();
     },
   };
 }
