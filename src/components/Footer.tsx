@@ -1,5 +1,5 @@
 
-import { useState, useCallback } from "react";
+import { startTransition, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useFullScreenMode } from "@/context/FullScreenModeContext";
 import { useAuth } from "@/context/AuthContext";
@@ -17,20 +17,20 @@ const Footer = () => {
   const { isFullScreenMode } = useFullScreenMode();
   const { user } = useAuth();
   
-  // Use useCallback to prevent unnecessary re-renders
+  // These are long texts: a transition lets the click show on screen before they're laid out
   const openPrivacyPolicy = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
-    setPrivacyPolicyOpen(true);
+    startTransition(() => setPrivacyPolicyOpen(true));
   }, []);
   
   const openTermsOfService = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
-    setTermsOfServiceOpen(true);
+    startTransition(() => setTermsOfServiceOpen(true));
   }, []);
   
   const openAbout = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
-    setAboutOpen(true);
+    startTransition(() => setAboutOpen(true));
   }, []);
 
   const openDeletionModal = useCallback((e: React.MouseEvent) => {

@@ -1,7 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePhone } from '@/hooks/use-phone';
-import { isDesktop, isStoreEnabled } from '@/store';
+import { isDesktop, isStoreEnabled, preloadStore } from '@/store';
+import wideStill from '@/assets/front/storefront-wide.webp';
+import wideMp4 from '@/assets/front/storefront-wide.mp4';
+import wideWebm from '@/assets/front/storefront-wide.webm';
+import tallStill from '@/assets/front/storefront-tall.webp';
+import tallMp4 from '@/assets/front/storefront-tall.mp4';
+import tallWebm from '@/assets/front/storefront-tall.webm';
 
 /**
  * The signed-out front page's hero (board SignedOutHero, option D): the storefront at night, with the
@@ -9,12 +15,14 @@ import { isDesktop, isStoreEnabled } from '@/store';
  * so no member's library), not the 3D store: phones get a framing pulled back so the whole sign fits,
  * computers the wide one. Reduced motion gets the still; the loop pauses once it's scrolled away.
  * LOOK AROUND (desktop, store on) walks straight in with sample stock: /store?in=1 skips the storefront.
+ * index.html holds a copy of the still and these words, on screen before any of this code arrives (#front-shell):
+ * change both together (front-shell.test.tsx checks).
  * To re-record after the storefront changes: docs/storefront-loop.md.
  */
 
 const MEDIA = {
-  wide: { video: '/front/storefront-wide', poster: '/front/storefront-wide.jpg' },
-  tall: { video: '/front/storefront-tall', poster: '/front/storefront-tall.jpg' },
+  wide: { still: wideStill, mp4: wideMp4, webm: wideWebm },
+  tall: { still: tallStill, mp4: tallMp4, webm: tallWebm },
 };
 
 const REDUCE = '(prefers-reduced-motion: reduce)';
@@ -30,6 +38,7 @@ function useReducedMotion(): boolean {
   return reduce;
 }
 
+const PICTURE = 'block aspect-[720/714] w-full object-cover md:aspect-auto md:h-full md:object-[50%_70%]';
 const SHADOW = '[text-shadow:2px_2px_0_#000]';
 
 export default function StorefrontHero() {
@@ -40,6 +49,14 @@ export default function StorefrontHero() {
   const video = useRef<HTMLVideoElement>(null);
   const walkIn = isStoreEnabled() && isDesktop();
   const storeLater = isStoreEnabled() && phone;
+  const [opening, setOpening] = useState(false);
+
+  // Both are transitions: the click shows on screen right away, and the next page is built after it.
+  const join = () => startTransition(() => navigate('/auth'));
+  const lookAround = () => {
+    setOpening(true); // this page stays up until the store's code (a big download) is here
+    startTransition(() => navigate('/store?in=1'));
+  };
 
   // only play while it's on screen
   useEffect(() => {
@@ -54,30 +71,29 @@ export default function StorefrontHero() {
     );
     io.observe(v);
     return () => io.disconnect();
-  }, [media.video, still]);
+  }, [media.mp4, still]);
 
   return (
     <section aria-labelledby="front-h" className="relative isolate overflow-hidden bg-[#0B0C0B]">
       <p className="sr-only">The Unplayed storefront at night: a neon sign over a 90s game rental store, an empty parking lot in front.</p>
       <div className="relative md:absolute md:inset-0">
-        {still ? (
-          <img src={media.poster} alt="" className="block aspect-[720/714] w-full object-cover md:aspect-auto md:h-full md:object-[50%_70%]" />
-        ) : (
+        {/* the still stays under the loop, so there's no gap while the loop loads */}
+        <img src={media.still} alt="" decoding="sync" className={PICTURE} />
+        {!still && (
           <video
-            key={media.video}
+            key={media.mp4}
             ref={video}
-            poster={media.poster}
             autoPlay
             muted
             loop
             playsInline
             preload="auto"
             aria-hidden="true"
-            className="block aspect-[720/714] w-full object-cover md:aspect-auto md:h-full md:object-[50%_70%]"
+            className={`${PICTURE} absolute inset-0`}
           >
             {/* H.264 first (smaller, plays nearly everywhere); WebM for browsers built without it */}
-            <source src={`${media.video}.mp4`} type="video/mp4" />
-            <source src={`${media.video}.webm`} type="video/webm" />
+            <source src={media.mp4} type="video/mp4" />
+            <source src={media.webm} type="video/webm" />
           </video>
         )}
         <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1/3 [background:linear-gradient(to_bottom,rgba(11,12,11,0),rgba(11,12,11,.7)_55%,#0B0C0B_94%)] md:h-[52%]" />
@@ -93,12 +109,12 @@ export default function StorefrontHero() {
               We count the Steam games you own and haven't played yet, how old they are, and what they're worth at today's prices. Then we pick one for tonight.
             </p>
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
-              <button onClick={() => navigate('/auth')} className="classic-btn justify-center bg-unplayed-pink">
+              <button onClick={join} className="classic-btn justify-center bg-unplayed-pink">
                 JOIN · IT'S FREE
               </button>
               {walkIn && (
-                <button onClick={() => navigate('/store?in=1')} className="classic-btn justify-center bg-unplayed-mint">
-                  ▶ LOOK AROUND
+                <button onClick={lookAround} onPointerEnter={preloadStore} onFocus={preloadStore} aria-busy={opening} className="classic-btn justify-center bg-unplayed-mint">
+                  {opening ? 'OPENING UP…' : '▶ LOOK AROUND'}
                 </button>
               )}
             </div>

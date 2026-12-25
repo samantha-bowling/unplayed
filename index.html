@@ -35,6 +35,62 @@
     <meta name="twitter:image" content="https://unplayed.wtf/share/unplayed-share.jpg?v=2026-12-23" />
     <meta name="twitter:image:alt" content="The Unplayed storefront at night under a neon UNPLAYED sign, with the words: Your PC games are gathering dust." />
 
+    <!-- The front page's first screen, shown before the app's code arrives: a copy of StorefrontHero.tsx's still
+         and words. Change both together (front-shell.test.tsx checks). In a template, so other pages and
+         readers that don't run code never see it. The app replaces it when it starts. Up here, above
+         the stylesheets, so the still starts downloading alongside them. -->
+    <template id="front-shell">
+      <div class="relative flex min-h-screen flex-col">
+        <div class="absolute inset-x-0 top-0 z-40 w-full font-mono">
+          <div class="mx-auto max-w-[1240px] px-4 py-3 md:px-8">
+            <div class="flex min-h-[44px] items-center">
+              <span class="font-pixel text-sm text-unplayed-mint [text-shadow:3px_3px_0_#000] md:text-base">unplayed<span class="text-unplayed-pink">.wtf</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="classic-page flex-grow">
+          <section class="relative isolate overflow-hidden bg-[#0B0C0B]">
+            <div class="relative md:absolute md:inset-0">
+              <picture>
+                <source media="(max-width: 767px)" srcset="/src/assets/front/storefront-tall.webp" />
+                <img src="/src/assets/front/storefront-wide.webp" alt="" fetchpriority="high" decoding="sync" class="block aspect-[720/714] w-full object-cover md:aspect-auto md:h-full md:object-[50%_70%]" />
+              </picture>
+              <div aria-hidden="true" class="absolute inset-x-0 bottom-0 h-1/3 [background:linear-gradient(to_bottom,rgba(11,12,11,0),rgba(11,12,11,.7)_55%,#0B0C0B_94%)] md:h-[52%]"></div>
+            </div>
+            <div class="relative -mt-16 px-4 pb-2 md:mt-0 md:flex md:h-[min(100svh,68vw)] md:min-h-[620px] md:items-end md:px-8 md:pb-14">
+              <div class="mx-auto flex w-full max-w-[1240px] flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-10">
+                <div class="flex flex-col gap-4">
+                  <h1 class="m-0 font-vt text-[44px] font-normal leading-[0.92] text-white [text-shadow:3px_3px_0_#000] md:text-[72px] md:[text-shadow:4px_4px_0_#000]">Your PC games are gathering dust.</h1>
+                  <p class="m-0 max-w-[60ch] text-[#C9D1C9] md:max-w-[74ch] md:text-lg md:text-[#D7F5E2] [text-shadow:2px_2px_0_#000]">We count the Steam games you own and haven't played yet, how old they are, and what they're worth at today's prices. Then we pick one for tonight.</p>
+                  <div class="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
+                    <a href="/auth" class="classic-btn justify-center bg-unplayed-pink">JOIN · IT'S FREE</a>
+                    <a href="/store?in=1" data-walk-in class="classic-btn justify-center bg-unplayed-mint">▶ LOOK AROUND</a>
+                  </div>
+                  <p class="m-0 text-center text-xs text-[#A8B2A8] md:text-left [text-shadow:2px_2px_0_#000]">Sign in with Discord or Twitch, then link Steam.<span data-walk-in> Or look around the store first, with sample stock.</span></p>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </template>
+    <script>
+      (function () {
+        try {
+          if (location.pathname !== '/' || /[?&#](code|access_token|error)=/.test(location.search + location.hash)) return;
+          // Lovable's editor previews keep the sign-in elsewhere, so there's no telling who is signed in
+          if (/\.(lovable\.app|lovableproject\.com|lovableproject-dev\.com|gpt-eng\.com|gptengineer\.run)$/.test(location.hostname)) return;
+          for (var i = 0; i < localStorage.length; i++) if (/^sb-.+-auth-token/.test(localStorage.key(i))) return;
+          // importNode: the copy belongs to this page, so its picture starts loading now
+          var shell = document.importNode(document.getElementById('front-shell').content, true);
+          // the same test as isDesktop() in src/store/index.ts
+          var walkIn = innerWidth >= 768 && !(matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+          if (!walkIn) shell.querySelectorAll('[data-walk-in]').forEach(function (el) { el.remove(); });
+          window.__frontShell = shell; // put on screen in the body, below
+        } catch (e) { /* no storage or an old browser: the app draws the page as usual */ }
+      })();
+    </script>
+
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -43,6 +99,9 @@
 
   <body>
     <div id="root"></div>
+    <script>
+      if (window.__frontShell) document.getElementById('root').appendChild(window.__frontShell);
+    </script>
     <!-- IMPORTANT: DO NOT REMOVE THIS SCRIPT TAG OR THIS VERY COMMENT! -->
     <script src="https://cdn.gpteng.co/gptengineer.js" type="module"></script>
     <script type="module" src="/src/main.tsx"></script>

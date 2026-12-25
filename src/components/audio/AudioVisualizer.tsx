@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { useAudioPlayer } from '@/context/AudioPlayerContext';
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 import { useMemo, useRef } from 'react';
@@ -65,17 +64,12 @@ export const AudioVisualizer = () => {
   return (
     <div className="flex items-end justify-center gap-1 h-8 w-full" aria-hidden="true">
       {bars.map((value, i) => (
-        <motion.div
+        <div
           key={i}
           className="w-1 sm:w-1.5 rounded-full bg-gradient-to-t from-unplayed-mint via-unplayed-pink to-unplayed-amber shadow-sm shadow-unplayed-mint/20"
-          animate={{
-            height: `${value * 100}%`
-          }}
-          transition={{ 
-            duration: 0.1, 
-            ease: 'linear' 
-          }}
-          style={{ 
+          style={{
+            height: `${value * 100}%`,
+            transition: 'height 100ms linear',
             minHeight: '6px',
             willChange: 'height'
           }}

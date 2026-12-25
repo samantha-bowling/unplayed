@@ -30,7 +30,10 @@ export function isStoreEnabled(): boolean {
   }
 }
 
-export const StoreHome = lazy(() => import('./StoreHome'));
+const loadStoreHome = () => import('./StoreHome');
+export const StoreHome = lazy(loadStoreHome);
+/** Start downloading the store's code early: the pointer is on a button that opens it. A failure waits for the real click. */
+export const preloadStore = () => void loadStoreHome().catch(() => {});
 
 /** Desktop only: a phone or a small window never gets the 3D store. */
 export function isDesktop(): boolean {

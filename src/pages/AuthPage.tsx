@@ -5,7 +5,6 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import PageMeta from '@/components/PageMeta';
 import PrivacyPolicyDialog from '@/components/PrivacyPolicyDialog';
 import TermsOfServiceDialog from '@/components/TermsOfServiceDialog';
@@ -60,15 +59,14 @@ const AuthPage = () => {
         description="Sign in with Discord or Twitch, then link Steam to see the games you own and haven't played. Free."
         path="/auth"
       />
-      <AnimatePresence>
         {isLoading && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mb-6">
+          <div className="animate-in fade-in mb-6">
             <Loader2 className="animate-spin h-6 w-6 text-gray-400" />
-          </motion.div>
+          </div>
         )}
 
         {error && !isLoading && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mb-6 max-w-md">
+          <div className="animate-in fade-in mb-6 max-w-md">
             <div className="bg-red-900/30 border border-red-500 rounded-lg p-4">
               <h3 className="text-red-400 font-bold">Sign-in didn't go through</h3>
               <p className="text-white/90">{error.message}</p>
@@ -79,9 +77,8 @@ const AuthPage = () => {
                 Dismiss
               </button>
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
 
       {!isLoading && !error && (
         <div className="space-y-6 w-full max-w-sm">

@@ -1,6 +1,6 @@
 
 // src/App.tsx
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { useAuth, AuthStatus } from "@/context/AuthContext";
 import { HelmetProvider } from "react-helmet-async";
 import SteamLoader from "@/components/SteamLoader";
@@ -8,6 +8,7 @@ import { Suspense, lazy } from "react";
 import { UserRole } from "@/utils/auth-utils";
 import { StoreHome, isDesktop, isStoreEnabled, useStoreIsHome } from "@/store";
 import LibraryAutoImport from "@/components/LibraryAutoImport";
+import { frontShellShown } from "@/lib/front-shell";
 
 // Eager-loaded (common entry points)
 import Index from "./pages/Index";
@@ -54,9 +55,11 @@ const Home = () => {
 
 const App = () => {
   const { status } = useAuth();
+  const { pathname } = useLocation();
 
-  // Show central loading UI only during initial app loading
-  if (status === AuthStatus.LOADING) {
+  // Show central loading UI only during initial app loading. Not over index.html's copy of the front page:
+  // nobody is signed in on this browser, so go straight to the real one.
+  if (!(pathname === "/" && frontShellShown()) && status === AuthStatus.LOADING) {
     return (
       <div className="flex items-center justify-center h-screen">
         <SteamLoader message="Opening up…" size="md" variant="secondary" />
