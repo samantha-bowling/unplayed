@@ -61,7 +61,7 @@ function loadLocal(src: string): Promise<HTMLImageElement | null> {
 }
 
 /** "ROSA'S STORE", "JAMES' STORE" */
-const storeTitle = (name: string) => {
+export const storeTitle = (name: string) => {
   const n = name.trim().toUpperCase() || 'THEIR';
   return `${n}${/S$/.test(n) ? "'" : "'S"} STORE`;
 };

@@ -12,7 +12,7 @@ import { useStoreWishlist } from '@/store/data/useStoreWishlist';
  * when they walk into your store. Saved on click. Private page = locked doors (nothing to switch).
  * `compact` is the phone Me version: switch rows only, no panel or walk-in button.
  */
-export function StoreVisitorsPanel({ compact = false }: { compact?: boolean }) {
+export function StoreVisitorsPanel({ compact = false, id }: { compact?: boolean; id?: string }) {
   const { profile, updateProfileAsync, isUpdating } = useProfile();
   const giftOn = !!profile && visibilityFrom(profile as Parameters<typeof visibilityFrom>[0]).wishlist;
   // with the gift list on: what Steam is actually showing (a private wishlist reads as empty)
@@ -67,7 +67,7 @@ export function StoreVisitorsPanel({ compact = false }: { compact?: boolean }) {
   }
 
   return (
-    <TabPanel tab="YOUR STORE, FOR VISITORS" color="bg-unplayed-amber" className="text-[13px]">
+    <TabPanel id={id} tab="YOUR STORE, FOR VISITORS" color="bg-unplayed-amber" className="text-[13px]">
       {door}
       <div className="flex flex-col">{rows}</div>
       {isPublic ? (
