@@ -59,8 +59,8 @@ export default function Infomercial() {
         )}
       </div>
       <div className="flex flex-col gap-2.5 md:gap-4">
-        <p className="m-0 font-vt text-[34px] leading-[0.92] text-white [text-shadow:3px_3px_0_#000] md:text-[56px] md:[text-shadow:4px_4px_0_#000]">Has this ever happened to you?</p>
-        <p className="m-0 text-sm text-[#C9D1C9] md:text-base">You buy a game on Steam. It's on sale. You never, ever play it. There's got to be a better way!</p>
+        <p className="m-0 font-vt text-[34px] leading-[0.92] text-white [text-shadow:3px_3px_0_#000] md:text-[56px] md:[text-shadow:4px_4px_0_#000]">Has this ever happened to YOU?</p>
+        <p className="m-0 text-sm text-[#C9D1C9] md:text-base">A Steam sale. You buy a game, or two. Then you never, ever play them. There's got to be a better way! Welcome to Unplayed.</p>
         <p className="m-0 text-xs text-[#A8B2A8]">
           Has sound. Plays from YouTube, or{' '}
           <a href={WATCH_URL} target="_blank" rel="noopener noreferrer" className="font-bold text-unplayed-mint hover:text-unplayed-amber">
