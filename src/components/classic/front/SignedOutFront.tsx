@@ -6,6 +6,7 @@ import { buildInventory, type StoreItem } from '@/store/data/inventory';
 import { demoLibrary } from '@/store/data/demo';
 import { dealCases, pickPool, releaseYear, SHUFFLE_QUIPS } from '@/lib/today-picker';
 import { floorFigures, tickAt, type FloorFigure } from '@/lib/floor-totals';
+import Infomercial from './Infomercial';
 import StorefrontHero from './StorefrontHero';
 import TonightsPick, { type PickVisitor } from '../today/TonightsPick';
 import { useFloorShelf, useFloorTotals } from '@/hooks/use-floor';
@@ -365,6 +366,7 @@ export default function SignedOutFront() {
       <main id="main-content">
         <StorefrontHero />
         <div id="more" className="mx-auto flex max-w-[1240px] scroll-mt-6 flex-col gap-8 px-4 pb-16 pt-10 md:gap-11 md:px-8 md:pb-[72px] md:pt-12">
+          <Infomercial />
           <FrontPick />
           <Floor />
           {/* two panels of about the same height, stretched to match */}
