@@ -7,6 +7,7 @@ import { useProfile } from '@/hooks/use-profile';
 import { useMyMembership, useCardSnapshot } from '@/hooks/use-card-snapshot';
 import { useCardImage } from '@/hooks/use-card-image';
 import { memberShareUrl, storeShareUrl } from '@/lib/member-link';
+import { YourStore } from './StoreDoor';
 import { StoreVisitorsPanel } from './StoreVisitorsPanel';
 import { isVisitEnabled } from '@/hooks/use-visitor-store';
 import { useStoreVisit } from '@/hooks/use-store-visit';
@@ -33,6 +34,7 @@ import TempCard from './TempCard';
  */
 
 const shortDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).toUpperCase() : 'NEVER');
+const STORE_SWITCHES_ID = 'store-visitors';
 const BADGE_IDS = Object.keys(PROFILE_BADGES) as ProfileBadgeType[];
 const LB_LABEL: Record<string, string> = { public: 'ON THE BOARD', anonymous: 'ANONYMOUS', off: 'OFF THE BOARD' };
 
@@ -81,6 +83,7 @@ export default function ClassicMember() {
             </div>
           }
         />
+        <YourStore id={user.id} name={name} isPublic={isPublic} switchesId={STORE_SWITCHES_ID} />
         <div className="grid items-start gap-8 lg:grid-cols-[560px_minmax(0,1fr)] lg:gap-9">
           <div className="flex min-w-0 flex-col gap-4">
             {membership && firstVisit ? (
@@ -120,7 +123,7 @@ export default function ClassicMember() {
           </TabPanel>
           <AccountPanel steamLinked={!!profile.steam_id} />
         </div>
-        {isVisitEnabled() && <StoreVisitorsPanel />}
+        {isVisitEnabled() && <StoreVisitorsPanel id={STORE_SWITCHES_ID} />}
       </main>
     </div>
   );

@@ -8,15 +8,14 @@ import { PROFILE_BADGES, type ProfileBadgeType } from '@/lib/profile-badges';
 import { cardTheme, themeBand } from '@/lib/card-themes';
 import { membershipFrom, readSnapshot } from '@/lib/card-snapshot';
 import { shareLinks } from '@/lib/member-file';
-import { memberShareUrl, storeShareUrl } from '@/lib/member-link';
-import { canWalkIn, storeNeedsComputer } from '@/hooks/use-visitor-store';
-import { visitStorePath } from '@/lib/visit-store';
+import { memberShareUrl } from '@/lib/member-link';
 import type { UserProfile } from '@/hooks/use-profile';
 import { ProfileBackgroundAnimations } from '@/components/profile/ProfileBackgroundAnimations';
 import type { AnimationPackId } from '@/lib/profile-animation-packs';
 import SteamLoader from '@/components/SteamLoader';
 import { MemberCard } from './ClassicMember';
 import TempCard from './TempCard';
+import { TheirStore } from './StoreDoor';
 import GiftListPanel from './GiftListPanel';
 import { memberNumber } from '@/lib/store-visit';
 import { TabPanel } from '../parts';
@@ -97,7 +96,7 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
           )}
         </header>
 
-        {storeNeedsComputer() && <TheirStorePanel name={profile.steam_name || profile.profile_username || 'This member'} url={storeShareUrl(userId)} />}
+        <TheirStore id={userId} name={profile.steam_name || profile.profile_username || 'This member'} own={user?.id === userId} />
 
         {isLoading ? (
           <div className="py-10">
@@ -161,11 +160,6 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
 
         <div className="flex flex-col gap-4 md:flex-row md:items-center">
           <div className="flex flex-wrap gap-2.5">
-            {canWalkIn() && (
-              <Link to={visitStorePath(userId)} className="classic-btn min-h-[34px] bg-unplayed-mint px-3 text-xs">
-                WALK INTO THEIR STORE ▸
-              </Link>
-            )}
             <button className={chip} onClick={copy}>
               {copied ? 'COPIED' : 'COPY PAGE LINK'}
             </button>
@@ -199,28 +193,5 @@ export default function ClassicVisitor({ userId, profile }: { userId: string; pr
         </div>
       </main>
     </div>
-  );
-}
-
-/** On a phone, where store links land here instead: there's a store, and it needs a computer. */
-function TheirStorePanel({ name, url }: { name: string; url: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast.error("Couldn't copy", { description: url });
-    }
-  };
-  return (
-    <TabPanel tab="THEIR STORE" color="bg-[#EF5DFF]">
-      <p className="m-0 break-words text-base font-bold">{name} has a whole store you can walk around in.</p>
-      <p className="m-0 text-sm text-[#C9D1C9]">It doesn't fit on a phone. Open this link on a computer to go in.</p>
-      <button onClick={copy} className="classic-btn min-h-[44px] bg-unplayed-mint px-4 text-sm">
-        {copied ? 'COPIED' : 'COPY STORE LINK'}
-      </button>
-    </TabPanel>
   );
 }
