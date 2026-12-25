@@ -20,7 +20,7 @@ How it fits together:
 - `card.unplayed.wtf/u/<id>` is a Vercel edge function (`share/api/card.ts`; `share/vercel.json` sends every path to it). It reads `v_public_profiles` with the public
   key (public files only), answers chat apps with the member's name, words and picture, and sends
   people straight on to `unplayed.wtf/u/<id>`. Private, missing or a hiccup: the site-wide card.
-- SHARE and COPY LINK hand out the card.unplayed.wtf address once `SHARE_CARDS` is on.
+- SHARE and COPY PAGE LINK hand out the card.unplayed.wtf address once `SHARE_CARDS` is on.
 
 Run the SQL steps one at a time in the Supabase SQL editor (it shows only the last result).
 
@@ -141,7 +141,7 @@ Expect your name in the title and the `cards/<id>.jpg?v=…` picture. A link pre
 
 ## 7. Switch the share buttons over
 
-A one-line PR turns on `SHARE_CARDS`: from then on SHARE and COPY LINK hand out the
+A one-line PR turns on `SHARE_CARDS`: from then on SHARE and COPY PAGE LINK hand out the
 card.unplayed.wtf address.
 
 Vercel redeploys on pushes to `main` (no build, so it's quick). To skip deploys when `share/` hasn't changed: Settings → Git → Ignored Build Step → "Only build if there are changes in a folder".

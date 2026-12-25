@@ -21,6 +21,8 @@ import { MembershipCard } from './ui/MembershipCard';
 import { useAuth } from '@/context/AuthContext';
 import { useHushClassicMusic } from '@/context/AudioPlayerContext';
 import { useProfile } from '@/hooks/use-profile';
+import { isVisitEnabled } from '@/hooks/use-visitor-store';
+import { storeShareUrl } from '@/lib/member-link';
 import { setNeonHum, setSfxMuted, sfx } from './engine/sfx';
 import { connectedPads, createPadReader, PAD } from './engine/gamepad';
 import { PAD_JOG } from './engine/walk';
@@ -1230,7 +1232,18 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             }}
           />
         )}
-        {panel === 'card' && membership && <MembershipCard membership={membership} onClose={() => setPanel('none')} />}
+        {panel === 'card' && membership && (
+          <MembershipCard
+            membership={membership}
+            // your own card only, and only while your page is public (a private store's doors are locked)
+            storeUrl={!visit && user && membership.profileUrl && isVisitEnabled() ? storeShareUrl(user.id) : null}
+            onStoreCopied={() => {
+              api.current?.react('whatever');
+              say(['Fine. Send them over.', "I'm not cleaning up first."]);
+            }}
+            onClose={() => setPanel('none')}
+          />
+        )}
         {panel === 'apply' && (
           <MembershipApplication
             name={memberName}
