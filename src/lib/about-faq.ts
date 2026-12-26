@@ -1,4 +1,4 @@
-/** About & FAQ, shown in the footer's dialog and on /about (answers brought up to date 2026-12-23). */
+/** About & FAQ, shown in the footer's dialog and on /about (facts checked 2026-12-23, wording 2026-12-25): short, dry, straight answers. */
 export const FAQ: Array<[id: string, q: string, a: string]> = [
   [
     "unplayed-games",
@@ -9,9 +9,9 @@ export const FAQ: Array<[id: string, q: string, a: string]> = [
   [
     "accuracy",
     "How accurate is this?",
-    "We use Steam's public Web APIs to give you a bird's-eye view of your library. It's not 100% precise, but it's a fun way to look at your data. ¯\\_(ツ)_/¯ Did somebody say Unplayed Pizza?",
+    "Close, not perfect. The numbers come straight from Steam, and Steam misses things too. It's accurate enough to know you never opened that one.",
   ],
-  ["affiliation", "Is this affiliated with Valve/Steam?", "Nope. We just love Steam (and its APIs). All trademarks are owned by their respective hoarders—I mean holders."],
+  ["affiliation", "Is this affiliated with Valve/Steam?", "Nope. We just like Steam a lot. All trademarks belong to their respective hoarders. Holders."],
   [
     "played",
     "What counts as played?",
@@ -20,12 +20,12 @@ export const FAQ: Array<[id: string, q: string, a: string]> = [
   [
     "dust-score",
     "What's the Dust Score?",
-    "Every unplayed game gathers dust: more if it's old, well reviewed, pricey or from a genre that gathers it fast (strategy, RPG, sim), and much less once you've played it. Your Dust Score is the total. The Dust Report shows exactly where yours comes from, and your grade (A to F) is the average per game, so a big library isn't marked down just for being big.",
+    "Every unplayed game gathers dust: more if it's old, well reviewed, pricey or from a genre that gathers it fast (strategy, RPG, sim). Play it and the dust starts to clear. Your Dust Score is the total, and the Dust Report shows exactly where yours comes from. Your grade (A to F) is the average per game, so a big library isn't marked down just for being big.",
   ],
   [
     "clean-score",
     "What's the Clean Score?",
-    "How well you actually play what you own, out of 100: how much of your library you've opened (35), how many games you've played in the last 30 days (30), proper sessions, meaning the average time you give a game once you start it (20), and variety (15). It has its own leaderboard, Clean Sweep. If it's high, we salute you. If it's low… you probably have 12 copies of Half-Life and no idea why.",
+    "How well you actually play what you own, out of 100: how much of your library you've opened (35), how many games you've played in the last 30 days (30), proper sessions, meaning the average time you give a game once you start it (20), and variety (15). It has its own leaderboard, Clean Sweep. If yours is high, well done. If it's low, you're in the right place.",
   ],
   [
     "damage",
@@ -40,12 +40,12 @@ export const FAQ: Array<[id: string, q: string, a: string]> = [
   [
     "picker",
     "How does Tonight's Pick work?",
-    "It shuffles three sealed cases, each with a game you own and haven't played, and you open one. Set a mood, take three rerolls, or swipe through the Pile to shortlist tonight's options. GIVE ME A REASON pulls a recent positive Steam review. It's like peer pressure, but helpful.",
+    "It shuffles three sealed cases, each with a game you own and haven't played, and you open one. Set a mood, take three rerolls, or swipe through the Pile to make a shortlist first. Still not sure? GIVE ME A REASON pulls a recent positive Steam review. Peer pressure, but helpful.",
   ],
   [
     "steam-account",
     "Why do you need my Steam account?",
-    "You sign in with Discord or Twitch. Linking Steam lets us read your library, playtime, last-played dates and wishlist. It goes through Steam's own page, so we never see your password.",
+    "So we can read your library, playtime, last-played dates and wishlist. You sign in with Discord or Twitch first, then link Steam on Steam's own page, so we never see your password.",
   ],
   [
     "empty",
@@ -55,9 +55,9 @@ export const FAQ: Array<[id: string, q: string, a: string]> = [
   [
     "sync",
     "I bought a game. Where is it?",
-    "We check Steam about once a day, when you visit. Can't wait? Press SYNC in your Member file. Buying another one was a bold move, by the way.",
+    "We check Steam about once a day, when you visit. Can't wait? Press SYNC in your Member file. Bold move, buying another one.",
   ],
-  ["phone", "Can I use it on my phone?", "Yes, everything but the 3D store, which needs a computer."],
+  ["phone", "Can I use it on my phone?", "Yes. Everything but the 3D store, which needs a computer."],
   [
     "public",
     "Who can see my page and my games?",
@@ -73,7 +73,7 @@ export const FAQ: Array<[id: string, q: string, a: string]> = [
     "Can I look around first?",
     "Yes. The front page has a picker running on real games members own, and on a computer you can walk into the store with sample stock before joining.",
   ],
-  ["supabase", "What's up with that supabase.unplayed.wtf URL when I sign in?", "We use Supabase for our database and sign-in. It's where your account lives."],
+  ["supabase", "Why does sign-in go through supabase.unplayed.wtf?", "That's us. Supabase runs our database and sign-in, so it's where your account lives."],
   [
     "delete",
     "How do I delete my account?",

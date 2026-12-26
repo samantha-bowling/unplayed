@@ -11,18 +11,11 @@ interface AboutDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/** The three paragraphs at the top, shared by the dialog and /about. */
+/** The short version at the top, shared by the dialog and /about. The infomercial under it does the rest. */
 export const AboutIntro = () => (
   <>
-    <p className="text-lg">Got 400 games in your Steam library and no idea what to play? (Yeah, same.)</p>
-    <p>
-      Unplayed is your backlog's worst nightmare and your decision fatigue's best friend. It helps you figure out what to play next from your Steam library
-      using actual data—like how long games have been out, genre hoarding tendencies, and what your sealed games are worth at today's Steam prices.
-    </p>
-    <p>
-      We help you embrace the chaos, pick something at random, and maybe—just maybe—finally play that game you bought 6 Steam sales ago. No pressure. No
-      judgment. Just good ol' fashioned PC gaming indecision at its finest. Or worst. That's for you to decide.
-    </p>
+    <p className="text-lg">You own a lot of Steam games. You've played some of them.</p>
+    <p>Unplayed reads your Steam library, digs out the ones you never opened, and helps you pick one for tonight. No pressure. A little judgment.</p>
   </>
 );
 
@@ -32,7 +25,7 @@ export const AboutInfomercial = ({ heading: Heading }: { heading: "h2" | "h3" })
     <Heading className="m-0 font-vt text-3xl font-normal leading-none text-unplayed-amber">As seen on TV</Heading>
     <InfomercialScreen />
     <p className="m-0 text-xs text-[#A8B2A8]">
-      Our infomercial. Has sound. Plays from YouTube, or{" "}
+      Two minutes, with sound. Plays from YouTube, or{" "}
       <a href={INFOMERCIAL_WATCH_URL} target="_blank" rel="noopener noreferrer" className="font-bold text-unplayed-mint hover:text-unplayed-amber">
         watch it there ▸
       </a>
@@ -73,7 +66,7 @@ const AboutDialog = ({ open, onOpenChange }: AboutDialogProps) => (
             <AccordionTrigger className="text-sm font-medium text-unplayed-mint">I have more questions.</AccordionTrigger>
             <AccordionContent className="text-sm text-gray-300">
               <p className="flex flex-wrap items-center gap-1">
-                Cool, we probably have more answers. Email us at
+                We probably have more answers. Email us at
                 <a href={`mailto:${CONTACT_EMAIL}`} className="ml-1 flex items-center text-unplayed-pink hover:underline">
                   <Mail className="mr-1 h-4 w-4" />
                   {CONTACT_EMAIL}

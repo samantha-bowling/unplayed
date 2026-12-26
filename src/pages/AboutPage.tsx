@@ -39,7 +39,7 @@ export default function AboutPage() {
             <div>
               <h3 className="m-0 text-base font-bold text-unplayed-mint">I have more questions.</h3>
               <p className="m-0 mt-1.5 text-[#C9D1C9]">
-                Cool, we probably have more answers. Email us at{' '}
+                We probably have more answers. Email us at{' '}
                 <a href={`mailto:${CONTACT_EMAIL}`} className="text-unplayed-pink hover:underline">
                   {CONTACT_EMAIL}
                 </a>
