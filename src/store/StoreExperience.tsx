@@ -30,6 +30,7 @@ import { createMouseLook, mouseLookOn, type MouseHold, type MouseLook } from './
 import { arcadeName, dustTally, toBoard, type AttractTables, type Board, type BoardRow, type CleanParts } from './lib/arcade';
 import { ArcadeCabinet, type ArcadeData } from './ui/ArcadeCabinet';
 import { OptionsMenu } from './ui/OptionsMenu';
+import { InfomercialPlayer } from './ui/InfomercialPlayer';
 import { TvRemote } from './ui/TvRemote';
 import { DeliveryProblem, MembershipApplication, UnpackingHud } from './ui/NewMember';
 import { useLibraryImport } from './data/useLibraryImport';
@@ -135,7 +136,7 @@ const EGG_LABELS: Record<EggId, string> = {
   'shop-bell': 'Bell',
   snacks: 'Snacks',
 };
-type Panel = 'none' | 'libtalk' | 'libcard' | 'libdir' | 'wishlist' | 'read' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
+type Panel = 'none' | 'libtalk' | 'libcard' | 'libdir' | 'wishlist' | 'read' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'infomercial' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -281,6 +282,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const api = useRef<InteriorStage | null>(null);
   const pizzaSeen = useRef(false);
   const tvSeen = useRef(false);
+  const tapeSeen = useRef(false);
   const tvNow = useCallback(() => api.current?.tvNow() ?? null, []);
   // Madame Poussière: SAM only chimes in on the first reading (and the first pick); the cards go in order
   const fortuneSeen = useRef(false);
@@ -631,6 +633,20 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     [inventory, remark, say, visit],
   );
 
+  // the infomercial, whole and with sound, over the TV cart (from the TV itself, or its remote)
+  const openInfomercial = useCallback(() => {
+    setHeld(null);
+    api.current?.lean('tv');
+    api.current?.watchTape(true);
+    setPanel('infomercial');
+  }, []);
+  const infomercialOff = useCallback(() => {
+    api.current?.watchTape(false);
+    if (tapeSeen.current) return;
+    tapeSeen.current = true;
+    say(["That's our infomercial. They told me it would only air once.", 'It aired twice.']);
+  }, [say]);
+
   // someone else's store: the personal things are off, and a few spots answer for them. True: handled here.
   const visitHit = useCallback(
     (hit: NonNullable<InteriorHit>): boolean => {
@@ -687,6 +703,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           say([`Open box. ${name} tried these for like four minutes.`]);
           return true;
         case 'tv':
+          if (hit.tape) {
+            openInfomercial();
+            return true;
+          }
           setHeld(null);
           setPanel('tv');
           api.current?.lean('tv');
@@ -710,7 +730,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           return false;
       }
     },
-    [visit, say, membership, inventory],
+    [openInfomercial, visit, say, membership, inventory],
   );
 
   const onHit = useCallback(
@@ -806,6 +826,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             say([`That's the stockroom. ${n} game${n === 1 ? '' : 's'} you hid.`, "Employees only. Here's the list."]);
           } else say(['Stockroom. Employees only.', 'Nothing back there but my lunch. And Bob.']);
         }
+      } else if (hit.kind === 'tv' && hit.tape) {
+        openInfomercial();
       } else if (hit.kind === 'tv') {
         // lean in at the TV cart and flip through the trailers
         setHeld(null);
@@ -973,7 +995,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         ]);
       }
     },
-    [inventory, remark, say, sales, poke, pickSlice, closedUp, stage, importer.phase, importer.shelved, importer.before, unpack, visit, visitHit, giftFor],
+    [openInfomercial, inventory, remark, say, sales, poke, pickSlice, closedUp, stage, importer.phase, importer.shelved, importer.before, unpack, visit, visitHit, giftFor],
   );
 
 
@@ -1011,6 +1033,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         if (c) api.current?.setClosed(false);
         return false;
       });
+      if (now.panel === 'infomercial') {
+        api.current?.lean(null);
+        infomercialOff();
+      }
       // the kiosk catalog uses Escape to go back a screen, and logs itself off
       setPanel((p) => {
         if (p === 'photo') api.current?.lean(null);
@@ -1032,7 +1058,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [infomercialOff]);
 
   const hold = useCallback((item: StoreItem, via: Held['via']) => {
     setPanel('none');
@@ -1084,7 +1110,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onSay={say}
           onHit={onHit}
           apiRef={api}
-          inputBlocked={panel === 'ask' || panel === 'read' || panel === 'tv' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean' || panel === 'options' || panel === 'apply' || panel === 'delivery'}
+          inputBlocked={panel === 'ask' || panel === 'read' || panel === 'tv' || panel === 'infomercial' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean' || panel === 'options' || panel === 'apply' || panel === 'delivery'}
           overlay={panel === 'catalog' ? 'catalog' : panel === 'pizza' ? 'pizza' : panel !== 'none' || held || wish ? 'panel' : 'none'}
           highScores={highScores}
           libraryStats={libraryStats}
@@ -1108,6 +1134,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           backlogOpen={backlogOpen}
           muted={muted}
           onMuted={setMuted}
+          behindTape={panel === 'infomercial'}
           onOptions={() => setPanel('options')}
           onPanel={(p) => {
             if (p === 'ask' && talkToLibrarian()) return;
@@ -1349,9 +1376,31 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
               api.current?.watchTv(false);
               showMe(item);
             }}
+            onInfomercial={() => {
+              api.current?.watchTv(false);
+              openInfomercial();
+            }}
             onClose={() => {
               api.current?.lean(null);
               api.current?.watchTv(false);
+              setPanel('none');
+            }}
+          />
+        )}
+        {panel === 'infomercial' && (
+          <InfomercialPlayer
+            onTrailers={
+              api.current?.tvHasGames()
+                ? () => {
+                    api.current?.watchTape(false);
+                    api.current?.watchTv(true);
+                    setPanel('tv');
+                  }
+                : undefined
+            }
+            onClose={() => {
+              api.current?.lean(null);
+              infomercialOff();
               setPanel('none');
             }}
           />
@@ -1497,9 +1546,9 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           />
         </div>
       ) : null}
-      {/* Always mounted, hidden while the library's conversation is up: mounting it again would replay whoever spoke last
+      {/* Always mounted, hidden while the library's conversation or the infomercial is up: mounting it again would replay whoever spoke last
           (closing SAM's prompts at the library desk replayed Bob's check-in line from the lobby). */}
-      <div data-talk className={`pointer-events-none fixed ${panel === 'libtalk' ? 'hidden' : TALK_SPOT[talkOver(panel, !!(held || wish), mode === 'game' && where === 'outside')]}`}>
+      <div data-talk className={`pointer-events-none fixed ${panel === 'libtalk' || panel === 'infomercial' ? 'hidden' : TALK_SPOT[talkOver(panel, !!(held || wish), mode === 'game' && where === 'outside')]}`}>
         <SpeechBubble lines={speech.lines} nonce={speech.nonce} who={speech.who} />
       </div>
     </div>
@@ -1508,7 +1557,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
 
 /** What the cursor (or the controller's reticle) is over, for the label at the top of the screen. */
 const hitLabel = (h: InteriorHit, guestName?: string): string | null =>
-  h?.kind === 'item' ? h.item.title : h?.kind === 'wish' ? h.wish.title : h?.kind === 'wishlist' ? 'The list' : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? (guestName ? `${possessive(guestName)} card` : 'Your membership card') : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'tv' ? 'Watch trailers' : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : h?.kind === 'lib-book' ? h.label : h?.kind === 'lib-sam' ? 'SAM' : h?.kind === 'lib-directory' ? 'Directory' : null;
+  h?.kind === 'item' ? h.item.title : h?.kind === 'wish' ? h.wish.title : h?.kind === 'wishlist' ? 'The list' : h?.kind === 'counter' ? 'Counter' : h?.kind === 'kiosk' ? 'Catalog kiosk' : h?.kind === 'stockroom' ? 'Employees only' : h?.kind === 'clerk' ? 'SAM' : h?.kind === 'bargain' ? 'Bargain bin' : h?.kind === 'overdue' ? 'Overdue notices' : h?.kind === 'openbox' ? 'Open box' : h?.kind === 'pos' ? 'Register' : h?.kind === 'printer' ? 'Dot-matrix printer' : h?.kind === 'grade' ? 'Dust grade' : h?.kind === 'lights' ? 'Light switch' : h?.kind === 'card' ? (guestName ? `${possessive(guestName)} card` : 'Your membership card') : h?.kind === 'photo' ? 'Our first location' : h?.kind === 'tv' ? (h.tape ? 'Watch the infomercial' : 'Watch trailers') : h?.kind === 'backlog-exit' ? 'Exit' : h?.kind === 'emergency-exit' ? 'Emergency exit' : h?.kind === 'hall-door' ? 'Sales floor' : h?.kind === 'note' ? h.label : h?.kind === 'pizza' ? 'Pizza box' : h?.kind === 'fortune' ? 'Madame Poussière' : h?.kind === 'delivery' ? 'Your delivery' : h?.kind === 'arcade' ? (h.which === 'dust' ? 'Dust Dynasty' : 'Clean Sweep') : h?.kind === 'telescope' ? 'Coin-op viewer' : h?.kind === 'front-exit' ? 'Exit' : h?.kind === 'egg' ? EGG_LABELS[h.egg] : h?.kind === 'lib-book' ? h.label : h?.kind === 'lib-sam' ? 'SAM' : h?.kind === 'lib-directory' ? 'Directory' : null;
 
 /** The middle of the screen (the reticle), in the pointer's -1..1 coordinates. */
 const CENTER = new THREE.Vector2(0, 0);
@@ -1550,6 +1599,7 @@ function GameCanvas({
   signInOpen,
   onSignInClose,
   muted,
+  behindTape,
   onMuted,
   onOptions,
   delivery,
@@ -1593,6 +1643,8 @@ function GameCanvas({
   onSignInClose: () => void;
   muted: boolean;
   onMuted: (m: boolean) => void;
+  /** The infomercial fills the window: the store stops drawing behind it, and its music waits. */
+  behindTape: boolean;
   onOptions: () => void;
   libraryStats: LibraryStats;
   /** The planetarium's constellations: the ones found so far, and how many there are. */
@@ -1711,6 +1763,7 @@ function GameCanvas({
     return () => r.dispose();
   }, []);
   useEffect(() => radioRef.current?.setInside(place === 'inside'), [place]);
+  useEffect(() => radioRef.current?.setHushed(behindTape), [behindTape]);
   useEffect(() => {
     radioRef.current?.setMuted(muted);
     setSfxMuted(muted);
@@ -1768,6 +1821,12 @@ function GameCanvas({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // nothing of the store shows behind the infomercial: leave the whole graphics card to the tube
+  useEffect(() => {
+    if (behindTape) rendererRef.current?.stop();
+    else rendererRef.current?.start();
+  }, [behindTape]);
 
   useEffect(() => {
     exteriorRef.current?.setPhase(phase);

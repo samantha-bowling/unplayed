@@ -35,6 +35,7 @@ import { phaseFor, prefersReducedMotion, type Phase } from '../engine/timeOfDay'
 import type { Aisle, Inventory, StoreItem } from '../data/inventory';
 import { aisleCount } from '../data/inventory';
 import { createClerk, type ClerkClip } from './clerkRig';
+import { createTape } from '../engine/tape';
 import { createTrailerPlayer, trailerCount, trailersFor } from '../engine/trailers';
 import { createBackroom, type BackArea } from './backroom';
 import type { LibraryControls } from './greatLibrary';
@@ -84,8 +85,8 @@ export type InteriorHit =
   | { kind: 'lights' }
   | { kind: 'card' }
   | { kind: 'photo' }
-  /** The TV cart: lean in and flip through trailers. */
-  | { kind: 'tv' }
+  /** The TV cart: lean in and flip through trailers, or watch the infomercial if that's what's on. */
+  | { kind: 'tv'; tape: boolean }
   | { kind: 'egg'; egg: EggId }
   | { kind: 'backlog-exit' }
   // back of house (scene/hall): the door out to the sales floor, the emergency exit, and things with a line
@@ -217,8 +218,12 @@ export interface InteriorStage extends Stage {
   watchTv(on: boolean): void;
   /** Flip the TV to the next (1) or previous (-1) game with a trailer. */
   flipTv(dir: 1 | -1): void;
-  /** What the TV cart has on now. */
+  /** What the TV cart has on now (null: the infomercial). */
   tvNow(): StoreItem | null;
+  /** Does the TV have any games to flip through? */
+  tvHasGames(): boolean;
+  /** The infomercial is up over the TV, with sound: the TV itself holds still, and goes on to a trailer afterward. */
+  watchTape(on: boolean): void;
   /** Closing time: lights out, SAM's gone home, and the unplayed titles drift through the dark aisles. */
   setClosed(closed: boolean): void;
   /** Lean in to the kiosk's screen (the catalog takes over the window), or back out with null. */
@@ -1286,6 +1291,8 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   // just holds a little longer. Pick a game up and the TV puts that one on.
   // The loop favors your unopened games that have a trailer, oldest first: it looks a few games ahead and
   // skips the ones Steam has no trailer for. Click the cart to lean in and flip through them yourself.
+  // The store's own infomercial is on first, and comes back around between trailers; click it to watch the
+  // whole thing with sound.
   const TV = { x: -0.2, z: -D + 0.55 };
   block(TV.x, TV.z, 1.1, 0.8);
   /** Where you lean in to watch: the middle of the tube and the way it faces. */
@@ -1381,20 +1388,62 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
   const trailer = createTrailerPlayer();
   // the loop: static, card (while the trailer list loads), trailer (up to 40 s, a picked-up game's
   // up to 90 s), next
-  let tvIndex = 0;
-  let tvItem: StoreItem | null = tvQueue[0] ?? null;
+  let tvIndex = -1; // the first step lands on 0
+  let tvItem: StoreItem | null = null; // null: the infomercial
   let tvPhase: 'static' | 'card' | 'starting' | 'video' = 'static';
+  const tape = createTape();
+  const TAPE_TURN = 40; // seconds on, like a trailer's
+  const TAPE_EVERY = 150; // seconds of trailers before it comes back around
+  let tapeOff = 0; // when it last went off
+  let tapeHeld = false; // someone's watching it with sound, over the TV
   let tvSince = 0;
   let tvClock = 0;
   let tvRequested: StoreItem | null = null; // picked up: play this next
   let tvRequestedNow = false;
   let tvFailed = false;
+  let tvClickable: (typeof clickables)[number] | null = null; // once the cart's in; what a click does follows what's on
+  // the tape's label: before its first frame, and all there is with reduced motion
+  const drawTapeCard = () => {
+    px(tvG, '#1c2a86', 0, 0, TVW, TVH);
+    tvG.textAlign = 'center';
+    tvG.fillStyle = '#f6f3ea';
+    tvG.font = 'bold 8px monospace';
+    tvG.fillText('AS SEEN ON TV', 64, 26);
+    tvG.fillStyle = '#ffd866';
+    tvG.font = 'bold 20px monospace';
+    tvG.fillText('UNPLAYED', 64, 52);
+    tvG.fillStyle = '#f6f3ea';
+    tvG.font = 'bold 8px monospace';
+    tvG.fillText('THE INFOMERCIAL', 64, 70);
+    tvG.textAlign = 'left';
+    tvScreen.needsUpdate = true;
+  };
+  // the store draws more often than a video has something new: only repaint the tube when there's a new frame
+  let tvShown = -1;
+  const freshFrame = (v: HTMLVideoElement, fps: number) => {
+    const frame = Math.floor(v.currentTime * fps);
+    if (frame === tvShown) return false;
+    tvShown = frame;
+    return true;
+  };
+  const drawTape = (v: HTMLVideoElement) => {
+    tvG.drawImage(v, 0, 0, TVW, TVH);
+    for (let y = 1; y < TVH; y += 2) px(tvG, 'rgba(0,0,0,0.18)', 0, y, TVW, 1);
+    tvScreen.needsUpdate = true;
+  };
   const nextTv = (dir: 1 | -1 = 1) => {
     trailer.stop();
+    if (!tvItem) {
+      tape.pause();
+      tapeOff = tvClock;
+    }
     if (tvRequested) {
       tvItem = tvRequested;
       tvRequestedNow = true;
       tvRequested = null;
+    } else if (!tvQueue.length || (tvItem && !tvWatching && !tape.failed && tvClock - tapeOff > TAPE_EVERY)) {
+      tvRequestedNow = false;
+      tvItem = null;
     } else {
       tvRequestedNow = false;
       tvIndex = stepTv(tvIndex, dir);
@@ -1402,8 +1451,10 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       lookAhead(tvIndex);
     }
     tvPhase = 'static';
+    tvShown = -1;
     tvSince = tvClock;
     tvFailed = false;
+    if (tvClickable) tvClickable.hit = { kind: 'tv', tape: !tvItem };
   };
   lookAhead(0, 12);
   const showOnTv = (item: StoreItem | null) => {
@@ -1411,7 +1462,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     tvRequested = item;
     if (tvPhase !== 'static') nextTv();
   };
-  if (tvItem) drawCard(tvItem, sealedLabel(tvItem));
+  drawTapeCard();
   loadProp(PROP_URL.tvcart, {
     place: { at: [TV.x, TV.z], height: 1.55 },
     // measured off the model's own glass (front-on render of its texture): covers the baked cyan to the bezel,
@@ -1421,15 +1472,17 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     if (!model) return;
     if (!alive) return disposeScene(model);
     scene.add(model);
-    if (tvQueue.length) clickables.push({ obj: model, hit: { kind: 'tv' } });
+    tvClickable = { obj: model, hit: { kind: 'tv', tape: !tvItem } };
+    clickables.push(tvClickable);
     screenTicks.push((t) => {
       tvClock = t;
-      if (!tvItem) return;
+      if (tapeHeld) return;
       const item = tvItem;
       const age = t - tvSince;
       // off the sales floor (out back, or outside): no trailer streaming to an empty room
       if (backroom.active) {
         if (trailer.video) trailer.stop();
+        if (!item) tape.pause();
         if (tvPhase === 'video' || tvPhase === 'starting') tvPhase = 'card';
         return;
       }
@@ -1437,8 +1490,23 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
         if (reduce || age > 0.35) {
           tvPhase = 'card';
           tvSince = t;
-          drawCard(item, sealedLabel(item));
+          if (item) drawCard(item, sealedLabel(item));
+          else drawTapeCard();
         } else drawStatic();
+        return;
+      }
+      if (!item) {
+        // the infomercial: its card until the tape rolls
+        if (tvPhase === 'card' && !reduce && !tape.failed) {
+          tape.play();
+          tvPhase = 'video';
+        }
+        if (tvPhase === 'video' && tape.failed) {
+          tvPhase = 'card';
+          drawTapeCard();
+        }
+        if (tvPhase === 'video' && tape.video && freshFrame(tape.video, 15)) drawTape(tape.video);
+        if (tvQueue.length && age > (tvPhase === 'video' ? TAPE_TURN : 6)) nextTv();
         return;
       }
       if (tvPhase === 'card') {
@@ -1479,7 +1547,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       // video
       const v = trailer.video;
       if (!v || v.ended || age > (tvRequestedNow || tvWatching ? 90 : 40)) return nextTv();
-      if (v.readyState >= 2) drawFrame(v, item);
+      if (v.readyState >= 2 && freshFrame(v, 30)) drawFrame(v, item);
     });
   });
   const tvGlow = new THREE.PointLight(0x9ad8ff, 1.6, 3.2);
@@ -1660,7 +1728,15 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     }
     cornerTv.needsUpdate = true;
   };
-  screenTicks.push(() => drawCorner());
+  // painted only when it has something new: static, the channel number, a new picture on the cart, the time of day
+  let cornerShown = '';
+  screenTicks.push(() => {
+    const moving = tvStatic > 0 || osd > 0 || CHANNELS[channel] === 'NO SIGNAL';
+    const now = moving ? '' : `${channel} ${outsidePhase} ${CHANNELS[channel] === 'NOW SHOWING' ? tvScreen.version : ''}`;
+    if (!moving && now === cornerShown) return;
+    cornerShown = now;
+    drawCorner();
+  });
   loadProp(PROP_URL.crt, {
     place: { at: [-5.45, -1.35], height: 1.0, y: H - 1.0, rotateY: 2.1 },
     screens: [CRT_GLASS(cornerTv)],
@@ -3313,6 +3389,19 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
       nextTv(dir);
     },
     tvNow: () => tvItem,
+    tvHasGames: () => tvQueue.length > 0,
+    watchTape(on: boolean) {
+      if (on === tapeHeld) return;
+      tapeHeld = on;
+      if (on) {
+        trailer.stop();
+        tape.pause();
+      } else {
+        tvClock = performance.now() / 1000; // the store (and this clock) stood still meanwhile
+        tapeOff = tvClock;
+        nextTv();
+      }
+    },
     setStats(next) {
       Object.assign(stats, next);
     },
@@ -3559,6 +3648,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
     dispose() {
       lot.dispose();
       trailer.dispose();
+      tape.dispose();
       window.clearInterval(skyClock);
       stopPlaceSound();
       shelfArt.dispose();

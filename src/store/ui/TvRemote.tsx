@@ -10,12 +10,15 @@ export function TvRemote({
   now,
   onFlip,
   onFind,
+  onInfomercial,
   onClose,
 }: {
   /** What the TV has on (asked again a few times a second: the loop moves on by itself). */
   now: () => StoreItem | null;
   onFlip: (dir: 1 | -1) => void;
   onFind: (item: StoreItem) => void;
+  /** Put the infomercial on instead, with sound. */
+  onInfomercial: () => void;
   onClose: () => void;
 }) {
   const [item, setItem] = useState<StoreItem | null>(() => now());
@@ -54,6 +57,9 @@ export function TvRemote({
           Find it on the shelf
         </button>
       </div>
+      <button className={`mt-3 w-full ${paperSecondary}`} onClick={onInfomercial}>
+        Watch the infomercial
+      </button>
       <div className="mt-2 flex items-center justify-between">
         <span className="text-[10px] text-[#6a6878]">← → to flip</span>
         <button className={paperSecondary} onClick={onClose}>

@@ -36,6 +36,7 @@ export function talkOver(panel: string, holding: boolean, outside: boolean): Tal
     case 'apply':
     case 'delivery':
     case 'read':
+    case 'infomercial':
       return 'screen';
     case 'card':
     case 'fortune':
