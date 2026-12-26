@@ -32,17 +32,37 @@ export function InfomercialPlayer({ onTrailers, onClose }: { /** Back to the TV'
     }
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let lit = 0; // when the first frame came
-    let frame = 0;
-    const draw = (now: number) => {
-      frame = requestAnimationFrame(draw);
-      if (!lit && v.readyState >= 2) lit = now;
-      tube.draw(v, !lit ? 0 : still ? 1 : Math.min(1, (now - lit) / 1000 / WARM_UP));
+    const paint = () => tube.draw(v, !lit ? 0 : still ? 1 : Math.min(1, (performance.now() - lit) / 1000 / WARM_UP));
+    const perFrame = typeof HTMLVideoElement.prototype.requestVideoFrameCallback === 'function';
+    // the screen's own pace while the picture opens up; after that, only when the tape has a new frame
+    let raf = 0;
+    const opening = () => {
+      paint();
+      const done = lit && (still || performance.now() - lit > WARM_UP * 1000);
+      // a browser that can't say when there's a new frame keeps the screen's pace
+      raf = done && perFrame ? 0 : requestAnimationFrame(opening);
     };
-    frame = requestAnimationFrame(draw);
+    let next = 0;
+    const onFrame = () => {
+      next = v.requestVideoFrameCallback(onFrame);
+      if (!lit) lit = performance.now();
+      if (!raf) paint();
+    };
+    if (perFrame) next = v.requestVideoFrameCallback(onFrame);
+    else v.addEventListener('loadeddata', () => (lit = performance.now()), { once: true });
+    raf = requestAnimationFrame(opening);
+    // a paused picture still has to fit a resized window
+    const resized = new ResizeObserver(() => !raf && paint());
+    resized.observe(canvas);
     return () => {
-      cancelAnimationFrame(frame);
-      v.pause();
+      cancelAnimationFrame(raf);
+      if (perFrame) v.cancelVideoFrameCallback(next);
+      resized.disconnect();
       tube.dispose();
+      // let go of the file too, or the rest of it keeps downloading
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
     };
   }, []);
 

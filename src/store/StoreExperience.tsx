@@ -1134,7 +1134,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           backlogOpen={backlogOpen}
           muted={muted}
           onMuted={setMuted}
-          hushed={panel === 'infomercial'}
+          behindTape={panel === 'infomercial'}
           onOptions={() => setPanel('options')}
           onPanel={(p) => {
             if (p === 'ask' && talkToLibrarian()) return;
@@ -1599,7 +1599,7 @@ function GameCanvas({
   signInOpen,
   onSignInClose,
   muted,
-  hushed,
+  behindTape,
   onMuted,
   onOptions,
   delivery,
@@ -1643,8 +1643,8 @@ function GameCanvas({
   onSignInClose: () => void;
   muted: boolean;
   onMuted: (m: boolean) => void;
-  /** Something else has the floor (the infomercial): the store's music waits. */
-  hushed: boolean;
+  /** The infomercial fills the window: the store stops drawing behind it, and its music waits. */
+  behindTape: boolean;
   onOptions: () => void;
   libraryStats: LibraryStats;
   /** The planetarium's constellations: the ones found so far, and how many there are. */
@@ -1763,7 +1763,7 @@ function GameCanvas({
     return () => r.dispose();
   }, []);
   useEffect(() => radioRef.current?.setInside(place === 'inside'), [place]);
-  useEffect(() => radioRef.current?.setHushed(hushed), [hushed]);
+  useEffect(() => radioRef.current?.setHushed(behindTape), [behindTape]);
   useEffect(() => {
     radioRef.current?.setMuted(muted);
     setSfxMuted(muted);
@@ -1821,6 +1821,12 @@ function GameCanvas({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // nothing of the store shows behind the infomercial: leave the whole graphics card to the tube
+  useEffect(() => {
+    if (behindTape) rendererRef.current?.stop();
+    else rendererRef.current?.start();
+  }, [behindTape]);
 
   useEffect(() => {
     exteriorRef.current?.setPhase(phase);

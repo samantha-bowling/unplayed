@@ -1418,6 +1418,14 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     tvG.textAlign = 'left';
     tvScreen.needsUpdate = true;
   };
+  // the store draws more often than a video has something new: only repaint the tube when there's a new frame
+  let tvShown = -1;
+  const freshFrame = (v: HTMLVideoElement, fps: number) => {
+    const frame = Math.floor(v.currentTime * fps);
+    if (frame === tvShown) return false;
+    tvShown = frame;
+    return true;
+  };
   const drawTape = (v: HTMLVideoElement) => {
     tvG.drawImage(v, 0, 0, TVW, TVH);
     for (let y = 1; y < TVH; y += 2) px(tvG, 'rgba(0,0,0,0.18)', 0, y, TVW, 1);
@@ -1443,6 +1451,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       lookAhead(tvIndex);
     }
     tvPhase = 'static';
+    tvShown = -1;
     tvSince = tvClock;
     tvFailed = false;
     if (tvClickable) tvClickable.hit = { kind: 'tv', tape: !tvItem };
@@ -1496,7 +1505,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
           tvPhase = 'card';
           drawTapeCard();
         }
-        if (tvPhase === 'video' && tape.video) drawTape(tape.video);
+        if (tvPhase === 'video' && tape.video && freshFrame(tape.video, 15)) drawTape(tape.video);
         if (tvQueue.length && age > (tvPhase === 'video' ? TAPE_TURN : 6)) nextTv();
         return;
       }
@@ -1538,7 +1547,7 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
       // video
       const v = trailer.video;
       if (!v || v.ended || age > (tvRequestedNow || tvWatching ? 90 : 40)) return nextTv();
-      if (v.readyState >= 2) drawFrame(v, item);
+      if (v.readyState >= 2 && freshFrame(v, 30)) drawFrame(v, item);
     });
   });
   const tvGlow = new THREE.PointLight(0x9ad8ff, 1.6, 3.2);
@@ -1719,7 +1728,15 @@ export function buildInterior(opts: InteriorOptions): InteriorStage {
     }
     cornerTv.needsUpdate = true;
   };
-  screenTicks.push(() => drawCorner());
+  // painted only when it has something new: static, the channel number, a new picture on the cart, the time of day
+  let cornerShown = '';
+  screenTicks.push(() => {
+    const moving = tvStatic > 0 || osd > 0 || CHANNELS[channel] === 'NO SIGNAL';
+    const now = moving ? '' : `${channel} ${outsidePhase} ${CHANNELS[channel] === 'NOW SHOWING' ? tvScreen.version : ''}`;
+    if (!moving && now === cornerShown) return;
+    cornerShown = now;
+    drawCorner();
+  });
   loadProp(PROP_URL.crt, {
     place: { at: [-5.45, -1.35], height: 1.0, y: H - 1.0, rotateY: 2.1 },
     screens: [CRT_GLASS(cornerTv)],
@@ -3380,6 +3397,7 @@ if (k.x > 0.0 && k.y > 0.0 && dot(k, k) > 1.0) discard;`,
         trailer.stop();
         tape.pause();
       } else {
+        tvClock = performance.now() / 1000; // the store (and this clock) stood still meanwhile
         tapeOff = tvClock;
         nextTv();
       }

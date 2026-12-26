@@ -62,6 +62,8 @@ void main() {
   color = vec4(outc, 1.0);
 }`;
 
+const MAX_ROWS = 1350;
+
 export interface CrtTube {
   /** Draw the video's current frame (or dark glass until it has one). `warm`: 0 off to 1 fully on. */
   draw(video: HTMLVideoElement, warm: number): void;
@@ -105,8 +107,8 @@ export function createCrtTube(canvas: HTMLCanvasElement): CrtTube | null {
   let picture = false;
   return {
     draw(video, warm) {
-      // follow the canvas's size on the page; past 1.5x the scanlines are fine enough
-      const scale = Math.min(window.devicePixelRatio || 1, 1.5);
+      // follow the canvas's size on the page, up to about five pixels a scanline: more is only work
+      const scale = Math.min(window.devicePixelRatio || 1, 1.5, MAX_ROWS / Math.max(1, canvas.clientHeight));
       const w = Math.max(1, Math.round(canvas.clientWidth * scale));
       const h = Math.max(1, Math.round(canvas.clientHeight * scale));
       if (canvas.width !== w || canvas.height !== h) {
