@@ -2,7 +2,9 @@ import { memo } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Mail } from "lucide-react";
+import InfomercialScreen from "@/components/InfomercialScreen";
 import { CONTACT_EMAIL, FAQ } from "@/lib/about-faq";
+import { INFOMERCIAL_WATCH_URL } from "@/lib/infomercial";
 
 interface AboutDialogProps {
   open: boolean;
@@ -24,6 +26,20 @@ export const AboutIntro = () => (
   </>
 );
 
+/** The infomercial, under the intro in both: where someone who's already joined can find it. */
+export const AboutInfomercial = ({ heading: Heading }: { heading: "h2" | "h3" }) => (
+  <div className="flex w-full max-w-[480px] flex-col gap-3">
+    <Heading className="m-0 font-vt text-3xl font-normal leading-none text-unplayed-amber">As seen on TV</Heading>
+    <InfomercialScreen />
+    <p className="m-0 text-xs text-[#A8B2A8]">
+      Our infomercial. Has sound. Plays from YouTube, or{" "}
+      <a href={INFOMERCIAL_WATCH_URL} target="_blank" rel="noopener noreferrer" className="font-bold text-unplayed-mint hover:text-unplayed-amber">
+        watch it there ▸
+      </a>
+    </p>
+  </div>
+);
+
 const AboutDialog = ({ open, onOpenChange }: AboutDialogProps) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-[80vh] max-w-3xl overflow-y-auto">
@@ -36,6 +52,10 @@ const AboutDialog = ({ open, onOpenChange }: AboutDialogProps) => (
 
       <div className="mt-4 space-y-4 text-sm text-gray-300">
         <AboutIntro />
+      </div>
+
+      <div className="mt-6">
+        <AboutInfomercial heading="h3" />
       </div>
 
       <div className="mt-8">

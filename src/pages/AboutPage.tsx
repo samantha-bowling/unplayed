@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import PageMeta from '@/components/PageMeta';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
-import { AboutIntro } from '@/components/AboutDialog';
+import { AboutInfomercial, AboutIntro } from '@/components/AboutDialog';
 import { PageTitle } from '@/components/classic/parts';
 import { CONTACT_EMAIL, FAQ } from '@/lib/about-faq';
 
@@ -22,6 +22,7 @@ export default function AboutPage() {
           <div className="flex max-w-[75ch] flex-col gap-4 leading-relaxed text-[#C9D1C9]">
             <AboutIntro />
           </div>
+          <AboutInfomercial heading="h2" />
           <Link to="/auth" className="classic-btn justify-center self-start bg-unplayed-pink">
             JOIN · IT'S FREE
           </Link>
