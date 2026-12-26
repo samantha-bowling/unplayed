@@ -1,5 +1,5 @@
 /**
- * Buttons on the paper panels (box backs, the TV remote, Options): one look everywhere except the counter
+ * Buttons on the paper panels (box backs, the big TV, Options): one look everywhere except the counter
  * terminal, which keeps its green CRT style, and the themed props (fortune card, membership card, arcade).
  */
 const base =

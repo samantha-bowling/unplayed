@@ -1,7 +1,7 @@
 import { supabase } from '@/integrations/supabase/client';
 
 /**
- * Steam trailers for the store's TV, muted. The list comes from the steam-trailers edge function
+ * Steam trailers for the store's TV: muted on the cart, with sound on the big one (ui/TrailerPlayer). The list comes from the steam-trailers edge function
  * (Steam's store API sends no CORS headers); the video itself streams straight from Steam's CDN,
  * which does, so its frames can be drawn onto the TV's canvas. Steam serves HLS only now: Safari
  * plays it natively, everyone else gets hls.js, loaded the first time a trailer plays.
@@ -43,7 +43,7 @@ export function trailerCount(appId: number): Promise<number | null> {
   return lookUp(appId).then((list) => (list === null ? null : list.length));
 }
 
-// the light build: no alternate audio, subtitles or DRM, none of which a muted TV needs
+// the light build: no alternate audio, subtitles or DRM, none of which a trailer needs
 type HlsInstance = import('hls.js/light').default;
 
 export interface TrailerPlayer {
@@ -55,7 +55,11 @@ export interface TrailerPlayer {
   dispose(): void;
 }
 
-export function createTrailerPlayer(): TrailerPlayer {
+/**
+ * `on`: play on this video element, with its sound as it's set, instead of a hidden muted one. `lines`: the smallest
+ * picture that will do.
+ */
+export function createTrailerPlayer({ on, lines = 360 }: { on?: HTMLVideoElement; lines?: number } = {}): TrailerPlayer {
   let video: HTMLVideoElement | null = null;
   let hls: HlsInstance | null = null;
   let token = 0;
@@ -77,9 +81,11 @@ export function createTrailerPlayer(): TrailerPlayer {
     async play(url) {
       stop();
       const mine = ++token;
-      const v = document.createElement('video');
-      v.muted = true;
-      v.defaultMuted = true;
+      const v = on ?? document.createElement('video');
+      if (!on) {
+        v.muted = true;
+        v.defaultMuted = true;
+      }
       v.playsInline = true;
       v.crossOrigin = 'anonymous';
       v.preload = 'auto';
@@ -97,22 +103,29 @@ export function createTrailerPlayer(): TrailerPlayer {
       } else {
         const { default: Hls } = await import('hls.js/light');
         if (mine !== token || !Hls.isSupported()) return false;
-        // a CRT doesn't need 1080p: the smallest rendition at or above 360 lines
+        // a CRT doesn't need 1080p: the smallest rendition at or above `lines`
         const h = new Hls({ maxBufferLength: 12, backBufferLength: 0, startLevel: 0, capLevelToPlayerSize: false });
         h.on(Hls.Events.MANIFEST_PARSED, (_e, d) => {
           const levels = d.levels.map((l, i) => ({ i, h: l.height || 0 })).sort((a, b) => a.h - b.h);
-          const pick = levels.find((l) => l.h >= 360) ?? levels[levels.length - 1];
+          const pick = levels.find((l) => l.h >= lines) ?? levels[levels.length - 1];
           if (pick) h.currentLevel = pick.i;
         });
         h.on(Hls.Events.ERROR, (_e, d) => {
-          if (d.fatal) v.dispatchEvent(new Event('error'));
+          if (d.fatal && mine === token) v.dispatchEvent(new Event('error'));
         });
         h.loadSource(url);
         h.attachMedia(v);
         hls = h;
       }
       video = v;
-      v.play().catch(() => v.dispatchEvent(new Event('error')));
+      v.play().catch((e) => {
+        if (mine !== token) return; // stopped or flipped past: not this trailer's problem
+        // no sound without a click, says the browser: play it muted, and the TV offers to turn the sound on
+        if (e?.name === 'NotAllowedError' && !v.muted) {
+          v.muted = true;
+          v.play().catch(() => mine === token && v.dispatchEvent(new Event('error')));
+        } else v.dispatchEvent(new Event('error'));
+      });
       const ok = await ready;
       if (mine !== token) return false;
       if (!ok) stop();
