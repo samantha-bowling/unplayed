@@ -6,12 +6,12 @@ interface PrivacyPolicyDialogProps {
 }
 
 /** The Privacy Policy (rewritten 2026-12-07 to match what the app does; checked against the code again 2026-12-23: store visits, wishlists, visit counting, share links, what outlives an account; review doc "Unplayed copy, Terms & Privacy review"). */
-const PRIVACY_EFFECTIVE = "December 25, 2026";
+const PRIVACY_EFFECTIVE = "December 26, 2026";
 
 const H = ({ children }: { children: React.ReactNode }) => <h3 className="mb-2 text-lg font-bold text-white">{children}</h3>;
 const B = ({ children }: { children: React.ReactNode }) => <span className="font-medium text-unplayed-mint">{children}</span>;
 
-export const PrivacyDates = () => <>Effective {PRIVACY_EFFECTIVE}. Replaces the version of December 23, 2026.</>;
+export const PrivacyDates = () => <>Effective {PRIVACY_EFFECTIVE}. Replaces the version of December 25, 2026.</>;
 
 /** The policy itself, shared by the dialog and /privacy. */
 export const PrivacyBody = () => (
@@ -91,7 +91,7 @@ export const PrivacyBody = () => (
       <H>3. In your browser</H>
       <p>
         We keep your sign-in session, your settings (view, sound, picker rules, dismissed tips), today's Pile, your recent picks, and copies of your wishlist
-        and game art in your browser's storage. We don't use advertising or tracking cookies. If you play the video on the front page, YouTube's
+        and game art in your browser's storage. We don't use advertising or tracking cookies. If you play the infomercial, YouTube's
         player may store its own data (see section 5).
       </p>
     </div>
@@ -113,7 +113,7 @@ export const PrivacyBody = () => (
         <li>Valve's Steam Web API and store provide library and wishlist data, prices, reviews, game images and trailers.</li>
         <li>Google Fonts serves the site's fonts.</li>
         <li>
-          YouTube plays the infomercial on the front page. Nothing loads from YouTube until you press play. Then YouTube sees your IP address and what you
+          YouTube plays the infomercial on the front page and in About. Nothing loads from YouTube until you press play. Then YouTube sees your IP address and what you
           watched, and can keep its own data in your browser, under Google's privacy policy.
         </li>
         <li>Lovable hosts and builds the site, and counts visits (above).</li>
@@ -154,7 +154,8 @@ export const PrivacyBody = () => (
       <H>8. Changes</H>
       <p>We'll post changes here and update the date above. If a change affects what's public or what we share, we'll say so on the site first.</p>
       <p className="mt-2">
-        <B>New in this version:</B> the front page has a video that plays from YouTube, if you press play. The version of December 23, 2026 added what visitors
+        <B>New in this version:</B> the infomercial that plays from YouTube, if you press play, is in About as well as on the front page, where the
+        version of December 25, 2026 put it. The version of December 23, 2026 added what visitors
         see in your store (open to visitors since December 8, 2026), wishlists, visit counting, shared links, and what we keep after an account is deleted.
       </p>
     </div>
