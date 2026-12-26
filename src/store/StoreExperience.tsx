@@ -31,7 +31,7 @@ import { arcadeName, dustTally, toBoard, type AttractTables, type Board, type Bo
 import { ArcadeCabinet, type ArcadeData } from './ui/ArcadeCabinet';
 import { OptionsMenu } from './ui/OptionsMenu';
 import { InfomercialPlayer } from './ui/InfomercialPlayer';
-import { TvRemote } from './ui/TvRemote';
+import { TrailerPlayer } from './ui/TrailerPlayer';
 import { DeliveryProblem, MembershipApplication, UnpackingHud } from './ui/NewMember';
 import { useLibraryImport } from './data/useLibraryImport';
 import AuthModal from '@/components/AuthModal';
@@ -284,6 +284,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const tvSeen = useRef(false);
   const tapeSeen = useRef(false);
   const tvNow = useCallback(() => api.current?.tvNow() ?? null, []);
+  const tvFlip = useCallback((dir: 1 | -1) => api.current?.flipTv(dir), []);
   // Madame Poussière: SAM only chimes in on the first reading (and the first pick); the cards go in order
   const fortuneSeen = useRef(false);
   const fortunePicked = useRef(false);
@@ -633,19 +634,25 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     [inventory, remark, say, visit],
   );
 
-  // the infomercial, whole and with sound, over the TV cart (from the TV itself, or its remote)
-  const openInfomercial = useCallback(() => {
+  // the TV cart, up close and with sound: the infomercial, or the trailers of the games nobody opened
+  const openTv = useCallback((on: 'infomercial' | 'tv') => {
     setHeld(null);
-    api.current?.lean('tv');
-    api.current?.watchTape(true);
-    setPanel('infomercial');
+    api.current?.holdTv(true);
+    if (on === 'tv' && !api.current?.tvNow()) api.current?.flipTv(1);
+    setPanel(on);
   }, []);
-  const infomercialOff = useCallback(() => {
-    api.current?.watchTape(false);
-    if (tapeSeen.current) return;
-    tapeSeen.current = true;
-    say(["That's our infomercial. They told me it would only air once.", 'It aired twice.']);
-  }, [say]);
+  /** Turned off (the panel's already closing): SAM has a word the first time, for each. */
+  const tvOff = useCallback(
+    (was: 'infomercial' | 'tv') => {
+      api.current?.holdTv(false);
+      const seen = was === 'tv' ? tvSeen : tapeSeen;
+      if (seen.current) return;
+      seen.current = true;
+      if (was === 'infomercial') say(["That's our infomercial. They told me it would only air once.", 'It aired twice.']);
+      else say(visit ? [`Those were the ones ${visit.name} never opened. Oldest first.`] : ['Those were the ones you never opened. Oldest first.', "See one you like? It's been here the whole time."]);
+    },
+    [say, visit],
+  );
 
   // someone else's store: the personal things are off, and a few spots answer for them. True: handled here.
   const visitHit = useCallback(
@@ -703,18 +710,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           say([`Open box. ${name} tried these for like four minutes.`]);
           return true;
         case 'tv':
-          if (hit.tape) {
-            openInfomercial();
-            return true;
-          }
-          setHeld(null);
-          setPanel('tv');
-          api.current?.lean('tv');
-          api.current?.watchTv(true);
-          if (!tvSeen.current) {
-            tvSeen.current = true;
-            say([`Trailers for the ones ${name} never opened. Oldest first.`]);
-          }
+          openTv(hit.tape ? 'infomercial' : 'tv');
           return true;
         case 'pizza':
           setHeld(null);
@@ -730,7 +726,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           return false;
       }
     },
-    [openInfomercial, visit, say, membership, inventory],
+    [openTv, visit, say, membership, inventory],
   );
 
   const onHit = useCallback(
@@ -826,18 +822,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
             say([`That's the stockroom. ${n} game${n === 1 ? '' : 's'} you hid.`, "Employees only. Here's the list."]);
           } else say(['Stockroom. Employees only.', 'Nothing back there but my lunch. And Bob.']);
         }
-      } else if (hit.kind === 'tv' && hit.tape) {
-        openInfomercial();
       } else if (hit.kind === 'tv') {
-        // lean in at the TV cart and flip through the trailers
-        setHeld(null);
-        setPanel('tv');
-        api.current?.lean('tv');
-        api.current?.watchTv(true);
-        if (!tvSeen.current) {
-          tvSeen.current = true;
-          say(['Trailers for the ones you never opened. Oldest first.', "See one you like, I'll show you where it lives."]);
-        }
+        openTv(hit.tape ? 'infomercial' : 'tv');
       } else if (hit.kind === 'photo') {
         // lean in to look at the old store; going there is the player's call
         setHeld(null);
@@ -995,7 +981,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         ]);
       }
     },
-    [openInfomercial, inventory, remark, say, sales, poke, pickSlice, closedUp, stage, importer.phase, importer.shelved, importer.before, unpack, visit, visitHit, giftFor],
+    [openTv, inventory, remark, say, sales, poke, pickSlice, closedUp, stage, importer.phase, importer.shelved, importer.before, unpack, visit, visitHit, giftFor],
   );
 
 
@@ -1033,17 +1019,10 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         if (c) api.current?.setClosed(false);
         return false;
       });
-      if (now.panel === 'infomercial') {
-        api.current?.lean(null);
-        infomercialOff();
-      }
+      if (now.panel === 'infomercial' || now.panel === 'tv') tvOff(now.panel);
       // the kiosk catalog uses Escape to go back a screen, and logs itself off
       setPanel((p) => {
         if (p === 'photo') api.current?.lean(null);
-        if (p === 'tv') {
-          api.current?.lean(null);
-          api.current?.watchTv(false);
-        }
         if (p === 'pizza') api.current?.pizza(false);
         if (p === 'arcade-dust' || p === 'arcade-clean') api.current?.lean(null);
         if (p === 'libtalk') api.current?.library()?.talking(false);
@@ -1058,7 +1037,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [infomercialOff]);
+  }, [tvOff]);
 
   const hold = useCallback((item: StoreItem, via: Held['via']) => {
     setPanel('none');
@@ -1134,7 +1113,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           backlogOpen={backlogOpen}
           muted={muted}
           onMuted={setMuted}
-          behindTape={panel === 'infomercial'}
+          behindTv={panel === 'infomercial' || panel === 'tv'}
           onOptions={() => setPanel('options')}
           onPanel={(p) => {
             if (p === 'ask' && talkToLibrarian()) return;
@@ -1368,39 +1347,28 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           />
         )}
         {panel === 'tv' && (
-          <TvRemote
+          <TrailerPlayer
             now={tvNow}
-            onFlip={(dir) => api.current?.flipTv(dir)}
+            onFlip={tvFlip}
+            startMuted={muted}
             onFind={(item) => {
-              api.current?.lean(null);
-              api.current?.watchTv(false);
+              tvSeen.current = true; // SAM's about to talk about the game instead
+              tvOff('tv');
+              setPanel('none');
               showMe(item);
             }}
-            onInfomercial={() => {
-              api.current?.watchTv(false);
-              openInfomercial();
-            }}
+            onInfomercial={() => openTv('infomercial')}
             onClose={() => {
-              api.current?.lean(null);
-              api.current?.watchTv(false);
+              tvOff('tv');
               setPanel('none');
             }}
           />
         )}
         {panel === 'infomercial' && (
           <InfomercialPlayer
-            onTrailers={
-              api.current?.tvHasGames()
-                ? () => {
-                    api.current?.watchTape(false);
-                    api.current?.watchTv(true);
-                    setPanel('tv');
-                  }
-                : undefined
-            }
+            onTrailers={api.current?.tvHasGames() ? () => openTv('tv') : undefined}
             onClose={() => {
-              api.current?.lean(null);
-              infomercialOff();
+              tvOff('infomercial');
               setPanel('none');
             }}
           />
@@ -1546,9 +1514,9 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           />
         </div>
       ) : null}
-      {/* Always mounted, hidden while the library's conversation or the infomercial is up: mounting it again would replay whoever spoke last
+      {/* Always mounted, hidden while the library's conversation or the big TV is up: mounting it again would replay whoever spoke last
           (closing SAM's prompts at the library desk replayed Bob's check-in line from the lobby). */}
-      <div data-talk className={`pointer-events-none fixed ${panel === 'libtalk' || panel === 'infomercial' ? 'hidden' : TALK_SPOT[talkOver(panel, !!(held || wish), mode === 'game' && where === 'outside')]}`}>
+      <div data-talk className={`pointer-events-none fixed ${panel === 'libtalk' || panel === 'infomercial' || panel === 'tv' ? 'hidden' : TALK_SPOT[talkOver(panel, !!(held || wish), mode === 'game' && where === 'outside')]}`}>
         <SpeechBubble lines={speech.lines} nonce={speech.nonce} who={speech.who} />
       </div>
     </div>
@@ -1599,7 +1567,7 @@ function GameCanvas({
   signInOpen,
   onSignInClose,
   muted,
-  behindTape,
+  behindTv,
   onMuted,
   onOptions,
   delivery,
@@ -1643,8 +1611,8 @@ function GameCanvas({
   onSignInClose: () => void;
   muted: boolean;
   onMuted: (m: boolean) => void;
-  /** The infomercial fills the window: the store stops drawing behind it, and its music waits. */
-  behindTape: boolean;
+  /** The big TV fills the window: the store stops drawing behind it, and its music waits. */
+  behindTv: boolean;
   onOptions: () => void;
   libraryStats: LibraryStats;
   /** The planetarium's constellations: the ones found so far, and how many there are. */
@@ -1763,7 +1731,7 @@ function GameCanvas({
     return () => r.dispose();
   }, []);
   useEffect(() => radioRef.current?.setInside(place === 'inside'), [place]);
-  useEffect(() => radioRef.current?.setHushed(behindTape), [behindTape]);
+  useEffect(() => radioRef.current?.setHushed(behindTv), [behindTv]);
   useEffect(() => {
     radioRef.current?.setMuted(muted);
     setSfxMuted(muted);
@@ -1822,11 +1790,11 @@ function GameCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // nothing of the store shows behind the infomercial: leave the whole graphics card to the tube
+  // nothing of the store shows behind the big TV: leave the whole graphics card to the tube
   useEffect(() => {
-    if (behindTape) rendererRef.current?.stop();
+    if (behindTv) rendererRef.current?.stop();
     else rendererRef.current?.start();
-  }, [behindTape]);
+  }, [behindTv]);
 
   useEffect(() => {
     exteriorRef.current?.setPhase(phase);
