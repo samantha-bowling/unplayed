@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAudioPlayer } from '@/context/AudioPlayerContext';
+import { INFOMERCIAL_PLAYER_URL, INFOMERCIAL_WATCH_URL } from '@/lib/infomercial';
 
 /**
  * The 1997 infomercial, between the storefront and the picker on the signed-out front page. It has sound
@@ -8,10 +9,6 @@ import { useAudioPlayer } from '@/context/AudioPlayerContext';
  * Privacy Policy says; keep the two in step. The tape is 4:3, so the player is too. On computers it sits on the
  * right, to balance the picker's cases on the left below it; on phones it comes first.
  */
-
-const VIDEO_ID = '2dm9TElbozk';
-const WATCH_URL = `https://youtu.be/${VIDEO_ID}`;
-const PLAYER_URL = `https://www.youtube-nocookie.com/embed/${VIDEO_ID}?autoplay=1&rel=0&playsinline=1`;
 
 export default function Infomercial() {
   const [playing, setPlaying] = useState(false);
@@ -39,7 +36,7 @@ export default function Infomercial() {
         {playing ? (
           <iframe
             ref={player}
-            src={PLAYER_URL}
+            src={INFOMERCIAL_PLAYER_URL}
             title="The Unplayed infomercial"
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
             allowFullScreen
@@ -63,7 +60,7 @@ export default function Infomercial() {
         <p className="m-0 text-sm text-[#C9D1C9] md:text-base">A Steam sale. You buy a game, or two. Then you never, ever play them. There's got to be a better way! Welcome to Unplayed.</p>
         <p className="m-0 text-xs text-[#A8B2A8]">
           Has sound. Plays from YouTube, or{' '}
-          <a href={WATCH_URL} target="_blank" rel="noopener noreferrer" className="font-bold text-unplayed-mint hover:text-unplayed-amber">
+          <a href={INFOMERCIAL_WATCH_URL} target="_blank" rel="noopener noreferrer" className="font-bold text-unplayed-mint hover:text-unplayed-amber">
             watch it there ▸
           </a>
         </p>

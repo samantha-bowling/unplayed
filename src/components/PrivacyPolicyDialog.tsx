@@ -113,8 +113,8 @@ export const PrivacyBody = () => (
         <li>Valve's Steam Web API and store provide library and wishlist data, prices, reviews, game images and trailers.</li>
         <li>Google Fonts serves the site's fonts.</li>
         <li>
-          YouTube plays the infomercial on the front page. Nothing loads from YouTube until you press play. Then YouTube sees your IP address and what you
-          watched, and can keep its own data in your browser, under Google's privacy policy.
+          YouTube plays the infomercial, on the front page and on the TV at the back of the store. Nothing loads from YouTube until you choose to watch it.
+          Then YouTube sees your IP address and what you watched, and can keep its own data in your browser, under Google's privacy policy.
         </li>
         <li>Lovable hosts and builds the site, and counts visits (above).</li>
         <li>Vercel runs card.unplayed.wtf, the address behind shared member links. It looks up the public page and sends you on to it.</li>

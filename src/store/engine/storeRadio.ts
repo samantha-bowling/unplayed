@@ -42,6 +42,8 @@ export interface StoreRadio {
   start(): void;
   setInside(inside: boolean): void;
   setMuted(muted: boolean): void;
+  /** Quiet while something else has the floor (the infomercial, with sound). Not remembered, unlike muting. */
+  setHushed(hushed: boolean): void;
   dispose(): void;
 }
 
@@ -55,9 +57,10 @@ export function createStoreRadio(tracks: RadioTrack[], onTrack: (t: RadioTrack) 
   let started = false;
   let inside = false;
   let muted = radioStartsMuted();
+  let hushed = false;
   let last: RadioTrack | null = null;
 
-  const level = () => (muted ? 0 : (inside ? 0.42 : 0.18) * volumeGain(storeVolume('music')));
+  const level = () => (muted || hushed ? 0 : (inside ? 0.42 : 0.18) * volumeGain(storeVolume('music')));
   const cutoff = () => (inside ? 4200 : 650);
 
   // each time a track ends, pick again by the clock: 8 PM swaps Deuces for Night in Venice
@@ -81,7 +84,7 @@ export function createStoreRadio(tracks: RadioTrack[], onTrack: (t: RadioTrack) 
   };
 
   /** Without Web Audio: the player's own volume (it can't go past 1). */
-  const plain = () => (audio.volume = muted ? 0 : Math.min(1, 0.35 * volumeGain(storeVolume('music'))));
+  const plain = () => (audio.volume = muted || hushed ? 0 : Math.min(1, 0.35 * volumeGain(storeVolume('music'))));
   const offVolume = onStoreVolume(() => (ctx ? ramp() : started && plain()));
 
   return {
@@ -123,6 +126,12 @@ export function createStoreRadio(tracks: RadioTrack[], onTrack: (t: RadioTrack) 
       }
       if (!started) return;
       if (!v && audio.paused) audio.play().catch(() => {});
+      if (!ctx) plain();
+      ramp();
+    },
+    setHushed(v) {
+      hushed = v;
+      if (!started) return;
       if (!ctx) plain();
       ramp();
     },
