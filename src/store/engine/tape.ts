@@ -2,8 +2,8 @@ import { assetUrl } from './assets';
 
 /**
  * The infomercial as the store's TV shows it: the whole tape, muted and tiny (the screen is 128 x 96), served with the
- * site so its frames can be drawn onto the TV. YouTube isn't involved until someone clicks the TV to watch it properly
- * (ui/InfomercialPlayer). It picks up where it left off each time it comes back on.
+ * site so its frames can be drawn onto the TV. Click the TV and the full tape opens, with sound
+ * (ui/InfomercialPlayer). This one picks up where it left off each time it comes back on.
  */
 const TAPE_URL = `${import.meta.env.BASE_URL}video/infomercial-tv.mp4`;
 

@@ -1,7 +1,7 @@
 /**
- * The 1997 infomercial on YouTube: on the signed-out front page, and on the TV at the back of the store. Both contact
- * YouTube (the no-cookie player) only once someone chooses to watch it, which is what the Privacy Policy says; keep
- * them in step.
+ * The 1997 infomercial on YouTube. The signed-out front page plays it there (the no-cookie player), only once someone
+ * presses play, which is what the Privacy Policy says; keep the two in step. The store's TV plays its own copy, and
+ * just links here.
  */
 const VIDEO_ID = '2dm9TElbozk';
 export const INFOMERCIAL_WATCH_URL = `https://youtu.be/${VIDEO_ID}`;

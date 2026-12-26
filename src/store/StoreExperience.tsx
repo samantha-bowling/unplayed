@@ -1546,9 +1546,9 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           />
         </div>
       ) : null}
-      {/* Always mounted, hidden while the library's conversation is up: mounting it again would replay whoever spoke last
+      {/* Always mounted, hidden while the library's conversation or the infomercial is up: mounting it again would replay whoever spoke last
           (closing SAM's prompts at the library desk replayed Bob's check-in line from the lobby). */}
-      <div data-talk className={`pointer-events-none fixed ${panel === 'libtalk' ? 'hidden' : TALK_SPOT[talkOver(panel, !!(held || wish), mode === 'game' && where === 'outside')]}`}>
+      <div data-talk className={`pointer-events-none fixed ${panel === 'libtalk' || panel === 'infomercial' ? 'hidden' : TALK_SPOT[talkOver(panel, !!(held || wish), mode === 'game' && where === 'outside')]}`}>
         <SpeechBubble lines={speech.lines} nonce={speech.nonce} who={speech.who} />
       </div>
     </div>
