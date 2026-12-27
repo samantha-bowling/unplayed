@@ -654,7 +654,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       if (seen.current) return;
       seen.current = true;
       if (was === 'infomercial') say(["That's our infomercial. They told me it would only air once.", 'It aired twice.']);
-      else if (was === 'channel') say(["That's our channel. And our flat-screen.", 'We could only afford one of each.']);
+      else if (was === 'channel') say(["That's our channel. We could only afford the one.", 'The knob goes all the way around. So does the channel.']);
       else say(visit ? [`Those were the ones ${visit.name} never opened. Oldest first.`] : ['Those were the ones you never opened. Oldest first.', "See one you like? It's been here the whole time."]);
     },
     [say, visit],
