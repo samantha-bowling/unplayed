@@ -35,7 +35,6 @@ export function BigTv({
   children: React.ReactNode;
   /** The number in the set's window. */
   channel: number;
-  clicks?: number;
   onKnob: () => void;
 }) {
   const glass = useRef<HTMLCanvasElement>(null);

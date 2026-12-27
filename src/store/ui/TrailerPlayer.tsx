@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StoreItem } from '../data/inventory';
 import { createTrailerPlayer, trailerCount, trailersFor, type TrailerPlayer as Player } from '../engine/trailers';
 import { BigTv } from './BigTv';
+import { turnKnob } from './tvKnob';
 import { paperPrimary, paperSecondary } from './buttons';
 
 type State = 'finding' | 'playing' | 'paused' | 'none' | 'lost';
@@ -38,7 +39,6 @@ export function TrailerPlayer({
   const [item, setItem] = useState<StoreItem | null>(() => now());
   const [state, setState] = useState<State>('finding');
   const [muted, setMuted] = useState(startMuted);
-  const [clicks, setClicks] = useState(0); // the knob's
   const turn = useRef(0);
 
   /** Put on whatever the TV is on now, passing over games Steam has no trailer for. */
@@ -68,13 +68,19 @@ export function TrailerPlayer({
     },
     [now, onFlip],
   );
-  const flip = useCallback(
+  const go = useCallback(
     (dir: 1 | -1) => {
-      setClicks((c) => c + dir);
       onFlip(dir);
       void show(dir);
     },
     [onFlip, show],
+  );
+  const flip = useCallback(
+    (dir: 1 | -1) => {
+      turnKnob(dir);
+      go(dir);
+    },
+    [go],
   );
 
   useEffect(() => {
@@ -115,7 +121,6 @@ export function TrailerPlayer({
     <BigTv
       label="Game trailers"
       channel={4}
-      clicks={clicks}
       onKnob={() => flip(1)}
       video={video}
       snow={!on}
@@ -130,7 +135,7 @@ export function TrailerPlayer({
         onPause: (e) => {
           if (!e.currentTarget.ended) setState((s) => (s === 'playing' ? 'paused' : s));
         },
-        onEnded: () => flip(1),
+        onEnded: () => go(1), // by itself: nobody touched the knob
         onVolumeChange: (e) => setMuted(e.currentTarget.muted),
       }}
     >

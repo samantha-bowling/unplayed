@@ -34,6 +34,7 @@ import { InfomercialPlayer } from './ui/InfomercialPlayer';
 import { TrailerPlayer } from './ui/TrailerPlayer';
 import { ChannelPlayer } from './ui/ChannelPlayer';
 import { preloadTvCase } from './ui/tvCaseArt';
+import { turnKnob } from './ui/tvKnob';
 import { DeliveryProblem, MembershipApplication, UnpackingHud } from './ui/NewMember';
 import { useLibraryImport } from './data/useLibraryImport';
 import AuthModal from '@/components/AuthModal';
@@ -652,6 +653,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     if (on === 'tv' && !api.current?.tvNow()) api.current?.flipTv(1);
     setPanel(on);
   }, []);
+  /** From one to another, already up close. */
+  const switchTv = (on: TvPanel) => {
+    turnKnob(1);
+    openTv(on);
+  };
   /** Turned off (the panel's already closing): SAM has a word the first time, for each. */
   const tvOff = useCallback(
     (was: TvPanel) => {
@@ -1369,8 +1375,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
               setPanel('none');
               showMe(item);
             }}
-            onInfomercial={() => openTv('infomercial')}
-            onChannel={() => openTv('channel')}
+            onInfomercial={() => switchTv('infomercial')}
+            onChannel={() => switchTv('channel')}
             onClose={() => {
               tvOff('tv');
               setPanel('none');
@@ -1379,8 +1385,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         )}
         {panel === 'infomercial' && (
           <InfomercialPlayer
-            onTrailers={api.current?.tvHasGames() ? () => openTv('tv') : undefined}
-            onChannel={() => openTv('channel')}
+            onTrailers={api.current?.tvHasGames() ? () => switchTv('tv') : undefined}
+            onChannel={() => switchTv('channel')}
             onClose={() => {
               tvOff('infomercial');
               setPanel('none');
@@ -1390,8 +1396,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         {panel === 'channel' && (
           <ChannelPlayer
             startMuted={muted}
-            onTrailers={api.current?.tvHasGames() ? () => openTv('tv') : undefined}
-            onInfomercial={() => openTv('infomercial')}
+            onTrailers={api.current?.tvHasGames() ? () => switchTv('tv') : undefined}
+            onInfomercial={() => switchTv('infomercial')}
             onClose={() => {
               tvOff('channel');
               setPanel('none');
