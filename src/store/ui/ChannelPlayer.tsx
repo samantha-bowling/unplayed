@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHANNEL_URL, turnOnChannel, type Channel } from '@/lib/unplayed-tv';
-import { TvSet } from './BigTv';
 import { paperPrimary, paperSecondary } from './buttons';
 
 /**
- * Unplayed TV on the big set: our YouTube channel, newest first. It's YouTube's own player, so plays there are plays on
- * YouTube and new videos turn up by themselves; the cost is that its picture can't be bent, and nothing may cover it,
- * so it sits flat, clear of the glass's rounded corners.
+ * Unplayed TV: our YouTube channel, newest first. It's YouTube's own player, so plays there are plays on YouTube and new
+ * videos turn up by themselves; the cost is that its picture can't be bent, and nothing may cover it. So it isn't on the
+ * curved set (BigTv) but on the store's one flat-screen, an early 2000s PC monitor: square corners, picture to the edge.
  */
 export function ChannelPlayer({
   startMuted,
@@ -52,44 +51,45 @@ export function ChannelPlayer({
   }, []);
 
   return (
-    <TvSet
-      label="Unplayed TV"
-      glass={
-        <>
-          <div ref={host} className="absolute inset-x-[2.5%] inset-y-[3%]" />
+    <div role="dialog" aria-label="Unplayed TV" className="pointer-events-auto fixed inset-0 z-50 grid place-items-center bg-[#050506] p-2 sm:p-3">
+      <div className="flex max-h-full w-[min(100%,calc((100dvh-96px)*4/3))] flex-col rounded-md border-[3px] border-black bg-gradient-to-b from-[#c9cace] via-[#b3b4ba] to-[#94959c] p-2.5 shadow-[inset_0_2px_0_#e9eaec,inset_0_-3px_0_#6c6d74] sm:p-3">
+        <div className="relative aspect-[4/3] w-full bg-black shadow-[0_0_0_2px_#2a2b30]">
+          <div ref={host} className="absolute inset-0" />
           {lost && (
             <p role="status" className="absolute inset-0 m-0 grid place-items-center text-center font-vt text-4xl text-white">
               NO SIGNAL FROM YOUTUBE
             </p>
           )}
-        </>
-      }
-    >
-      <button className={paperSecondary} aria-label="Previous video" disabled={lost} onClick={() => channel.current?.flip(-1)}>
-        ◀
-      </button>
-      <button ref={nextButton} className={paperPrimary} aria-label="Next video" disabled={lost} onClick={() => channel.current?.flip(1)}>
-        ▶
-      </button>
-      {onTrailers && (
-        <button className={paperSecondary} onClick={onTrailers}>
-          Trailers
-        </button>
-      )}
-      <button className={paperSecondary} onClick={onInfomercial}>
-        Infomercial
-      </button>
-      <button className={paperSecondary} onClick={onClose}>
-        Turn it off
-      </button>
-      {at && (
-        <span className="font-vt text-2xl leading-none text-unplayed-amber">
-          {at[0]} OF {at[1]}
-        </span>
-      )}
-      <a href={CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="ml-auto font-mono text-xs font-bold text-unplayed-mint hover:text-unplayed-amber">
-        Our YouTube channel ▸
-      </a>
-    </TvSet>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2 px-1">
+          <button className={paperSecondary} aria-label="Previous video" disabled={lost} onClick={() => channel.current?.flip(-1)}>
+            ◀
+          </button>
+          <button ref={nextButton} className={paperPrimary} aria-label="Next video" disabled={lost} onClick={() => channel.current?.flip(1)}>
+            ▶
+          </button>
+          {onTrailers && (
+            <button className={paperSecondary} onClick={onTrailers}>
+              Trailers
+            </button>
+          )}
+          <button className={paperSecondary} onClick={onInfomercial}>
+            Infomercial
+          </button>
+          <button className={paperSecondary} onClick={onClose}>
+            Turn it off
+          </button>
+          {at && (
+            <span className="font-vt text-2xl leading-none text-black">
+              {at[0]} OF {at[1]}
+            </span>
+          )}
+          <a href={CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="ml-auto font-mono text-xs font-bold text-[#1b1c22] underline hover:text-black">
+            Our YouTube channel ▸
+          </a>
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#3bff7a] shadow-[0_0_6px_#3bff7a]" />
+        </div>
+      </div>
+    </div>
   );
 }
