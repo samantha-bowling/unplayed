@@ -55,6 +55,9 @@ const Footer = () => {
           <Link to="/most-unplayed-steam-games" className="inline-flex min-h-[44px] items-center text-[#9AA59C] hover:text-unplayed-mint">
             MOST UNPLAYED
           </Link>
+          <Link to="/tv" className="inline-flex min-h-[44px] items-center text-[#9AA59C] hover:text-unplayed-mint">
+            UNPLAYED TV
+          </Link>
           <FooterLink to="/about" onClick={openAbout}>ABOUT &amp; FAQ</FooterLink>
           <FooterLink to="/privacy" onClick={openPrivacyPolicy}>PRIVACY</FooterLink>
           <FooterLink to="/terms" onClick={openTermsOfService}>TERMS</FooterLink>

@@ -16,6 +16,7 @@ export function TrailerPlayer({
   onFlip,
   onFind,
   onInfomercial,
+  onChannel,
   onClose,
   startMuted,
 }: {
@@ -25,6 +26,8 @@ export function TrailerPlayer({
   onFind: (item: StoreItem) => void;
   /** Put the infomercial on instead. */
   onInfomercial: () => void;
+  /** Or our YouTube channel. */
+  onChannel: () => void;
   onClose: () => void;
   /** The store's sound is off: so is this, until they turn it on. */
   startMuted: boolean;
@@ -150,6 +153,9 @@ export function TrailerPlayer({
       )}
       <button className={paperSecondary} onClick={onInfomercial}>
         Infomercial
+      </button>
+      <button className={paperSecondary} onClick={onChannel}>
+        Unplayed TV
       </button>
       <button className={paperSecondary} onClick={onClose}>
         Turn it off

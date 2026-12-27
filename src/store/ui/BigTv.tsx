@@ -11,6 +11,18 @@ export interface OnScreen {
   middle?: string;
 }
 
+/** The set itself, filling the window: a molded shell, a deep dark bezel, whatever's on the glass, and the buttons. */
+export function TvSet({ label, glass, children }: { label: string; glass: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div role="dialog" aria-label={label} className="pointer-events-auto fixed inset-0 z-50 grid place-items-center bg-[#050506] p-2 sm:p-3">
+      <div className="flex max-h-full w-[min(100%,calc((100dvh-104px)*4/3))] flex-col rounded-[28px] border-[3px] border-black bg-gradient-to-b from-[#4a4850] via-[#34323a] to-[#201f25] p-2.5 shadow-[inset_0_2px_0_#6d6a75,inset_0_-3px_0_#121116] sm:p-3.5">
+        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[34px/44px] bg-[#040405] shadow-[0_0_0_3px_#0a0a0c,0_0_0_5px_#55525d]">{glass}</div>
+        <div className="mt-3 flex flex-wrap items-center gap-2 px-1">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The store's TV, up close: a set with a curved tube that fills the window, for the infomercial and the trailers.
  * Whoever uses it plays things on `video`; its frames are bent onto the glass (or shown flat without WebGL 2).
@@ -117,10 +129,10 @@ export function BigTv({
   }, [snow]);
 
   return (
-    <div role="dialog" aria-label={label} className="pointer-events-auto fixed inset-0 z-50 grid place-items-center bg-[#050506] p-2 sm:p-3">
-      {/* the set: a molded shell, a deep dark bezel, then the glass */}
-      <div className="flex max-h-full w-[min(100%,calc((100dvh-104px)*4/3))] flex-col rounded-[28px] border-[3px] border-black bg-gradient-to-b from-[#4a4850] via-[#34323a] to-[#201f25] p-2.5 shadow-[inset_0_2px_0_#6d6a75,inset_0_-3px_0_#121116] sm:p-3.5">
-        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[34px/44px] bg-[#040405] shadow-[0_0_0_3px_#0a0a0c,0_0_0_5px_#55525d]">
+    <TvSet
+      label={label}
+      glass={
+        <>
           <canvas ref={glass} aria-hidden="true" className={`absolute inset-0 h-full w-full ${flat ? 'hidden' : ''}`} />
           <video
             ref={video}
@@ -133,9 +145,10 @@ export function BigTv({
           <p aria-live="polite" className={flat ? 'absolute inset-x-6 bottom-4 m-0 text-center font-vt text-2xl text-white' : 'sr-only'}>
             {[middle, left, right].filter(Boolean).join('. ')}
           </p>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2 px-1">{children}</div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      {children}
+    </TvSet>
   );
 }

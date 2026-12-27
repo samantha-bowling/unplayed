@@ -37,6 +37,7 @@ const DustPage = lazy(() => import("./pages/DustPage"));
 const SpendPage = lazy(() => import("./pages/SpendPage"));
 const LoginErrorPage = lazy(() => import("./pages/LoginErrorPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
+const TvPage = lazy(() => import("./pages/TvPage"));
 const VisitStorePage = lazy(() => import("./pages/VisitStorePage"));
 const AuthCallbackHandler = lazy(() => import("@/pages/AuthCallbackHandler"));
 const SteamAuthHandler = lazy(() => import("@/pages/SteamAuthHandler"));
@@ -85,6 +86,7 @@ const App = () => {
           <Route path="/login-error" element={<LoginErrorPage />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/most-unplayed-steam-games" element={<MostUnplayedPage />} />
+          <Route path="/tv" element={<TvPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/terms" element={<TermsPage />} />

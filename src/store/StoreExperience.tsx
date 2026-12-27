@@ -32,6 +32,7 @@ import { ArcadeCabinet, type ArcadeData } from './ui/ArcadeCabinet';
 import { OptionsMenu } from './ui/OptionsMenu';
 import { InfomercialPlayer } from './ui/InfomercialPlayer';
 import { TrailerPlayer } from './ui/TrailerPlayer';
+import { ChannelPlayer } from './ui/ChannelPlayer';
 import { DeliveryProblem, MembershipApplication, UnpackingHud } from './ui/NewMember';
 import { useLibraryImport } from './data/useLibraryImport';
 import AuthModal from '@/components/AuthModal';
@@ -136,7 +137,10 @@ const EGG_LABELS: Record<EggId, string> = {
   'shop-bell': 'Bell',
   snacks: 'Snacks',
 };
-type Panel = 'none' | 'libtalk' | 'libcard' | 'libdir' | 'wishlist' | 'read' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'infomercial' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
+/** What the big TV can be on: Steam trailers ('tv'), the infomercial, or our YouTube channel. */
+type TvPanel = 'tv' | 'infomercial' | 'channel';
+const onBigTv = (p: Panel): p is TvPanel => p === 'tv' || p === 'infomercial' || p === 'channel';
+type Panel = 'none' | 'libtalk' | 'libcard' | 'libdir' | 'wishlist' | 'read' | 'apply' | 'delivery' | 'galaxy' | 'fortune' | 'terminal' | 'ask' | 'stockroom' | 'bargains' | 'overdue' | 'openbox' | 'receipt' | 'catalog' | 'dust' | 'card' | 'photo' | 'tv' | 'infomercial' | 'channel' | 'pizza' | 'arcade-dust' | 'arcade-clean' | 'options';
 type Place = 'outside' | 'entering' | 'inside';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -283,6 +287,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   const pizzaSeen = useRef(false);
   const tvSeen = useRef(false);
   const tapeSeen = useRef(false);
+  const channelSeen = useRef(false);
   const tvNow = useCallback(() => api.current?.tvNow() ?? null, []);
   const tvFlip = useCallback((dir: 1 | -1) => api.current?.flipTv(dir), []);
   // Madame Poussière: SAM only chimes in on the first reading (and the first pick); the cards go in order
@@ -634,8 +639,8 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
     [inventory, remark, say, visit],
   );
 
-  // the TV cart, up close and with sound: the infomercial, or the trailers of the games nobody opened
-  const openTv = useCallback((on: 'infomercial' | 'tv') => {
+  // the TV cart, up close and with sound: the infomercial, the trailers of the games nobody opened, or our YouTube channel
+  const openTv = useCallback((on: TvPanel) => {
     setHeld(null);
     api.current?.holdTv(true);
     if (on === 'tv' && !api.current?.tvNow()) api.current?.flipTv(1);
@@ -643,12 +648,13 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   }, []);
   /** Turned off (the panel's already closing): SAM has a word the first time, for each. */
   const tvOff = useCallback(
-    (was: 'infomercial' | 'tv') => {
+    (was: TvPanel) => {
       api.current?.holdTv(false);
-      const seen = was === 'tv' ? tvSeen : tapeSeen;
+      const seen = was === 'tv' ? tvSeen : was === 'channel' ? channelSeen : tapeSeen;
       if (seen.current) return;
       seen.current = true;
       if (was === 'infomercial') say(["That's our infomercial. They told me it would only air once.", 'It aired twice.']);
+      else if (was === 'channel') say(['We have a channel now.', "It's mostly me, at work. Which is also what this is."]);
       else say(visit ? [`Those were the ones ${visit.name} never opened. Oldest first.`] : ['Those were the ones you never opened. Oldest first.', "See one you like? It's been here the whole time."]);
     },
     [say, visit],
@@ -1019,7 +1025,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         if (c) api.current?.setClosed(false);
         return false;
       });
-      if (now.panel === 'infomercial' || now.panel === 'tv') tvOff(now.panel);
+      if (onBigTv(now.panel)) tvOff(now.panel);
       // the kiosk catalog uses Escape to go back a screen, and logs itself off
       setPanel((p) => {
         if (p === 'photo') api.current?.lean(null);
@@ -1089,7 +1095,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           onSay={say}
           onHit={onHit}
           apiRef={api}
-          inputBlocked={panel === 'ask' || panel === 'read' || panel === 'tv' || panel === 'infomercial' || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean' || panel === 'options' || panel === 'apply' || panel === 'delivery'}
+          inputBlocked={panel === 'ask' || panel === 'read' || onBigTv(panel) || panel === 'catalog' || panel === 'arcade-dust' || panel === 'arcade-clean' || panel === 'options' || panel === 'apply' || panel === 'delivery'}
           overlay={panel === 'catalog' ? 'catalog' : panel === 'pizza' ? 'pizza' : panel !== 'none' || held || wish ? 'panel' : 'none'}
           highScores={highScores}
           libraryStats={libraryStats}
@@ -1113,7 +1119,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
           backlogOpen={backlogOpen}
           muted={muted}
           onMuted={setMuted}
-          behindTv={panel === 'infomercial' || panel === 'tv'}
+          behindTv={onBigTv(panel)}
           onOptions={() => setPanel('options')}
           onPanel={(p) => {
             if (p === 'ask' && talkToLibrarian()) return;
@@ -1358,6 +1364,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
               showMe(item);
             }}
             onInfomercial={() => openTv('infomercial')}
+            onChannel={() => openTv('channel')}
             onClose={() => {
               tvOff('tv');
               setPanel('none');
@@ -1367,8 +1374,20 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
         {panel === 'infomercial' && (
           <InfomercialPlayer
             onTrailers={api.current?.tvHasGames() ? () => openTv('tv') : undefined}
+            onChannel={() => openTv('channel')}
             onClose={() => {
               tvOff('infomercial');
+              setPanel('none');
+            }}
+          />
+        )}
+        {panel === 'channel' && (
+          <ChannelPlayer
+            startMuted={muted}
+            onTrailers={api.current?.tvHasGames() ? () => openTv('tv') : undefined}
+            onInfomercial={() => openTv('infomercial')}
+            onClose={() => {
+              tvOff('channel');
               setPanel('none');
             }}
           />
@@ -1516,7 +1535,7 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
       ) : null}
       {/* Always mounted, hidden while the library's conversation or the big TV is up: mounting it again would replay whoever spoke last
           (closing SAM's prompts at the library desk replayed Bob's check-in line from the lobby). */}
-      <div data-talk className={`pointer-events-none fixed ${panel === 'libtalk' || panel === 'infomercial' || panel === 'tv' ? 'hidden' : TALK_SPOT[talkOver(panel, !!(held || wish), mode === 'game' && where === 'outside')]}`}>
+      <div data-talk className={`pointer-events-none fixed ${panel === 'libtalk' || onBigTv(panel) ? 'hidden' : TALK_SPOT[talkOver(panel, !!(held || wish), mode === 'game' && where === 'outside')]}`}>
         <SpeechBubble lines={speech.lines} nonce={speech.nonce} who={speech.who} />
       </div>
     </div>
