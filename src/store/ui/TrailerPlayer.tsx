@@ -16,6 +16,7 @@ export function TrailerPlayer({
   onFlip,
   onFind,
   onInfomercial,
+  onChannel,
   onClose,
   startMuted,
 }: {
@@ -25,6 +26,8 @@ export function TrailerPlayer({
   onFind: (item: StoreItem) => void;
   /** Put the infomercial on instead. */
   onInfomercial: () => void;
+  /** Or our YouTube channel. */
+  onChannel: () => void;
   onClose: () => void;
   /** The store's sound is off: so is this, until they turn it on. */
   startMuted: boolean;
@@ -35,6 +38,7 @@ export function TrailerPlayer({
   const [item, setItem] = useState<StoreItem | null>(() => now());
   const [state, setState] = useState<State>('finding');
   const [muted, setMuted] = useState(startMuted);
+  const [clicks, setClicks] = useState(0); // the knob's
   const turn = useRef(0);
 
   /** Put on whatever the TV is on now, passing over games Steam has no trailer for. */
@@ -66,6 +70,7 @@ export function TrailerPlayer({
   );
   const flip = useCallback(
     (dir: 1 | -1) => {
+      setClicks((c) => c + dir);
       onFlip(dir);
       void show(dir);
     },
@@ -109,6 +114,9 @@ export function TrailerPlayer({
   return (
     <BigTv
       label="Game trailers"
+      channel={4}
+      clicks={clicks}
+      onKnob={() => flip(1)}
       video={video}
       snow={!on}
       onScreen={{
@@ -150,6 +158,9 @@ export function TrailerPlayer({
       )}
       <button className={paperSecondary} onClick={onInfomercial}>
         Infomercial
+      </button>
+      <button className={paperSecondary} onClick={onChannel}>
+        Unplayed TV
       </button>
       <button className={paperSecondary} onClick={onClose}>
         Turn it off

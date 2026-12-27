@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createCrtTube, type CrtTube } from '../engine/crtTube';
+import { TvCase } from './TvCase';
 
 const WARM_UP = 0.55; // seconds for the picture to open up
 const SNOW_MS = 45; // between frames of static
@@ -22,6 +23,7 @@ export function BigTv({
   onScreen,
   videoProps,
   children,
+  ...set
 }: {
   label: string;
   video: React.RefObject<HTMLVideoElement>;
@@ -31,6 +33,10 @@ export function BigTv({
   videoProps?: React.VideoHTMLAttributes<HTMLVideoElement>;
   /** The buttons under the glass. */
   children: React.ReactNode;
+  /** The number in the set's window. */
+  channel: number;
+  clicks?: number;
+  onKnob: () => void;
 }) {
   const glass = useRef<HTMLCanvasElement>(null);
   const [flat, setFlat] = useState(false);
@@ -117,10 +123,11 @@ export function BigTv({
   }, [snow]);
 
   return (
-    <div role="dialog" aria-label={label} className="pointer-events-auto fixed inset-0 z-50 grid place-items-center bg-[#050506] p-2 sm:p-3">
-      {/* the set: a molded shell, a deep dark bezel, then the glass */}
-      <div className="flex max-h-full w-[min(100%,calc((100dvh-104px)*4/3))] flex-col rounded-[28px] border-[3px] border-black bg-gradient-to-b from-[#4a4850] via-[#34323a] to-[#201f25] p-2.5 shadow-[inset_0_2px_0_#6d6a75,inset_0_-3px_0_#121116] sm:p-3.5">
-        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[34px/44px] bg-[#040405] shadow-[0_0_0_3px_#0a0a0c,0_0_0_5px_#55525d]">
+    <TvCase
+      label={label}
+      {...set}
+      glass={
+        <>
           <canvas ref={glass} aria-hidden="true" className={`absolute inset-0 h-full w-full ${flat ? 'hidden' : ''}`} />
           <video
             ref={video}
@@ -133,9 +140,10 @@ export function BigTv({
           <p aria-live="polite" className={flat ? 'absolute inset-x-6 bottom-4 m-0 text-center font-vt text-2xl text-white' : 'sr-only'}>
             {[middle, left, right].filter(Boolean).join('. ')}
           </p>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2 px-1">{children}</div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      {children}
+    </TvCase>
   );
 }

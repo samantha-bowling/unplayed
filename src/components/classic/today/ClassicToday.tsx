@@ -6,6 +6,7 @@ import SteamLoader from '@/components/SteamLoader';
 import TonightsPick from './TonightsPick';
 import PlainSteps from './PlainSteps';
 import { Overdue, SamLine, StaffPicks } from './TodayPanels';
+import UnplayedTvPanel from './UnplayedTvPanel';
 import { FirstVisitPanel, FirstVisitPhoneLine } from './FirstVisit';
 import { useStoreVisit } from '@/hooks/use-store-visit';
 
@@ -39,6 +40,7 @@ export default function ClassicToday({ userId }: { userId: string }) {
           <Overdue inv={inv} />
           <StaffPicks inv={inv} />
         </div>
+        <UnplayedTvPanel />
       </>
     );
   }
