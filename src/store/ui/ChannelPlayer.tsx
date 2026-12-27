@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHANNEL_URL, turnOnChannel, type Channel } from '@/lib/unplayed-tv';
 import { TvCase } from './TvCase';
+import { turnKnob } from './tvKnob';
 import { paperPrimary, paperSecondary } from './buttons';
 
 /**
@@ -25,7 +26,6 @@ export function ChannelPlayer({
   const channel = useRef<Channel | null>(null);
   const [at, setAt] = useState<[number, number] | null>(null);
   const [lost, setLost] = useState(false);
-  const [turns, setTurns] = useState(0); // the knob, which clicks round with every flip
 
   useEffect(() => {
     if (!host.current) return;
@@ -43,7 +43,7 @@ export function ChannelPlayer({
   }, [lost]);
   const flip = useCallback((dir: 1 | -1) => {
     channel.current?.flip(dir);
-    setTurns((t) => t + dir);
+    turnKnob(dir);
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -60,7 +60,6 @@ export function ChannelPlayer({
     <TvCase
       label="Unplayed TV"
       channel={lost ? null : at?.[0]}
-      clicks={turns}
       onKnob={lost ? undefined : () => flip(1)}
       glass={
         <>

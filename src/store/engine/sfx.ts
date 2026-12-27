@@ -242,6 +242,12 @@ function noiseLoop(opts: { gain?: number; freq?: number; q?: number; type?: Biqu
 }
 
 export const sfx = {
+  /** The TV's channel knob dropping into its next notch: a hard little clunk with some cabinet in it. */
+  knob: () => {
+    noise(0.012, { gain: 0.16, freq: 2600, q: 1.2 });
+    tone(190, 0.05, { type: 'triangle', gain: 0.16, slide: 0.6 });
+    noise(0.02, { at: 0.045, gain: 0.07, freq: 1100, q: 1.5 });
+  },
   /** Picker card passing the needle. */
   tick: (pitch = 1) => tone(1400 * pitch, 0.03, { type: 'square', gain: 0.07 }),
   /** A split-flap board turning over: a dense clatter of little flaps that thins out as the letters land. */
