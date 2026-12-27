@@ -41,6 +41,8 @@ export function InfomercialPlayer({
   return (
     <BigTv
       label="The Unplayed infomercial"
+      channel={3}
+      onKnob={onTrailers ?? onChannel}
       video={video}
       snow={state === 'failed'}
       onScreen={state === 'failed' ? { middle: "The tape's jammed. It's on YouTube too." } : undefined}

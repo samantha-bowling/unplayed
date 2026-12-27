@@ -33,6 +33,7 @@ import { OptionsMenu } from './ui/OptionsMenu';
 import { InfomercialPlayer } from './ui/InfomercialPlayer';
 import { TrailerPlayer } from './ui/TrailerPlayer';
 import { ChannelPlayer } from './ui/ChannelPlayer';
+import { preloadTvCase } from './ui/tvCaseArt';
 import { DeliveryProblem, MembershipApplication, UnpackingHud } from './ui/NewMember';
 import { useLibraryImport } from './data/useLibraryImport';
 import AuthModal from '@/components/AuthModal';
@@ -640,6 +641,11 @@ export default function StoreExperience({ demo = false, mode: forcedMode, startI
   );
 
   // the TV cart, up close and with sound: the infomercial, the trailers of the games nobody opened, or our YouTube channel
+  useEffect(() => {
+    if (where !== 'inside') return;
+    const soon = setTimeout(preloadTvCase, 6000); // after the store itself has settled
+    return () => clearTimeout(soon);
+  }, [where]);
   const openTv = useCallback((on: TvPanel) => {
     setHeld(null);
     api.current?.holdTv(true);

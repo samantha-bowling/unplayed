@@ -38,6 +38,7 @@ export function TrailerPlayer({
   const [item, setItem] = useState<StoreItem | null>(() => now());
   const [state, setState] = useState<State>('finding');
   const [muted, setMuted] = useState(startMuted);
+  const [clicks, setClicks] = useState(0); // the knob's
   const turn = useRef(0);
 
   /** Put on whatever the TV is on now, passing over games Steam has no trailer for. */
@@ -69,6 +70,7 @@ export function TrailerPlayer({
   );
   const flip = useCallback(
     (dir: 1 | -1) => {
+      setClicks((c) => c + dir);
       onFlip(dir);
       void show(dir);
     },
@@ -112,6 +114,9 @@ export function TrailerPlayer({
   return (
     <BigTv
       label="Game trailers"
+      channel={4}
+      clicks={clicks}
+      onKnob={() => flip(1)}
       video={video}
       snow={!on}
       onScreen={{
